@@ -5,6 +5,7 @@
 import type { Api, Failure, ViewerData } from './api.ts';
 import type { Lang } from './i18n.ts';
 import type { Viewer } from './navigation.ts';
+import type { BranchOrderRights, OrderPlace } from './branch-orders.ts';
 import type { OrderingRights } from './ordering-setup.ts';
 import type { PurchaseRights } from './purchase-orders.ts';
 import type { Route } from './route.ts';
@@ -49,6 +50,10 @@ export interface Ctx {
   readonly purchase: PurchaseRights;
   /** What the person may do with sources, cut-offs and pars where they are working, by 0024's gates (ordering-setup.ts, orderingRights). */
   readonly ordering: OrderingRights;
+  /** Where branch orders are read and acted on from: a branch, its supplier, or the organisation (branch-orders.ts, orderPlace). */
+  readonly orderPlace: OrderPlace;
+  /** What the person may do with branch orders there, by 0026's gates (branch-orders.ts, branchOrderRights). */
+  readonly branchOrders: BranchOrderRights;
   /** Whether the person has a bell here (notifications.ts, bellVisible). */
   readonly seesBell: boolean;
   /** Reads the bell's unread count again, after the person has marked something read. */
