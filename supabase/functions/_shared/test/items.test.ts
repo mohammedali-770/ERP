@@ -12,6 +12,7 @@ import type { StockAlertsDb } from '../stock-alerts-db.ts';
 import type { PurchaseOrdersDb } from '../purchase-orders-db.ts';
 import type { OrderingSetupDb } from '../ordering-setup-db.ts';
 import type { BranchOrdersDb } from '../branch-orders-db.ts';
+import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import { notUsed } from './not-used.ts';
 import { asRefusal, Refusal, refusalReply } from '../refusal.ts';
 import type { FacilitiesDb } from '../facilities-db.ts';
@@ -79,6 +80,9 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
   approveBranchOrder: true, rejectBranchOrder: true, cancelBranchOrder: true, dispatchBranchOrder: true,
   receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true,
 });
+const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
+  branchOrderItemSummary: true, branchOrderBranchTotals: true,
+});
 
 /** An items database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<ItemsDb> = {}): Db & { calls: Call[] } {
@@ -110,6 +114,7 @@ function fakeDb(person: string | null, override: Partial<ItemsDb> = {}): Db & { 
     ...purchaseOrdersNotUsed,
     ...orderingSetupNotUsed,
     ...branchOrdersNotUsed,
+    ...branchOrderReportsNotUsed,
     listItems: record('listItems'),
     getItem: record('getItem'),
     itemHistory: record('itemHistory'),

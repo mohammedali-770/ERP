@@ -125,8 +125,9 @@ that PR.
   damaged, at each line's price; a report right of its own (`ordering.branch_order_reports`),
   never read at a branch; CSV from the screens. Step 1, the database layer (migration
   `20261215000200_branch_order_reports.sql`, the seed's grants in `0030` and `0035`,
-  pgTAP 210, RPT-P01 proposed), is on `claude/module-12-branch-order-reports-db`, by PR.
-  The data layer, the screens, the pack and the switch-on follow.
+  pgTAP 210, RPT-P01 proposed), merged as PR #83. Step 2, the `branch-order-reports`
+  edge function (the fourteenth), is on `claude/module-12-branch-order-reports-edge`, by
+  PR. The screens with CSV, the pack and the switch-on follow.
 - **The UAT packs are run by real staff, not by agents.** All 19 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
@@ -271,7 +272,7 @@ project. Every step is the owner's. Values go in the dashboards, never in a file
   platform differences: PostgreSQL 17's `m` (MAINTAIN) privilege in owner ACLs,
   creator memberships, and roles being cluster-level.
 - Check the seed's rows exist.
-- Check the twelve functions are listed.
+- Check the fourteen functions are listed.
 
 ---
 
@@ -454,8 +455,7 @@ This is what the owner has accepted and expects.
    after a big change.
 5. Then, one feature at a time and only as the owner directs. Ask first which branch the
    next step goes on (§0, rule 6). Then:
-   - module 12's data layer (a `branch-order-reports` edge function), then its screens
-     with CSV, its pack and its switch-on;
+   - module 12's screens, with CSV, then its pack and its switch-on;
    - module 10's bell producers, once the owner words them (ADR-0034, question 4);
    - the remaining sweep items in §5. Row 8 is now unblocked, since #69 has merged; rows
      6 and 5 come next. Row 21 still needs recording as Q-31;

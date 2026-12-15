@@ -14,6 +14,7 @@ import type { StockAlertsDb } from '../stock-alerts-db.ts';
 import type { PurchaseOrdersDb } from '../purchase-orders-db.ts';
 import type { OrderingSetupDb } from '../ordering-setup-db.ts';
 import type { BranchOrdersDb } from '../branch-orders-db.ts';
+import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import { notUsed } from './not-used.ts';
 
 const TOKEN = 'ef'.repeat(32);
@@ -74,6 +75,9 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
   approveBranchOrder: true, rejectBranchOrder: true, cancelBranchOrder: true, dispatchBranchOrder: true,
   receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true,
 });
+const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
+  branchOrderItemSummary: true, branchOrderBranchTotals: true,
+});
 
 /** A facilities database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<FacilitiesDb> = {}): Db & { calls: Call[] } {
@@ -104,6 +108,7 @@ function fakeDb(person: string | null, override: Partial<FacilitiesDb> = {}): Db
     ...purchaseOrdersNotUsed,
     ...orderingSetupNotUsed,
     ...branchOrdersNotUsed,
+    ...branchOrderReportsNotUsed,
     listFacilities: record('listFacilities'),
     getFacility: record('getFacility'),
     facilityHistory: record('facilityHistory'),

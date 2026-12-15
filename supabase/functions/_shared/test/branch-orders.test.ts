@@ -12,6 +12,7 @@ import type { StockAlertsDb } from '../stock-alerts-db.ts';
 import type { PurchaseOrdersDb } from '../purchase-orders-db.ts';
 import type { OrderingSetupDb } from '../ordering-setup-db.ts';
 import type { BranchOrderRow, BranchOrdersDb, CatalogueRow } from '../branch-orders-db.ts';
+import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import { branchOrders } from '../branch-orders.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
@@ -78,6 +79,9 @@ const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
   parLevels: true, parLevelHistory: true, setReplenishmentSource: true, clearReplenishmentSource: true,
   setOrderCutoff: true, clearOrderCutoff: true, setParLevel: true, clearParLevel: true,
 });
+const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
+  branchOrderItemSummary: true, branchOrderBranchTotals: true,
+});
 
 const METHODS: readonly (keyof BranchOrdersDb)[] = [
   'branchOrders', 'getBranchOrder', 'branchOrderCatalogue', 'placeBranchOrder', 'changeBranchOrder', 'approveBranchOrder',
@@ -115,6 +119,7 @@ function fakeDb(person: string | null, override: Partial<BranchOrdersDb> = {}): 
     ...purchaseOrdersNotUsed,
     ...orderingSetupNotUsed,
     ...Object.fromEntries(METHODS.map((m) => [m, record(m)])) as unknown as BranchOrdersDb,
+    ...branchOrderReportsNotUsed,
   };
 }
 
