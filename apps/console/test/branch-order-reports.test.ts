@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createApi, type BranchOrderSummaryRow, type BranchOrderTotalRow, type Fetch, type ViewerFacility, type ViewerUnit } from '../src/api.ts';
 import {
   addDays, BRANCH_ORDER_REPORTS, daysBetween, formatTotal, isDay, lastDay, MAX_PERIOD_DAYS, monthOf, monthPeriod, rangePeriod,
-  reportFileName, reportPlace, riyals, shiftMonth, summaryCsv, toCsv, totalMinor, totalsCsv, unpricedLines,
+  reportFileName, reportPlace, riyals, shiftMonth, summaryCsv, toCsv, totalMinor, totalsCsv, unpricedLines, unpricedShown,
 } from '../src/branch-order-reports.ts';
 import { asKey } from '../src/i18n.ts';
 import { failureMessage } from '../src/messages.ts';
@@ -167,6 +167,15 @@ test('CONTROL: amounts are written from whole halalas in BigInt, and totalled in
   assert.equal(formatTotal('ar', 123456789n, 'SAR'), '1,234,567.89 ر.س');
   assert.doesNotMatch(LOGIC + SCREEN, /parseFloat|Number\(r\.|Number\(row|toFixed/, 'no quantity or amount is read as a float');
   assert.equal(unpricedLines(TOTALS), 1);
+});
+
+test('CONTROL: the unpriced warning follows what is shown: the branch chosen by item, every branch by branch', () => {
+  assert.equal(unpricedShown(TOTALS, 'items', null), 1);
+  assert.equal(unpricedShown(TOTALS, 'items', OTHER_BRANCH), 1);
+  assert.equal(unpricedShown(TOTALS, 'items', BRANCH), 0, 'BR-001 had every line priced');
+  // The control: a branch left chosen from the item view, whose filter the branch view does not show.
+  assert.equal(unpricedShown(TOTALS, 'branches', BRANCH), 1, 'BR-002\'s unpriced line is in the table, so warned of');
+  assert.match(SCREEN, /unpricedShown\(totals, view, branchId === '' \? null : branchId\)/);
 });
 
 // --- the file ------------------------------------------------------------------

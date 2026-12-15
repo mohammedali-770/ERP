@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { BranchOrderSummaryRow, BranchOrderTotalRow, Failure } from '../api.ts';
 import {
   currencyOf, formatTotal, lastDay, MAX_PERIOD_DAYS, monthOf, monthPeriod, rangePeriod, reportFileName, shiftMonth, summaryCsv,
-  totalMinor, totalsCsv, unpricedLines, type Period, type PeriodProblem,
+  totalMinor, totalsCsv, unpricedLines, unpricedShown, type Period, type PeriodProblem,
 } from '../branch-order-reports.ts';
 import type { Ctx } from '../context.ts';
 import { localName, t, type Key, type Lang } from '../i18n.ts';
@@ -139,8 +139,7 @@ export function BranchOrderReports({ ctx }: { ctx: Ctx }) {
   }
 
   const chosen = branchId === '' ? null : branches.get(branchId) ?? null;
-  const unpriced = totals === null ? 0
-    : unpricedLines(branchId === '' ? totals : totals.filter((r) => r.branch_id === branchId));
+  const unpriced = totals === null ? 0 : unpricedShown(totals, view, branchId === '' ? null : branchId);
   const shownSummary = view === 'items' ? summary : null;
   const shownTotals = view === 'branches' ? totals : null;
   const shownRows = view === 'items' ? summary : totals;

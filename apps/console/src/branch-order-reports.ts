@@ -181,6 +181,15 @@ export function unpricedLines(rows: readonly BranchOrderTotalRow[]): number {
   return rows.reduce((n, r) => n + r.unpriced_line_count, 0);
 }
 
+/**
+ * The unpriced lines among what is shown: in the item view, the branch chosen, if any; in the
+ * branch view, every branch, as its table shows them. A branch chosen in the item view is not
+ * the branch view's filter, and must not hide another branch's unpriced lines (found in review).
+ */
+export function unpricedShown(totals: readonly BranchOrderTotalRow[], view: 'items' | 'branches', branchId: string | null): number {
+  return unpricedLines(view === 'items' && branchId !== null ? totals.filter((r) => r.branch_id === branchId) : totals);
+}
+
 /** The currency the rows are in: 0027 answers one, SAR. */
 export function currencyOf(rows: readonly { readonly currency: string }[]): string {
   return rows[0]?.currency ?? 'SAR';
