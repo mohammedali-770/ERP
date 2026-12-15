@@ -188,10 +188,15 @@ What the owner sets, and never in a file:
    reaches neither the server's log nor `psql`'s history. A reset keeps roles, which
    belong to the cluster, so this survives later runs.
 6. **`ERP_DATABASE_URL`**, an edge function secret, in the dashboard (Edge Functions,
-   Secrets): the transaction pooler's connection string from the Connect panel, with the
-   user `erp_edge.olrqvewevfndvqwwkner`, `erp_edge`'s password, and `?sslmode=require` on
-   the end; and "Enforce SSL" turned on under Project Settings, Database. The driver is
-   set for the pooler: one connection, no prepared statements.
+   Secrets): a transaction-mode pooler's connection string with `erp_edge`'s password and
+   `?sslmode=require` on the end; and "Enforce SSL" turned on under Project Settings,
+   Database. The driver is set for a transaction pooler: one connection, no prepared
+   statements. **The user name depends on the pooler.** On the Pro plan (since December
+   2026) the project's dedicated pooler is used, and it takes the plain name: user
+   `erp_edge`, host `db.olrqvewevfndvqwwkner.supabase.co`, port 6543, database `postgres`.
+   The shared pooler (`aws-…pooler.supabase.com:6543`) takes `erp_edge.olrqvewevfndvqwwkner`
+   instead. The wrong pairing is refused as "no such user" in the pooler's log, and
+   sign-in answers 500 (2026-12-15).
 7. **An administrator's PIN**, if anyone is to make changes on staging. The seed gives the
    synthetic administrator, employee number `1000`, none. After a run, in `psql` as in 5,
    typed at a prompt and sent as a bound parameter, so that neither `psql`'s history nor
@@ -249,8 +254,9 @@ enabled there, which is a further change of its own.
 
 ### When staging is paused
 
-**The organisation is on Supabase's Free plan**, so staging is paused after a week of low
-database activity. Supabase emails a warning about a week before, and again once it is
+**Since December 2026 the organisation is on Supabase's Pro plan, which is never paused.**
+The rest of this section applies only if it returns to the Free plan, which pauses a
+project after a week of low database activity. Supabase emails a warning about a week before, and again once it is
 paused. A paid plan is never paused
 ([Supabase, "Project Pausing"](https://supabase.com/docs/guides/platform/free-project-pausing)).
 Staging was found paused (`INACTIVE`) on 2026-10-25, ten days after it was created, with
