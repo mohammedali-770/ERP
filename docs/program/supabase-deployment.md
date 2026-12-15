@@ -117,7 +117,7 @@ created through the Supabase connector, which could not carry the larger migrati
 it is built by `.github/workflows/staging-deploy.yml` instead: from `main` only, run by
 hand, the project's name typed to confirm, and held until the environment's reviewer
 approves that run. A run links (§2), resets the project from the migrations and the
-synthetic seed (§5), and deploys the fourteen edge functions.
+synthetic seed (§5), and deploys the fifteen edge functions.
 
 What the owner sets, and never in a file:
 

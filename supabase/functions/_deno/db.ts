@@ -39,6 +39,7 @@ import type { PurchaseOrderRow } from '../_shared/purchase-orders-db.ts';
 import type { OrderCutoff, ParLevel, ReplenishmentSource } from '../_shared/ordering-setup-db.ts';
 import type { BranchOrderRow, CatalogueRow } from '../_shared/branch-orders-db.ts';
 import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-reports-db.ts';
+import type { BatchRow, RecipeRow, RecipeVersion, RequirementRow } from '../_shared/production-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -522,6 +523,62 @@ export function makeDb(sql: Sql): Db {
              value_minor, currency
         from erp.branch_order_branch_totals(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date)`
     ).map((row) => withMinor<BranchTotalRow>('erp.branch_order_branch_totals', row, ['value_minor']))),
+
+    // 0028. Quantities and factors come as text already; days are cast to text, so none is
+    // read as a JavaScript Date, UTC midnight, a day early in Riyadh. A moment goes as text
+    // with its offset, cast to timestamptz, or null for the database's clock. Lines go
+    // through sql.json(), as every jsonb parameter here.
+    recipes: (actor, facilityId) => run(async () => (await sql`
+      select item_id, code, name_en, name_ar, item_kind, base_unit_key, item_status, recipe_id, yield_unit_id, unit_key,
+             factor, yield_quantity, yield_base, effective_from, line_count, next_recipe_id, next_effective_from
+        from erp.recipes(${actor}::uuid, ${facilityId}::uuid)`
+    ) as unknown as RecipeRow[]),
+    itemRecipes: (actor, facilityId, itemId) => run(async () => (await sql`
+      select recipe_id, yield_unit_id, unit_key, factor, yield_quantity, yield_base, effective_from, status, in_force,
+             as_of_decision_id, set_by, set_at, set_reason, set_decision_id, lines
+        from erp.item_recipes(${actor}::uuid, ${facilityId}::uuid, ${itemId}::uuid)`
+    ) as unknown as RecipeVersion[]),
+    productionRequirements: (actor, q) => run(async () => (await sql`
+      select recipe_id, line_no, item_id, code, name_en, name_ar, item_kind, base_unit_key, item_unit_id, unit_key,
+             factor, expected_base, on_hand
+        from erp.production_requirements(${actor}::uuid, ${q.facilityId}::uuid, ${q.itemUnitId}::uuid,
+                                         ${q.quantity}::text, ${q.at}::timestamptz)`
+    ) as unknown as RequirementRow[]),
+    productionBatches: (actor, q) => run(async () => (await sql`
+      select batch_id, business_date::text as business_date, produced_at, state, item_id, code, name_en, name_ar,
+             base_unit_key, item_unit_id, unit_key, quantity, base_quantity, recipe_id, line_count, recorded_by,
+             as_of_decision_id
+        from erp.production_batches(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date)`
+    ) as unknown as BatchRow[]),
+    getProductionBatch: (actor, facilityId, batchId) => run(async () => {
+      const [row] = await sql`
+        select batch_id, facility_id, business_date::text as business_date, produced_at, state, item_id, code, name_en,
+               name_ar, base_unit_key, item_unit_id, unit_key, factor, quantity, base_quantity, recipe_id,
+               recipe_effective_from, recorded_by, as_of_decision_id, lines, decisions
+          from erp.get_production_batch(${actor}::uuid, ${facilityId}::uuid, ${batchId}::uuid)`;
+      return row as Record<string, unknown>;
+    }),
+    setRecipe: (actor, i) => run(async () => {
+      await sql`select erp.set_recipe(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.recipeId}::uuid, ${i.yieldUnitId}::uuid, ${i.yieldQuantity}::text,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.effectiveFrom}::timestamptz, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
+    withdrawRecipe: (actor, i) => run(async () => {
+      await sql`select erp.withdraw_recipe(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.recipeId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    recordProductionBatch: (actor, i) => run(async () => {
+      await sql`select erp.record_production_batch(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.batchId}::uuid, ${i.itemUnitId}::uuid, ${i.quantity}::text,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.producedAt}::timestamptz, ${i.note}::text,
+        ${i.overrideReason}::text, ${actor}::uuid, now())`;
+    }),
+    reverseProductionBatch: (actor, i) => run(async () => {
+      await sql`select erp.reverse_production_batch(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.batchId}::uuid, ${i.note}::text, ${i.overrideReason}::text,
+        ${actor}::uuid, now())`;
+    }),
   };
 }
 

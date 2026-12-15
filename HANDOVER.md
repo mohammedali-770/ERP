@@ -137,9 +137,10 @@ that PR.
   what it used against what its recipe expected, both kept; batches are recorded, not
   ordered. Step 1, the database layer (migration `20261215000300_recipes_and_production.sql`,
   `factory.production` registered there rather than in seed `0030`, seed `0088_recipes.sql`,
-  pgTAP 220), is on `claude/module-13-recipes-production`, by PR. A batch is a stock
-  decision of kind `production`, so the console's stock kinds gained it. Steps 2, 3 and 5,
-  the edge function, the screens and the staff testing pack, follow.
+  pgTAP 220), merged as PR #87. A batch is a stock decision of kind `production`, so the
+  console's stock kinds gained it. Step 2, the `production` edge function (the fifteenth),
+  is on `claude/module-13-production-edge`, by PR. Steps 3 and 5, the screens and the
+  staff testing pack, follow.
 - **The UAT packs are run by real staff, not by agents.** All 20 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
@@ -284,7 +285,7 @@ project. Every step is the owner's. Values go in the dashboards, never in a file
   platform differences: PostgreSQL 17's `m` (MAINTAIN) privilege in owner ACLs,
   creator memberships, and roles being cluster-level.
 - Check the seed's rows exist.
-- Check the fourteen functions are listed.
+- Check the fifteen functions are listed.
 
 ---
 
@@ -467,7 +468,7 @@ This is what the owner has accepted and expects.
    after a big change.
 5. Then, one feature at a time and only as the owner directs. Ask first which branch the
    next step goes on (§0, rule 6). Then:
-   - module 13's steps 2, 3 and 5, after step 1's PR merges;
+   - module 13's steps 3 and 5, after step 2's PR merges;
    - module 12's switch-on, once its pack is signed;
    - module 10's bell producers, once the owner words them (ADR-0034, question 4);
    - the remaining sweep items in §5. Row 8 is now unblocked, since #69 has merged; rows

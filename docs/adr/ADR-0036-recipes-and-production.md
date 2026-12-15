@@ -153,3 +153,66 @@ at FA-001, the warehouse manager reads, the general manager reads and approves.
 - `db:check`: `recipe-and-production-guard-triggers-exist`, `recipes-match-their-decisions`,
   `production-matches-its-decisions`; retry probes on all four write routes; and two real
   sessions racing recipes that would together loop.
+
+## Addendum — 2026-12-15: the data layer (module 13, step 2)
+
+0028's nine routes are served by a fifteenth edge function, `production`:
+
+| Route | Calls |
+|---|---|
+| `GET /production/recipes[?facility_id]` | `erp.recipes()` |
+| `GET /production/recipes/{item_id}[?facility_id]` | `erp.item_recipes()` |
+| `GET /production/requirements?item_unit_id&quantity[&at][&facility_id]` | `erp.production_requirements()` |
+| `GET /production/batches?from&to[&facility_id]` | `erp.production_batches()` |
+| `GET /production/batches/{batch_id}[?facility_id]` | `erp.get_production_batch()` |
+| `POST /production/recipes` | `erp.set_recipe()` |
+| `POST /production/recipes/{recipe_id}/withdraw` | `erp.withdraw_recipe()` |
+| `POST /production/batches` | `erp.record_production_batch()` |
+| `POST /production/batches/{batch_id}/reverse` | `erp.reverse_production_batch()` |
+
+As every module's function:
+
+- **The actor is the token's person**, through `withSession` (ADR-0025). No body or query
+  field is read as one.
+- **The edge checks shape only.** Loops, backdating, an unstated recipe item, stock below
+  zero are 0028's and 0020's rules, and reach the person in their words.
+- **The decision is the path.** Withdraw and reverse are paths; the version withdrawn and
+  the batch reversed are named only there, whatever the body says.
+- **A retry is 409 `already_recorded`** on `recipe_decision_pkey` or
+  `production_decision_pkey`. 0028 asks its own log before the stock log, so a batch's
+  retry is never answered on `stock_decision_pkey`.
+
+Three rules are the function's own:
+
+- **Where a write acts from is stated.** A recipe's `facility_id` is always present: a
+  factory, or `null` for the organisation. Absent or empty is a 400, never read as
+  organisation-wide. A batch is a stock movement, so its `facility_id` is always a factory:
+  `null` is a 400 too, as for every stock write.
+- **A line carries on only its pack and its quantity**, as decimal text, never a number.
+  What the recipe expected is 0028's to work out; a client's is dropped.
+- **A moment carries its offset**, or is `null` for the database's clock: a version's
+  `effective_from`, a batch's `produced_at`, a requirement's `at`. A period of batches is
+  two calendar days, `from` and the day after the last, never defaulted, as the reports'.
+
+Verification:
+
+- **Node tests** (`supabase/functions/_shared/test/production.test.ts`, 15) cover:
+  - the actor, on every write and every read;
+  - no session;
+  - each write's arguments, and the ids a new version and a new batch answer;
+  - the path, never the body, naming what is withdrawn or reversed;
+  - a line's extra fields dropped;
+  - where a write acts from;
+  - moments passed as sent;
+  - 404 and 405 paths;
+  - forty malformed fields;
+  - document and form limits;
+  - each refusal, and only a route's own retry answered as one;
+  - an error that says nothing.
+- **The Deno test** (`_deno/test/production.test.ts`) runs as `erp_edge`:
+  - a BR-001 cashier reads no recipe for the organisation or the factory, and a branch is
+    refused by name;
+  - in a rolled-back transaction, the factory manager reads what two trays need by today's
+    and October's versions, records the batch — refused below zero, then with an override —
+    retries it, reads expected beside actual, sets a version for tomorrow and withdraws it,
+    is refused a backdated one, and reverses the batch.
