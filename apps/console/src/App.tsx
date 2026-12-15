@@ -38,6 +38,8 @@ import { holdsOverride, stockWritable, workingFacility } from './stock.ts';
 import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
 import { FailureNotice, Loading, Notice } from './screens/ui.tsx';
+import mark from './assets/brand/mark.svg';
+import markDark from './assets/brand/mark-dark.svg';
 
 /**
  * The console: sign-in, then the shell — menu, facility, language — around the screen
@@ -317,7 +319,13 @@ export function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <strong className="brand">{t(lang, 'app_title')}</strong>
+        <strong className="brand">
+          <picture>
+            <source srcSet={markDark} media="(prefers-color-scheme: dark)" />
+            <img src={mark} alt="" width={34} height={35} />
+          </picture>
+          {t(lang, 'app_title')}
+        </strong>
         <label className="facility">
           <span>{t(lang, 'facility')}</span>
           <select

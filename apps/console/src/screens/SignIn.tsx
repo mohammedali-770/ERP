@@ -4,6 +4,7 @@ import { formatDateTime, latinDigits } from '../format.ts';
 import { t, type Lang } from '../i18n.ts';
 import { signInMessage } from '../messages.ts';
 import { FailureNotice, Field, Notice } from './ui.tsx';
+import logoOnPlum from '../assets/brand/logo-on-plum.svg';
 
 /**
  * Employee number and PIN, as the warehouse system signed people in. Every attempt is
@@ -46,12 +47,21 @@ export function SignIn({ api, lang, notice, onSignedIn, onToggleLang }: {
 
   return (
     <main className="signin">
+      <section className="signin-brand">
+        <img className="logo" src={logoOnPlum} alt={t(lang, 'company_name')} width={120} height={183} />
+        <div className="tagline">
+          <h1>{t(lang, 'signin_tagline')}</h1>
+          <p>{t(lang, 'signin_tagline_detail')}</p>
+        </div>
+      </section>
+      <div className="signin-main">
       <div className="signin-card">
-        <button type="button" className="link lang-toggle" onClick={onToggleLang}>{t(lang, 'language')}</button>
-        <h1>{t(lang, 'app_title')}</h1>
-        <p className="muted">{t(lang, 'company_name')}</p>
+        <div className="signin-head">
+          <span className="eyebrow">{t(lang, 'app_title')}</span>
+          <button type="button" className="lang-toggle" onClick={onToggleLang}>{t(lang, 'language')}</button>
+        </div>
         <h2>{t(lang, 'signin_welcome')}</h2>
-        <p>{t(lang, 'signin_hint')}</p>
+        <p className="muted">{t(lang, 'signin_hint')}</p>
         {notice ? <Notice tone="info" text={notice} /> : null}
         {message ? <Notice tone="error" text={message} /> : null}
         {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
@@ -85,6 +95,7 @@ export function SignIn({ api, lang, notice, onSignedIn, onToggleLang }: {
             {busy ? t(lang, 'signing_in') : t(lang, 'sign_in')}
           </button>
         </form>
+      </div>
       </div>
     </main>
   );
