@@ -12,6 +12,7 @@ import type { NotificationsDb } from '../notifications-db.ts';
 import type { StockAlertsDb } from '../stock-alerts-db.ts';
 import type { PurchaseOrdersDb } from '../purchase-orders-db.ts';
 import type { OrderingSetupDb } from '../ordering-setup-db.ts';
+import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import { notUsed } from './not-used.ts';
 import type { FacilitiesDb } from '../facilities-db.ts';
 
@@ -72,6 +73,11 @@ const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
   parLevels: true, parLevelHistory: true, setReplenishmentSource: true, clearReplenishmentSource: true,
   setOrderCutoff: true, clearOrderCutoff: true, setParLevel: true, clearParLevel: true,
 });
+const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
+  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, placeBranchOrder: true, changeBranchOrder: true,
+  approveBranchOrder: true, rejectBranchOrder: true, cancelBranchOrder: true, dispatchBranchOrder: true,
+  receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true,
+});
 
 /** A suppliers database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<SuppliersDb> = {}): Db & { calls: Call[] } {
@@ -103,6 +109,7 @@ function fakeDb(person: string | null, override: Partial<SuppliersDb> = {}): Db 
     ...stockAlertsNotUsed,
     ...purchaseOrdersNotUsed,
     ...orderingSetupNotUsed,
+    ...branchOrdersNotUsed,
     listSuppliers: record('listSuppliers'),
     getSupplier: record('getSupplier'),
     supplierHistory: record('supplierHistory'),

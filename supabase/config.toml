@@ -115,3 +115,7 @@ import_map = "./functions/deno.json"
 [functions.ordering-setup]
 verify_jwt = false
 import_map = "./functions/deno.json"
+
+[functions.branch-orders]
+verify_jwt = false
+import_map = "./functions/deno.json"

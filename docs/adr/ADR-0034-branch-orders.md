@@ -230,3 +230,63 @@ and approve. The seed grants:
     - a cancellation racing a dispatch;
     - two orders numbered at once;
     - a change racing its item's source moving away.
+
+## Addendum — 2026-12-15: the data layer (module 10, step 2)
+
+0026's nine write routes and three reads are reachable over HTTP through one edge function,
+`branch-orders` (`supabase/functions/_shared/branch-orders.ts`), built as `purchase-orders`
+is (ADR-0032's step 2 addendum). Nothing about the routes changed.
+
+- **The routes:**
+  - `GET /` lists orders newest first, asked at the query's `facility_id`: a branch, a
+    supplier, or the organisation without one. `state` narrows it. A full page of 100, or
+    of `limit`, 1 to 500, answers `next_before`, a `seq` as decimal text.
+  - `GET /{branch_order_id}` reads one order whole; `GET /catalogue` reads the order form,
+    `branch_id` and `supplier_id` in the query.
+  - `POST /` places an order: `decision_id`, `branch_order_id`, `facility_id`, `branch_id`,
+    `supplier_id`, `lines`, `note` and `position`.
+  - `POST /{branch_order_id}/change`, `/approve`, `/reject`, `/cancel`, `/dispatch`,
+    `/receive`, `/dispatch/reverse` and `/receipt/reverse` decide about an order. Each
+    states `decision_id` and `facility_id`. A change and an approval also state
+    `expected_decision_id` and `lines`, a receipt its `lines`. A rejection, a cancellation
+    and both reversals state a `note`. A dispatch and both reversals may state an
+    `override_reason`.
+- **The decision and the order are the path.** No body names a kind or a state, and an
+  order named in a body is ignored.
+- **The actor is the session's,** through `withSession` (ADR-0025). A Node control test
+  forges it in every way a body or header could, on all nine writes.
+- **The edge checks shape, the database checks rules.** Three shape rules are this module's
+  own:
+  - **A write states where it acts from.** `facility_id` is always present: a facility, or
+    null for someone acting for the organisation. Absent or empty is a 400. Read as the
+    organisation, it would skip the position for an administrator, or ask a worker's
+    permission where they hold none.
+  - **A position is stated whole** on the four writes a branch makes: place, change,
+    cancel and receive. `position` is always present: null, or `latitude`, `longitude`
+    and `accuracy_m`, each decimal text. A number is a 400, so nothing passes through a
+    float, as for an area (ADR-0028's step 2 addendum). Nothing of it is kept (B6).
+  - **A line carries on only what it is.** An order line keeps only its pack and its
+    quantity as decimal text, and a receipt line its `line_no`, `short_quantity` and
+    `damaged_quantity`. Anything else is dropped, since 0026 refuses a line that names
+    more. No line names a price: 0026 takes the one in force when the order was placed.
+    An approval's `lines` is null to approve the order as it stands (B7).
+- **A retry is answered on the order's log.** Every write's retry is 409
+  `already_recorded` on `branch_order_decision_pkey`, a dispatch's and a receipt's
+  included: 0026 asks its own log before the stock one. `branch_order_stale` is a 409
+  `stale`. The console confirms a retry through the order's decisions.
+- **Documents and forms.** A placement, a change, an approval and a receipt carry up to
+  200 lines, within 64 KiB, as module 8's. The rest are forms, within 8 KiB.
+
+**Verified:**
+- Node tests (`supabase/functions/_shared/test/branch-orders.test.ts`, 15 tests) cover the
+  actor, every route's arguments, the paths that are not routes, and every shape refusal,
+  with a control for each rule.
+- The Deno test (`supabase/functions/_deno/test/branch-orders.test.ts`) runs every route
+  as `erp_edge`, rolled back. It covers:
+  - placing from inside the area, and refusals for no position and for one 2 km away;
+  - a change and an approval against their stamps;
+  - a dispatch that moves 40 kg out of WH-001, refused by the stock route;
+  - a receipt that returns the short half carton and not the damaged one;
+  - both reversals;
+  - a cancellation and a rejection;
+  - the reads by side.

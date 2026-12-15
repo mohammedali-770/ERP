@@ -11,6 +11,7 @@ import type { NotificationsDb } from '../notifications-db.ts';
 import type { StockAlertsDb } from '../stock-alerts-db.ts';
 import type { PurchaseOrderRow, PurchaseOrdersDb } from '../purchase-orders-db.ts';
 import type { OrderingSetupDb } from '../ordering-setup-db.ts';
+import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import { purchaseOrders } from '../purchase-orders.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
@@ -67,6 +68,11 @@ const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
   parLevels: true, parLevelHistory: true, setReplenishmentSource: true, clearReplenishmentSource: true,
   setOrderCutoff: true, clearOrderCutoff: true, setParLevel: true, clearParLevel: true,
 });
+const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
+  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, placeBranchOrder: true, changeBranchOrder: true,
+  approveBranchOrder: true, rejectBranchOrder: true, cancelBranchOrder: true, dispatchBranchOrder: true,
+  receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true,
+});
 
 const METHODS: readonly (keyof PurchaseOrdersDb)[] = [
   'purchaseOrders', 'getPurchaseOrder', 'purchaseLimitHistory', 'raisePurchaseOrder', 'decidePurchaseOrder',
@@ -101,6 +107,7 @@ function fakeDb(person: string | null, override: Partial<PurchaseOrdersDb> = {})
     ...notificationsNotUsed,
     ...stockAlertsNotUsed,
     ...orderingSetupNotUsed,
+    ...branchOrdersNotUsed,
     ...Object.fromEntries(METHODS.map((m) => [m, record(m)])) as unknown as PurchaseOrdersDb,
   };
 }
