@@ -243,6 +243,8 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   branch_order_receipt_quantity_is_exact: 'rule_bo_receipt_quantity',
   branch_order_stale: 'rule_bo_stale',
   stock_dispatch_reversed_through_its_order: 'rule_stock_dispatch_through_order',
+  // 0028's, when a production batch's stock is reversed from the stock screen.
+  stock_production_reversed_through_its_batch: 'rule_stock_production_through_batch',
   // 0027's, for branch order reports.
   branch_order_report_period: 'rule_bor_period',
   branch_order_report_scope: 'rule_bor_scope',

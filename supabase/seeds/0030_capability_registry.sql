@@ -1,6 +1,6 @@
 -- Synthetic capability registry. SEC-012: no production data, masked or otherwise.
 --
--- Three capabilities here and two protected ones from 0011, covering every state the
+-- Two capabilities here and two protected ones from 0011, covering every state the
 -- registry has, because a seed that only exercises the happy one leaves the
 -- interesting paths untested: a protected capability that cannot be closed, a
 -- dependency edge that blocks a close, a capability that was never built, and one
@@ -10,7 +10,8 @@
 -- platform.identity_admin, because a real database needs both before anyone can
 -- decide anything, and a seed does not run there. inventory.stock moved the same way
 -- when module 5 built it (0020): this file keeps only its decision, as it does for
--- every module's.
+-- every module's. factory.production moved too when module 13 built it (0028): it is still
+-- the capability the dependency fixtures below collide with, and still pilot.
 --
 -- Every decision below is taken by the seeded administrator, …0900 (0015). They
 -- named …0901 until 0011 gave actor_id a referent — and …0901 is a cashier, so the
@@ -25,17 +26,13 @@
 -- A default now() here would make two builds differ and fail db:check.
 
 insert into erp.capability (capability_key, name_en, name_ar, requirement_refs, protected, created_at) values
-  ('factory.production',        'Production',               'الإنتاج',
-   array['MFG-004','MFG-005'],  false, timestamptz '2026-09-20 00:00:00+00'),
   ('hr.payroll',                'Payroll',                  'الرواتب',
    array['HR-001'],             false, timestamptz '2026-09-20 00:00:00+00'),
   ('finance.month_close',       'Month close',              'إقفال الشهر',
    array['FIN-007'],            false, timestamptz '2026-09-20 00:00:00+00');
 
--- CAP-P07. Production consumes stock, so stock cannot be closed while production
--- is open. This edge is what the dependency test collides with.
-insert into erp.capability_depends_on (capability_key, depends_on_key) values
-  ('factory.production', 'inventory.stock');
+-- CAP-P07. Production consumes stock, so stock cannot be closed while production is open:
+-- 0028 registers that edge, and it is what the dependency tests collide with.
 
 -- The decisions. hr.payroll deliberately has NONE: CAP-P02 says a capability with
 -- no recorded state resolves to hidden, and the only way to seed that is to record

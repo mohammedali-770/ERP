@@ -129,9 +129,17 @@ that PR.
   edge function (the fourteenth), merged as PR #84. Step 3, the console page (by item or by
   branch, a month or chosen days, a CSV of what is shown), merged as PR #85. Step 5, the
   staff testing pack (`docs/lab/uat/branch-order-reports.md` and its Arabic copy, run by
-  the accountant with the warehouse manager), is on
-  `claude/module-12-branch-order-reports-uat`, by PR. Step 6, the switch-on, waits on the
+  the accountant with the warehouse manager), merged as PR #86. Step 6, the switch-on, waits on the
   pack being signed and on the owner's answers to its questions A to G.
+- **Module 13, recipes and production, is under way (2026-12-15).** The owner decided P1 to
+  P4 that day ([ADR-0036](docs/adr/ADR-0036-recipes-and-production.md)): a recipe is a
+  version, fixed once set and never backdated; recipes nest and never loop; a batch states
+  what it used against what its recipe expected, both kept; batches are recorded, not
+  ordered. Step 1, the database layer (migration `20261215000300_recipes_and_production.sql`,
+  `factory.production` registered there rather than in seed `0030`, seed `0088_recipes.sql`,
+  pgTAP 220), is on `claude/module-13-recipes-production`, by PR. A batch is a stock
+  decision of kind `production`, so the console's stock kinds gained it. Steps 2, 3 and 5,
+  the edge function, the screens and the staff testing pack, follow.
 - **The UAT packs are run by real staff, not by agents.** All 20 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
@@ -459,6 +467,7 @@ This is what the owner has accepted and expects.
    after a big change.
 5. Then, one feature at a time and only as the owner directs. Ask first which branch the
    next step goes on (§0, rule 6). Then:
+   - module 13's steps 2, 3 and 5, after step 1's PR merges;
    - module 12's switch-on, once its pack is signed;
    - module 10's bell producers, once the owner words them (ADR-0034, question 4);
    - the remaining sweep items in §5. Row 8 is now unblocked, since #69 has merged; rows

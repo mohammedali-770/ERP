@@ -682,6 +682,40 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'recipe-and-production-guard-triggers-exist',
+    title: 'erp.recipe and erp.production_batch carry their guards, and a version\'s and a batch\'s lines refuse every change',
+    because:
+      'I-7, I-8, B-11, ADR-0036: a recipe version is fixed once set and withdrawn only before its moment, ' +
+      'a batch is fixed as recorded and reversed at most once, and their lines are written once — only ' +
+      'because 0028\'s triggers say so, binding the owner too. The logs are covered by ' +
+      'every-decision-log-is-append-only; these four tables are not logs by name, so they are named here. ' +
+      'A consistent seed passes with any of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.recipe'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.recipe_is_fixed()'::regprocedure),
+                  ('erp.recipe'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.recipe_is_fixed()'::regprocedure),
+                  ('erp.recipe_line'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.recipe_record_is_fixed()'::regprocedure),
+                  ('erp.recipe_line'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.recipe_record_is_fixed()'::regprocedure),
+                  ('erp.production_batch'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.production_batch_is_fixed()'::regprocedure),
+                  ('erp.production_batch'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.production_batch_is_fixed()'::regprocedure),
+                  ('erp.production_batch_line'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.recipe_record_is_fixed()'::regprocedure),
+                  ('erp.production_batch_line'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.recipe_record_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'every-runtime-definer-route-is-gated',
     title: 'every SECURITY DEFINER function the runtime may call contains a call to erp.assert_permitted()',
     because:
@@ -907,7 +941,7 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           union all
           select 'reversal ' || d.decision_id || ' reverses a ' || t.kind
           from erp.stock_decision d join erp.stock_decision t on t.decision_id = d.reverses_decision_id
-          where t.kind not in ('adjustment', 'waste', 'damage', 'expiry', 'receipt', 'dispatch', 'return')
+          where t.kind not in ('adjustment', 'waste', 'damage', 'expiry', 'receipt', 'dispatch', 'return', 'production')
           union all
           select 'reversal ' || d.decision_id || ' does not mirror ' || d.reverses_decision_id || ' whole'
           from erp.stock_decision d
@@ -1347,6 +1381,189 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           left join erp.stock_decision s on s.decision_id = d.stock_decision_id
           where (t.stock_decision_id is null) <> (d.stock_decision_id is null)
              or s.reverses_decision_id is distinct from t.stock_decision_id`,
+  },
+  {
+    id: 'recipes-match-their-decisions',
+    title: 'every recipe version equals the latest decision about it, none was backdated or withdrawn in effect, and none contains itself',
+    because:
+      'I-8, ADR-0036 P1 and P2: each version must EQUAL its stamp, with no later decision about it, and ' +
+      'every decision must name a real version of the same item. A version takes effect no earlier than ' +
+      'the decision that set it and is withdrawn only before its moment, so "what was the recipe on the ' +
+      '3rd" cannot change after the 3rd, and a batch keeps the version it was made by. Every version has ' +
+      'lines, each a raw ingredient, a semi-finished item or packaging of the brand of the item it makes, ' +
+      'never that item; and no version not withdrawn uses, through any chain of versions not withdrawn, ' +
+      'the item it makes (MFG-003). Asked again after the probes, where versions are set and withdrawn.',
+    sql: `select 'recipe ' || r.recipe_id || ' does not equal its latest decision' as violation
+          from erp.recipe r
+          left join erp.recipe_decision d on d.decision_id = r.as_of_decision_id
+          where d.decision_id is null
+             or (d.recipe_id, d.item_id, d.yield_unit_id, d.unit_key, d.factor, d.yield_quantity, d.yield_base,
+                 d.effective_from, d.status)
+                is distinct from
+                (r.recipe_id, r.item_id, r.yield_unit_id, r.unit_key, r.factor, r.yield_quantity, r.yield_base,
+                 r.effective_from, r.status)
+             or exists (select 1 from erp.recipe_decision l where l.recipe_id = r.recipe_id and l.seq > d.seq)
+          union all
+          select 'decision ' || d.decision_id || ' names no version of its item'
+          from erp.recipe_decision d
+          where not exists (select 1 from erp.recipe r where r.recipe_id = d.recipe_id and r.item_id = d.item_id)
+          union all
+          select 'recipe ' || f.recipe_id || ': its first decision is not its one recipe_set'
+          from (select d.recipe_id,
+                       (array_agg(d.kind order by d.seq))[1] as first_kind,
+                       count(*) filter (where d.kind = 'recipe_set') as sets,
+                       count(distinct (d.item_id, d.yield_unit_id, d.unit_key, d.factor, d.yield_quantity, d.yield_base,
+                                       d.effective_from)) as shapes
+                from erp.recipe_decision d group by d.recipe_id) f
+          where f.first_kind <> 'recipe_set' or f.sets <> 1 or f.shapes <> 1
+          union all
+          select 'decision ' || d.decision_id || ' set a recipe before it was decided'
+          from erp.recipe_decision d
+          where d.kind = 'recipe_set' and d.effective_from < d.decided_at
+          union all
+          select 'decision ' || d.decision_id || ' withdrew a recipe already in effect'
+          from erp.recipe_decision d
+          where d.kind = 'recipe_withdrawn' and d.effective_from <= d.decided_at
+          union all
+          select 'recipe ' || r.recipe_id || ' has no lines'
+          from erp.recipe r
+          where not exists (select 1 from erp.recipe_line l where l.recipe_id = r.recipe_id)
+          union all
+          select 'recipe ' || r.recipe_id || ' line ' || l.line_no || ' is not an ingredient of its brand'
+          from erp.recipe r
+          join erp.item o on o.item_id = r.item_id
+          join erp.recipe_line l on l.recipe_id = r.recipe_id
+          join erp.item i on i.item_id = l.item_id
+          where o.item_kind not in ('semi_finished', 'finished_product')
+             or i.item_kind not in ('raw_ingredient', 'semi_finished', 'packaging')
+             or i.brand_id <> o.brand_id or l.item_id = r.item_id
+          union all
+          select 'decision ' || d.decision_id || ' was decided at ' || f.code || ', not a factory of its item''s brand'
+          from erp.recipe_decision d
+          join erp.facility f on f.facility_id = d.facility_id
+          join erp.operating_unit ou on ou.operating_unit_id = f.operating_unit_id
+          join erp.item i on i.item_id = d.item_id
+          where f.facility_type <> 'factory' or ou.brand_id <> i.brand_id
+          union all
+          (with recursive uses (origin, item_id, path) as (
+             select r.item_id, l.item_id, array[r.item_id, l.item_id]
+               from erp.recipe r join erp.recipe_line l on l.recipe_id = r.recipe_id
+              where r.status = 'active'
+             union
+             select u.origin, l.item_id, u.path || l.item_id
+               from uses u
+               join erp.recipe r on r.item_id = u.item_id and r.status = 'active'
+               join erp.recipe_line l on l.recipe_id = r.recipe_id
+              where not (l.item_id = any (u.path[2:]))
+           )
+           select distinct 'item ' || u.origin || ' is made, in the end, from itself'
+           from uses u where u.item_id = u.origin)`,
+  },
+  {
+    id: 'production-matches-its-decisions',
+    title: 'every batch is its recording, made by the version in force then, and moved stock line for line',
+    because:
+      'I-8, ADR-0036 P1 and P3: a batch\'s facts must EQUAL its recording and its state and stamp its ' +
+      'latest decision; it was made at a factory of its item\'s brand, by the version of its recipe in ' +
+      'force at its moment, at the moment and on the business day of its stock decision. Every item that ' +
+      'version names is stated, and each line\'s expected figure is that version scaled to what was made. ' +
+      'Its stock decision takes out exactly what was used — every line above nothing, in its pack — and ' +
+      'puts in what was made, last; a reversal posts the stock reversal of the recording. No production ' +
+      'is a stock decision without its batch, so 0020\'s route can never take one back unseen. Module 16 ' +
+      'will cost what a batch used, so a line that drifted from its stock would be a cost nobody incurred. ' +
+      'Asked again after the probes.',
+    sql: `select 'batch ' || b.batch_id || ' does not equal its recording' as violation
+          from erp.production_batch b
+          join erp.production_decision p on p.decision_id = b.recorded_decision_id
+          join erp.stock_decision s on s.decision_id = p.stock_decision_id
+          where (p.kind, p.batch_id, p.facility_id, p.item_unit_id, p.item_id, p.unit_key, p.factor, p.quantity,
+                 p.base_quantity, p.recipe_id, p.produced_at, p.business_date, p.actor_id)
+                is distinct from
+                ('batch_recorded', b.batch_id, b.facility_id, b.item_unit_id, b.item_id, b.unit_key, b.factor, b.quantity,
+                 b.base_quantity, b.recipe_id, b.produced_at, b.business_date, b.recorded_by)
+             or (s.occurred_at, s.business_date) is distinct from (b.produced_at, b.business_date)
+          union all
+          select 'batch ' || b.batch_id || ' is not in the state of its latest decision'
+          from erp.production_batch b
+          join erp.production_decision d on d.decision_id = b.as_of_decision_id
+          where d.state <> b.state
+             or exists (select 1 from erp.production_decision l where l.batch_id = b.batch_id and l.seq > d.seq)
+          union all
+          select 'decision ' || d.decision_id || ' is about no batch at its facility'
+          from erp.production_decision d
+          where not exists (select 1 from erp.production_batch b
+                             where b.batch_id = d.batch_id and b.facility_id = d.facility_id)
+          union all
+          select 'batch ' || b.batch_id || ' was not made at a factory of its item''s brand'
+          from erp.production_batch b
+          join erp.facility f on f.facility_id = b.facility_id
+          join erp.operating_unit ou on ou.operating_unit_id = f.operating_unit_id
+          join erp.item i on i.item_id = b.item_id
+          where f.facility_type <> 'factory' or ou.brand_id <> i.brand_id
+             or i.item_kind not in ('semi_finished', 'finished_product')
+          union all
+          select 'batch ' || b.batch_id || ' was not made by the version in force at its moment'
+          from erp.production_batch b
+          where b.recipe_id is distinct from (erp.recipe_in_force(b.item_id, b.produced_at)).recipe_id
+          union all
+          select 'batch ' || b.batch_id || ' does not state ' || l.item_id || ', or did not expect what its recipe says'
+          from erp.production_batch b
+          join erp.recipe_expected(b.recipe_id, b.base_quantity) l on true
+          left join erp.production_batch_line x on x.batch_id = b.batch_id and x.item_id = l.item_id
+          where x.expected_base_quantity is distinct from l.expected_base
+          union all
+          select 'batch ' || b.batch_id || ' line ' || x.line_no || ' expects what its recipe does not name'
+          from erp.production_batch b
+          join erp.production_batch_line x on x.batch_id = b.batch_id
+          where x.expected_base_quantity <> 0
+            and not exists (select 1 from erp.recipe_line l where l.recipe_id = b.recipe_id and l.item_id = x.item_id)
+          union all
+          select 'batch ' || b.batch_id || ' line ' || x.line_no || ' used nothing its recipe does not name'
+          from erp.production_batch b
+          join erp.production_batch_line x on x.batch_id = b.batch_id
+          where x.quantity = 0
+            and not exists (select 1 from erp.recipe_line l where l.recipe_id = b.recipe_id and l.item_id = x.item_id)
+          union all
+          select 'batch ' || b.batch_id || ' line ' || x.line_no || ' is not an ingredient of its brand'
+          from erp.production_batch b
+          join erp.production_batch_line x on x.batch_id = b.batch_id
+          join erp.item o on o.item_id = b.item_id
+          join erp.item i on i.item_id = x.item_id
+          where i.item_kind not in ('raw_ingredient', 'semi_finished', 'packaging')
+             or i.brand_id <> o.brand_id or x.item_id = b.item_id
+          union all
+          select 'stock decision ' || s.decision_id || ' is a production with no batch'
+          from erp.stock_decision s
+          where s.kind = 'production'
+            and not exists (select 1 from erp.production_decision d where d.stock_decision_id = s.decision_id)
+          union all
+          select 'batch ' || b.batch_id || ' did not move its stock line for line'
+          from erp.production_batch b
+          where exists (
+              (select (row_number() over (order by x.line_no))::integer, x.item_unit_id, x.quantity, 'out'::text
+                 from erp.production_batch_line x
+                where x.batch_id = b.batch_id and x.quantity > 0
+               union all
+               select (select count(*) + 1 from erp.production_batch_line x where x.batch_id = b.batch_id and x.quantity > 0)::integer,
+                      b.item_unit_id, b.quantity, 'in'::text
+               except
+               select e.line_no, e.item_unit_id, e.quantity, e.direction from erp.stock_ledger e
+                where e.decision_id = b.recorded_decision_id)
+              union all
+              (select e.line_no, e.item_unit_id, e.quantity, e.direction from erp.stock_ledger e
+                where e.decision_id = b.recorded_decision_id
+               except
+               (select (row_number() over (order by x.line_no))::integer, x.item_unit_id, x.quantity, 'out'::text
+                  from erp.production_batch_line x
+                 where x.batch_id = b.batch_id and x.quantity > 0
+                union all
+                select (select count(*) + 1 from erp.production_batch_line x where x.batch_id = b.batch_id and x.quantity > 0)::integer,
+                       b.item_unit_id, b.quantity, 'in'::text)))
+          union all
+          select 'reversal ' || d.decision_id || ' does not reverse the stock of ' || d.reverses_decision_id
+          from erp.production_decision d
+          join erp.stock_decision s on s.decision_id = d.stock_decision_id
+          where d.kind = 'batch_reversed' and s.reverses_decision_id is distinct from d.reverses_decision_id`,
   },
 ];
 

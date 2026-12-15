@@ -38,6 +38,11 @@
 -- 0026's branch_order_decision is the seventeenth. Its order lines and receipt lines are
 -- written once and refuse any update; neither has a column this statement sets.
 --
+-- 0028's recipe_decision and production_decision are the eighteenth and nineteenth. A
+-- version's lines and a batch's lines are written once and refuse any update; neither has a
+-- column this statement sets. erp.recipe and erp.production_batch are projections, frozen as
+-- every one is: their guards fix what a version or a batch is, never its timestamps.
+--
 -- erp.notification (0021) is not a log, but its guard lets a row change only from unread
 -- to read, so it refuses this statement too. The seed holds none (0070).
 
@@ -65,7 +70,8 @@ begin
                             'transfer_price_decision', 'facility_decision', 'stock_decision', 'stock_ledger',
                             'stock_count_log', 'stock_minimum_decision', 'purchase_limit_decision',
                             'purchase_order_decision', 'replenishment_source_decision', 'order_cutoff_decision',
-                            'par_level_decision', 'branch_order_decision', 'notification')
+                            'par_level_decision', 'branch_order_decision', 'recipe_decision', 'production_decision',
+                            'notification')
       and a.attname in ('created_at', 'enrolled_at', 'ingested_at', 'applied_at', 'updated_at')
   loop
     execute format('update erp.%I set %I = $1 where %I is not null', t.relname, t.attname, t.attname)
