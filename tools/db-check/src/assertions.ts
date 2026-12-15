@@ -652,6 +652,36 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'branch-order-guard-triggers-exist',
+    title: 'erp.branch_order carries its guards, and an order\'s lines and receipt lines refuse every change',
+    because:
+      'I-8, B-11, ADR-0034: an order is fixed as placed, its state moves only along its lifecycle and its ' +
+      'lines only while it waits, and its lines and receipt lines are written once — only because 0026\'s ' +
+      'triggers say so, binding the owner too. The log is covered by every-decision-log-is-append-only; ' +
+      'these three tables are not logs by name, so they are named here. A consistent seed passes with any ' +
+      'of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.branch_order'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.branch_order_is_fixed()'::regprocedure),
+                  ('erp.branch_order'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.branch_order_is_fixed()'::regprocedure),
+                  ('erp.branch_order_line'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.branch_order_record_is_fixed()'::regprocedure),
+                  ('erp.branch_order_line'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.branch_order_record_is_fixed()'::regprocedure),
+                  ('erp.branch_order_receipt_line'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.branch_order_record_is_fixed()'::regprocedure),
+                  ('erp.branch_order_receipt_line'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.branch_order_record_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'every-runtime-definer-route-is-gated',
     title: 'every SECURITY DEFINER function the runtime may call contains a call to erp.assert_permitted()',
     because:
@@ -877,7 +907,7 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           union all
           select 'reversal ' || d.decision_id || ' reverses a ' || t.kind
           from erp.stock_decision d join erp.stock_decision t on t.decision_id = d.reverses_decision_id
-          where t.kind not in ('adjustment', 'waste', 'damage', 'expiry', 'receipt')
+          where t.kind not in ('adjustment', 'waste', 'damage', 'expiry', 'receipt', 'dispatch', 'return')
           union all
           select 'reversal ' || d.decision_id || ' does not mirror ' || d.reverses_decision_id || ' whole'
           from erp.stock_decision d
@@ -1162,6 +1192,161 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           join erp.operating_unit ou on ou.operating_unit_id = f.operating_unit_id
           join erp.item i on i.item_id = d.item_id
           where f.facility_type <> 'branch' or ou.brand_id is distinct from i.brand_id`,
+  },
+  {
+    id: 'branch-orders-match-their-decisions',
+    title: 'every branch order is what its placement recorded, in the state its latest decision put in force, moved by its lifecycle',
+    because:
+      'I-8, ADR-0034: an order\'s facts must EQUAL its placement — its two sides, number, day, the day it ' +
+      'is for and the cut-off that dated it — and its state and stamp its latest decision, its lines its ' +
+      'latest placement, change or approval. Its number is its supplier\'s code and business day, the date ' +
+      'it was placed there; the day it is for is erp.order_day_for() under the cut-off it names, which was ' +
+      'that supplier\'s. Every line is an item of the branch\'s brand, priced as its pack was when the ' +
+      'order was placed (ADR-0027 §8), and every decision is about an order between the same two ' +
+      'facilities. The log moves only along the lifecycle, as the projection\'s guard does, and its lines ' +
+      'change only while the order waits (B3, B7). Module 16 will charge a branch from these lines, so one ' +
+      'that drifted from its record would be a charge nobody agreed. Asked again after the probes.',
+    sql: `select 'order ' || o.number || ' does not equal its placement' as violation
+          from erp.branch_order o
+          join erp.branch_order_decision p on p.decision_id = o.placed_decision_id
+          where (p.kind, p.branch_order_id, p.branch_id, p.supplier_id, p.number, p.business_date, p.day_seq,
+                 p.for_date, p.cutoff_decision_id, p.placed_at, p.actor_id)
+                is distinct from
+                ('order_placed', o.branch_order_id, o.branch_id, o.supplier_id, o.number, o.business_date, o.day_seq,
+                 o.for_date, o.cutoff_decision_id, o.placed_at, o.placed_by)
+          union all
+          select 'order ' || o.number || ' is not in the state of its latest decision'
+          from erp.branch_order o
+          join erp.branch_order_decision d on d.decision_id = o.as_of_decision_id
+          where d.state <> o.state
+             or exists (select 1 from erp.branch_order_decision l
+                         where l.branch_order_id = o.branch_order_id and l.seq > d.seq)
+          union all
+          select 'order ' || o.number || '''s lines are not its latest placement, change or approval'
+          from erp.branch_order o
+          where o.lines_decision_id is distinct from
+                (select l.decision_id from erp.branch_order_decision l
+                  where l.branch_order_id = o.branch_order_id
+                    and l.kind in ('order_placed', 'order_changed', 'order_approved')
+                  order by l.seq desc limit 1)
+          union all
+          select 'decision ' || d.decision_id || ' is about no order between its facilities'
+          from erp.branch_order_decision d
+          where not exists (select 1 from erp.branch_order o
+                             where o.branch_order_id = d.branch_order_id
+                               and o.branch_id = d.branch_id and o.supplier_id = d.supplier_id)
+          union all
+          select 'order ' || o.number || ' is not from a branch to a warehouse or factory of its brand'
+          from erp.branch_order o
+          join erp.facility b on b.facility_id = o.branch_id
+          join erp.operating_unit bu on bu.operating_unit_id = b.operating_unit_id
+          join erp.facility s on s.facility_id = o.supplier_id
+          join erp.operating_unit su on su.operating_unit_id = s.operating_unit_id
+          where b.facility_type <> 'branch' or s.facility_type not in ('warehouse', 'factory')
+             or bu.brand_id <> su.brand_id
+          union all
+          select 'order ' || o.number || ' is not numbered, or not dated, by its supplier''s day and cut-off'
+          from erp.branch_order o
+          join erp.facility s on s.facility_id = o.supplier_id
+          left join erp.order_cutoff_decision c on c.decision_id = o.cutoff_decision_id
+          where o.business_date <> (o.placed_at at time zone s.tz_name)::date
+             or o.number <> s.code || '-BO-' || to_char(o.business_date, 'YYYYMMDD') || '-'
+                             || lpad(o.day_seq::text, greatest(4, length(o.day_seq::text)), '0')
+             or (c.decision_id is not null and c.facility_id <> o.supplier_id)
+             or o.for_date <> erp.order_day_for(o.placed_at, s.tz_name, c.cutoff)
+          union all
+          select 'order ' || o.number || ' line ' || l.line_no || ' of ' || l.decision_id
+                 || ' is not an item of its branch''s brand at the price in force when it was placed'
+          from erp.branch_order o
+          join erp.branch_order_line l on l.branch_order_id = o.branch_order_id
+          join erp.item i on i.item_id = l.item_id
+          join erp.facility b on b.facility_id = o.branch_id
+          join erp.operating_unit bu on bu.operating_unit_id = b.operating_unit_id
+          where i.brand_id <> bu.brand_id
+             or l.price_minor is distinct from (erp.transfer_price_in_force(l.item_unit_id, o.placed_at)).price_minor
+          union all
+          select 'order ' || o.number || ' went from ' || coalesce(p.state, 'nothing') || ' to ' || d.state
+                 || ' by ' || d.kind
+          from erp.branch_order o
+          join erp.branch_order_decision d on d.branch_order_id = o.branch_order_id and d.kind <> 'order_placed'
+          left join lateral (select x.state from erp.branch_order_decision x
+                              where x.branch_order_id = d.branch_order_id and x.seq < d.seq
+                              order by x.seq desc limit 1) p on true
+          where (p.state, d.kind) is distinct from (case d.kind
+                   when 'order_changed' then 'pending' when 'order_approved' then 'pending'
+                   when 'order_rejected' then 'pending' when 'order_dispatched' then 'approved'
+                   when 'dispatch_reversed' then 'dispatched' when 'order_received' then 'dispatched'
+                   when 'receipt_reversed' then 'received' else p.state end, d.kind)
+             or (d.kind = 'order_cancelled' and p.state not in ('pending', 'approved'))
+          union all
+          select 'reversal ' || d.decision_id || ' does not reverse the ' || d.reverses_kind || ' in force before it'
+          from erp.branch_order_decision d
+          where d.reverses_decision_id is not null
+            and d.reverses_decision_id is distinct from
+                (select x.decision_id from erp.branch_order_decision x
+                  where x.branch_order_id = d.branch_order_id and x.seq < d.seq and x.kind = d.reverses_kind
+                  order by x.seq desc limit 1)`,
+  },
+  {
+    id: 'branch-order-stock-matches-its-decisions',
+    title: 'every dispatch sends its approval line for ledger line, every return puts back what was short, and every reversal undoes its own',
+    because:
+      'ADR-0034 B1–B3: what a branch order moved is a stock decision under the order decision\'s own id, ' +
+      'at the supplier, bound by key to its kind; these are the rules no key can state. A dispatch posts ' +
+      'every line of the approval in force, in its order, pack and quantity, out; a receipt posts back, ' +
+      'in, exactly what it found short, and nothing when nothing was; a reversal of either posts the ' +
+      'stock reversal of the decision it reverses. No dispatch or return is a stock decision without its ' +
+      'order, so 0020\'s route can never take one back unseen. Asked again after the probes, where ' +
+      'orders are sent, received and reversed.',
+    sql: `select 'stock decision ' || s.decision_id || ' is a ' || s.kind || ' with no branch order' as violation
+          from erp.stock_decision s
+          where s.kind in ('dispatch', 'return')
+            and not exists (select 1 from erp.branch_order_decision d where d.stock_decision_id = s.decision_id)
+          union all
+          select 'dispatch ' || d.decision_id || ' does not send the lines of ' || o.number
+          from erp.branch_order_decision d
+          join erp.branch_order o on o.branch_order_id = d.branch_order_id
+          where d.kind = 'order_dispatched'
+            and exists (
+              (select l.line_no, l.item_unit_id, l.quantity, 'out'::text from erp.branch_order_line l
+                where l.decision_id = (select x.decision_id from erp.branch_order_decision x
+                                        where x.branch_order_id = d.branch_order_id and x.seq < d.seq
+                                          and x.kind in ('order_placed', 'order_changed', 'order_approved')
+                                        order by x.seq desc limit 1)
+               except
+               select e.line_no, e.item_unit_id, e.quantity, e.direction from erp.stock_ledger e
+                where e.decision_id = d.stock_decision_id)
+              union all
+              (select e.line_no, e.item_unit_id, e.quantity, e.direction from erp.stock_ledger e
+                where e.decision_id = d.stock_decision_id
+               except
+               select l.line_no, l.item_unit_id, l.quantity, 'out'::text from erp.branch_order_line l
+                where l.decision_id = (select x.decision_id from erp.branch_order_decision x
+                                        where x.branch_order_id = d.branch_order_id and x.seq < d.seq
+                                          and x.kind in ('order_placed', 'order_changed', 'order_approved')
+                                        order by x.seq desc limit 1)))
+          union all
+          select 'receipt ' || d.decision_id || ' of ' || o.number || ' does not state every line sent, once'
+          from erp.branch_order_decision d
+          join erp.branch_order o on o.branch_order_id = d.branch_order_id
+          where d.kind = 'order_received'
+            and (select count(*) from erp.branch_order_receipt_line r where r.decision_id = d.decision_id)
+                <> (select count(*) from erp.branch_order_line l where l.decision_id = o.lines_decision_id)
+          union all
+          select 'receipt ' || d.decision_id || ' returns other than what it found short'
+          from erp.branch_order_decision d
+          where d.kind = 'order_received'
+            and ((d.stock_decision_id is not null)
+                   <> exists (select 1 from erp.branch_order_receipt_line r where r.decision_id = d.decision_id and r.short_quantity > 0)
+                 or (select count(*) from erp.stock_ledger e where e.decision_id = d.decision_id)
+                   <> (select count(*) from erp.branch_order_receipt_line r where r.decision_id = d.decision_id and r.short_quantity > 0))
+          union all
+          select 'reversal ' || d.decision_id || ' does not reverse the stock of ' || d.reverses_decision_id
+          from erp.branch_order_decision d
+          join erp.branch_order_decision t on t.decision_id = d.reverses_decision_id
+          left join erp.stock_decision s on s.decision_id = d.stock_decision_id
+          where (t.stock_decision_id is null) <> (d.stock_decision_id is null)
+             or s.reverses_decision_id is distinct from t.stock_decision_id`,
   },
 ];
 
