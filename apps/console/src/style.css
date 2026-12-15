@@ -6,42 +6,65 @@
  * start), so the same rules lay Arabic out right to left without a second stylesheet.
  */
 
+/*
+ * First Taste's visual identity (the company's identity guide): the main colour #81494c
+ * with its lights and darks, and the brand pattern's gold #f4ac18 as a small accent only,
+ * never behind text it would have to carry. Foda is the guide's English face, held to
+ * Latin by unicode-range so Arabic falls through to Tajawal. The guide's Arabic face,
+ * FS Albert Arabic, is a commercial font: Tajawal stands in until a licence is confirmed.
+ */
+@font-face {
+  font-family: "Foda";
+  src: url("./assets/brand/foda.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+0000-024F, U+2000-206F, U+20AC;
+}
+
 :root {
-  --bg: #f7f6f3;
+  --bg: #fdfdf9;
   --surface: #ffffff;
-  --text: #1c1917;
-  --muted: #6b645c;
-  --line: #e2ded8;
-  --accent: #b4441b;
+  --text: #302122;
+  --muted: #6b5b5c;
+  --line: #ecdfe0;
+  --field-line: #9c8586;
+  --accent: #81494c;
+  --accent-hover: #66393c;
+  --accent-soft: #f6e9ea;
   --accent-text: #ffffff;
+  --gold: #f4ac18;
+  --gold-text: #302122;
   --danger: #a1231f;
   --ok-bg: #e8f4ea;
   --ok-line: #8cc49a;
-  --info-bg: #eef2f7;
-  --info-line: #a9bcd6;
+  --info-bg: #f6e9ea;
+  --info-line: #d9b3b6;
   --error-bg: #fbeceb;
   --error-line: #e3a19d;
-  --radius: 8px;
-  font-family: system-ui, "Segoe UI", Tahoma, "Noto Sans Arabic", "Geeza Pro", sans-serif;
+  --radius: 10px;
+  --display: "Foda", "Tajawal", system-ui, sans-serif;
+  font-family: "Tajawal", system-ui, "Segoe UI", Tahoma, "Noto Sans Arabic", sans-serif;
   color: var(--text);
   background: var(--bg);
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #161412;
-    --surface: #211e1b;
-    --text: #f1eee9;
-    --muted: #a8a097;
-    --line: #3a3530;
-    --accent: #e0703f;
-    --accent-text: #161412;
+    --bg: #1e1415;
+    --surface: #2b1d1e;
+    --text: #f6ecec;
+    --muted: #c2aeaf;
+    --line: #4d2f31;
+    --field-line: #8f6f72;
+    --accent: #df8c92;
+    --accent-hover: #e6a5aa;
+    --accent-soft: #4d2f31;
+    --accent-text: #302122;
     --danger: #ef7b74;
     --ok-bg: #1d3323;
     --ok-line: #3f7a4f;
-    --info-bg: #1e2733;
-    --info-line: #3e5878;
+    --info-bg: #3a2627;
+    --info-line: #66393c;
     --error-bg: #3a1d1b;
     --error-line: #8a3c37;
   }
@@ -49,10 +72,12 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); }
-h1 { font-size: 1.5rem; margin: 0.5rem 0 1rem; }
+h1 { font-family: var(--display); font-weight: 400; font-size: 1.75rem; line-height: 1.2; margin: 0.5rem 0 1rem; }
 h2 { font-size: 1.15rem; margin: 1.5rem 0 0.5rem; }
 h3 { font-size: 1rem; margin: 0 0 0.5rem; }
 a { color: var(--accent); }
+a:hover { color: var(--accent-hover); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 pre { white-space: pre-wrap; margin: 0.25rem 0 0; font-size: 0.85rem; }
 
 button, .button {
@@ -67,7 +92,8 @@ button, .button {
   text-decoration: none;
 }
 button:disabled { opacity: 0.6; cursor: default; }
-.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 700; }
+.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 .danger { border-color: var(--danger); color: var(--danger); }
 .small { padding: 0.2rem 0.6rem; font-size: 0.9rem; }
 .link { border: none; background: none; color: var(--accent); padding: 0.45rem 0.25rem; }
@@ -76,7 +102,7 @@ input, select, textarea {
   font: inherit;
   width: 100%;
   padding: 0.45rem 0.6rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
@@ -85,20 +111,52 @@ input, select, textarea {
 .muted { color: var(--muted); }
 .centered { display: grid; place-items: center; min-height: 60vh; gap: 1rem; padding: 1rem; }
 
-/* sign-in */
-.signin { display: grid; place-items: center; min-height: 100vh; padding: 1rem; }
-.signin-card {
-  width: 100%;
-  max-width: 24rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 1.5rem;
+/* sign-in: the brand panel beside the form; stacked on a narrow screen */
+.signin { display: flex; flex-wrap: wrap; min-height: 100vh; }
+.signin-brand {
+  flex: 1 1 26rem;
   position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2.5rem;
+  padding: 3.5rem 3.5rem 9rem;
+  background: #81494c;
+  color: #ffffff;
 }
-.signin-card h1 { margin-block-end: 0; }
-.signin-card form { display: grid; gap: 0.75rem; margin-block-start: 1rem; }
-.lang-toggle { position: absolute; inset-block-start: 0.75rem; inset-inline-end: 0.75rem; }
+.signin-brand .logo { display: block; width: 7.5rem; height: auto; position: relative; }
+.signin-brand .tagline { position: relative; max-width: 30rem; display: grid; gap: 1rem; }
+.signin-brand .tagline::before { content: ""; width: 2.75rem; height: 4px; border-radius: 2px; background: var(--gold); }
+.signin-brand h1 { margin: 0; font-size: clamp(2rem, 4vw, 2.9rem); line-height: 1.1; color: #ffffff; }
+.signin-brand p { margin: 0; font-size: 1.1rem; color: #f6e9ea; }
+/* The brand pattern (باترن): rounded tiles, solid and outlined, fading in at the foot. */
+.signin-brand::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  height: 7.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Crect x='10' y='10' width='20' height='20' rx='3' transform='rotate(45 20 20)' fill='%2366393c'/%3E%3Crect x='38' y='38' width='18' height='18' rx='3' transform='rotate(45 47 47)' fill='none' stroke='%23a86a6e' stroke-width='2'/%3E%3Crect x='-18' y='38' width='18' height='18' rx='3' transform='rotate(45 -9 47)' fill='none' stroke='%23a86a6e' stroke-width='2'/%3E%3C/svg%3E");
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 60%);
+  mask-image: linear-gradient(to bottom, transparent, #000 60%);
+  pointer-events: none;
+}
+.signin-main { flex: 1 1 24rem; display: grid; place-items: center; padding: 3rem 1.5rem; }
+.signin-card { width: 100%; max-width: 25rem; display: grid; gap: 0.25rem; }
+.signin-card .signin-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.signin-card .eyebrow { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); }
+.signin-card .lang-toggle { background: var(--accent-soft); color: var(--accent); border: 0; border-radius: 999px; padding: 0.45rem 1rem; font-weight: 600; }
+.signin-card h2 { font-family: var(--display); font-weight: 400; font-size: 2rem; margin: 1rem 0 0; }
+.signin-card form { display: grid; gap: 1rem; margin-block-start: 1rem; }
+.signin-card input { padding: 0.7rem 0.85rem; font-size: 1.1rem; }
+.signin-card button[type="submit"] { padding: 0.8rem; font-size: 1.05rem; }
+
+@media (max-width: 720px) {
+  .signin-brand { padding: 2rem 1.5rem 6rem; gap: 1.5rem; }
+  .signin-brand .logo { width: 5rem; }
+  .signin-brand::after { height: 4.5rem; }
+}
 
 /* shell */
 .topbar {
@@ -110,12 +168,13 @@ input, select, textarea {
   background: var(--surface);
   border-block-end: 1px solid var(--line);
 }
-.topbar .brand { margin-inline-end: auto; }
+.topbar .brand { margin-inline-end: auto; display: flex; align-items: center; gap: 0.6rem; font-family: var(--display); font-size: 1.15rem; }
+.topbar .brand img { display: block; width: 2.1rem; height: auto; }
 .topbar .facility { display: flex; align-items: center; gap: 0.5rem; }
 .topbar .facility span { color: var(--muted); font-size: 0.9rem; white-space: nowrap; }
 .topbar .facility select { width: auto; max-width: 16rem; }
 .topbar .bell { position: relative; text-decoration: none; font-size: 1.2rem; line-height: 1; padding: 0.2rem 0.3rem; border-radius: 6px; }
-.topbar .bell[aria-current="page"] { background: var(--bg); }
+.topbar .bell[aria-current="page"] { background: var(--accent-soft); }
 .topbar .bell .badge {
   position: absolute; inset-block-start: -0.35rem; inset-inline-end: -0.5rem;
   min-width: 1.1rem; padding: 0 0.25rem; border-radius: 999px;
@@ -131,7 +190,8 @@ input, select, textarea {
 .menu h2 { font-size: 0.8rem; text-transform: uppercase; color: var(--muted); margin: 1rem 0 0.25rem; }
 .menu ul { list-style: none; margin: 0; padding: 0; }
 .menu a { display: block; padding: 0.3rem 0.5rem; border-radius: 6px; text-decoration: none; color: var(--text); }
-.menu a[aria-current="page"] { background: var(--bg); font-weight: 600; }
+.menu a:hover { background: var(--accent-soft); }
+.menu a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 700; border-inline-start: 4px solid var(--gold); }
 .content { flex: 1; padding: 1rem 1.5rem 3rem; min-width: 0; }
 
 @media (max-width: 720px) {
@@ -216,7 +276,7 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; 
 /* notifications */
 .notifications { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: 0.75rem; }
 .notifications > li { border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem 1rem; background: var(--surface); }
-.notifications > li.unread { border-inline-start: 4px solid var(--accent); }
+.notifications > li.unread { border-inline-start: 4px solid var(--gold); }
 .notification-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
 .notification-items { margin: 0.5rem 0; padding-inline-start: 1.25rem; }
 .pill { font-size: 0.75rem; padding: 0.05rem 0.45rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }

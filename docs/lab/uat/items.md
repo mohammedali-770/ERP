@@ -50,6 +50,7 @@ screens before this pack is run.
 | 1.3 | Type the PIN with Arabic digits (١٢٣…) | Signs in exactly as with 123… |
 | 1.4 | Switch to English and back | Every label changes; nothing typed is lost |
 | 1.5 | Sign out, then press Back in the browser | Back at the sign-in screen, not inside the console |
+| 1.6 | Read the sign-in screen's Arabic headline and the line beneath it aloud | Reads as natural Arabic to the participant; anything that does not is written down word for word (new wording, not carried over from the warehouse) |
 
 ## Part 2 · Finding items
 

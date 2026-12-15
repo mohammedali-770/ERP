@@ -23,6 +23,8 @@ const EN = {
   // sign-in (warehouse wording)
   signin_welcome: 'Welcome back',
   signin_hint: 'Sign in with your employee number and PIN.',
+  signin_tagline: 'One place for the warehouse, the kitchen and every branch.',
+  signin_tagline_detail: 'Items, suppliers, stock, purchase orders and ordering: the company\'s records, kept in one system.',
   employee_number: 'Employee number',
   pin: 'PIN',
   sign_in: 'Sign in',
@@ -760,6 +762,8 @@ const AR: Readonly<Record<Key, string>> = {
 
   signin_welcome: 'أهلاً بعودتك',
   signin_hint: 'سجّل الدخول برقمك الوظيفي ورمزك السري.',
+  signin_tagline: 'مكان واحد للمستودع والمطبخ وكل فرع.',
+  signin_tagline_detail: 'الأصناف والموردون والمخزون وأوامر الشراء والطلبات: سجلات الشركة في نظام واحد.',
   employee_number: 'الرقم الوظيفي',
   pin: 'الرمز السري',
   sign_in: 'تسجيل الدخول',

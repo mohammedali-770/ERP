@@ -55,6 +55,17 @@ What it has today:
   order-up-to level per item, set from the warehouse or factory that supplies the item, or
   organisation-wide; at a branch, only that branch's own, read only.
 
+## Look
+
+First Taste's visual identity, from the company's identity guide: the logo as the guide
+draws it (`src/assets/brand/`, taken from the guide's vector page, only its colours set per
+use), the main colour `#81494c` with the guide's lights and darks, and the brand pattern's
+gold `#f4ac18` as a small accent only: a marker, never a background behind text. English
+headings are in Foda, the guide's English face (free for commercial use; its note is kept
+beside the file). Arabic is in Tajawal, from `@fontsource/tajawal`, until the company
+confirms a licence for the guide's Arabic face, FS Albert Arabic (Q-31). Dark mode follows
+the device, in the guide's darks.
+
 ## Layout
 
 | | |

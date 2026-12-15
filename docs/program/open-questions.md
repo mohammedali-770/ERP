@@ -847,6 +847,31 @@ Related: INV-P05, INV-P07, ADR-0033, CAP-P02.
 
 ---
 
+## Q-31 — Does First Taste hold a licence for FS Albert Arabic?
+
+**Decides:** Owner · **Expected decision:** before the console is shown to staff outside
+the team
+
+Found 2026-12-15 while bringing the console into First Taste's visual identity. The
+identity guide names two typefaces: Foda Display for English and FS Albert Arabic for
+Arabic. Foda came with a note saying it is free for personal and commercial use, and the
+console now carries it. FS Albert Arabic came with a note saying it is not a free font and
+may be used only with a prior licence. A font served from a website is distributed to
+every visitor, so a print licence may not cover it: web use is usually licensed
+separately.
+
+Until this is answered the console sets Arabic in Tajawal (SIL Open Font License, from
+`@fontsource/tajawal`), the face the company's own envelope design already uses.
+
+Options:
+- The company holds a web licence: the font file is added to `apps/console` with the
+  licence recorded beside it, and Tajawal stays as the fallback.
+- It holds a print licence only, or none: Tajawal stays, or a web licence is bought.
+
+Related: PRG-014.
+
+---
+
 ## Q-12 — Who owns each requirement, really?
 
 **Decides:** Product Owner · **Expensive after:** F0 exit gate
