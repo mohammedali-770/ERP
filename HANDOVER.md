@@ -108,15 +108,25 @@ that PR.
   assertions and races), merged as PR #79. Step 2, the `branch-orders` edge function,
   merged as PR #80. Step 3, the screens, merged as PR #81. Step 5, the staff testing
   pack ([`branch-orders`](docs/lab/uat/branch-orders.md), in English and Arabic, with
-  INV-P08 and INV-P09 proposed), is on `claude/module-10-branch-orders-uat`, by PR. It
-  also fixes two things found writing it: the stock screens' labels for 0026's kinds,
-  and a history that called every approval a change. Step 6, the switch-on, waits on the
-  pack being signed. Orders are dated through `erp.order_day()` from module 9.
+  INV-P08 and INV-P09 proposed), merged as PR #82. It also fixed two things found
+  writing it: the stock screens' labels for 0026's kinds, and a history that called every
+  approval a change. Step 6, the switch-on, waits on the pack being signed. Orders are
+  dated through `erp.order_day()` from module 9.
   - **Not built yet: the bell's producers for branch orders.** They wait on the owner's
     wording (ADR-0034, question 4), and need their own migration.
   - **The display font draws Western digits as Arabic-Indic in headings**, even in
     English: an order number in an `h1` reads `WH-٠٠١-BO-…`. Purchase orders already show
     it. The cause is the display font, not a screen, so it belongs with Q-31.
+- **Module 11, branch delivery confirmation, is delivered by module 10's receipt**, and
+  needs nothing of its own ([ADR-0035](docs/adr/ADR-0035-branch-order-reports.md), Context).
+- **Module 12, branch order reports, is under way (2026-12-15).** The owner decided R1 to
+  R4 that day ([ADR-0035](docs/adr/ADR-0035-branch-order-reports.md)): an order counts on
+  the day its standing receipt was made, in the supplier's time zone; sent less short less
+  damaged, at each line's price; a report right of its own (`ordering.branch_order_reports`),
+  never read at a branch; CSV from the screens. Step 1, the database layer (migration
+  `20261215000200_branch_order_reports.sql`, the seed's grants in `0030` and `0035`,
+  pgTAP 210, RPT-P01 proposed), is on `claude/module-12-branch-order-reports-db`, by PR.
+  The data layer, the screens, the pack and the switch-on follow.
 - **The UAT packs are run by real staff, not by agents.** All 19 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
@@ -444,6 +454,8 @@ This is what the owner has accepted and expects.
    after a big change.
 5. Then, one feature at a time and only as the owner directs. Ask first which branch the
    next step goes on (§0, rule 6). Then:
+   - module 12's data layer (a `branch-order-reports` edge function), then its screens
+     with CSV, its pack and its switch-on;
    - module 10's bell producers, once the owner words them (ADR-0034, question 4);
    - the remaining sweep items in §5. Row 8 is now unblocked, since #69 has merged; rows
      6 and 5 come next. Row 21 still needs recording as Q-31;

@@ -64,3 +64,4 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0032](./ADR-0032-purchase-orders.md) | Purchase orders and receipts: one order per receiving facility, approved above a limit by someone else, received through the stock ledger |
 | [ADR-0033](./ADR-0033-ordering-setup.md) | Ordering setup: which facility supplies an item, when it stops taking today's orders, and each branch's par |
 | [ADR-0034](./ADR-0034-branch-orders.md) | Branch orders: what a branch asks its warehouse or factory for, what is sent, and what arrives |
+| [ADR-0035](./ADR-0035-branch-order-reports.md) | Branch order reports: what each branch received, and what it came to |
