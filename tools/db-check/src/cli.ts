@@ -450,7 +450,42 @@ try {
        '1', null, 'db-check retry probe', ${id('000000000908')}, now())`, 'par_level_decision_pkey'],
     ['clear_par_level', (d) => `select erp.clear_par_level(${d}, ${id('000000000403')}, ${id('000000000401')}, ${id('000000004103')},
        ${id('000000006223')}, 'db-check retry probe', ${id('000000000904')}, now())`, 'par_level_decision_pkey'],
+    // 0026's nine write routes, against 0087's seed: the same lock, under its own log. The
+    // warehouse manager, organisation-wide, places an order from BR-002 to WH-001 for a carton
+    // of 200 meal boxes (order …d1001; BR-002's seeded order is approved, so none is waiting),
+    // changes it to two cartons and ten loose boxes, approves it as it stands at WH-001, sends
+    // it, receives it with one carton short, reverses the receipt and then the dispatch, and
+    // cancels it, approved and not sent. BR-001's waiting seeded order is rejected. Each
+    // answers on branch_order_decision_pkey, a dispatch and a receipt too: the order's log is
+    // asked before the stock decision posted under the same id.
+    ['place_branch_order', (d) => `select erp.place_branch_order(${d}, ${id('0000000d1001')}, null, ${id('000000000402')},
+       ${id('000000000403')}, '[{"item_unit_id": "01936f00-0000-7000-8000-000000004212", "quantity": "1"}]'::jsonb,
+       'db-check retry probe', null, null, null, ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
+    ['change_branch_order', (d) => `select erp.change_branch_order(${d}, null, ${id('0000000d1001')},
+       ${decisionOf('place_branch_order')}, '[{"item_unit_id": "01936f00-0000-7000-8000-000000004212", "quantity": "2"},
+       {"item_unit_id": "01936f00-0000-7000-8000-000000004211", "quantity": "10"}]'::jsonb,
+       'db-check retry probe', null, null, null, ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
+    ['approve_branch_order', (d) => `select erp.approve_branch_order(${d}, ${id('000000000403')}, ${id('0000000d1001')},
+       ${decisionOf('change_branch_order')}, null, 'db-check retry probe', ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
+    ['dispatch_branch_order', (d) => `select erp.dispatch_branch_order(${d}, ${id('000000000403')}, ${id('0000000d1001')},
+       'db-check retry probe', null, ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
+    ['receive_branch_order', (d) => `select erp.receive_branch_order(${d}, null, ${id('0000000d1001')},
+       '[{"line_no": 1, "short_quantity": "1", "damaged_quantity": "0"},
+         {"line_no": 2, "short_quantity": "0", "damaged_quantity": "2"}]'::jsonb,
+       'db-check retry probe', null, null, null, ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
+    ['reverse_branch_order_receipt', (d) => `select erp.reverse_branch_order_receipt(${d}, ${id('000000000403')}, ${id('0000000d1001')},
+       'db-check retry probe', null, ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
+    ['reverse_branch_order_dispatch', (d) => `select erp.reverse_branch_order_dispatch(${d}, ${id('000000000403')}, ${id('0000000d1001')},
+       'db-check retry probe', null, ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
+    ['cancel_branch_order', (d) => `select erp.cancel_branch_order(${d}, ${id('000000000403')}, ${id('0000000d1001')},
+       'db-check retry probe', null, null, null, ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
+    ['reject_branch_order', (d) => `select erp.reject_branch_order(${d}, ${id('000000000403')}, ${id('000000006402')},
+       'db-check retry probe', ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
   ];
+  // The decision a route above was given, for a later route that states it as its stamp.
+  function decisionOf(route: string): string {
+    return id(`0000000d${String(routes.findIndex(([r]) => r === route) + 1).padStart(4, '0')}`);
+  }
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   const errorOf = (r: { status: number | null; stderr: string }) =>
     r.status === 0 ? 'nothing (it succeeded)' : (r.stderr.split('\n').find((l) => l.includes('ERROR')) ?? r.stderr).replace(/^.*ERROR:\s*/, '');
@@ -900,6 +935,78 @@ try {
       'set_replenishment_source: two first sources racing — the second waits, and is refused as stale',
       `set_replenishment_source: the second of two first sources was answered "${errorOf(second)}"` +
         (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
+  }
+
+  // BRANCH ORDERS (0026). Each race is two real sessions, as above. The warehouse manager,
+  // organisation-wide, orders loose meal boxes, which WH-001 supplies at no charge and holds
+  // hundreds of. BR-002's probe order was cancelled by the retry probes, so it has none
+  // waiting; BR-001 was closed by the area probe, so a branch is opened for the numbering race.
+  {
+    const manager = id('000000000904');
+    const warehouse = id('000000000403');
+    cluster.sql(`select erp.create_facility(${id('0000000d1100')}, ${id('0000000d1199')}, ${id('000000000301')}, 'branch',
+      'BR-D10', 'Probe branch (synthetic)', 'فرع فحص (تجريبي)', null, null, 'db-check branch order probe', ${admin}, now())`);
+    const place = (d: string, order: string, branch: string) => `select erp.place_branch_order(${id(d)}, ${id(order)}, null,
+      ${id(branch)}, ${warehouse}, '[{"item_unit_id": "01936f00-0000-7000-8000-000000004211", "quantity": "5"}]'::jsonb,
+      'db-check branch order probe', null, null, null, ${manager}, now())`;
+    {
+      // Two orders placed at once for one branch at one supplier: the second must wait, see the
+      // first waiting, and be refused, as the warehouse kept one waiting order per branch and
+      // category. Without the pair's lock both found none, and the second met the partial
+      // unique index as a bare conflict.
+      const [first, second] = await overlap(place('0000000d1101', '0000000d1102', '000000000402'),
+        place('0000000d1103', '0000000d1104', '000000000402'), 'branch_pending');
+      report(first.status === 0 && raisedAs(second.stderr, '23001', 'branch_order_one_pending'),
+        'place_branch_order: two orders placed at once for one branch at one supplier — the second waits, and is refused',
+        `place_branch_order: the second of two orders placed at once was answered "${errorOf(second)}"` +
+          (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
+    }
+    {
+      // An approved order sent while its supplier cancels it: the dispatch must wait for the
+      // order's row lock and then be refused, so no stock leaves for an order nobody will
+      // receive. The order placed above, approved first.
+      cluster.sql(`select erp.approve_branch_order(${id('0000000d1105')}, ${warehouse}, ${id('0000000d1102')},
+        ${id('0000000d1101')}, null, null, ${manager}, now())`);
+      const [cancelled, sent] = await overlap(
+        `select erp.cancel_branch_order(${id('0000000d1106')}, ${warehouse}, ${id('0000000d1102')}, 'db-check branch order probe',
+          null, null, null, ${manager}, now())`,
+        `select erp.dispatch_branch_order(${id('0000000d1107')}, ${warehouse}, ${id('0000000d1102')}, null, null, ${manager}, now())`,
+        'branch_cancel');
+      const moved = cluster.sql(`select count(*) from erp.stock_decision where decision_id = ${id('0000000d1107')}`).trim();
+      report(cancelled.status === 0 && raisedAs(sent.stderr, '23001', 'branch_order_not_approved') && moved === '0',
+        'dispatch_branch_order: an order sent while it is cancelled waits, is refused, and moves no stock',
+        `dispatch_branch_order: an order sent while it was cancelled was answered "${errorOf(sent)}", moving ${moved} decision(s)` +
+          (cancelled.status === 0 ? '' : `; the cancellation failed too: ${errorOf(cancelled)}`));
+    }
+    {
+      // Two orders placed at once at one supplier, for two branches: each takes the next number
+      // of the supplier's day under its lock, so both are placed, numbered one after the other.
+      const [first, second] = await overlap(place('0000000d1108', '0000000d1109', '000000000402'),
+        place('0000000d1110', '0000000d1111', '0000000d1199'), 'branch_number');
+      const numbers = cluster.sql(`select string_agg(day_seq::text, ',' order by day_seq) from erp.branch_order
+                                    where branch_order_id in (${id('0000000d1109')}, ${id('0000000d1111')})`).trim();
+      const consecutive = /^(\d+),(\d+)$/.exec(numbers);
+      report(first.status === 0 && second.status === 0 && !!consecutive && Number(consecutive[2]) === Number(consecutive[1]) + 1,
+        'place_branch_order: two orders placed at once at one supplier are both placed, numbered one after the other',
+        `place_branch_order: two orders placed at once were answered "${errorOf(first)}" and "${errorOf(second)}", numbered ${numbers}`);
+    }
+    {
+      // A waiting order changed while its item's source moves to another facility must wait
+      // for the source decision and then be refused: every line is read under the source's
+      // lock, shared, which the source decision takes exclusively. Read without it, the line
+      // was accepted for WH-001 after the meal boxes had moved to FA-001, and WH-001 would have
+      // been asked to send what it no longer supplies. BR-002's order placed just above.
+      const [moved, changed] = await overlap(
+        `select erp.set_replenishment_source(${id('0000000d1112')}, ${id('000000004104')}, ${id('000000000404')},
+          ${id('000000006204')}, 'db-check branch order probe', ${admin}, now())`,
+        `select erp.change_branch_order(${id('0000000d1113')}, null, ${id('0000000d1109')}, ${id('0000000d1108')},
+          '[{"item_unit_id": "01936f00-0000-7000-8000-000000004211", "quantity": "6"}]'::jsonb, null, null, null, null,
+          ${manager}, now())`, 'branch_source');
+      report(moved.status === 0 && raisedAs(changed.stderr, '23001', 'branch_order_line_not_supplied'),
+        'change_branch_order: an order changed while its item\'s source moves away waits, and is refused',
+        `change_branch_order: an order changed while its item's source moved away was answered "${errorOf(changed)}"` +
+          (moved.status === 0 ? '' : `; the source change failed too: ${errorOf(moved)}`));
+    }
   }
 
   // And the ledger's rules again, over everything the probes above posted through the

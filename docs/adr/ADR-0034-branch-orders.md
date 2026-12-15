@@ -1,0 +1,232 @@
+# ADR-0034 — Branch orders: what a branch asks its warehouse or factory for, what is sent, and what arrives
+
+- **Status:** Proposed. Built as module 10's database layer on 2026-12-15. The owner
+  decided B1 to B7 (§1) the same day; the questions below are decided before the module
+  is switched on
+- **Date:** 2026-12-15
+- **Requirements:** INV-014 · INV-016 · INV-008 · INV-P05 · INV-P06 · INV-P07 · MFG-001 ·
+  MFG-012 · IAM-003 · IAM-006 · IAM-P11 · PRG-014
+- **Related:** ADR-0027 · ADR-0028 · ADR-0029 · ADR-0032 · ADR-0033 · invariants I-7, I-8 ·
+  `supabase/migrations/20261215000100_branch_orders.sql` ·
+  [`../estate/process-mapping-branch-orders.md`](../estate/process-mapping-branch-orders.md)
+
+## Context
+
+The warehouse system is mostly a branch-ordering system. A branch worker placed an order
+for a category, a manager approved it, the warehouse or factory sent it, and the branch
+confirmed what arrived from inside its area. The process mapping sets out how. Five things
+matter here:
+
+- **Stock left on approval.** A trigger on the order's status took stock out when the order
+  was approved and put it back if the status went back. An order approved on Monday and
+  sent on Wednesday showed two days of stock the shelf still held.
+- **States went backwards.** Completed could go back to pending or cancelled, and each step
+  moved stock again. History was an overwritable table.
+- **The position chose the branch.** The phone's position, not the person's assignment,
+  said which branch an order or a receipt was for. The distance was stored on the order.
+- **A worker saw only what they had placed,** and the accountant completed orders from
+  anywhere.
+- **Nothing was priced.** The order carried quantities; the transfer price came later, if at
+  all.
+
+INV-014 asks for branch replenishment by manual request first, and INV-016 for a receipt
+that records shortage and damage. Module 9 recorded where each item comes from, the cut-off
+that dates an order and each branch's par (ADR-0033). This module builds the orders on them.
+
+## Decision
+
+### 1. The owner's seven decisions (2026-12-15)
+
+| | Question | Decided |
+|---|---|---|
+| B1 | When does stock leave the supplier? | **On dispatch**, not on approval |
+| B2 | What happens to damaged and short goods? | **Damaged** is the sender's loss: nothing moves. **Short** goes back into the supplier's stock |
+| B3 | What may change after dispatch? | **Nothing.** A mistake is corrected by reversing: a receipt reversed returns the order to dispatched, a dispatch reversed returns it to approved |
+| B4 | Who at a branch sees its orders? | **The whole branch** |
+| B5 | When is the phone's position checked? | **Only when acting at the branch**: someone acting for the organisation, or at the supplier, is not asked |
+| B6 | Is the distance kept? | **No** |
+| B7 | May the supplier change an order when approving it? | **Yes: reduce, raise or add** |
+
+### 2. One log, one projection, lines written once
+
+`erp.branch_order_decision` is the seventeenth decision log, append-only like the others. Its
+kinds are `order_placed`, `order_changed`, `order_approved`, `order_rejected`,
+`order_cancelled`, `order_dispatched`, `dispatch_reversed`, `order_received` and
+`receipt_reversed`. A placement carries the order's fixed facts: its number, its business
+date and sequence, the day it is for, the cut-off decision that dated it and the moment it
+was placed.
+
+`erp.branch_order` is the projection: the fixed facts, the state, the decision whose lines
+are in force (`lines_decision_id`) and the decision that put it in its state
+(`as_of_decision_id`). A guard trigger binds the owner too:
+- the fixed facts never change, and no order is deleted;
+- the state moves only along its lifecycle: pending → approved, rejected or cancelled;
+  approved → dispatched or cancelled; dispatched → received, or back to approved by a
+  reversal; received → dispatched by a reversal;
+- the lines in force change only while the order is pending, or by its approval.
+
+`erp.branch_order_line` holds the lines of each decision that states them: placing, a
+change and an approval. A line carries the I-7 seam (pack, item, unit, factor), the
+quantity, the quantity in the base unit, the price and the amount. Each line is written
+once.
+
+`erp.branch_order_receipt_line` holds what a receipt found on each line sent: the short and
+damaged quantities and, for a shortage, the ledger line that returned it. Each is written
+once.
+
+### 3. Stock moves under the order's own decision
+
+A dispatch is a stock decision of the new kind `dispatch`, outward, at the supplier, under
+the order decision's own id. A shortage on receipt is a stock decision of the new kind
+`return`, inward, at the supplier. A composite foreign key binds each order decision that
+moved stock to its stock decision's id, kind and facility, so neither can claim the other.
+
+`erp.post_stock()` and `erp.reverse_stock_decision()` are replaced whole:
+- both new kinds post and reverse;
+- the stock route refuses to reverse a `dispatch` or a `return`
+  (`stock_dispatch_reversed_through_its_order`), as it refuses a receipt (ADR-0029's module
+  8 addendum). Otherwise a branch's order would be left believing goods left that were put
+  back.
+
+A dispatch that would take stock below zero is refused (`stock_would_go_negative`, INV-008),
+unless it carries an override, which asks approve on stock at the supplier. Reversing a
+dispatch a count has covered since is refused (`stock_reversal_counted_since`, ADR-0029 D3).
+
+No branch holds a stock record (Q-06). What arrives at a branch moves nothing there.
+
+### 4. Twelve routes
+
+Every route asks read on branch orders where the person acts. The four routes that read an
+order's lines also ask read on items. Then:
+
+| Route | Side | Asks | Position |
+|---|---|---|---|
+| `place_branch_order` | branch | write | at the branch (B5) |
+| `change_branch_order` | branch | write; pending only | at the branch |
+| `approve_branch_order` | supplier | approve; lines optional (B7) | never |
+| `reject_branch_order` | supplier | approve; a note | never |
+| `cancel_branch_order` | branch while pending, with write; supplier once approved, with approve | a note | at the branch |
+| `dispatch_branch_order` | supplier | write, and write on stock | never |
+| `receive_branch_order` | branch | write; every line stated | at the branch |
+| `reverse_branch_order_dispatch` | supplier | approve, and write on stock; a note | never |
+| `reverse_branch_order_receipt` | supplier | approve, and write on stock; a note | never |
+| `branch_orders`, `get_branch_order`, `branch_order_catalogue` | either | read | never |
+
+"Side" is where the person must act from:
+- **The branch side** is the order's branch, or the organisation. Acting at the supplier
+  is refused (`branch_order_acted_at_its_branch`).
+- **The supplier side** is the order's supplier, or the organisation
+  (`branch_order_acted_at_its_supplier`).
+
+Acting at the branch, the route calls `erp.assert_at_facility()`, the same check the POS
+will use (ADR-0028 §1). The worker's assignment decides the branch, and the position only
+confirms they are there (IAM-P11). Nothing about the position is stored (B6).
+
+Every write is a decision with its own id. A retry is answered on the log's key, under an
+advisory lock on the id, as everywhere else. A change and an approval state the decision
+they were made against, since each states lines; one that does not match is refused as
+`branch_order_stale`. A rejection, a cancellation and the reversals lock the order and
+check its state, which is all they depend on.
+
+### 5. Placing and pricing
+
+- **Where to order from.** An order is from a warehouse or factory that supplies something
+  (`ordering_facility_supplies_nothing`), to a branch of the same brand
+  (`branch_order_for_a_branch`). Every line's item must be supplied by that facility
+  (`branch_order_line_not_supplied`). The source is read under its shared lock, so a
+  source move in flight waits.
+- **One waiting order per branch and supplier** (`branch_order_one_pending`). Placing takes
+  an advisory lock on the pair, so two first orders racing are answered by name, not by a
+  bare unique violation. A partial unique index stands behind it.
+- **The number and the day.** The number is `<supplier code>-BO-YYYYMMDD-####`, in the
+  supplier's day. It is taken under the supplier's numbering lock, so two orders placed at
+  once are numbered one after the other. The day is asked of `erp.order_day()` once, and
+  the cut-off decision that dated the order is kept with it (ADR-0033 §6).
+- **Pricing.** Every line, including one added at approval, is priced by
+  `erp.transfer_price_at()` at the moment the order was placed (ADR-0027 §8).
+  - A retired pack, or one with no price, is not ordered: no order is sent at nothing, as
+    the warehouse's were.
+  - A quantity is decimal text, more than nothing, and exact to six places in the base unit.
+  - Lines carry only a pack and a quantity, one line per pack.
+
+### 6. Receiving
+
+A receipt states every line sent, never "the rest arrived". For each line it gives the short
+and damaged quantities: decimal text, together no more than was sent.
+- The shortages are returned to the supplier's stock in one `return` decision.
+- The damaged quantities move nothing (B2).
+
+What arrived is the line's quantity less both. Reversing the receipt reverses its return, if
+it had one, and leaves the order dispatched to be received again.
+
+### 7. Reads
+
+- A branch's staff read all of their branch's orders (B4), and no other branch's: another
+  branch's order answers as missing.
+- A supplier reads the orders sent to it.
+- Organisation-wide, every order is read, by state.
+- One order is read whole: its lines in force, every decision and every receipt, with the
+  reversed ones marked.
+- The catalogue lists, for a branch and a supplier, every current pack of what the supplier
+  supplies, with its price now and the branch's par.
+
+### 8. Hidden, as every module ships
+
+`ordering.branch_orders` is registered hidden (CAP-P02). The administrator holds read, write
+and approve. The seed grants:
+- branch workers read and write;
+- the warehouse and factory managers read, write and approve;
+- the general manager read;
+- the accountant nothing, as the control for IAM-003.
+
+### 9. Kept out, deliberately
+
+- **Notifications.** Telling a supplier an order arrived, or a branch it was sent, is a
+  producer on the bell (ADR-0030). It is added with the screens, once the wording is agreed.
+- **A branch's stock.** Q-06 decides a branch's business day first. Until then a receipt
+  records what arrived and moves nothing at the branch.
+- **Charging the branch.** The amounts are recorded at transfer price. Posting them is
+  module 16's work, under the payment freeze.
+- **Suggested and automatic orders** (INV-015). The catalogue carries the par, so the screen
+  can suggest the par less what is on hand, as the warehouse did. Automatic orders wait for
+  a branch stock record.
+- **Delivery notes with lots.** Module 14 owns lots.
+- **Partial dispatch.** An approved order is sent whole.
+
+## Consequences
+
+- **Stock is right while an order waits.** The supplier's balance falls when the van leaves,
+  not when a manager approves.
+- **Every correction is visible.** A wrong dispatch or receipt is never edited, only
+  reversed, with who, when and why. The reversal is refused once a count covers it.
+- **An order cannot be priced at nothing.** A pack without a transfer price is refused at
+  placing. The price list must be complete before a branch can order.
+- **One more decision log.** `db:check` finds it by name, so it is append-only like the
+  others, without a new check.
+- **The stock route refuses two more kinds.** A dispatch or a return is reversed only through
+  its order.
+
+## Questions for the owner
+
+1. **The note on a rejection.** Is a typed reason enough, or should a rejection pick from a
+   list?
+2. **Who receives at a branch without an area.** BR-002 has none, so its workers cannot
+   receive there. Is every branch given an area before the switch-on?
+3. **Partial dispatch.** Should a second van ever carry the rest of an order?
+
+## Verification
+
+- **pgTAP `200_branch_orders_test.sql`** (119 tests) covers every refusal named above, the
+  full lifecycle at a branch, the reversals, the reads by side, and a control for each rule.
+- **`db:check`** adds:
+  - `branch-order-guard-triggers-exist`;
+  - `branch-orders-match-their-decisions`, which holds every order equal to its placing and
+    latest decision;
+  - `branch-order-stock-matches-its-decisions`, which holds every dispatch and return equal
+    to the lines it moved;
+  - retry probes on all nine write routes;
+  - four two-session races:
+    - two first orders for one branch and supplier;
+    - a cancellation racing a dispatch;
+    - two orders numbered at once;
+    - a change racing its item's source moving away.

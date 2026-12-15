@@ -128,4 +128,19 @@ insert into erp.role_permission (role_key, capability_key, action) values
   ('factory_manager',   'ordering.par_levels', 'read'),
   ('factory_manager',   'ordering.par_levels', 'write'),
   ('general_manager',   'ordering.setup',      'read'),
-  ('general_manager',   'ordering.par_levels', 'read');
+  ('general_manager',   'ordering.par_levels', 'read'),
+  -- ordering.branch_orders (0026). As in the warehouse (ADR-0034): a branch's workers place,
+  -- change, withdraw and receive their branch's orders, each by their scope, and the whole
+  -- branch reads them (B4); the managers approve, reject and send what their facility
+  -- supplies — the warehouse manager everywhere, being organisation-wide (0015), the factory
+  -- manager at FA-001 alone — and send it with their own write on stock there. The general
+  -- manager reads. The accountant holds nothing here: the IAM-003 control in 200.
+  ('branch_worker',     'ordering.branch_orders', 'read'),
+  ('branch_worker',     'ordering.branch_orders', 'write'),
+  ('warehouse_manager', 'ordering.branch_orders', 'read'),
+  ('warehouse_manager', 'ordering.branch_orders', 'write'),
+  ('warehouse_manager', 'ordering.branch_orders', 'approve'),
+  ('factory_manager',   'ordering.branch_orders', 'read'),
+  ('factory_manager',   'ordering.branch_orders', 'write'),
+  ('factory_manager',   'ordering.branch_orders', 'approve'),
+  ('general_manager',   'ordering.branch_orders', 'read');
