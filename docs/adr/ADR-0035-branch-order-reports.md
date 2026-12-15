@@ -151,3 +151,56 @@ The branch worker holds nothing: that is the control.
   - a hidden capability is read by nobody.
 - `db:check` and `db:fixtures`, unchanged. The routes are discovered and gated, and no new
   table is added.
+
+## Addendum — 2026-12-15: the data layer (module 12, step 2)
+
+0027's two reports are served by a fourteenth edge function, `branch-order-reports`:
+
+| Route | Calls |
+|---|---|
+| `GET /branch-order-reports/summary?from&to[&facility_id][&branch_id]` | `erp.branch_order_item_summary()` |
+| `GET /branch-order-reports/totals?from&to[&facility_id]` | `erp.branch_order_branch_totals()` |
+
+As every module's function:
+
+- **The actor is the token's person**, through `withSession` (ADR-0025). No query field is
+  read as one.
+- **The edge checks shape only.** Where a report may be read from (R3), and how long a
+  period may be, are 0027's rules. Their refusals reach the person in 0027's words:
+  - a branch is 422 `branch_order_report_scope`;
+  - a period past a year is 422 `branch_order_report_period`;
+  - no report right, or a hidden capability, is 403.
+- **Where it is read from** is the query's `facility_id`, as for every read: a warehouse or
+  factory, or none for the organisation.
+- **A quantity answers as decimal text, and a value as whole halalas,** through
+  `withMinor()`, which refuses a value it cannot hold exactly.
+
+One rule is the function's own:
+
+- **A period states both days, as `'YYYY-MM-DD'`.** `from` is the first day and `to` the
+  day after the last.
+- **Neither is ever defaulted.** "This month" is the console's to work out, in the
+  facility's time zone. The edge's clock is UTC, and three hours early in Riyadh.
+- **A day must be on the calendar.** A missing, empty or moment-shaped day, or one such as
+  2026-02-30, is a 400 naming the field, and nothing reaches the database.
+- **A day is never a JavaScript `Date`.** It goes to 0027 as text cast to `date`, and comes
+  back the same way.
+
+Verification:
+
+- **Node tests** (`supabase/functions/_shared/test/branch-order-reports.test.ts`, 12) cover:
+  - the actor;
+  - no session;
+  - each route's arguments;
+  - the organisation as no facility;
+  - 404 and 405 paths;
+  - thirteen malformed periods on each route;
+  - each refusal;
+  - an error that says nothing.
+- **The Deno test** (`_deno/test/branch-order-reports.test.ts`) runs both reports as
+  `erp_edge` over orders that the branch-orders function sends and receives in a rolled-back
+  transaction:
+  - a BR-001 cashier reads no report anywhere, their own branch included;
+  - the accountant reads the figures pgTAP 210 reads;
+  - a decade is 0027's refusal, and 2026-02-30 the edge's;
+  - WH-001 reads what it supplied, and a branch is refused by name.

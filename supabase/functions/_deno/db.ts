@@ -38,6 +38,7 @@ import type { StockMinimum } from '../_shared/stock-alerts-db.ts';
 import type { PurchaseOrderRow } from '../_shared/purchase-orders-db.ts';
 import type { OrderCutoff, ParLevel, ReplenishmentSource } from '../_shared/ordering-setup-db.ts';
 import type { BranchOrderRow, CatalogueRow } from '../_shared/branch-orders-db.ts';
+import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-reports-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -504,6 +505,23 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.branchOrderId}::uuid, ${i.note}::text, ${i.overrideReason}::text,
         ${actor}::uuid, now())`;
     }),
+
+    // 0027. Values are bigints, which postgres.js answers as text: each becomes a number
+    // through withMinor(). Quantities and factors are cast to text, so no float touches them;
+    // a period's days go as text cast to date, never through a JavaScript Date.
+    branchOrderItemSummary: (actor, q) => run(async () => (await sql`
+      select branch_id, branch_code, branch_name_en, branch_name_ar, supplier_id, supplier_code, supplier_name_en,
+             supplier_name_ar, item_id, item_code, item_name_en, item_name_ar, base_unit_key, item_unit_id, unit_key,
+             factor::text as factor, order_count, received_quantity::text as received_quantity,
+             received_base_quantity::text as received_base_quantity, value_minor, currency
+        from erp.branch_order_item_summary(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date,
+                                           ${q.branchId}::uuid)`
+    ).map((row) => withMinor<ItemSummaryRow>('erp.branch_order_item_summary', row, ['value_minor']))),
+    branchOrderBranchTotals: (actor, q) => run(async () => (await sql`
+      select branch_id, branch_code, branch_name_en, branch_name_ar, order_count, line_count, unpriced_line_count,
+             value_minor, currency
+        from erp.branch_order_branch_totals(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((row) => withMinor<BranchTotalRow>('erp.branch_order_branch_totals', row, ['value_minor']))),
   };
 }
 

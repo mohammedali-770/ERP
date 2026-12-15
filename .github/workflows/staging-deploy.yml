@@ -37,7 +37,7 @@ name: Deploy to staging
 #       from supabase/migrations and the seed files supabase/config.toml lists, so the
 #       migration history matches the repository exactly. Roles belong to the cluster
 #       and are kept, and with them the password the owner set on erp_edge.
-#   then functions deploy: the thirteen functions in supabase/config.toml, verify_jwt off
+#   then functions deploy: the fourteen functions in supabase/config.toml, verify_jwt off
 #       as it says. The CLI bundles them in its own edge-runtime image from deno.json's
 #       import map; deno.lock binds CI's deno check, not this bundle. Their secrets are
 #       the owner's, set in the dashboard once, and a deploy leaves them as they are.
