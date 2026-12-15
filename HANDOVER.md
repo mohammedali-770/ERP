@@ -2,7 +2,8 @@
 
 First written 2026-10-16, when the owner stopped that session. **Updated 2026-10-22**, at
 the owner's request, after PRs #70, #71 and #69 merged and #68 was closed. **Updated again
-2026-10-25**, after #72, #74 and #73 merged and staging was found paused. It records
+2026-10-25**, after #72, #74 and #73 merged and staging was found paused, and **on
+2026-12-15**, when staging and the console went live (§3). It records
 where the work stands, what is waiting on whom, and how work has been done here.
 
 The owner continues this project with Claude Code, so it is written for the next Claude
@@ -159,43 +160,46 @@ so that folder was removed in this update. Commit `8471af3` still holds them.
 
 ## 3. Staging, as it actually is today
 
-Read through the Supabase connector on 2026-10-22 and again on 2026-10-25, read-only.
+**Live since 2026-12-15.** Checked that day through the Supabase and Vercel connectors and
+by calling the functions.
 
-- **Paused since at least 2026-10-25** (status `INACTIVE`). Spicy Meal Org is on
-  Supabase's Free plan, which pauses a project after a week of low database activity.
-  Nothing answers while it is paused, and a `Deploy to staging` run fails. **Resuming it
-  is the owner's**, in the dashboard, and comes first (§4, step 0). It can be resumed for
-  up to a year after the pause. It pauses again after any idle week unless the organisation moves
-  to a paid plan; the runbook's "When staging is paused" has the rest.
-
-- **Created 2026-10-15** at the owner's instruction, in Spicy Meal Org (`bcwztszkdbnhidhmibyv`).
-- **Migrations 1–10 are applied**, through the connector's `apply_migration`, which
-  recorded each version as the time it was applied, not the file's number. Nothing
-  later is applied: migration 11 (identity) timed out there twice.
-- **No edge function is deployed.**
-- **`Deploy to staging` has never run** (no runs in the Actions history).
-- **Whether the owner has created the `staging` environment and its secrets could not be
-  checked**: the session's proxy refuses the GitHub environments API.
-- **Vercel:** nothing in the repository shows it set up. Ask the owner.
-- **The first run's `db reset --linked` rebuilds everything from `main`.** It truncates the
-  migration and seed history, drops the user schemas and keeps roles (the CLI's v2.34.3
-  source was read to confirm this). Then it applies all 25 migrations, 0025 included, and
-  the synthetic seed, and deploys the twelve functions.
-- **Every later run does the same.** So the administrator's PIN is erased by each run and
-  must be set again (§4, step 6). `erp_edge`'s password survives, because roles do.
+- **The console:** https://first-taste-erp-console.vercel.app, the Vercel project
+  `first-taste-erp-console` in the owner's team (`team_FgVOrG86v30NB8fsM72SpqNG`): root
+  `apps/console`, Node 22, files outside the root included, `VITE_ERP_FUNCTIONS_URL` set
+  for Production and Preview, automatic production domains off. A build reaches the
+  address only when it is promoted. Each build's own address is behind Vercel's login
+  (the default protection); the production address is not.
+- **The database:** `first-taste-erp-staging`, Pro plan (no pausing), built by
+  `Deploy to staging` run #3 on 2026-10-25 from `ea90509`: 25 migrations, the synthetic
+  seed, twelve functions. Runs #1 and #2 stopped on token permissions (PR #76).
+- **The secrets:**
+  - GitHub environment `staging`: `SUPABASE_ACCESS_TOKEN` (scoped to staging, runbook
+    item 2) and `STAGING_DB_PASSWORD`;
+  - edge functions: `ERP_DATABASE_URL` (the dedicated pooler, plain user `erp_edge`,
+    runbook item 6) and `ERP_ALLOWED_ORIGINS` (`https://first-taste-erp-console.vercel.app`).
+- **How 5–7 were done on 2026-12-15, at the owner's instruction:** `erp_edge`'s password
+  was generated in the session and set as a SCRAM verifier through the connector, so no
+  statement held it; the owner pasted `ERP_DATABASE_URL`, since the connector's secret
+  form was paused. The administrator's PIN was set with `erp.set_pin()`. The owner holds
+  both. Every `Deploy to staging` run erases the PIN: set it again after one.
+- **Tested end to end:** from the console's origin the preflight passes, the
+  administrator signs in and out, items list in both languages, and another origin is
+  refused. The owner signed in on the site.
 - **Known exposures**, recorded in the runbook and Q-24:
   - The seed's synthetic cashier PINs are in clear in this public repository, so anyone can
     sign in to staging as those cashiers.
   - Staging's `sign_in_log` grows until a rebuild.
-- **The access token is scoped to staging alone** since 2026-10-25 (runbook, item 2), so it
-  no longer reaches the live projects. A separate organisation for staging (runbook §1)
-  would still keep the plan, billing and members apart, and is the owner's to decide.
+  - Anyone with the address reaches the sign-in page.
+- **The access token is scoped to staging alone** (runbook, item 2), so it does not reach
+  the live projects. A separate organisation for staging (runbook §1) would still keep the
+  plan, billing and members apart, and is the owner's to decide.
 
 ---
 
 ## 4. The owner's staging setup, in order
 
-Every step is the owner's. Values go in the dashboards, never in a file. The runbook,
+**All done by 2026-12-15 (§3).** Kept as the order to repeat it in, for a rebuilt or new
+project. Every step is the owner's. Values go in the dashboards, never in a file. The runbook,
 "Staging, as built", gives the detail; follow it rather than this summary.
 
 0. **Resume the project if it is paused:** Supabase dashboard, the organisation, the
@@ -408,13 +412,15 @@ This is what the owner has accepted and expects.
 
 1. Read `CLAUDE.md`, this file, `docs/program/consolidation-plan.md` (above all "Decided
    2026-10-22") and `docs/program/open-questions.md`.
-2. Run `git fetch`, and check the `Deploy to staging` runs and whether staging is paused
-   (the Supabase connector's `get_project`, read-only). The owner may have acted since.
-3. **If staging has been deployed**, offer the read-only verification in §4. If the owner
-   reports the site not working, diagnose it read-only and fix the cause in the
-   repository, by PR.
-4. **If it has not**, the owner's setup in §4 comes first. Help with it when asked, but
-   every step there is the owner's to take.
+2. Run `git fetch`, and check the `Deploy to staging` runs and the console's address. The
+   owner may have acted since.
+3. **Staging is live (§3).** If the owner reports the site not working, diagnose it
+   read-only first (function and pooler logs through the Supabase connector) and fix the
+   cause in the repository, by PR. After any `Deploy to staging` run, the administrator's
+   PIN needs setting again.
+4. A feature reaches the site in two moves after its PR merges: the owner's run of
+   `Deploy to staging` for the database and functions, and a promoted Vercel build of
+   `main` for the console.
 5. Then, one feature at a time and only as the owner directs. Ask first which branch the
    next step goes on (§0, rule 6). Then:
    - module 10;
