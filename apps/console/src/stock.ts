@@ -35,8 +35,9 @@ export type AdjustmentKind = (typeof ADJUSTMENT_KINDS)[number];
  * Every kind a stock decision records (stock_decision_kind_is_known), for labels: 0020's;
  * 0023's receipt, which only a purchase order posts; and 0026's dispatch and return, which
  * only a branch order posts. Each of the last three is reversed only through its order.
+ * 0028's production, which only a production batch posts and only its batch reverses.
  */
-export const STOCK_KINDS = ['count', 'adjustment', 'waste', 'damage', 'expiry', 'reversal', 'receipt', 'dispatch', 'return'] as const;
+export const STOCK_KINDS = ['count', 'adjustment', 'waste', 'damage', 'expiry', 'reversal', 'receipt', 'dispatch', 'return', 'production'] as const;
 
 /** The facility types that hold stock (0020: stock_branch_business_day_undecided, stock_facility_holds_no_stock). */
 export const STOCK_FACILITY_TYPES: ReadonlySet<string> = new Set(['warehouse', 'factory']);

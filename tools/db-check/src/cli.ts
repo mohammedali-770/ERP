@@ -481,6 +481,23 @@ try {
        'db-check retry probe', null, null, null, ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
     ['reject_branch_order', (d) => `select erp.reject_branch_order(${d}, ${id('000000000403')}, ${id('000000006402')},
        'db-check retry probe', ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
+    // 0028's four write routes, against 0088's seed: the same lock, under their own logs. The
+    // factory manager, at FA-001, sets the strips a version a month ahead and withdraws it, then
+    // records a tray of strips by the version in force — taking FA-001's chicken further below
+    // zero, by their override — and reverses it. A batch answers on production_decision_pkey:
+    // its log is asked before the stock decision posted under the same id.
+    ['set_recipe', (d) => `select erp.set_recipe(${d}, ${id('000000000404')}, ${id('0000000d1201')}, ${id('000000004207')},
+       '1', '[{"item_unit_id": "01936f00-0000-7000-8000-000000004201", "quantity": "5"},
+       {"item_unit_id": "01936f00-0000-7000-8000-000000004223", "quantity": "0.5"}]'::jsonb, now() + interval '30 days',
+       'db-check retry probe', ${id('000000000908')}, now())`, 'recipe_decision_pkey'],
+    ['withdraw_recipe', (d) => `select erp.withdraw_recipe(${d}, ${id('000000000404')}, ${id('0000000d1201')},
+       'db-check retry probe', ${id('000000000908')}, now())`, 'recipe_decision_pkey'],
+    ['record_production_batch', (d) => `select erp.record_production_batch(${d}, ${id('000000000404')}, ${id('0000000d1202')},
+       ${id('000000004207')}, '1', '[{"item_unit_id": "01936f00-0000-7000-8000-000000004201", "quantity": "4.4"},
+       {"item_unit_id": "01936f00-0000-7000-8000-000000004223", "quantity": "0.5"}]'::jsonb, null, 'db-check retry probe',
+       'db-check retry probe', ${id('000000000908')}, now())`, 'production_decision_pkey'],
+    ['reverse_production_batch', (d) => `select erp.reverse_production_batch(${d}, ${id('000000000404')}, ${id('0000000d1202')},
+       'db-check retry probe', null, ${id('000000000908')}, now())`, 'production_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {
@@ -934,6 +951,29 @@ try {
     report(first.status === 0 && raisedAs(second.stderr, '23001', 'replenishment_source_stale'),
       'set_replenishment_source: two first sources racing — the second waits, and is refused as stale',
       `set_replenishment_source: the second of two first sources was answered "${errorOf(second)}"` +
+        (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
+  }
+
+  // RECIPES (0028). Two real sessions, as above. Two semi-finished items, created for it, are
+  // each given a version that uses the other: the second must wait for the brand's recipe lock,
+  // see the first, and be refused, since together they would make each from itself. Without
+  // the lock both found no loop, and both were set (MFG-003).
+  {
+    const manager = id('000000000908');
+    const factory = id('000000000404');
+    for (const [item, unit, code] of [['0000000d1301', '0000000d1302', 'ZZ-LOOP-A'], ['0000000d1303', '0000000d1304', 'ZZ-LOOP-B']] as const) {
+      cluster.sql(`select erp.create_item(${id(item.replace('d13', 'd14'))}, ${id(item)}, ${id(unit.replace('d13', 'd14'))},
+        ${id(unit)}, ${id('000000000201')}, '${code}', 'semi_finished', 'piece', '${code} (synthetic)', '${code} (تجريبي)',
+        null, null, null, 'db-check recipe probe', ${admin}, now())`);
+    }
+    const uses = (d: string, recipe: string, yieldUnit: string, used: string) => `select erp.set_recipe(${id(d)}, ${factory},
+      ${id(recipe)}, ${id(yieldUnit)}, '1', '[{"item_unit_id": "01936f00-0000-7000-8000-${used}", "quantity": "1"}]'::jsonb,
+      null, 'db-check recipe probe', ${manager}, now())`;
+    const [first, second] = await overlap(uses('0000000d1305', '0000000d1306', '0000000d1302', '0000000d1304'),
+      uses('0000000d1307', '0000000d1308', '0000000d1304', '0000000d1302'), 'recipe_loop');
+    report(first.status === 0 && raisedAs(second.stderr, '23001', 'recipe_contains_itself'),
+      'set_recipe: two versions set at once that would each use the other — the second waits, and is refused',
+      `set_recipe: the second of two versions that use each other was answered "${errorOf(second)}"` +
         (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
   }
 

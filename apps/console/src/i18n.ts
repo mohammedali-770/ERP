@@ -621,6 +621,7 @@ const EN = {
   stock_kind_receipt: 'Receipt',
   stock_kind_dispatch: 'Sent to a branch',
   stock_kind_return: 'Returned short by a branch',
+    stock_kind_production: 'Production',
   rule_po_self_approval: 'You raised this order: someone else approves or rejects it. To withdraw it, cancel it.',
   rule_po_not_pending: 'This order is no longer waiting for approval.',
   rule_po_finished: 'This order is already finished.',
@@ -881,6 +882,7 @@ const EN = {
   rule_bo_receipt_quantity: 'What did not arrive and what arrived damaged are up to twelve digits and six decimals, exact in the base unit.',
   rule_bo_stale: 'Someone changed this order after you opened it. It is shown as it is now; make your decision again.',
   rule_stock_dispatch_through_order: 'This stock movement is an order\'s sending: reverse it from its order.',
+  rule_stock_production_through_batch: 'This stock movement is a production batch: reverse it from its batch.',
   // branch order reports (module 12; 0027)
   branch_order_reports: 'Branch order reports',
   bor_title_at: 'Branch order reports at {code}',
@@ -1526,6 +1528,7 @@ const AR: Readonly<Record<Key, string>> = {
   stock_kind_receipt: 'استلام',
   stock_kind_dispatch: 'إرسال إلى فرع',
   stock_kind_return: 'نقص أعاده فرع',
+    stock_kind_production: 'إنتاج',
   rule_po_self_approval: 'أنت أنشأت هذا الأمر: يعتمده غيرك أو يرفضه. لسحبه، ألغه.',
   rule_po_not_pending: 'لم يعد هذا الأمر بانتظار الاعتماد.',
   rule_po_finished: 'انتهى هذا الأمر من قبل.',
@@ -1786,6 +1789,7 @@ const AR: Readonly<Record<Key, string>> = {
   rule_bo_receipt_quantity: 'ما لم يصل وما وصل تالفاً حتى اثني عشر رقماً وست خانات عشرية، دقيقان بالوحدة الأساسية.',
   rule_bo_stale: 'غيّر أحدهم هذا الطلب بعد أن فتحته. يُعرض كما هو الآن؛ أعد قرارك.',
   rule_stock_dispatch_through_order: 'حركة المخزون هذه إرسال طلب: اعكسها من طلبها.',
+  rule_stock_production_through_batch: 'حركة المخزون هذه دفعة إنتاج: اعكسها من دفعتها.',
   // تقارير طلبات الفروع (الوحدة 12؛ 0027)
   branch_order_reports: 'تقارير طلبات الفروع',
   bor_title_at: 'تقارير طلبات الفروع في {code}',
