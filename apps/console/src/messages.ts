@@ -38,7 +38,7 @@ const REFUSAL_KEY: Readonly<Record<string, Key>> = {
 };
 
 /**
- * The rules a person is likeliest to meet, by the constraint 0012, 0016, 0018, 0019, 0020, 0022, 0023 or 0024 names for each. Some are
+ * The rules a person is likeliest to meet, by the constraint 0012, 0016, 0018, 0019, 0020, 0022, 0023, 0024 or 0026 names for each. Some are
  * PostgreSQL's own checks, whose words the edge withholds (refusal.ts), so without this a
  * missing Arabic description read only "a value is not valid" (found running the screens).
  */
@@ -207,6 +207,42 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   par_level_is_valid: 'rule_par_quantity',
   par_level_inexact: 'rule_par_inexact',
   par_level_read_scope: 'rule_par_read_scope',
+  // 0019's position check, which 0026 asks of whoever acts at a branch (B5).
+  position_required: 'rule_position_required',
+  position_outside_facility: 'rule_position_outside',
+  position_too_vague: 'rule_position_vague',
+  facility_has_no_area: 'rule_facility_no_area',
+  // 0026's, for branch orders. Not branch_order_decision_pkey, for the reason given above
+  // for supplier_decision_pkey.
+  branch_order_acted_at_its_branch: 'rule_bo_at_branch',
+  branch_order_acted_at_its_supplier: 'rule_bo_at_supplier',
+  branch_order_branch_required: 'rule_bo_branch_required',
+  branch_order_for_a_branch: 'rule_bo_for_a_branch',
+  branch_order_is_finished: 'rule_bo_finished',
+  branch_order_is_received: 'rule_bo_is_received',
+  branch_order_is_sent: 'rule_bo_is_sent',
+  branch_order_line_amount_is_minor_units: 'rule_bo_line_too_much',
+  branch_order_line_base_is_exact: 'rule_bo_line_inexact',
+  branch_order_line_exists: 'rule_bo_line_exists',
+  branch_order_line_not_supplied: 'rule_bo_line_not_supplied',
+  branch_order_line_pack_once: 'rule_bo_line_once',
+  branch_order_line_quantity_is_exact: 'rule_bo_line_quantity',
+  branch_order_lines_are_stated: 'rule_bo_lines_stated',
+  branch_order_not_approved: 'rule_bo_not_approved',
+  branch_order_not_dispatched: 'rule_bo_not_dispatched',
+  branch_order_not_pending: 'rule_bo_not_pending',
+  branch_order_not_received: 'rule_bo_not_received',
+  branch_order_note_is_canonical: 'rule_bo_note_long',
+  branch_order_note_is_stated: 'rule_reason_required',
+  branch_order_one_pending: 'rule_bo_one_pending',
+  branch_order_placed_once: 'rule_bo_placed_once',
+  branch_order_read_scope: 'rule_bo_read_scope',
+  branch_order_receipt_line_once: 'rule_bo_receipt_line_once',
+  branch_order_receipt_lines_are_stated: 'rule_bo_receipt_lines',
+  branch_order_receipt_not_more_than_sent: 'rule_bo_receipt_more_than_sent',
+  branch_order_receipt_quantity_is_exact: 'rule_bo_receipt_quantity',
+  branch_order_stale: 'rule_bo_stale',
+  stock_dispatch_reversed_through_its_order: 'rule_stock_dispatch_through_order',
 };
 
 export function failureMessage(lang: Lang, f: Failure): Message {

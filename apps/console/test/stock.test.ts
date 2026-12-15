@@ -221,12 +221,12 @@ test('the kinds are the latest check\'s, a write-off form offers only what its r
   for (const kind of known) assert.notEqual(asKey(`stock_kind_${kind}`), null, kind);
 });
 
-test('every constraint the console words for stock is one 0020, 0022 or 0023 raises, and the commonest refusals are worded', () => {
+test('every constraint the console words for stock is one 0020, 0022, 0023 or 0026 raises, and the commonest refusals are worded', () => {
   const messages = read('apps/console/src/messages.ts');
   const worded = [...messages.matchAll(/^\s+(stock_\w+): '/gm)].map((m) => m[1]!);
   assert.ok(worded.length >= 15);
   const raised = [STOCK_MIGRATION, read('supabase/migrations/20261007000200_stock_minimums.sql'),
-    read('supabase/migrations/20261007000400_purchase_orders.sql')].join('\n');
+    read('supabase/migrations/20261007000400_purchase_orders.sql'), read('supabase/migrations/20261215000100_branch_orders.sql')].join('\n');
   for (const c of worded) assert.match(raised, new RegExp(`constraint = '${c}'`), c);
   assert.doesNotMatch(messages, /stock_decision_pkey:/, 'a native collision is no "already saved"');
   for (const c of ['stock_would_go_negative', 'stock_backdated_before_count', 'stock_reversal_counted_since', 'stock_already_reversed']) {

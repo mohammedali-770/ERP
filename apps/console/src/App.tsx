@@ -34,6 +34,8 @@ import { orderingRights } from './ordering-setup.ts';
 import { SourceItem, SourcesList } from './screens/ReplenishmentSources.tsx';
 import { CutoffFacility, CutoffsList } from './screens/OrderCutoffs.tsx';
 import { ParBranch, ParItem, ParLevels } from './screens/ParLevels.tsx';
+import { BranchOrderNew, BranchOrderPage, BranchOrdersList } from './screens/BranchOrders.tsx';
+import { branchOrderRights, orderPlace } from './branch-orders.ts';
 import { holdsOverride, stockWritable, workingFacility } from './stock.ts';
 import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
@@ -63,6 +65,7 @@ const ORDERING = {
   cutoffs: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'order_cutoffs')!,
   pars: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'par_levels')!,
 };
+const BRANCH_ORDERS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_orders')!;
 
 function storage(kind: 'sessionStorage' | 'localStorage'): StorageLike | null {
   try {
@@ -259,6 +262,7 @@ export function App() {
 
   const data = session.viewer;
   const viewer = toViewer(data);
+  const place = orderPlace(facilityId, workingFacility(data.facilities, facilityId));
   const ctx: Ctx = {
     api,
     lang,
@@ -289,6 +293,9 @@ export function App() {
     // Sources organisation-wide, as the masters; a cut-off at its own facility, as a limit; a
     // par from the facility that supplies it, or organisation-wide (0024, O5).
     ordering: orderingRights(facilityId, workingFacility(data.facilities, facilityId), viewer, ORDERING, itemIsVisible, itemIsWritable),
+    // An order has two sides: read and acted on at its branch, at its supplier, or organisation-wide (0026).
+    orderPlace: place,
+    branchOrders: branchOrderRights(place, viewer, BRANCH_ORDERS, itemIsVisible),
     navigate: (r, notice) => {
       setArrival(notice === undefined ? null : { hash: formatRoute(r), text: notice });
       // A form's own way out after a save asks nothing; only a real change of hash uses the pass.
@@ -462,6 +469,14 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'par_levels': return <ParLevels ctx={ctx} />;
       case 'par_branch': return <ParBranch ctx={ctx} branchId={route.branchId} />;
       case 'par_item': return <ParItem ctx={ctx} branchId={route.branchId} itemId={route.itemId} />;
+    }
+  }
+  if (navIdOf(route) === 'branch_orders') {
+    if (!ctx.branchOrders.sees) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'branch_orders': return <BranchOrdersList ctx={ctx} />;
+      case 'branch_order_new': return <BranchOrderNew ctx={ctx} />;
+      case 'branch_order': return <BranchOrderPage ctx={ctx} branchOrderId={route.branchOrderId} />;
     }
   }
   if (navIdOf(route) === 'current_stock') {

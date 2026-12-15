@@ -7,8 +7,9 @@
  * (supabase/functions/_shared/stock.ts), module 6's notifications routes
  * (supabase/functions/_shared/notifications.ts), module 7's stock-alerts routes
  * (supabase/functions/_shared/stock-alerts.ts), module 8's purchase-orders routes
- * (supabase/functions/_shared/purchase-orders.ts) and module 9's ordering-setup routes
- * (supabase/functions/_shared/ordering-setup.ts).
+ * (supabase/functions/_shared/purchase-orders.ts), module 9's ordering-setup routes
+ * (supabase/functions/_shared/ordering-setup.ts) and module 10's branch-orders routes
+ * (supabase/functions/_shared/branch-orders.ts).
  *
  * Plain TypeScript, and `fetch` is a parameter, so test/api.test.ts drives every call
  * against a fake without a browser or a server.
@@ -1228,6 +1229,242 @@ export interface ParPath {
   readonly itemId: string;
 }
 
+// --- module 10: branch orders (0026) ---------------------------------------------
+
+/** Where the phone is, as decimal text each: the browser's reading, never kept (B6). */
+export interface Position {
+  readonly latitude: string;
+  readonly longitude: string;
+  /** Metres, as the browser reports its accuracy. */
+  readonly accuracy_m: string;
+}
+
+export type BranchOrderState = 'pending' | 'approved' | 'rejected' | 'cancelled' | 'dispatched' | 'received';
+
+/** One order, as erp.branch_orders() lists it. */
+export interface BranchOrderRow {
+  readonly branch_order_id: string;
+  /** Decimal text: what the list pages by. */
+  readonly seq: string;
+  readonly number: string;
+  readonly business_date: string;
+  readonly for_date: string;
+  readonly state: BranchOrderState;
+  readonly branch_id: string;
+  readonly branch_code: string;
+  readonly branch_name_en: string;
+  readonly branch_name_ar: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly line_count: number;
+  /** Whole halalas, at the price the order was placed at. */
+  readonly total_minor: number;
+  readonly currency: string;
+  readonly placed_by: string;
+  readonly placed_at: string;
+  readonly as_of_decision_id: string;
+}
+
+export interface BranchOrderList {
+  readonly orders: readonly BranchOrderRow[];
+  readonly next_before: string | null;
+}
+
+/** One line in force on an order, at the price the order was placed at. */
+export interface BranchOrderLineRow {
+  readonly line_no: number;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  readonly quantity: string;
+  readonly base_quantity: string;
+  readonly price_minor: number;
+  readonly amount_minor: number;
+}
+
+export interface BranchOrderDecision {
+  readonly decision_id: string;
+  readonly seq: number;
+  readonly kind: string;
+  readonly state: BranchOrderState;
+  /** Whether this decision stated the order's lines: a placing, a change, an approval that changed them. */
+  readonly lines_stated: boolean;
+  readonly stock_decision_id: string | null;
+  readonly reverses_decision_id: string | null;
+  readonly note: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly recorded_at: string;
+}
+
+export interface BranchReceiptLineRow {
+  readonly line_no: number;
+  readonly quantity: string;
+  readonly short_quantity: string;
+  readonly damaged_quantity: string;
+  readonly received_quantity: string;
+}
+
+export interface BranchReceipt {
+  readonly decision_id: string;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly stock_decision_id: string | null;
+  readonly note: string | null;
+  readonly reversed_by_decision_id: string | null;
+  readonly reversed_by: string | null;
+  readonly reversed_at: string | null;
+  readonly lines: readonly BranchReceiptLineRow[];
+}
+
+/** One order whole, as erp.get_branch_order() reads it. */
+export interface BranchOrder {
+  readonly branch_order_id: string;
+  readonly number: string;
+  readonly business_date: string;
+  readonly for_date: string;
+  readonly cutoff_decision_id: string | null;
+  readonly state: BranchOrderState;
+  readonly branch_id: string;
+  readonly branch_code: string;
+  readonly branch_name_en: string;
+  readonly branch_name_ar: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly total_minor: number;
+  readonly currency: string;
+  readonly placed_by: string;
+  readonly placed_at: string;
+  readonly lines_decision_id: string;
+  /** The stamp a change or an approval is made against. */
+  readonly as_of_decision_id: string;
+  readonly lines: readonly BranchOrderLineRow[];
+  readonly decisions: readonly BranchOrderDecision[];
+  readonly receipts: readonly BranchReceipt[];
+}
+
+/** One pack an order form offers, as erp.branch_order_catalogue() lists it. */
+export interface CatalogueRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  /** Whole halalas now, or null where the pack has no price and cannot be ordered. */
+  readonly price_minor: number | null;
+  /** The branch's par in the base unit, or null. */
+  readonly par: string | null;
+}
+
+/** Read where the person works: a branch, the facility that supplies it, or the organisation (null). */
+export interface BranchOrderQuery {
+  readonly facilityId: string | null;
+  readonly state?: BranchOrderState | null;
+  readonly before?: string | null;
+  readonly limit?: number;
+}
+
+export interface CatalogueQuery {
+  readonly facilityId: string | null;
+  readonly branchId: string;
+  readonly supplierId: string;
+}
+
+/** A line as an order states it: a pack and a quantity of packs as decimal text. No price: 0026's. */
+export interface BranchOrderLineInput {
+  readonly item_unit_id: string;
+  readonly quantity: string;
+}
+
+export interface BranchReceiptLineInput {
+  readonly line_no: number;
+  readonly short_quantity: string;
+  readonly damaged_quantity: string;
+}
+
+/**
+ * Every write states where it acts from: a facility, or null for the organisation, never
+ * left out (the edge refuses one that is).
+ */
+export interface PlaceBranchOrderInput {
+  readonly decision_id: string;
+  readonly branch_order_id: string;
+  readonly facility_id: string | null;
+  readonly branch_id: string;
+  readonly supplier_id: string;
+  readonly lines: readonly BranchOrderLineInput[];
+  readonly note: string | null;
+  readonly position: Position | null;
+}
+
+/** The order is named in the path only. */
+export interface ChangeBranchOrderInput {
+  readonly decision_id: string;
+  readonly facility_id: string | null;
+  readonly expected_decision_id: string;
+  readonly lines: readonly BranchOrderLineInput[];
+  readonly note: string | null;
+  readonly position: Position | null;
+}
+
+export interface ApproveBranchOrderInput {
+  readonly decision_id: string;
+  readonly facility_id: string | null;
+  readonly expected_decision_id: string;
+  /** Stated whole (B7), or null to approve the order as it stands. */
+  readonly lines: readonly BranchOrderLineInput[] | null;
+  readonly note: string | null;
+}
+
+export interface RejectBranchOrderInput {
+  readonly decision_id: string;
+  readonly facility_id: string | null;
+  readonly note: string;
+}
+
+export interface CancelBranchOrderInput {
+  readonly decision_id: string;
+  readonly facility_id: string | null;
+  readonly note: string;
+  readonly position: Position | null;
+}
+
+export interface DispatchBranchOrderInput {
+  readonly decision_id: string;
+  readonly facility_id: string | null;
+  readonly note: string | null;
+  readonly override_reason: string | null;
+}
+
+export interface ReceiveBranchOrderInput {
+  readonly decision_id: string;
+  readonly facility_id: string | null;
+  readonly lines: readonly BranchReceiptLineInput[];
+  readonly note: string | null;
+  readonly position: Position | null;
+}
+
+/** A dispatch or a receipt reversed, through its order, which the path names. */
+export interface ReverseBranchOrderInput {
+  readonly decision_id: string;
+  readonly facility_id: string | null;
+  readonly note: string;
+  readonly override_reason: string | null;
+}
+
 export interface ApiConfig {
   /** The functions' base, e.g. `http://127.0.0.1:54321/functions/v1`. No trailing slash needed. */
   readonly base: string;
@@ -1321,6 +1558,19 @@ export interface Api {
   setParLevel(branchId: string, input: SetParInput): Promise<Answer<{ decision_id: string }>>;
   /** The branch and the item are the ones the path names. */
   clearParLevel(par: ParPath, input: ClearParInput): Promise<Answer<{ decision_id: string }>>;
+  branchOrders(query: BranchOrderQuery): Promise<Answer<BranchOrderList>>;
+  getBranchOrder(facilityId: string | null, branchOrderId: string): Promise<Answer<BranchOrder>>;
+  branchOrderCatalogue(query: CatalogueQuery): Promise<Answer<readonly CatalogueRow[]>>;
+  placeBranchOrder(input: PlaceBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
+  /** The order and the decision are named in the path; the body carries neither. */
+  changeBranchOrder(branchOrderId: string, input: ChangeBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
+  approveBranchOrder(branchOrderId: string, input: ApproveBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
+  rejectBranchOrder(branchOrderId: string, input: RejectBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
+  cancelBranchOrder(branchOrderId: string, input: CancelBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
+  dispatchBranchOrder(branchOrderId: string, input: DispatchBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
+  receiveBranchOrder(branchOrderId: string, input: ReceiveBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
+  reverseBranchOrderDispatch(branchOrderId: string, input: ReverseBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
+  reverseBranchOrderReceipt(branchOrderId: string, input: ReverseBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -1573,5 +1823,26 @@ export function createApi(config: ApiConfig): Api {
     clearParLevel: (par, input) =>
       call('POST', `/ordering-setup/pars/${encodeURIComponent(par.branchId)}/items/${encodeURIComponent(par.itemId)}/clear`,
         input, decision),
+
+    branchOrders: (q) =>
+      call('GET', `/branch-orders${query({ facility_id: q.facilityId, state: q.state, before: q.before, limit: q.limit })}`, undefined,
+        (b) => ({ orders: b['orders'] as BranchOrderRow[], next_before: text(b['next_before']) })),
+    getBranchOrder: (facilityId, id) =>
+      call('GET', `/branch-orders/${encodeURIComponent(id)}${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['order'] as BranchOrder),
+    branchOrderCatalogue: (q) =>
+      call('GET', `/branch-orders/catalogue${query({ facility_id: q.facilityId, branch_id: q.branchId, supplier_id: q.supplierId })}`,
+        undefined, (b) => b['catalogue'] as CatalogueRow[]),
+    placeBranchOrder: (input) => call('POST', '/branch-orders', input, decision),
+    changeBranchOrder: (id, input) => call('POST', `/branch-orders/${encodeURIComponent(id)}/change`, input, decision),
+    approveBranchOrder: (id, input) => call('POST', `/branch-orders/${encodeURIComponent(id)}/approve`, input, decision),
+    rejectBranchOrder: (id, input) => call('POST', `/branch-orders/${encodeURIComponent(id)}/reject`, input, decision),
+    cancelBranchOrder: (id, input) => call('POST', `/branch-orders/${encodeURIComponent(id)}/cancel`, input, decision),
+    dispatchBranchOrder: (id, input) => call('POST', `/branch-orders/${encodeURIComponent(id)}/dispatch`, input, decision),
+    receiveBranchOrder: (id, input) => call('POST', `/branch-orders/${encodeURIComponent(id)}/receive`, input, decision),
+    reverseBranchOrderDispatch: (id, input) =>
+      call('POST', `/branch-orders/${encodeURIComponent(id)}/dispatch/reverse`, input, decision),
+    reverseBranchOrderReceipt: (id, input) =>
+      call('POST', `/branch-orders/${encodeURIComponent(id)}/receipt/reverse`, input, decision),
   };
 }

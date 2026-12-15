@@ -213,6 +213,8 @@ and approve. The seed grants:
 2. **Who receives at a branch without an area.** BR-002 has none, so its workers cannot
    receive there. Is every branch given an area before the switch-on?
 3. **Partial dispatch.** Should a second van ever carry the rest of an order?
+4. **The bell's wording.** What should a supplier be told when an order is placed, and a
+   branch when it is sent, approved or rejected? The producers wait on it (§9).
 
 ## Verification
 
@@ -290,3 +292,93 @@ is (ADR-0032's step 2 addendum). Nothing about the routes changed.
   - both reversals;
   - a cancellation and a rejection;
   - the reads by side.
+
+## Addendum — 2026-12-15: the screens (module 10, step 3)
+
+The console places and decides about branch orders through the `branch-orders` function.
+Nothing about the routes changed.
+
+- **One entry, "Branch orders", in the Ordering group.** It shows only where read on branch
+  orders and on items is held and nothing is hidden (navigation.ts, `alsoReads`), since
+  every order read asks both. A typed URL meets the same answer.
+- **Where the person works decides the side** (branch-orders.ts, `orderPlace`):
+  - at a branch, the branch side;
+  - at a warehouse or factory, the supplier side;
+  - organisation-wide, either side, with no position;
+  - at an office, nothing.
+- **What is offered is 0026's gates, read where the person works** (`branchOrderRights`,
+  `orderActions`). Nothing is offered in a preview, where the capability admits no new
+  work, or at a facility not open.
+  - **Pending:** the branch side may change or cancel the order, and the supplier side may
+    approve or reject it.
+  - **Approved:** the supplier side may send or cancel it.
+  - **Sent:** the branch side may record what arrived, and the supplier side may reverse
+    the dispatch.
+  - **Received:** the supplier side may reverse the receipt.
+  - **Organisation-wide,** each is offered as either side would be.
+  - **Writes and stock.** The supplier side's approve, reject and cancel ask approve on
+    branch orders. A send and both reversals also ask write on stock, since they are
+    stock movements (0026).
+- **The list (`#branch_orders`)** shows orders newest first, narrowed by state, a page of
+  100 at a time. The columns depend on the side: a branch sees its suppliers, a supplier
+  its branches.
+- **An order is placed (`#branch_orders/new`)** only at a branch or organisation-wide.
+  - **The supplier chooser.** At a branch, it offers the open warehouses and factories,
+    read from the cut-off list, which a branch's staff may read. Organisation-wide, it
+    offers the brand's warehouses and factories among the session's facilities.
+  - **The packs.** Only priced packs are offered (§5). The estimate is worked out in
+    BigInt from the text typed, rounded half up as module 8's lines are (`lineAmount`).
+  - **The lines.** A repeated pack is named by its line before sending.
+- **An order's page (`#branch_orders/{id}`)** shows:
+  - the order's facts;
+  - its lines, priced at the moment it was placed;
+  - its receipts, the one standing marked;
+  - every decision.
+
+  Eight forms open from it, each with its own lifecycle (`write.test.ts`).
+  - **A change or an approval** starts from the lines in force and states them again
+    whole, against the stamp the history marks. An approval that changes nothing sends
+    `lines: null` (B7).
+  - **A rejection, a cancellation and both reversals** need a note.
+  - **A send and both reversals** offer an override reason only to someone who holds the
+    stock override. When 0026 refuses them because stock would go below zero, the form says
+    whether the override is held.
+  - **A receipt** asks only for what did not arrive and what arrived damaged. A blank is
+    0. Both are compared to what was sent exactly, in BigInt, never as floats.
+- **The position is read only when acting at the branch** (B5, `asksPosition`):
+  - on placing, changing, cancelling a waiting order, and receiving;
+  - it is read from the browser when the form is sent;
+  - it is sent as decimal text the edge's own patterns accept (`positionOf`);
+  - it is never shown or kept.
+
+  A refusal for no position, one outside the area, or one too vague says what to do. The
+  fields are held while it is read.
+- **Start over reads the order again** and says "already saved" when its history holds the
+  lost decision (`holdsDecision`). Every write, a send and a receipt included, is a
+  decision on the order's log.
+- **Every refusal 0026 can give is worded.** The test reads the migration's constraints,
+  as for every module.
+
+**Not built here:** the bell's producers. §9 added them "once the wording is agreed", and it
+is not. They are a database change, so they come as their own migration once the owner
+agrees the wording (question 4).
+
+**Verified:**
+- **Node tests** (`apps/console/test/branch-orders.test.ts`, 14 tests) cover:
+  - the client's paths and bodies;
+  - the position's text against the edge's patterns, and that it is asked only at a branch;
+  - lines, the estimate and receipts, with a float control;
+  - rights and actions by side and state;
+  - the screens' source rules;
+  - the routes;
+  - every constraint worded;
+  - the states and kinds, read from 0026.
+- **`write.test.ts`** holds the page's eight forms.
+- **A browser run against a scratch stack** ran the module end to end:
+  1. the cashier at BR-001 cancelled the seeded waiting order and placed one for 3 cartons
+     of chicken from WH-001, from inside BR-001's area;
+  2. the warehouse manager at WH-001 raised it to 4 on approval and sent it;
+  3. the cashier recorded half a carton short.
+
+  The history and the receipt read back as recorded, in English and in Arabic at phone
+  width, with no page errors.
