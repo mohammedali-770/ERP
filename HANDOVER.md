@@ -127,9 +127,12 @@ that PR.
   `20261215000200_branch_order_reports.sql`, the seed's grants in `0030` and `0035`,
   pgTAP 210, RPT-P01 proposed), merged as PR #83. Step 2, the `branch-order-reports`
   edge function (the fourteenth), merged as PR #84. Step 3, the console page (by item or by
-  branch, a month or chosen days, a CSV of what is shown), is on
-  `claude/module-12-branch-order-reports-screens`, by PR. The pack and the switch-on follow.
-- **The UAT packs are run by real staff, not by agents.** All 19 have Arabic copies under
+  branch, a month or chosen days, a CSV of what is shown), merged as PR #85. Step 5, the
+  staff testing pack (`docs/lab/uat/branch-order-reports.md` and its Arabic copy, run by
+  the accountant with the warehouse manager), is on
+  `claude/module-12-branch-order-reports-uat`, by PR. Step 6, the switch-on, waits on the
+  pack being signed and on the owner's answers to its questions A to G.
+- **The UAT packs are run by real staff, not by agents.** All 20 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
 
@@ -456,7 +459,7 @@ This is what the owner has accepted and expects.
    after a big change.
 5. Then, one feature at a time and only as the owner directs. Ask first which branch the
    next step goes on (§0, rule 6). Then:
-   - module 12's staff testing pack, then its switch-on;
+   - module 12's switch-on, once its pack is signed;
    - module 10's bell producers, once the owner words them (ADR-0034, question 4);
    - the remaining sweep items in §5. Row 8 is now unblocked, since #69 has merged; rows
      6 and 5 come next. Row 21 still needs recording as Q-31;

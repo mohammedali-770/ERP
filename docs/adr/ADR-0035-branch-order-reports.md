@@ -261,3 +261,36 @@ Verification:
   accountant organisation-wide, in English and in Arabic on a phone. It showed and
   downloaded 237.50, 316.67 and a total of 594.17. A BR-001 cashier had no entry and was
   refused the page.
+
+## Addendum — 2026-12-15: the staff testing pack (module 12, step 5)
+
+[`docs/lab/uat/branch-order-reports.md`](../lab/uat/branch-order-reports.md), and its
+Arabic copy, is run by the accountant, the person the reports are for. The warehouse
+manager works a second computer, and a branch worker joins for a few minutes. It has nine
+parts:
+
+1. The page is found, and reads nothing before any receipt.
+2. The warehouse manager receives both of the test data's orders, one short and damaged,
+   one damaged by 0.333333 of a carton.
+3. The figures, checked by hand: 1.25 cartons at SAR 190.00 is SAR 237.50, and
+   1.666667 is SAR 316.67, rounded half up. The total is SAR 594.17, and the warning
+   names the line priced at nothing.
+4. One branch, with and without the warning.
+5. By branch, and both downloads opened in a spreadsheet and added up there.
+6. The previous month, a single day, a reversed pair, more than 366 days, and a whole
+   year.
+7. A receipt reversed, which no longer counts, and made again, which counts once:
+   SAR 736.67.
+8. Read at the warehouse without the supplier column, at a branch nowhere, and by a
+   cashier not at all.
+9. The other language, and its file.
+
+Every figure and every quotation was run first in a browser against a freshly built
+scratch database, by two sessions. Before the session the owner answers seven questions:
+this ADR's three (A to C), and four the session's staff will meet (D to G):
+- D: whether damaged goods should count;
+- E: the file's languages;
+- F: whether a branch sees its own figures;
+- G: where the reports are switched on.
+
+The pack evidences RPT-P01, which now names it.

@@ -909,6 +909,8 @@ requirements:
     status: "proposed"
     text_en: "A permitted person shall be able to read, for a period of up to a year, what each branch received from its warehouses and factories and what it came to: per branch, supplier, item and pack, the quantity that arrived usable — sent less short less damaged — and its value at the price each line was placed at; and per branch, its orders, its lines, the lines priced at nothing, and their total; counting each order on the day its standing receipt was made, in its supplier's time zone, and leaving out a receipt reversed; read for the organisation or at the supplying facility, never at a branch, and downloadable as shown."
     text_ar: "يجب أن يتمكن الشخص المخوَّل من قراءة ما استلمه كل فرع من مستودعاته ومصانعه وقيمته، لفترة تصل إلى سنة: لكل فرع ومورِّد وصنف وعبوة، الكمية التي وصلت صالحة — المُرسَل ناقصاً ما لم يصل وما وصل تالفاً — وقيمتها بالسعر الذي سُعِّر به كل بند عند تقديم الطلب؛ ولكل فرع، طلباته وبنوده والبنود المُسعَّرة بلا قيمة ومجموعها؛ ويُحتسب كل طلب في يوم استلامه القائم، بتوقيت مورِّده، ويُستبعد الاستلام المعكوس؛ ويُقرأ على مستوى المؤسسة أو في المنشأة المورِّدة، ولا يُقرأ في الفرع أبداً، ويمكن تنزيله كما يُعرض."
+    test_refs:
+      - UAT-branch-order-reports
     relates_to:
       - RPT-001
       - RPT-003
