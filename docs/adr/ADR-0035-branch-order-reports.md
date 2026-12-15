@@ -204,3 +204,60 @@ Verification:
   - the accountant reads the figures pgTAP 210 reads;
   - a decade is 0027's refusal, and 2026-02-30 the edge's;
   - WH-001 reads what it supplied, and a branch is refused by name.
+
+## Addendum — 2026-12-15: the screens (module 12, step 3)
+
+The console has one page for both reports, `#branch_order_reports`, under Ordering. Its
+logic is `apps/console/src/branch-order-reports.ts`, so Node tests can read it; the page is
+`src/screens/BranchOrderReports.tsx`.
+
+- **The entry is 0027's right alone,** read only, with nothing else asked besides. The
+  accountant sees Ordering with this one entry, and holds no order. Without the right, the
+  page is refused.
+- **Where it is read from (R3).** The page reads at a warehouse or factory, for what it
+  supplied, or organisation-wide. At a branch or an office it reads nothing, and says where
+  reports are read.
+- **Two views:**
+  - by item, one row per branch, supplier, item and pack, with an optional branch filter;
+  - by branch, with its orders, lines, lines priced at nothing, and value.
+
+  Each view ends with a total row. When any line counted was priced at nothing, a notice
+  says so, since the value then says less than it seems to.
+- **The period is a month or chosen days, never defaulted at the edge.**
+  - A month is its first day to the first of the next.
+  - Chosen days count the last day, and are sent as the day after it.
+  - A half-typed date, a last day before the first, or more than 366 days is refused
+    before asking.
+  - "This month" is read once, in Riyadh. That is the time zone every facility keeps (0019),
+    and the session carries no facility's time zone to read instead. A facility in another
+    zone would need it carried; none exists.
+- **Days are calendar text.** Arithmetic is done on UTC calendar dates, never on a moment.
+  So 21:30 UTC on 30 November is December's report.
+- **No figure is a float.**
+  - Quantities stay the edge's decimal text.
+  - Totals are added in BigInt.
+  - Riyals are written from BigInt to two decimals.
+- **The CSV is what is shown (R4):** the same rows, branch filter and period, in the reader's
+  language.
+  - It is UTF-8 with a byte-order mark, with CRLF line endings and a total row.
+  - A field that would split is quoted.
+  - A name or code that starts like a formula (`=`, `+`, `-`, `@`) is written with a leading
+    apostrophe, so a spreadsheet shows it rather than runs it.
+  - The file's name says the view, where it was read from, and the first and last days.
+  - It is made in the browser. Nothing more is asked of the edge.
+
+Verification:
+
+- **Node tests** (`apps/console/test/branch-order-reports.test.ts`, 14) cover:
+  - the client's paths and that no actor is named;
+  - month and day arithmetic across a year's end and a leap February;
+  - 0027's 366 days, read from the migration;
+  - Riyadh's month against UTC's, as a control;
+  - BigInt amounts past a double's precision, with a float sum as the control;
+  - the CSV's bytes, the fixture's figures and the formula guard;
+  - where a report is read from, the entry and the route;
+  - 0027's refusals worded.
+- **The browser** was run against a scratch database holding pgTAP 210's receipts, with the
+  accountant organisation-wide, in English and in Arabic on a phone. It showed and
+  downloaded 237.50, 316.67 and a total of 594.17. A BR-001 cashier had no entry and was
+  refused the page.

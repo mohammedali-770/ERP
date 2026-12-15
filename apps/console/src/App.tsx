@@ -36,6 +36,8 @@ import { CutoffFacility, CutoffsList } from './screens/OrderCutoffs.tsx';
 import { ParBranch, ParItem, ParLevels } from './screens/ParLevels.tsx';
 import { BranchOrderNew, BranchOrderPage, BranchOrdersList } from './screens/BranchOrders.tsx';
 import { branchOrderRights, orderPlace } from './branch-orders.ts';
+import { BranchOrderReports } from './screens/BranchOrderReports.tsx';
+import { reportPlace } from './branch-order-reports.ts';
 import { holdsOverride, stockWritable, workingFacility } from './stock.ts';
 import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
@@ -66,6 +68,7 @@ const ORDERING = {
   pars: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'par_levels')!,
 };
 const BRANCH_ORDERS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_orders')!;
+const BRANCH_ORDER_REPORTS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_order_reports')!;
 
 function storage(kind: 'sessionStorage' | 'localStorage'): StorageLike | null {
   try {
@@ -263,6 +266,7 @@ export function App() {
   const data = session.viewer;
   const viewer = toViewer(data);
   const place = orderPlace(facilityId, workingFacility(data.facilities, facilityId));
+  const reportsFrom = reportPlace(facilityId, workingFacility(data.facilities, facilityId));
   const ctx: Ctx = {
     api,
     lang,
@@ -296,6 +300,9 @@ export function App() {
     // An order has two sides: read and acted on at its branch, at its supplier, or organisation-wide (0026).
     orderPlace: place,
     branchOrders: branchOrderRights(place, viewer, BRANCH_ORDERS, itemIsVisible),
+    // Read at a warehouse or factory, or organisation-wide; never at a branch or an office (0027, R3).
+    reportPlace: reportsFrom,
+    holdsBranchOrderReports: itemIsVisible(BRANCH_ORDER_REPORTS, viewer),
     navigate: (r, notice) => {
       setArrival(notice === undefined ? null : { hash: formatRoute(r), text: notice });
       // A form's own way out after a save asks nothing; only a real change of hash uses the pass.
@@ -470,6 +477,10 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'par_branch': return <ParBranch ctx={ctx} branchId={route.branchId} />;
       case 'par_item': return <ParItem ctx={ctx} branchId={route.branchId} itemId={route.itemId} />;
     }
+  }
+  if (navIdOf(route) === 'branch_order_reports') {
+    // Refused without the right; with it, at a branch or an office the page says where reports are read.
+    return ctx.holdsBranchOrderReports ? <BranchOrderReports ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
   }
   if (navIdOf(route) === 'branch_orders') {
     if (!ctx.branchOrders.sees) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;

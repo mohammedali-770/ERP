@@ -6,6 +6,7 @@ import type { Api, Failure, ViewerData } from './api.ts';
 import type { Lang } from './i18n.ts';
 import type { Viewer } from './navigation.ts';
 import type { BranchOrderRights, OrderPlace } from './branch-orders.ts';
+import type { ReportPlace } from './branch-order-reports.ts';
 import type { OrderingRights } from './ordering-setup.ts';
 import type { PurchaseRights } from './purchase-orders.ts';
 import type { Route } from './route.ts';
@@ -54,6 +55,13 @@ export interface Ctx {
   readonly orderPlace: OrderPlace;
   /** What the person may do with branch orders there, by 0026's gates (branch-orders.ts, branchOrderRights). */
   readonly branchOrders: BranchOrderRights;
+  /** Where branch order reports are read from: a warehouse or factory, or the organisation (branch-order-reports.ts, reportPlace). */
+  readonly reportPlace: ReportPlace;
+  /**
+   * Whether the person holds read on the reports where they work. Read only at a warehouse, a
+   * factory or organisation-wide (reportPlace); held at a branch, the page says where.
+   */
+  readonly holdsBranchOrderReports: boolean;
   /** Whether the person has a bell here (notifications.ts, bellVisible). */
   readonly seesBell: boolean;
   /** Reads the bell's unread count again, after the person has marked something read. */

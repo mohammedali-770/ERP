@@ -421,7 +421,8 @@ test('every constraint 0026 raises for a person to act on is worded, and its ret
   }
   const messages = read('apps/console/src/messages.ts');
   assert.doesNotMatch(messages, /branch_order_decision_pkey:/, 'a native collision is no "already saved"');
-  for (const c of [...messages.matchAll(/^\s+(branch_order_\w+): '/gm)].map((m) => m[1]!)) {
+  // 0027's report refusals are held by test/branch-order-reports.test.ts, against 0027.
+  for (const c of [...messages.matchAll(/^\s+(branch_order_(?!report_)\w+): '/gm)].map((m) => m[1]!)) {
     assert.match(MIGRATION, new RegExp(`constraint = '${c}'`), `${c} is one 0026 raises`);
   }
   // The position's words are 0019's, which 0026 asks through erp.assert_at_facility().
