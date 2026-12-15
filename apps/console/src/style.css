@@ -93,7 +93,7 @@ button, .button {
 }
 button:disabled { opacity: 0.6; cursor: default; }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 700; }
-.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--accent-text); }
 .danger { border-color: var(--danger); color: var(--danger); }
 .small { padding: 0.2rem 0.6rem; font-size: 0.9rem; }
 .link { border: none; background: none; color: var(--accent); padding: 0.45rem 0.25rem; }

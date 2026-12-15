@@ -48,3 +48,10 @@ test('the sign-in screen and the top bar carry the logo, and the tagline is in b
   const i18n = read('apps/console/src/i18n.ts');
   assert.equal(i18n.match(/signin_tagline:/g)?.length, 2);
 });
+
+test('a primary action keeps its label on hover, a link styled as one included', () => {
+  // a:hover recolours every link; a primary link's background turns the same colour.
+  const rule = /\.primary:hover[^{]*\{([^}]*)\}/.exec(css);
+  assert.ok(rule, 'a hover rule for primary actions');
+  assert.match(rule[1] ?? '', /(^|;)\s*color: var\(--accent-text\)/);
+});
