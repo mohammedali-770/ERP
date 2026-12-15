@@ -387,3 +387,35 @@ agrees the wording (question 4).
 
   The history and the receipt read back as recorded, in English and in Arabic at phone
   width, with no page errors.
+
+## Addendum — 2026-12-15: the staff testing pack (module 10, step 5)
+
+[`docs/lab/uat/branch-orders.md`](../lab/uat/branch-orders.md), with its Arabic version,
+which needs a native speaker's review before use. In it:
+- a worker at BR-001 orders, changes, cancels from 2 km away, and receives;
+- the warehouse manager approves with a line reduced, sends, and reverses a receipt and a
+  sending;
+- a second worker at BR-001, a worker at BR-002 and the accountant each see only what
+  they should.
+
+Twelve questions for the owner come before the session: this ADR's four, then eight the
+staff will meet.
+
+Every figure in it was first run in a browser against a freshly built scratch database,
+by two sessions, and every quotation was checked against the text the screens showed.
+
+The pack evidences two requirements proposed with it, `INV-P08` (an order) and `INV-P09`
+(sending and receiving), and `IAM-P11` at a branch.
+
+**Found writing it:**
+- **The stock screens did not know 0026's two kinds.** A sending's stock movement was
+  headed `stock_kind_dispatch`. The console's test read the kinds from 0023, named as the
+  latest, so 0026's widening passed unseen. It now finds the latest definition across
+  every migration, and `dispatch` and `return` have labels: "Sent to a branch" and
+  "Returned short by a branch".
+- **The history said every approval changed the lines.** 0026 copies the lines in force
+  into an approval made as it stands, so `lines_stated` is true of every approval, and
+  "Lines changed on approval" showed on each one. The label is gone, and a control holds
+  that no screen reads `lines_stated`. Saying whether an approval changed anything needs
+  the read to compare an approval's lines with those before it, which is a database
+  change. It is the owner's question G in the pack.

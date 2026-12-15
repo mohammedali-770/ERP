@@ -1295,6 +1295,12 @@ export interface BranchOrderDecision {
   readonly kind: string;
   readonly state: BranchOrderState;
   /** Whether this decision stated the order's lines: a placing, a change, an approval that changed them. */
+  /**
+   * Whether the decision recorded lines: every placing, change and approval does, 0026
+   * copying the lines in force into an approval made as it stands. So it never says an
+   * approval changed them, and no screen shows it as if it did (found writing the staff
+   * testing pack).
+   */
   readonly lines_stated: boolean;
   readonly stock_decision_id: string | null;
   readonly reverses_decision_id: string | null;
