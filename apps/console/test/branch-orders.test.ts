@@ -375,6 +375,14 @@ test('branch-order routes parse and format both ways, name no facility, and mark
 
 // --- words -----------------------------------------------------------------------
 
+test('CONTROL: no screen says an approval changed the lines, which the read cannot tell', () => {
+  // 0026 copies the lines in force into an approval made as it stands, so every approval
+  // states lines: shown as "changed", it said so of every one (found writing the staff pack).
+  assert.match(MIGRATION, /coalesce\(p_lines, erp\.branch_order_lines_as_stated\(o\)\)/);
+  assert.doesNotMatch(SCREEN, /lines_stated/);
+  assert.equal(asKey('bo_approved_changed'), null);
+});
+
 test('CONTROL: a refusal saying the order moved on reads it again, and no other does', () => {
   // Each is a state check 0026 raises from a route, before the stamp, so it is no `stale`.
   for (const c of STATE_MOVED) assert.match(MIGRATION, new RegExp(`constraint = '${c}'`), c);

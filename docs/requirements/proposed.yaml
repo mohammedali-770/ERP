@@ -572,7 +572,10 @@ requirements:
   # choose the branch a worker ordered for. The owner chose assignment, as every role
   # is here (IAM-006), plus a check that the phone is inside the branch's area. No PRD
   # requirement covers a location check, so it is proposed. pgTAP 140 and db-check
-  # exercise the check; neither is an artifact type req-lint resolves.
+  # exercise the check; neither is an artifact type req-lint resolves. Module 10 asks it
+  # on every write a branch makes (ADR-0034 B5), and the branch-orders staff testing pack
+  # (UAT-branch-orders) evidences it there: inside the area, 2 km away, and at a branch
+  # with none. A position too vague is pgTAP's alone.
   # ---------------------------------------------------------------------------
 
   - id: "IAM-P11"
@@ -583,6 +586,8 @@ requirements:
     status: "proposed"
     text_en: "A branch worker shall order for a branch only if assigned to it and only while their device reports a position, precise to 100 metres or better, inside that branch's area; the position shall be used for the check and not retained by it."
     text_ar: "يجب ألا يطلب موظف الفرع لفرع إلا إذا كان معيّناً عليه، وما دام جهازه يُبلغ عن موقع داخل نطاق ذلك الفرع بدقة ١٠٠ متر أو أفضل؛ ويُستخدم الموقع للتحقق فقط ولا يُحتفظ به لأجله."
+    test_refs:
+      - UAT-branch-orders
     relates_to:
       - IAM-006
       - SEC-001
@@ -839,3 +844,48 @@ requirements:
       - INV-014
       - INV-013
       - IAM-006
+
+  # ---------------------------------------------------------------------------
+  # Branch orders: a branch ordering from the warehouse or factory, and what arrives
+  #
+  # Owner decisions, 2026-12-15 (ADR-0034 B1 to B7). INV-014 (F3) asks for manual
+  # replenishment requests and INV-016 for a branch confirming receipt; neither says
+  # when stock leaves the supplier, where a shortage goes, who sees an order, what the
+  # supplier may change, or that a mistake is reversed rather than edited. The warehouse
+  # took stock out on approval, put it back whenever the status moved backwards, and let
+  # every branch read every order. pgTAP 200 and db-check exercise both; neither is an
+  # artifact type req-lint resolves. The staff testing pack (UAT-branch-orders) evidences
+  # both, but for the races, a price changed after placing, and a reversal after a count,
+  # which are the database's tests' alone.
+  # ---------------------------------------------------------------------------
+
+  - id: "INV-P08"
+    module: "INV"
+    proposed_phase: "F1"
+    proposed_priority: "P1"
+    origin: "Owner decision, 2026-12-15"
+    status: "proposed"
+    text_en: "A branch shall order from one warehouse or factory of its brand that supplies the items ordered, in that facility's priced packs, with at most one order waiting for each branch and supplier; the order shall be numbered and dated by its supplier, priced at the transfer prices in force when it was placed, and read by the branch's whole staff and by its supplier alone; it shall be changed or cancelled by the branch only while it waits, and approved, with its lines reduced, raised or added to, or rejected with a reason, by its supplier; an approved order may be cancelled by its supplier before it is sent; and each decision shall be recorded with who made it, when and why."
+    text_ar: "يجب أن يطلب الفرع من مستودع أو مصنع واحد من علامته التجارية يورّد الأصناف المطلوبة، بعبوات تلك المنشأة المُسعَّرة، مع طلب منتظر واحد على الأكثر لكل فرع ومورِّد؛ ويُرقَّم الطلب ويُؤرَّخ عند مورِّده، ويُسعَّر بأسعار التحويل السارية عند تقديمه، ولا يقرؤه إلا كل موظفي الفرع ومورِّده؛ ولا يغيّره الفرع أو يلغيه إلا ما دام منتظراً، ويعتمده مورِّده، مع إنقاص بنوده أو زيادتها أو الإضافة إليها، أو يرفضه مع ذكر السبب؛ ويمكن لمورِّده إلغاء الطلب المعتمد قبل إرساله؛ ويُسجَّل كل قرار مع من اتخذه ومتى ولماذا."
+    test_refs:
+      - UAT-branch-orders
+    relates_to:
+      - INV-014
+      - INV-P06
+      - IAM-006
+      - IAM-P11
+
+  - id: "INV-P09"
+    module: "INV"
+    proposed_phase: "F1"
+    proposed_priority: "P1"
+    origin: "Owner decision, 2026-12-15"
+    status: "proposed"
+    text_en: "Stock shall leave a warehouse or factory when an approved branch order is sent, whole, and not before; the branch shall record its receipt stating, for every line sent, what did not arrive and what arrived damaged, never together more than was sent; what did not arrive shall return to the supplier's stock and what arrived damaged shall be the supplier's loss; nothing on an order shall change once it is sent, and a sending or a receipt made in error shall be reversed whole, with a reason, only through its order."
+    text_ar: "يجب أن يخرج المخزون من المستودع أو المصنع عند إرسال طلب الفرع المعتمد، كاملاً، لا قبل ذلك؛ ويسجّل الفرع استلامه ذاكراً، لكل بند أُرسل، ما لم يصل وما وصل تالفاً، ولا يزيدان معاً على ما أُرسل أبداً؛ ويعود ما لم يصل إلى مخزون المورِّد، ويكون ما وصل تالفاً خسارة على المورِّد؛ ولا يتغير شيء في الطلب بعد إرساله، والإرسال أو الاستلام الخاطئ يُعكس كاملاً، مع ذكر السبب، ومن خلال طلبه فقط."
+    test_refs:
+      - UAT-branch-orders
+    relates_to:
+      - INV-016
+      - INV-017
+      - INV-P01

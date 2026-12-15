@@ -211,9 +211,14 @@ test('CONTROL: stock is shown, in the menu and on screen, only where items may b
 
 test('the kinds are the latest check\'s, a write-off form offers only what its route records, and every kind has a label', () => {
   const kinds = (sql: string) => /constraint stock_decision_kind_is_known\s+check \(kind in \(([^)]+)\)\)/.exec(sql)![1]!.match(/'(\w+)'/g)!.map((k) => k.slice(1, -1));
-  // 0023 widened 0020's check with 'receipt' (I-10): the latest definition is the one in force.
-  const latest = kinds(read('supabase/migrations/20261007000400_purchase_orders.sql'));
-  assert.deepEqual([...kinds(STOCK_MIGRATION), 'receipt'].sort(), [...latest].sort(), '0023 only adds a receipt');
+  // 0023 widened 0020's check with 'receipt' (I-10), and 0026 with 'dispatch' and 'return'.
+  // The latest definition is the one in force, found across every migration: naming one
+  // file let 0026's kinds reach the screens unlabelled (found writing its staff testing pack).
+  const files = readdirSync(new URL('supabase/migrations/', root)).filter((f) => f.endsWith('.sql')).sort();
+  const defining = files.filter((f) => /constraint stock_decision_kind_is_known\s+check/.test(read(`supabase/migrations/${f}`)));
+  assert.ok(defining.length >= 3, defining.join(', '));
+  const latest = kinds(read(`supabase/migrations/${defining.at(-1)}`));
+  assert.ok(kinds(STOCK_MIGRATION).every((k) => latest.includes(k)), 'a later migration only adds kinds');
   const known = latest;
   assert.deepEqual([...STOCK_KINDS].sort(), known.sort());
   const route = /p_kind not in \(([^)]+)\) then\s+raise exception 'this records an adjustment/.exec(STOCK_MIGRATION)![1]!.match(/'(\w+)'/g)!.map((k) => k.slice(1, -1));

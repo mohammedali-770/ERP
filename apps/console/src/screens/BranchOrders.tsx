@@ -717,7 +717,6 @@ export function BranchOrderPage({ ctx, branchOrderId }: { ctx: Ctx; branchOrderI
               <td>{formatRiyadh(lang, d.decided_at)}</td>
               <td>
                 {label(lang, `kind_${d.kind}`)}
-                {d.kind === 'order_approved' && d.lines_stated ? <div className="muted">{t(lang, 'bo_approved_changed')}</div> : null}
                 {d.stock_decision_id !== null && ctx.seesStock && at !== null && at === order.supplier_id
                   ? <div><a href={`#current_stock/decisions/${d.stock_decision_id}`}>{t(lang, 'bo_stock_movement')}</a></div> : null}
               </td>
