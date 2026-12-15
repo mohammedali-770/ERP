@@ -6,7 +6,7 @@ import {
   ACCURACY, approveBody, asksPosition, BRANCH_ORDER_KINDS, BRANCH_ORDER_STATES, branchOrderLines, branchOrderRights, branchReceiptLines,
   cancelBody, changeBody, COORDINATE, dispatchBody, draftsOf, estimate, holdsDecision, NO_ACTIONS, NO_BRANCH_ORDER_RIGHTS,
   orderablePacks, orderActions, orderPlace, placeBody, placesOrders, positionOf, receiveBody, rejectBody, reverseBody, sameLines,
-  standingReceipt, type BranchOrderRights, type OrderPlace,
+  standingReceipt, STATE_MOVED, stateMoved, type BranchOrderRights, type OrderPlace,
 } from '../src/branch-orders.ts';
 import { asKey } from '../src/i18n.ts';
 import { failureMessage } from '../src/messages.ts';
@@ -374,6 +374,21 @@ test('branch-order routes parse and format both ways, name no facility, and mark
 });
 
 // --- words -----------------------------------------------------------------------
+
+test('CONTROL: a refusal saying the order moved on reads it again, and no other does', () => {
+  // Each is a state check 0026 raises from a route, before the stamp, so it is no `stale`.
+  for (const c of STATE_MOVED) assert.match(MIGRATION, new RegExp(`constraint = '${c}'`), c);
+  const refusal = (constraint: string | null) => ({ constraint });
+  for (const c of STATE_MOVED) assert.ok(stateMoved(refusal(c)), c);
+  // Controls: a refusal the person settles on the form, or none named, reads nothing again.
+  for (const c of ['branch_order_note_is_stated', 'position_outside_facility', 'stock_would_go_negative', null]) {
+    assert.ok(!stateMoved(refusal(c)), String(c));
+  }
+  // The page's hook does it, and keeps the refusal above the order it read again.
+  const hook = SCREEN.slice(SCREEN.indexOf('const page: PageHooks'), SCREEN.indexOf('doubt:', SCREEN.indexOf('const page: PageHooks')));
+  assert.match(hook, /refused: \(f\) => \{\s+if \(!stateMoved\(f\)\) return;\s+setRefusal\(f\);\s+setReloading\(true\);\s+void load\(\);/);
+  assert.match(SCREEN, /\{refusal \? <FailureNotice lang=\{lang\} failure=\{refusal\} \/> : banner/);
+});
 
 test('every constraint 0026 raises for a person to act on is worded, and its retry key is not', () => {
   const unreachable = new Set([

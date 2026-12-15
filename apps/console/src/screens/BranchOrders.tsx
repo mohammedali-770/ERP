@@ -5,7 +5,7 @@ import type {
 import {
   approveBody, asksPosition, BRANCH_ORDER_STATES, branchOrderLines, branchReceiptLines, cancelBody, changeBody, dispatchBody,
   draftsOf, estimate, holdsDecision, MAX_BRANCH_ORDER_LINES, MAX_NOTE, orderActions, orderablePacks, placeBody, placesOrders,
-  POSITION_REFUSALS, positionOf, receiveBody, rejectBody, reverseBody, sameLines, standingReceipt, WOULD_GO_NEGATIVE,
+  POSITION_REFUSALS, positionOf, receiveBody, rejectBody, reverseBody, sameLines, standingReceipt, stateMoved, WOULD_GO_NEGATIVE,
   type BranchLineProblem, type BranchReceiptProblem, type DraftBranchLine, type DraftReceiptLine, type OrderPlace,
 } from '../branch-orders.ts';
 import type { Ctx } from '../context.ts';
@@ -542,6 +542,7 @@ export function BranchOrderPage({ ctx, branchOrderId }: { ctx: Ctx; branchOrderI
   // True from a write's answer until the page has read what it left: no form is offered
   // meanwhile, as what it offers depends on the order's state (stock alerts' rule).
   const [reloading, setReloading] = useState(false);
+  const [refusal, setRefusal] = useState<Failure | null>(null);
   const seq = useRef(0);
 
   const load = useCallback(async () => {
@@ -561,6 +562,7 @@ export function BranchOrderPage({ ctx, branchOrderId }: { ctx: Ctx; branchOrderI
   useEffect(() => {
     setOrder(null);
     setBanner(null);
+    setRefusal(null);
     void load();
     return () => {
       seq.current++;
@@ -568,13 +570,25 @@ export function BranchOrderPage({ ctx, branchOrderId }: { ctx: Ctx; branchOrderI
   }, [load]);
 
   const afterWrite = (saved: string, already: string): Done => (outcome) => {
+    setRefusal(null);
     setBanner(outcome === 'checked' ? null : outcome === 'already' ? { tone: 'info', text: already }
       : outcome === 'saved' ? { tone: 'ok', text: saved } : { tone: 'info', text: t(lang, 'bo_changed') });
     setReloading(true);
     void load();
   };
   const page: PageHooks = {
-    started: () => setBanner(null),
+    started: () => {
+      setBanner(null);
+      setRefusal(null);
+    },
+    // A refusal saying the order moved on reads it again, so the page offers what its new
+    // state takes; the refusal stays above it, since the form that showed it may be gone.
+    refused: (f) => {
+      if (!stateMoved(f)) return;
+      setRefusal(f);
+      setReloading(true);
+      void load();
+    },
     doubt: (on) => setHeld((n) => n + (on ? 1 : -1)),
     held: held > 0,
   };
@@ -603,7 +617,7 @@ export function BranchOrderPage({ ctx, branchOrderId }: { ctx: Ctx; branchOrderI
       <header className="page-header">
         <h1><bdi dir="ltr">{order.number}</bdi> · <StateBadge lang={lang} state={order.state} /></h1>
       </header>
-      {banner ? <Notice tone={banner.tone} text={banner.text} /> : null}
+      {refusal ? <FailureNotice lang={lang} failure={refusal} /> : banner ? <Notice tone={banner.tone} text={banner.text} /> : null}
       {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
 
       <dl className="facts">

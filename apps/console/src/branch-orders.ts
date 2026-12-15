@@ -388,6 +388,19 @@ export function holdsDecision(seen: unknown, decisionId: string): boolean {
   return (seen as BranchOrder).decisions.some((d) => d.decision_id === decisionId);
 }
 
+/**
+ * 0026's refusals that mean the order is no longer in the state the page read: someone else
+ * approved, sent, cancelled or received it while the page was open. 0026 checks the state
+ * before the stamp, so these are refusals, not `stale`. The page then reads the order again,
+ * so it offers what the new state takes (found in review).
+ */
+export const STATE_MOVED = ['branch_order_not_pending', 'branch_order_not_approved',
+  'branch_order_not_dispatched', 'branch_order_not_received'] as const;
+
+export function stateMoved(refusal: { readonly constraint: string | null }): boolean {
+  return (STATE_MOVED as readonly (string | null)[]).includes(refusal.constraint);
+}
+
 /** 0026's refusals that a position settles, by moving or by asking: the form then says what to do. */
 export const POSITION_REFUSALS: ReadonlySet<string> = new Set([
   'position_required', 'position_outside_facility', 'position_too_vague', 'facility_has_no_area',
