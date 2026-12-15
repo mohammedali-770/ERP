@@ -1471,6 +1471,65 @@ export interface ReverseBranchOrderInput {
   readonly override_reason: string | null;
 }
 
+/** One branch's receipts of one pack from one supplier in a period (0027, erp.branch_order_item_summary()). */
+export interface BranchOrderSummaryRow {
+  readonly branch_id: string;
+  readonly branch_code: string;
+  readonly branch_name_en: string;
+  readonly branch_name_ar: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly item_id: string;
+  readonly item_code: string;
+  readonly item_name_en: string;
+  readonly item_name_ar: string;
+  readonly base_unit_key: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  /** Decimal text: base units in one pack. */
+  readonly factor: string;
+  readonly order_count: number;
+  /** Decimal text, in the pack: sent less short less damaged (ADR-0035 R2). */
+  readonly received_quantity: string;
+  /** Decimal text, in the item's base unit. */
+  readonly received_base_quantity: string;
+  /** Whole halalas, at each line's own price. */
+  readonly value_minor: number;
+  readonly currency: string;
+}
+
+/** One branch's orders received in a period (0027, erp.branch_order_branch_totals()). */
+export interface BranchOrderTotalRow {
+  readonly branch_id: string;
+  readonly branch_code: string;
+  readonly branch_name_en: string;
+  readonly branch_name_ar: string;
+  readonly order_count: number;
+  readonly line_count: number;
+  /** Lines priced at nothing. */
+  readonly unpriced_line_count: number;
+  readonly value_minor: number;
+  readonly currency: string;
+}
+
+/**
+ * A report's period, read where the person works: a warehouse or factory, or the organisation
+ * (null). `from` is the first day and `to` the day after the last, both 'YYYY-MM-DD'; neither
+ * is ever left for the edge to default.
+ */
+export interface BranchOrderReportQuery {
+  readonly facilityId: string | null;
+  readonly from: string;
+  readonly to: string;
+}
+
+export interface BranchOrderSummaryQuery extends BranchOrderReportQuery {
+  /** One branch, or null for every branch the report reaches. */
+  readonly branchId: string | null;
+}
+
 export interface ApiConfig {
   /** The functions' base, e.g. `http://127.0.0.1:54321/functions/v1`. No trailing slash needed. */
   readonly base: string;
@@ -1577,6 +1636,8 @@ export interface Api {
   receiveBranchOrder(branchOrderId: string, input: ReceiveBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
   reverseBranchOrderDispatch(branchOrderId: string, input: ReverseBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
   reverseBranchOrderReceipt(branchOrderId: string, input: ReverseBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
+  branchOrderItemSummary(query: BranchOrderSummaryQuery): Promise<Answer<readonly BranchOrderSummaryRow[]>>;
+  branchOrderBranchTotals(query: BranchOrderReportQuery): Promise<Answer<readonly BranchOrderTotalRow[]>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -1850,5 +1911,12 @@ export function createApi(config: ApiConfig): Api {
       call('POST', `/branch-orders/${encodeURIComponent(id)}/dispatch/reverse`, input, decision),
     reverseBranchOrderReceipt: (id, input) =>
       call('POST', `/branch-orders/${encodeURIComponent(id)}/receipt/reverse`, input, decision),
+
+    branchOrderItemSummary: (q) =>
+      call('GET', `/branch-order-reports/summary${query({ facility_id: q.facilityId, from: q.from, to: q.to, branch_id: q.branchId })}`,
+        undefined, (b) => b['summary'] as BranchOrderSummaryRow[]),
+    branchOrderBranchTotals: (q) =>
+      call('GET', `/branch-order-reports/totals${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`,
+        undefined, (b) => b['totals'] as BranchOrderTotalRow[]),
   };
 }

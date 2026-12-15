@@ -50,6 +50,7 @@ export type Route =
   | { readonly screen: 'branch_orders' }
   | { readonly screen: 'branch_order_new' }
   | { readonly screen: 'branch_order'; readonly branchOrderId: string }
+  | { readonly screen: 'branch_order_reports' }
   | { readonly screen: 'unknown'; readonly id: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -149,6 +150,9 @@ export function parseRoute(hash: string): Route {
     }
     return unknown;
   }
+  // A report is read from where the person works (ADR-0035 R3), and its period is the page's,
+  // never the route's: no route names a facility or a day.
+  if (path[0] === 'branch_order_reports') return path.length === 1 ? { screen: 'branch_order_reports' } : unknown;
   // A branch order is read from where the person works (ADR-0034 §7): no route names a facility.
   if (path[0] === 'branch_orders') {
     if (path.length === 1) return { screen: 'branch_orders' };
@@ -212,6 +216,7 @@ export function formatRoute(route: Route): string {
     case 'branch_orders': return '#branch_orders';
     case 'branch_order_new': return '#branch_orders/new';
     case 'branch_order': return `#branch_orders/${route.branchOrderId}`;
+    case 'branch_order_reports': return '#branch_order_reports';
     case 'unknown': return `#${route.id}`;
   }
 }
@@ -225,6 +230,8 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'order_cutoffs' || route.screen === 'order_cutoff') return 'order_cutoffs';
   if (route.screen === 'par_levels' || route.screen === 'par_branch' || route.screen === 'par_item') return 'par_levels';
   if (route.screen.startsWith('purchase_')) return 'purchase_orders';
+  // Before branch orders': both begin `branch_order`.
+  if (route.screen === 'branch_order_reports') return 'branch_order_reports';
   if (route.screen.startsWith('branch_order')) return 'branch_orders';
   // Before stock's: both begin `stock_`.
   if (route.screen === 'stock_alerts' || route.screen === 'stock_alert_item') return 'stock_alerts';

@@ -38,7 +38,7 @@ const REFUSAL_KEY: Readonly<Record<string, Key>> = {
 };
 
 /**
- * The rules a person is likeliest to meet, by the constraint 0012, 0016, 0018, 0019, 0020, 0022, 0023, 0024 or 0026 names for each. Some are
+ * The rules a person is likeliest to meet, by the constraint 0012, 0016, 0018, 0019, 0020, 0022, 0023, 0024, 0026 or 0027 names for each. Some are
  * PostgreSQL's own checks, whose words the edge withholds (refusal.ts), so without this a
  * missing Arabic description read only "a value is not valid" (found running the screens).
  */
@@ -243,6 +243,9 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   branch_order_receipt_quantity_is_exact: 'rule_bo_receipt_quantity',
   branch_order_stale: 'rule_bo_stale',
   stock_dispatch_reversed_through_its_order: 'rule_stock_dispatch_through_order',
+  // 0027's, for branch order reports.
+  branch_order_report_period: 'rule_bor_period',
+  branch_order_report_scope: 'rule_bor_scope',
 };
 
 export function failureMessage(lang: Lang, f: Failure): Message {

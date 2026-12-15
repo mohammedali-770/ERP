@@ -112,10 +112,10 @@ export function visibleNavigation<P>(groups: readonly NavGroup<P>[], viewer: Vie
 
 /**
  * The capabilities the console knows about, as registered by 0010, 0011, 0012, 0016, 0018,
- * 0019, 0020, 0022, 0023, 0024 and 0026. The screens arrive in Phase 4, module by module, each
+ * 0019, 0020, 0022, 0023, 0024, 0026 and 0027. The screens arrive in Phase 4, module by module, each
  * behind its capability: items (module 1), suppliers (module 2), transfer prices (module 3),
  * facilities (module 4), stock (module 5), stock alerts (module 7), purchase orders
- * (module 8), ordering setup (module 9) and branch orders (module 10) have screens; the rest are entries with nothing
+ * (module 8), ordering setup (module 9), branch orders (module 10) and branch order reports (module 12) have screens; the rest are entries with nothing
  * behind them yet, and stay hidden until their capability is recorded open.
  */
 export const NAVIGATION: readonly NavGroup[] = [
@@ -160,6 +160,9 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'par_levels', labelKey: 'par_levels', capability: 'ordering.par_levels', action: 'read', alsoReads: ['inventory.items'] },
       // Every 0026 read asks for read on items too: an order's lines name items.
       { id: 'branch_orders', labelKey: 'branch_orders', capability: 'ordering.branch_orders', action: 'read', alsoReads: ['inventory.items'] },
+      // Its own right, read only (ADR-0035 R3): 0027's reports ask for nothing besides, so the
+      // accountant reads them without holding a single order.
+      { id: 'branch_order_reports', labelKey: 'branch_order_reports', capability: 'ordering.branch_order_reports', action: 'read' },
     ],
   },
   {
