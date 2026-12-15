@@ -143,4 +143,12 @@ insert into erp.role_permission (role_key, capability_key, action) values
   ('factory_manager',   'ordering.branch_orders', 'read'),
   ('factory_manager',   'ordering.branch_orders', 'write'),
   ('factory_manager',   'ordering.branch_orders', 'approve'),
-  ('general_manager',   'ordering.branch_orders', 'read');
+  ('general_manager',   'ordering.branch_orders', 'read'),
+  -- ordering.branch_order_reports (0027). As in the warehouse (ADR-0035 R3): the accountant
+  -- and the general manager read every branch's figures, organisation-wide; the managers read
+  -- them too — the warehouse manager everywhere, the factory manager at FA-001 alone, for the
+  -- orders it supplied. The branch worker holds nothing here: the R3 control in 210.
+  ('accountant',        'ordering.branch_order_reports', 'read'),
+  ('general_manager',   'ordering.branch_order_reports', 'read'),
+  ('warehouse_manager', 'ordering.branch_order_reports', 'read'),
+  ('factory_manager',   'ordering.branch_order_reports', 'read');
