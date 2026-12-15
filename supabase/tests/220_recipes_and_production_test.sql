@@ -20,7 +20,7 @@
 -- Fixture ids are …0e28NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(90);
+select plan(91);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -340,6 +340,15 @@ select is(pg_temp.after(
            || ' / ' || (select count(*) from erp.stock_ledger where decision_id = pg_temp.u('e2830'))$$,
   $$select pg_temp.batch('e2830', 'e2831', '4207', '1', pg_temp.lines('4203', '0.45', '4223', '0'))$$),
   '1:0.45 carton=4.5,2:0 l=0 / 2', 'a line in cartons is held in kilograms; an ingredient not used is stated as 0 and moves nothing');
+select is(pg_temp.after(
+  $$select string_agg(line_no || ':' || quantity || ' of ' || expected_base_quantity, ',' order by line_no)
+      from erp.production_batch_line where batch_id = pg_temp.u('e2856')$$,
+  $$select erp.create_item(pg_temp.u('e2850'), pg_temp.u('e2851'), pg_temp.u('e2852'), pg_temp.u('e2853'), pg_temp.u('201'),
+      'SF-TEST-CRUMB', 'semi_finished', 'piece', 'Crumb (synthetic)', 'فتات (تجريبي)', null, null, null,
+      'testing', pg_temp.u('900'), now())$$,
+  $$select pg_temp.set_recipe('e2854', 'e2855', 'e2853', '10000000', pg_temp.lines('e2804', '1'))$$,
+  $$select pg_temp.batch('e2857', 'e2856', 'e2853', '1', pg_temp.lines('e2804', '0'))$$),
+  '1:0 of 0', 'CONTROL: an ingredient a small batch expects too little of to show is stated as 0 used, and recorded');
 select is(pg_temp.after(
   $$select right(recipe_id::text, 4) || ' on ' || business_date from erp.production_batch where batch_id = pg_temp.u('e2831')$$,
   $$select pg_temp.batch('e2830', 'e2831', '4207', '1', pg_temp.lines('4201', '4', '4223', '0.5'), timestamptz '2026-10-15 21:30:00+00')$$),

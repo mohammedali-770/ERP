@@ -1518,6 +1518,12 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           where x.expected_base_quantity <> 0
             and not exists (select 1 from erp.recipe_line l where l.recipe_id = b.recipe_id and l.item_id = x.item_id)
           union all
+          select 'batch ' || b.batch_id || ' line ' || x.line_no || ' used nothing its recipe does not name'
+          from erp.production_batch b
+          join erp.production_batch_line x on x.batch_id = b.batch_id
+          where x.quantity = 0
+            and not exists (select 1 from erp.recipe_line l where l.recipe_id = b.recipe_id and l.item_id = x.item_id)
+          union all
           select 'batch ' || b.batch_id || ' line ' || x.line_no || ' is not an ingredient of its brand'
           from erp.production_batch b
           join erp.production_batch_line x on x.batch_id = b.batch_id

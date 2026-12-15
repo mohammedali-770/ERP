@@ -314,7 +314,9 @@ create table erp.production_batch_line (
   constraint production_batch_line_pkey primary key (batch_id, line_no),
   constraint production_batch_line_item_once unique (batch_id, item_id),
   constraint production_batch_line_base_is_quantity_times_factor check (base_quantity = quantity * factor),
-  constraint production_batch_line_states_something check (quantity > 0 or expected_base_quantity > 0),
+  -- A line that used nothing is a recipe item stated as 0 — which can expect 0 too, where a
+  -- small batch scales an ingredient below six places. The route refuses any other, and
+  -- db-check's production-matches-its-decisions holds it, since a check cannot read the recipe.
   constraint production_batch_line_names_a_conversion foreign key (item_unit_id, item_id, unit_key, factor)
     references erp.item_unit (item_unit_id, item_id, unit_key, factor)
 );

@@ -142,7 +142,7 @@ at FA-001, the warehouse manager reads, the general manager reads and approves.
 
 ## Verification
 
-- pgTAP `220_recipes_and_production_test.sql`, 90 cases. The CONTROL cases include:
+- pgTAP `220_recipes_and_production_test.sql`, 91 cases. The CONTROL cases include:
   - a backdated version, a loop through two recipes, a finished product as an ingredient;
   - a batch with no recipe in force, a recipe line left unstated, a line that is its output;
   - every line keeping what the recipe expected beside what was used;
