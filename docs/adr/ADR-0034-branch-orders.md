@@ -356,6 +356,11 @@ Nothing about the routes changed.
 - **Start over reads the order again** and says "already saved" when its history holds the
   lost decision (`holdsDecision`). Every write, a send and a receipt included, is a
   decision on the order's log.
+- **A refusal saying the order moved on reads it again** (`stateMoved`). If someone else
+  approved, sent, cancelled or received the order while its page was open, 0026 refuses
+  the write by its state (`branch_order_not_pending` and its three kin). It checks the
+  state before the stamp, so this is not `stale`. The page keeps the refusal above the
+  order and offers what the new state takes (found in review).
 - **Every refusal 0026 can give is worded.** The test reads the migration's constraints,
   as for every module.
 
