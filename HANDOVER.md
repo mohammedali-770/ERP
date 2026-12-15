@@ -105,9 +105,9 @@ that PR.
 - **Module 10, branch orders, is under way (2026-12-15).** The owner decided B1 to B7
   that day ([ADR-0034](docs/adr/ADR-0034-branch-orders.md)). Step 1, the database layer
   (migration `20261215000100_branch_orders.sql`, seed `0087`, pgTAP 200, db:check's
-  assertions and races), is on `claude/module-10-branch-orders`, by PR. Next come
-  step 2, the `branch-orders` edge function, then step 3, the screens, and then step 5,
-  the UAT pack. Orders are dated through `erp.order_day()` from module 9.
+  assertions and races), merged as PR #79. Step 2, the `branch-orders` edge function, is
+  on `claude/module-10-branch-orders-edge`, by PR. Next come step 3, the screens, and then
+  step 5, the UAT pack. Orders are dated through `erp.order_day()` from module 9.
 - **The UAT packs are run by real staff, not by agents.** All 18 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.

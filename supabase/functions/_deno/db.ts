@@ -37,6 +37,7 @@ import type { Notification } from '../_shared/notifications-db.ts';
 import type { StockMinimum } from '../_shared/stock-alerts-db.ts';
 import type { PurchaseOrderRow } from '../_shared/purchase-orders-db.ts';
 import type { OrderCutoff, ParLevel, ReplenishmentSource } from '../_shared/ordering-setup-db.ts';
+import type { BranchOrderRow, CatalogueRow } from '../_shared/branch-orders-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -424,6 +425,84 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.clear_par_level(
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.branchId}::uuid, ${i.itemId}::uuid, ${i.expectedDecisionId}::uuid,
         ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+
+    // 0026. Totals and prices are bigints, which postgres.js answers as text: each becomes a
+    // number through withMinor(). Inside the order's jsonb they are numbers already, and
+    // quantities text. Days are cast to text: a date read as a JavaScript Date is UTC
+    // midnight, a day early in Riyadh. A position goes as three numerics, from decimal text.
+    branchOrders: (actor, q) => run(async () => (await sql`
+      select branch_order_id, seq::text as seq, number, business_date::text as business_date, for_date::text as for_date,
+             state, branch_id, branch_code, branch_name_en, branch_name_ar, supplier_id, supplier_code, supplier_name_en,
+             supplier_name_ar, line_count, total_minor, currency, placed_by, placed_at, as_of_decision_id
+        from erp.branch_orders(${actor}::uuid, ${q.facilityId}::uuid, ${q.state}::text, ${q.beforeSeq}::bigint,
+                               ${q.limit}::integer)`
+    ).map((row) => withMinor<BranchOrderRow>('erp.branch_orders', row, ['total_minor']))),
+    getBranchOrder: (actor, facilityId, branchOrderId) => run(async () => {
+      const [row] = await sql`
+        select branch_order_id, number, business_date::text as business_date, for_date::text as for_date, cutoff_decision_id,
+               state, branch_id, branch_code, branch_name_en, branch_name_ar, supplier_id, supplier_code, supplier_name_en,
+               supplier_name_ar, total_minor, currency, placed_by, placed_at, lines_decision_id, as_of_decision_id,
+               lines, decisions, receipts
+          from erp.get_branch_order(${actor}::uuid, ${facilityId}::uuid, ${branchOrderId}::uuid)`;
+      return withMinor<Record<string, unknown>>('erp.get_branch_order', row as Record<string, unknown>, ['total_minor']);
+    }),
+    branchOrderCatalogue: (actor, q) => run(async () => (await sql`
+      select item_id, code, item_kind, base_unit_key, name_en, name_ar, item_unit_id, unit_key, factor::text as factor,
+             price_minor, par::text as par
+        from erp.branch_order_catalogue(${actor}::uuid, ${q.facilityId}::uuid, ${q.branchId}::uuid, ${q.supplierId}::uuid)`
+    ).map((row) => withMinor<CatalogueRow>('erp.branch_order_catalogue', row, ['price_minor']))),
+    placeBranchOrder: (actor, i) => run(async () => {
+      await sql`select erp.place_branch_order(
+        ${i.decisionId}::uuid, ${i.branchOrderId}::uuid, ${i.facilityId}::uuid, ${i.branchId}::uuid, ${i.supplierId}::uuid,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.note}::text,
+        ${i.position?.latitude ?? null}::numeric, ${i.position?.longitude ?? null}::numeric,
+        ${i.position?.accuracy_m ?? null}::numeric, ${actor}::uuid, now())`;
+    }),
+    changeBranchOrder: (actor, i) => run(async () => {
+      await sql`select erp.change_branch_order(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.branchOrderId}::uuid, ${i.expectedDecisionId}::uuid,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.note}::text,
+        ${i.position?.latitude ?? null}::numeric, ${i.position?.longitude ?? null}::numeric,
+        ${i.position?.accuracy_m ?? null}::numeric, ${actor}::uuid, now())`;
+    }),
+    approveBranchOrder: (actor, i) => run(async () => {
+      await sql`select erp.approve_branch_order(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.branchOrderId}::uuid, ${i.expectedDecisionId}::uuid,
+        ${i.lines === null ? null : sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.note}::text,
+        ${actor}::uuid, now())`;
+    }),
+    rejectBranchOrder: (actor, i) => run(async () => {
+      await sql`select erp.reject_branch_order(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.branchOrderId}::uuid, ${i.note}::text, ${actor}::uuid, now())`;
+    }),
+    cancelBranchOrder: (actor, i) => run(async () => {
+      await sql`select erp.cancel_branch_order(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.branchOrderId}::uuid, ${i.note}::text,
+        ${i.position?.latitude ?? null}::numeric, ${i.position?.longitude ?? null}::numeric,
+        ${i.position?.accuracy_m ?? null}::numeric, ${actor}::uuid, now())`;
+    }),
+    dispatchBranchOrder: (actor, i) => run(async () => {
+      await sql`select erp.dispatch_branch_order(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.branchOrderId}::uuid, ${i.note}::text, ${i.overrideReason}::text,
+        ${actor}::uuid, now())`;
+    }),
+    receiveBranchOrder: (actor, i) => run(async () => {
+      await sql`select erp.receive_branch_order(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.branchOrderId}::uuid,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.note}::text,
+        ${i.position?.latitude ?? null}::numeric, ${i.position?.longitude ?? null}::numeric,
+        ${i.position?.accuracy_m ?? null}::numeric, ${actor}::uuid, now())`;
+    }),
+    reverseBranchOrderDispatch: (actor, i) => run(async () => {
+      await sql`select erp.reverse_branch_order_dispatch(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.branchOrderId}::uuid, ${i.note}::text, ${i.overrideReason}::text,
+        ${actor}::uuid, now())`;
+    }),
+    reverseBranchOrderReceipt: (actor, i) => run(async () => {
+      await sql`select erp.reverse_branch_order_receipt(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.branchOrderId}::uuid, ${i.note}::text, ${i.overrideReason}::text,
+        ${actor}::uuid, now())`;
     }),
   };
 }
