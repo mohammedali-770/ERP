@@ -42,7 +42,7 @@ const ROLE_KEY: Readonly<Record<Role, Key>> = {
 const FORMAT_KEY: Readonly<Record<DayFormat, Key>> = { ymd: 'ts_format_ymd', dmy: 'ts_format_dmy', mdy: 'ts_format_mdy' };
 
 const MAPPING_PROBLEM: Readonly<Record<MappingProblem, Key>> = {
-  none: 'ts_map_no_lines', too_many: 'ts_map_too_many', pack: 'stock_line_pack', quantity: 'stock_line_quantity', item_twice: 'ts_map_item_twice',
+  none: 'ts_map_no_lines', too_many: 'ts_map_too_many', pack: 'stock_line_pack', quantity: 'ts_map_quantity', item_twice: 'ts_map_item_twice',
 };
 
 function problemText(lang: Lang, p: TillProblem): string {
