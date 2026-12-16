@@ -8,4 +8,5 @@ export const messagesNotUsed = notUsed<MessagesDb>('messages', {
   sendMessage: true, markConversationRead: true,
   myRequests: true, getRequest: true, requestOwners: true, raiseRequest: true, reassignRequest: true,
   changeRequestDue: true, finishRequest: true, closeOrReopenRequest: true,
+  notificationChoices: true, setNotificationChoice: true,
 });

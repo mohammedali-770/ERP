@@ -3024,6 +3024,61 @@ export const SEED_ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'notification-choices-match-their-decisions',
+    title: 'every bell choice equals the latest decision about its person and topic, and every person and request notification tells the other side',
+    because:
+      'I-8 and ADR-0102: the bell hides what a person turned off, so a drifted choice would hide or ' +
+      'show what nobody chose. And the producers\' rules no key states: a message notification is ' +
+      'of a conversation its recipient may read, never its sender\'s, with no facility; a request ' +
+      'notification is never its actor\'s, with no facility. Asked of the seed and again after the ' +
+      'probes, which send messages and move requests through the routes.',
+    sql: `select 'choice ' || c.person_id || '/' || c.topic as violation
+          from erp.notification_choice c
+          left join lateral (select d.* from erp.notification_choice_decision d
+                             where d.person_id = c.person_id and d.topic = c.topic order by d.seq desc limit 1) l on true
+          where l.decision_id is distinct from c.as_of_decision_id or l.muted is distinct from c.muted
+          union all
+          select 'decision ' || d.decision_id || ' has no choice'
+          from erp.notification_choice_decision d
+          where not exists (select 1 from erp.notification_choice c where c.person_id = d.person_id and c.topic = d.topic)
+          union all
+          select 'message notification ' || n.notification_id || ' is told to its sender or at a facility'
+          from erp.notification n
+          join erp.message m on m.message_id = (n.data ->> 'message_id')::uuid
+          where n.kind = 'message_received'
+            and (m.sender_id = n.recipient_id or n.facility_id is not null or m.conversation_id <> n.conversation_id)
+          union all
+          select 'request notification ' || n.notification_id || ' is told to its actor or at a facility'
+          from erp.notification n
+          join erp.request_decision d on d.decision_id = n.request_decision_id
+          where d.actor_id = n.recipient_id or n.facility_id is not null`,
+  },
+  {
+    id: 'notification-choice-guard-triggers-exist',
+    title: 'bell choices carry their enabled guard triggers, and messages and request decisions their producers',
+    because:
+      'A choice stays its person\'s and topic\'s and is never deleted (ADR-0102 §4); the log is covered ' +
+      'by every-decision-log-is-append-only. The producers are plain AFTER INSERT row triggers with no ' +
+      'WHEN, as 0032\'s: a message or a decision is written once, so each fires once, in its route\'s ' +
+      'transaction.',
+    sql: `select x.what || ' on ' || x.rel::text as violation
+          from (values
+                  ('erp.notification_choice'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.notification_choice_is_fixed()'::regprocedure),
+                  ('erp.notification_choice'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.notification_choice_is_fixed()'::regprocedure),
+                  ('erp.message'::regclass, 5, 1, 'AFTER INSERT row trigger', 'erp.notify_message()'::regprocedure),
+                  ('erp.request_decision'::regclass, 5, 1, 'AFTER INSERT row trigger',
+                   'erp.notify_request_decision()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit
+              and (x.mask <> 5 or (t.tgtype & 2) = 0))`,
+  },
+  {
     id: 'transfer-prices-match-their-decisions',
     title: 'every transfer price equals the latest decision about it, and none was backdated',
     because:

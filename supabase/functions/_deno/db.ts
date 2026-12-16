@@ -325,7 +325,7 @@ export function makeDb(sql: Sql): Db {
     // never sent back, since the cursor is the seq.
     listNotifications: (actor, q) => run(async () => (await sql`
       select notification_id, seq, kind, facility_id, facility_code, stock_decision_id, created_at, read_at, items,
-             branch_order
+             branch_order, conversation, request
         from erp.list_notifications(${actor}::uuid, ${q.facilityId}::uuid, ${q.beforeSeq}::bigint, ${q.limit}::integer)`
     ) as unknown as Notification[]),
     countUnreadNotifications: (actor, facilityId) => run(async () => {
@@ -1029,6 +1029,15 @@ export function makeDb(sql: Sql): Db {
         await sql`select erp.cancel_request(${i.decisionId}::uuid, ${i.requestId}::uuid, ${i.reason},
           ${actor}::uuid, ${i.facilityId}::uuid, now())`;
       }
+    }),
+    // 0092: the actor's own bell choices.
+    notificationChoices: (actor, facilityId) => run(async () => {
+      const [row] = await sql`select erp.notification_choices(${actor}::uuid, ${facilityId}::uuid) as choices`;
+      return (row?.['choices'] ?? []) as Record<string, unknown>[];
+    }),
+    setNotificationChoice: (actor, i) => run(async () => {
+      await sql`select erp.set_notification_choice(${i.decisionId}::uuid, ${i.topic}, ${i.muted}::boolean,
+        ${i.expectedDecisionId}::uuid, ${actor}::uuid, ${i.facilityId}::uuid, now())`;
     }),
     // 0040. Days pass as calendar text; quantities leave as text, halalas through withMinor.
     stockLosses: (actor, q) => run(async () => (await sql`

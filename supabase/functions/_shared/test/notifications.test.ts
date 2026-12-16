@@ -57,7 +57,7 @@ const ROW: Notification = {
     item_id: '01936f00-0000-7000-8000-000000004102', code: 'SF-CHK-STRIPS', name_en: 'Chicken strips',
     name_ar: 'شرائح دجاج', base_unit_key: 'piece', on_hand: '-28',
   }],
-  branch_order: null,
+  branch_order: null, conversation: null, request: null,
 };
 
 type Call = { method: string; actor: string; args: unknown[] };
@@ -366,4 +366,58 @@ test('each kind of refusal is answered as the person can act on it, and an error
   } finally {
     console.error = original;
   }
+});
+
+// --- each person's choices (0092, ADR-0102) ---------------------------------
+
+test('a choice is the actor\'s own: no body names a person, and muted and the stamp are stated, never read as on or none', async () => {
+  const seen: unknown[][] = [];
+  const db = {
+    ...fakeDb(MANAGER),
+    notificationChoices: async (actor: string, facilityId: string | null) => { seen.push(['list', actor, facilityId]); return []; },
+    setNotificationChoice: async (actor: string, input: unknown) => { seen.push(['set', actor, input]); },
+  };
+  const good = { facility_id: WAREHOUSE, decision_id: N2, topic: 'lots', muted: true, expected_decision_id: null, person_id: ADMIN };
+  assert.equal((await notifications(get(`/choices?facility_id=${WAREHOUSE}&person_id=${ADMIN}`), deps(db))).status, 200);
+  const answer = await notifications(post('/choices', good), deps(db));
+  assert.equal(answer.status, 200);
+  assert.deepEqual(seen, [
+    ['list', MANAGER, WAREHOUSE],
+    ['set', MANAGER, { facilityId: WAREHOUSE, decisionId: N2, topic: 'lots', muted: true, expectedDecisionId: null }],
+  ]);
+  for (const [field, body] of [
+    ['muted', { ...good, muted: 'true' }],
+    ['muted', { ...good, muted: undefined }],
+    ['expected_decision_id', { ...good, expected_decision_id: undefined }],
+    ['facility_id', { ...good, facility_id: '' }],
+  ] as const) {
+    const r = await notifications(post('/choices', body), deps(db));
+    assert.equal(r.status, 400, field);
+    assert.equal((await json(r))['field'], field);
+  }
+  assert.equal(seen.length, 2, 'nothing malformed reached the database');
+});
+
+test('a choice retried is answered as already recorded', async () => {
+  const db = {
+    ...fakeDb(MANAGER),
+    setNotificationChoice: async () => {
+      throw new Refusal('23505', 'decision is already recorded', 'notification_choice_decision_pkey', null, null, true);
+    },
+  };
+  const r = await notifications(post('/choices', { facility_id: null, decision_id: N2, topic: 'lots', muted: true, expected_decision_id: null }), deps(db));
+  assert.equal(r.status, 409);
+  assert.equal((await json(r))['status'], 'already_recorded');
+});
+
+test('a choice set against a stamp another tab moved is answered stale, so the page reads it again', async () => {
+  const db = {
+    ...fakeDb(MANAGER),
+    setNotificationChoice: async () => {
+      throw new Refusal('23001', 'the choice changed since it was read', 'notification_choice_is_current', null, null, true);
+    },
+  };
+  const r = await notifications(post('/choices', { facility_id: null, decision_id: N2, topic: 'lots', muted: true, expected_decision_id: null }), deps(db));
+  assert.equal(r.status, 409);
+  assert.equal((await json(r))['status'], 'stale');
 });

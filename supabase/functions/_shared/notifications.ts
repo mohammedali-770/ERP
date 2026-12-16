@@ -4,6 +4,8 @@
  *   GET   /notifications              erp.list_notifications()
  *   GET   /notifications/unread       erp.count_unread_notifications()
  *   POST  /notifications/read         erp.mark_notifications_read()
+ *   GET   /notifications/choices      erp.notification_choices()        (0092, ADR-0102)
+ *   POST  /notifications/choices      erp.set_notification_choice()
  *
  * As ./stock.ts, line for line where the routes allow:
  *
@@ -31,11 +33,16 @@
  *   is never read as "every one" (0021 refuses an empty list for the same reason).
  *   Marking is idempotent: a second tab, or a retry, marks nothing and is no error, so a
  *   lost answer needs no decision id to be retried.
+ *
+ *   A CHOICE IS THE ACTOR'S OWN (0092). The body names a topic, whether it is turned off as a
+ *   JSON boolean, and the stamp of the choice read, `null` where none was made; no person. A
+ *   missing `muted` or `expected_decision_id` is a 400, never read as on or as none. A retry is
+ *   409 already_recorded on notification_choice_decision_pkey.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
 import {
-  facilityOf, form, Malformed, noSuchRoute, ok, optionalUuid, routeOf, shaped, UUID, type Source,
+  facilityOf, form, Malformed, noSuchRoute, ok, optionalUuid, routeOf, shaped, text, UUID, uuid, type Source,
 } from './fields.ts';
 
 /** The bell's page: 30 unless asked, at most 100, as 0021 allows. */
@@ -82,12 +89,32 @@ async function list(request: Request, s: Session, deps: Deps): Promise<Reply> {
   return ok({ notifications, next_before: notifications.length === limit && last !== undefined ? String(last.seq) : null });
 }
 
+/** Stated: a facility's id, or null for the organisation. Absent or empty is malformed. */
+function statedFacility(source: Source): string | null {
+  return source['facility_id'] === null ? null : uuid(source, 'facility_id');
+}
+
+/** Stated: a stamp, or null where no choice was ever made. Absent is malformed. */
+function statedStamp(source: Source): string | null {
+  if (!('expected_decision_id' in source)) throw new Malformed('expected_decision_id');
+  return source['expected_decision_id'] === null ? null : uuid(source, 'expected_decision_id');
+}
+
+function mutedOf(source: Source): boolean {
+  const v = source['muted'];
+  if (typeof v !== 'boolean') throw new Malformed('muted');
+  return v;
+}
+
 async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply> {
   const path = routeOf(request, 'notifications');
   const actor = s.personId;
 
   if (request.method === 'GET') {
     if (path.length === 0) return list(request, s, deps);
+    if (path.length === 1 && path[0] === 'choices') {
+      return ok({ choices: await deps.db.notificationChoices(actor, facilityOf(request)) });
+    }
     if (path.length === 1 && path[0] === 'unread') {
       return ok({ unread: await deps.db.countUnreadNotifications(actor, facilityOf(request)) });
     }
@@ -102,6 +129,18 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
       notificationIds: marked(b),
     });
     return ok({ marked: count });
+  }
+  if (path.length === 1 && path[0] === 'choices') {
+    const b = await form(request);
+    const input = {
+      facilityId: statedFacility(b),
+      decisionId: uuid(b, 'decision_id'),
+      topic: text(b, 'topic', 40),
+      muted: mutedOf(b),
+      expectedDecisionId: statedStamp(b),
+    };
+    await deps.db.setNotificationChoice(actor, input);
+    return ok({ decision_id: input.decisionId });
   }
   return noSuchRoute;
 }

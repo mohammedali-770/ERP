@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
-import type { Failure, Notification } from '../api.ts';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import type { Failure, Notification, NotificationChoice } from '../api.ts';
 import type { Ctx } from '../context.ts';
-import { localName, t } from '../i18n.ts';
+import { formIds } from '../ids.ts';
+import { localName, t, type Key } from '../i18n.ts';
 import { unitName } from '../items.ts';
-import { kindKey, kindVars, markOf, openTarget, unreadIds } from '../notifications.ts';
+import { choiceBody, choiceRecorded, kindKey, kindVars, markOf, openTarget, unreadIds } from '../notifications.ts';
 import { formatQuantity, isNegative } from '../stock.ts';
 import { formatRiyadh } from '../transfer-prices.ts';
-import { FailureNotice, Loading, Notice } from './ui.tsx';
+import type { Done } from '../write.ts';
+import { FailureNotice, InDoubt, Loading, Notice } from './ui.tsx';
+import { useWrite } from './useWrite.tsx';
 
 /**
  * The bell's page (module 6, step 3): the person's own notifications, newest first, from
@@ -26,6 +29,8 @@ export function Notifications({ ctx }: { ctx: Ctx }) {
   const [next, setNext] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
+  // A choice turned off or on lists the page again (0092).
+  const [reload, setReload] = useState(0);
   // Only the newest load may draw, as on the other lists.
   const seq = useRef(0);
 
@@ -46,7 +51,7 @@ export function Notifications({ ctx }: { ctx: Ctx }) {
     return () => {
       seq.current++;
     };
-  }, [api, facilityId, ctx.bellPage]);
+  }, [api, facilityId, ctx.bellPage, reload]);
 
   async function more() {
     if (next === null) return;
@@ -155,7 +160,7 @@ export function Notifications({ ctx }: { ctx: Ctx }) {
                       {t(lang, 'notif_open_at', { code: target.facility.code })}
                     </button>
                   ) : target.reason === 'elsewhere' ? (
-                    <span className="muted">{t(lang, 'notif_cannot_open', { code: n.facility_code })}</span>
+                    <span className="muted">{t(lang, 'notif_cannot_open', { code: n.facility_code ?? '—' })}</span>
                   ) : null}
                   {n.read_at === null ? (
                     <button type="button" disabled={busy} onClick={() => void mark([n.notification_id])}>{t(lang, 'mark_read')}</button>
@@ -169,6 +174,87 @@ export function Notifications({ ctx }: { ctx: Ctx }) {
       {next !== null ? (
         <button type="button" onClick={() => void more()} disabled={busy}>{busy ? t(lang, 'loading') : t(lang, 'more')}</button>
       ) : null}
+      <NotificationChoices ctx={ctx} onChanged={() => {
+        setReload((n) => n + 1);
+        ctx.refreshBell();
+      }} />
     </section>
+  );
+}
+
+/**
+ * What rings the person's own bell (0092, ADR-0102 §4): every topic is on until they turn it off.
+ * A topic off is neither listed nor counted; nothing is deleted, so turning it on shows it again.
+ * Each change states the choice it read, and a lost one is known by its own id.
+ */
+function NotificationChoices({ ctx, onChanged }: { ctx: Ctx; onChanged: () => void }) {
+  const { api, lang, facilityId, onFailure } = ctx;
+  const [choices, setChoices] = useState<readonly NotificationChoice[] | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const seq = useRef(0);
+
+  const load = useCallback(async () => {
+    const mine = ++seq.current;
+    const answer = await api.notificationChoices(facilityId);
+    if (mine !== seq.current) return;
+    if (answer.ok) {
+      setChoices(answer.value);
+      setFailure(null);
+    } else if (!onFailure(answer)) {
+      setFailure(answer);
+    }
+  }, [api, onFailure, facilityId]);
+
+  useEffect(() => {
+    void load();
+    return () => {
+      seq.current++;
+    };
+  }, [load]);
+
+  const done: Done = () => {
+    void load();
+    onChanged();
+  };
+
+  return (
+    <section className="notification-choices">
+      <h2>{t(lang, 'notif_choices')}</h2>
+      <p className="muted">{t(lang, 'notif_choices_hint')}</p>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {choices === null && failure === null ? <Loading lang={lang} /> : null}
+      {choices !== null ? (
+        <ul className="plain">
+          {choices.map((c) => <ChoiceToggle key={`${c.topic}:${c.as_of_decision_id ?? 'none'}`} ctx={ctx} choice={c} onDone={done} />)}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+function ChoiceToggle({ ctx, choice, onDone }: { ctx: Ctx; choice: NotificationChoice; onDone: Done }) {
+  const { api, lang, facilityId } = ctx;
+  const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
+  const w = useWrite(ctx, () => api.notificationChoices(facilityId), onDone, () => setIds(formIds(['decision_id'] as const)),
+    (seen) => choiceRecorded(seen as readonly NotificationChoice[], ids.decision_id));
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const body = choiceBody(ids, facilityId, choice);
+    void w.run(() => api.setNotificationChoice(body));
+  }
+
+  return (
+    <li>
+      <form className="inline-form compact" onSubmit={submit}>
+        {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+        {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+        <fieldset className="plain" disabled={w.locked}>
+          <strong>{t(lang, `notif_topic_${choice.topic}` as Key)}</strong>{' '}
+          <span className={choice.muted ? 'muted' : undefined}>{t(lang, choice.muted ? 'notif_topic_off' : 'notif_topic_on')}</span>{' '}
+          <button type="submit" disabled={w.busy}>{t(lang, choice.muted ? 'notif_turn_on' : 'notif_turn_off')}</button>
+        </fieldset>
+      </form>
+    </li>
   );
 }

@@ -155,3 +155,19 @@ A **People** group in the menu holds **Messages** (`people.messages`, read) and 
   the conversation, a team decision by the team's history. Bounds are 0090's, read from the
   migration in the test, and counted as PostgreSQL counts characters (code points). Every refusal
   0090 raises by name is worded in English and Arabic.
+
+## Addendum — 2026-12-16: review fixes (0093)
+
+Two orderings found in review after 0090 merged, fixed by
+`supabase/migrations/20261216009300_messages_and_requests_review_fixes.sql`:
+
+- **A removed member sends nothing.** A reply to a team's conversation now takes the team's share
+  lock **before** asking whether its sender may read the conversation. A removal held open under the
+  team's lock made a reply ask against the old membership, wait, and be sent by someone no longer
+  in the team.
+- **Messages in one conversation commit in seq order.** Every message is written under its
+  conversation's advisory lock, held to commit. Without it two replies could commit N+1 before N,
+  and a reader's mark could pass N before N existed for them, so N was never counted unread.
+
+Both are db:check races with two real sessions (each fails without 0093); pgTAP
+`930_messages_and_requests_review_fixes_test.sql` holds the single-session refusal.

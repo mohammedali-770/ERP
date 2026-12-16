@@ -170,6 +170,8 @@ function fakeDb(person: string | null, fail: Error | null = null): Db & { calls:
     changeRequestDue: record('changeRequestDue'),
     finishRequest: record('finishRequest'),
     closeOrReopenRequest: record('closeOrReopenRequest'),
+    notificationChoices: record('notificationChoices'),
+    setNotificationChoice: record('setNotificationChoice'),
   };
   return {
     calls,
