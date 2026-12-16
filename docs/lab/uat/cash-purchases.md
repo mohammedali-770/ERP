@@ -63,7 +63,7 @@ and F are ones the session's staff will meet.
 
 | # | Question | Today | Answer |
 |---|---|---|---|
-| A | Is what was paid entered as the slip's amount per line, VAT included, or as an amount plus a VAT rate? | The amount per line, VAT included where the slip shows it; no rate is typed (Part 3) | |
+| A | Is what was paid entered as the slip's amount per line, VAT included, or as an amount plus a VAT rate? | The amount per line, VAT included where the slip shows it; no rate is typed (Part 3) | **Answered 2026-12-16:** the amount paid per line, as built |
 | B | Recording what was paid pays nothing and moves no money. Does this stay outside the payment freeze? | It records an amount only; no payment, provider or reconciliation is touched | |
 | C | Should a cash purchase over some amount need someone else's approval, as a purchase order does? | Any amount is recorded by whoever may buy; no approval is asked | |
 | D | Who buys for cash: the factory manager at the factory, the warehouse manager at a warehouse, the administrator anywhere? Who reads: the general manager and the accountant? | As listed; the general manager and the accountant read, and buy nothing | |

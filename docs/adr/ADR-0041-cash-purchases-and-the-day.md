@@ -97,7 +97,8 @@ also asks write on stock, read on suppliers and read on items at the facility.
 ## Questions before switch-on
 
 1. **Is VAT recorded on a cash purchase?** Built: the amount paid per line, VAT included. The
-   other way is an amount before VAT and one rate, as purchase orders keep.
+   other way is an amount before VAT and one rate, as purchase orders keep. **Answered by
+   the owner 2026-12-16: the amount paid per line, as built.**
 2. **Is recording what was paid outside the payment freeze?** Built as outside: it pays
    nothing.
 3. **Should a cash purchase over an amount need approval,** as a purchase order over its
@@ -181,3 +182,7 @@ Module 14's lots screens may later show it only where needed.
 Tests: `apps/console/test/cash-purchases.test.ts`, and the shared write-lifecycle checks in
 `write.test.ts` now cover this page.
 
+## Owner answers (2026-12-16)
+
+- **Question 1, VAT (pack question A):** the amount paid per line, VAT included where the
+  slip shows it; no rate is typed. As built; nothing changes.
