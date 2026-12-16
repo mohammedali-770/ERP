@@ -20,6 +20,7 @@ import type { HomeDb } from '../home-db.ts';
 import type { CostingDb } from '../costing-db.ts';
 import type { PreferencesDb } from '../preferences-db.ts';
 import type { ChangeLogDb } from '../change-log-db.ts';
+import type { RolesDb } from '../roles-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import { supplierInvoices } from '../supplier-invoices.ts';
 import { Refusal } from '../refusal.ts';
@@ -106,6 +107,10 @@ const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
 });
 
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
+const rolesNotUsed = notUsed<RolesDb>('roles', {
+  listRoles: true, roleHistory: true, createRole: true, renameRole: true, changeRolePermissions: true,
+  retireRole: true, listPeople: true, grantRole: true, revokeRole: true,
+});
 const lotsNotUsed = notUsed<LotsDb>('lots', {
   stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
 });
@@ -145,6 +150,7 @@ function fakeDb(person: string | null, override: Partial<SupplierInvoicesDb> = {
     resolveSession: async () => session,
     viewer: async () => { throw new Error('not used'); },
     ...costingNotUsed,
+    ...rolesNotUsed,
     ...itemsNotUsed,
     ...suppliersNotUsed,
     ...transferPricesNotUsed,
