@@ -41,6 +41,7 @@ import type { BranchOrderRow, CatalogueRow } from '../_shared/branch-orders-db.t
 import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-reports-db.ts';
 import type { BatchRow, RecipeRow, RecipeVersion, RequirementRow } from '../_shared/production-db.ts';
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
+import type { CostEntryRow, ValuationRow } from '../_shared/costing-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -613,6 +614,30 @@ export function makeDb(sql: Sql): Db {
     clearLotRule: (actor, i) => run(async () => {
       await sql`select erp.clear_lot_rule(
         ${i.decisionId}::uuid, ${i.itemId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+
+    // 0034. Amounts are int8, which postgres.js answers as text: withMinor makes each a number,
+    // or refuses an answer past 2^53. A unit cost and a quantity are numeric, answered as text;
+    // a cost entry's id is an int8, kept as text.
+    stockValuation: (actor, facilityId) => run(async () => (await sql`
+      select facility_id, facility_code, item_id, code, item_kind, base_unit_key, name_en, name_ar, item_status,
+             on_hand::text as on_hand, value_minor, unit_cost::text as unit_cost, has_cost, cost_decision_id,
+             as_of_cost_entry_id::text as as_of_cost_entry_id, updated_at
+        from erp.stock_valuation(${actor}::uuid, ${facilityId}::uuid)`
+    ).map((r) => withMinor<ValuationRow>('erp.stock_valuation', r, ['value_minor']))),
+    stockCostHistory: (actor, q) => run(async () => (await sql`
+      select cost_entry_id::text as cost_entry_id, movement, kind, stock_decision_id, cost_decision_id, occurred_at,
+             base_quantity::text as base_quantity, basis, value_minor, adjustment_minor,
+             on_hand_after::text as on_hand_after, value_after_minor, unit_cost_after::text as unit_cost_after,
+             unit_key, price_minor, reason, actor_id, costed_at
+        from erp.stock_cost_history(${actor}::uuid, ${q.facilityId}::uuid, ${q.itemId}::uuid,
+                                    ${q.beforeEntryId}::bigint, ${q.limit}::integer)`
+    ).map((r) => withMinor<CostEntryRow>('erp.stock_cost_history', r,
+      ['value_minor', 'adjustment_minor', 'value_after_minor', 'price_minor']))),
+    setStockCost: (actor, i) => run(async () => {
+      await sql`select erp.set_stock_cost(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.itemUnitId}::uuid, ${i.priceMinor}::bigint,
+        ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
   };
 }

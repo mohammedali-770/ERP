@@ -15,6 +15,7 @@ import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotRow, LotsDb } from '../lots-db.ts';
+import type { CostingDb } from '../costing-db.ts';
 import { lots } from '../lots.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
@@ -83,6 +84,9 @@ const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
 });
+const costingNotUsed = notUsed<CostingDb>('costing', {
+  stockValuation: true, stockCostHistory: true, setStockCost: true,
+});
 const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
   stockMinimums: true, stockMinimumHistory: true, setStockMinimum: true, clearStockMinimum: true,
 });
@@ -119,6 +123,7 @@ function fakeDb(person: string | null, override: Partial<LotsDb> = {}): Db & { c
     ...branchOrdersNotUsed,
     ...branchOrderReportsNotUsed,
     ...productionNotUsed,
+    ...costingNotUsed,
     stockLots: record('stockLots') as LotsDb['stockLots'],
     lotTrace: record('lotTrace') as LotsDb['lotTrace'],
     lotRules: record('lotRules') as LotsDb['lotRules'],

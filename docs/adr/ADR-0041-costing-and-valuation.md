@@ -151,3 +151,37 @@ Migration 0034 (`20261216001600_costing.sql`): `erp.stock_cost_decision`,
 accountant read and write and the general manager read (C4 as recommended), and records the
 module's synthetic pilot. The seed's stock has no price, so its valuation is the "no cost"
 list until pgTAP or a person sets one.
+
+## Step 2 addendum (2026-12-16): the edge
+
+0034's reads and route are served by a seventeenth edge function, `costing`:
+
+| Route | Calls |
+|---|---|
+| `GET /costing[?facility_id]` | `erp.stock_valuation()` |
+| `GET /costing/items/{item_id}?facility_id[&before][&limit]` | `erp.stock_cost_history()` |
+| `POST /costing/costs` | `erp.set_stock_cost()` |
+
+As every module's function: the actor is the token's person (ADR-0025), the edge checks shape
+only, and a database refusal reaches the person in 0034's words.
+
+Four rules are the function's own:
+
+- **A price is whole halalas in a JSON integer.** `price_minor` sent as text, a fraction or
+  beyond a safe integer is refused, never guessed at; its range is 0034's. Values answer as
+  whole halalas too, a unit cost and a quantity as decimal text.
+- **A cost set names its facility.** `facility_id` absent, empty or `null` is a 400, never read
+  as organisation-wide: a value is a warehouse's or a factory's (C1).
+- **The stamp is stated.** `expected_decision_id` is present: the cost decision the form read,
+  or `null` where the item never had one there. Absent or empty is a 400. A retry is 409
+  `already_recorded` on `stock_cost_decision_pkey`; a cost that moved is 409 `stale` on
+  `stock_cost_stale`.
+- **A cost card names its facility and item.** The item is the path; the facility is
+  required, and its absence is 0034's `stock_facility_required`. A page goes back from
+  `before`, a cost entry's id sent as text; the limit is 1 to 500.
+
+**Verification.**
+- Node: `supabase/functions/_shared/test/costing.test.ts`.
+- Deno: `supabase/functions/_deno/test/costing.test.ts`, against a scratch database: a cashier
+  is refused both; the accountant sets a cost, a retry and a stale stamp are 409, a waste
+  through the `stock` function is costed at the average on the card.
