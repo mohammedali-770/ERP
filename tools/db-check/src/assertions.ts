@@ -1687,6 +1687,36 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           join erp.stock_lot l on l.lot_id = x.lot_id
           where x.direction = 'out' and e.kind in ('dispatch', 'production') and l.expires_on < e.business_date`,
   },
+  {
+    id: 'opening-stock-imports-are-counts',
+    title: 'every opening stock import is one count at its facility, of as many lines as its file had rows',
+    because:
+      'ADR-0038 and ADR-0011 §4: an opening is a count posted through 0020\'s seam, and its log ' +
+      'names the file it came from. A log row whose decision is not a count, or whose count holds ' +
+      'more or fewer lines than the rows it says the file had, would trace a figure to a file that ' +
+      'did not produce it. And O1: no item with a lot rule in force when it was imported is counted ' +
+      'by one, since its lot would begin with no expiry.',
+    sql: `select 'import ' || o.decision_id || ' is a ' || coalesce(d.kind, 'missing decision') || ' at '
+                 || coalesce(d.facility_id::text, 'nowhere') as violation
+          from erp.opening_stock_import_log o
+          left join erp.stock_decision d on d.decision_id = o.decision_id
+          where d.kind is distinct from 'count' or d.facility_id is distinct from o.facility_id
+          union all
+          select 'import ' || o.decision_id || ' had ' || o.row_count || ' rows and counted ' || count(c.line_no) || ' lines'
+          from erp.opening_stock_import_log o
+          left join erp.stock_count_log c on c.decision_id = o.decision_id
+          group by o.decision_id, o.row_count
+          having count(c.line_no) <> o.row_count
+          union all
+          select 'import ' || o.decision_id || ' counted ' || c.item_id || ', which had a lot rule in force'
+          from erp.opening_stock_import_log o
+          join erp.stock_count_log c on c.decision_id = o.decision_id
+          where exists (select 1 from erp.lot_rule_decision r
+                         where r.item_id = c.item_id and r.recorded_at <= o.recorded_at
+                           and r.kind = 'lot_rule_set'
+                           and not exists (select 1 from erp.lot_rule_decision n
+                                            where n.item_id = r.item_id and n.seq > r.seq and n.recorded_at <= o.recorded_at))`,
+  },
 ];
 
 /**

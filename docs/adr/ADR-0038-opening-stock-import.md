@@ -1,0 +1,109 @@
+# ADR-0038 — Opening stock import: what a warehouse or factory holds on its first day, from a file
+
+- **Status:** Proposed. The owner decided O1 (§1) on 2026-12-16, and module 17's database
+  layer was built under it the same day (step 1 addendum). The questions in §6 are decided
+  before the module is switched on
+- **Date:** 2026-12-16
+- **Requirements:** PRG-013 · INV-006 · INV-007 · IAM-006 · IAM-008 · CAP-P04 · PRG-014
+- **Related:** ADR-0011 · ADR-0024 · ADR-0026 · ADR-0029 · ADR-0037 · invariants I-6, I-7, I-8 ·
+  `supabase/migrations/20261216001700_opening_stock_import.sql` ·
+  [`../estate/process-mapping-opening-stock.md`](../estate/process-mapping-opening-stock.md)
+
+## Context
+
+Nothing is migrated from the warehouse system: its data is demo data, and the consolidation is
+a build, not a migration ([consolidation plan](../program/consolidation-plan.md)). So the ERP's
+stock begins with what staff count on the first day. Module 17 exists, in the plan's words,
+"precisely because nothing is migrated".
+
+Two of the three things a first day needs are already built. Items and their base units come
+in from a file through `erp.import_items()` (ADR-0024, module 1), and suppliers through
+`erp.import_suppliers()` (ADR-0026, module 2), each all or nothing, every failing line named.
+What remains is the stock itself. A store holds hundreds of items; typed one line at a time on
+the count form, an opening is a day's work and a day's mistakes.
+
+The warehouse had `import_opening_stock()`, which overwrote its stock counters in place from a
+spreadsheet and recorded nothing of the file it came from
+([`../estate/process-mapping-stock.md`](../estate/process-mapping-stock.md)). The stock
+process mapping already settled the shape here: "Opening stock arrives as a count (module 17's
+import posts one)."
+
+ADR-0011 sets the principles for anything brought in from outside: opening balances, not
+history (§1); the source kept and checksummed (§2); what was brought in labelled, so an anomaly
+can be traced to the import (§4).
+
+Module 14 (ADR-0037) was built the same day. Every movement now begins or takes from lots
+inside `erp.post_stock()`, and a count that raises stock begins a lot of **unknown expiry**.
+
+## Decision
+
+### 1. The owner's decision (2026-12-16)
+
+| | Question | Decided |
+|---|---|---|
+| O1 | How does opening stock treat an item that expires (one with a lot rule)? | **Refused, by name, for now.** A lot of unknown expiry is never told about and goes out last, which for food is a safety risk. Opening stock of an expiring item waits until an opening can state an expiry per lot, which needs `erp.post_stock()` and is done with module 14 |
+
+### 2. An opening is a count
+
+One import is one stock decision of kind `count`, posted through `erp.post_stock()` as it
+stands. No new kind, and the seam is not touched. So every rule a count already keeps holds,
+in 0020's words: the ledger posts the difference from the book; a moment is not in the future,
+not before the facility's record, and not in a movement's minute; an item not in the file is
+left as it is; and a second import is a recount of the items it lists.
+
+### 3. The file
+
+- **By code and pack.** A row names an item by its code, the pack it was counted in by its key
+  (`kg`, `carton`, `bag`), and the quantity as decimal text. Codes are matched as the items
+  import writes them (upper case, Arabic-Indic digits read as Western), in the facility's
+  brand. No id is typed into a file.
+- **One line per item and pack.** An item counted in two packs is two lines, added together,
+  as on the count form.
+- **All or nothing.** Every failing line is named at once, by the file's own line number, and
+  nothing is saved unless every line passes, as the items and suppliers imports do.
+- **At most 500 rows**, a count's limit. A longer file is split; each part counts the items
+  it lists.
+- **New work.** A retired item, or a pack no longer in use, is refused.
+
+### 4. Where the figures came from (ADR-0011 §2, §4)
+
+`erp.opening_stock_import_log` keeps, against the count's decision id, the file's name as the
+person's computer gave it, its **SHA-256**, how many rows it had, and who imported it. It is
+append-only, for the owner too. The file itself is kept by whoever imported it; the digest
+shows a kept copy to be the one imported.
+
+### 5. Who, and where
+
+- **`inventory.stock` write at the facility, and `inventory.items` read**, as a count's. A
+  warehouse manager imports at their warehouse, a factory manager at their factory.
+- **A warehouse or factory only.** A branch holds no stock record until Q-06 is answered, and
+  is told so before any line is read.
+- **Nothing new to switch on.** The capability is stock's.
+
+### 6. Questions before switch-on
+
+- **A.** Should an opening need stock's `approve` right rather than `write`? It sets a whole
+  store's book at once. Built as `write`, like a count.
+- **B.** Should an import be refused at a facility that already has stock decisions, so that
+  "opening" means only the first? Built as a recount, which also lets a corrected file be sent.
+- **C.** Opening stock of expiring items (O1): an expiry per line, and more than one line per
+  item and pack, one per lot. Needs the seam; agreed with module 14 before it is built.
+- **D.** Opening transfer prices and supplier packs from a file. Both are set one at a time
+  today; neither blocks a first day.
+
+## Consequences
+
+- **The console gains an import page under Stock**, at a warehouse or factory only, reading the
+  file in the browser, computing its SHA-256 there, and sending the rows untouched (step 3).
+- **Step 2 adds an `opening-stock` route to the `stock` edge function**, or a function of its
+  own. A retry is answered `already_recorded` on `stock_decision_pkey`, confirmed through
+  `erp.get_stock_decision()`, as a count's.
+- **db:check asks that every import is one count at its facility, of as many lines as its
+  file had rows, and counted no item with a lot rule in force**
+  (`opening-stock-imports-are-counts`), and probes an overlapping retry.
+
+## Addendum — step 1, the database layer (2026-12-16)
+
+Built in migration `20261216001700_opening_stock_import.sql` (0030), with pgTAP 240 (33 cases,
+two of them controls) and db:check's assertion and retry probe. No seed: an import is made by
+a person, and the probes and pgTAP make their own.

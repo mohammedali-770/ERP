@@ -322,7 +322,7 @@ try {
   // Checked by SQLSTATE, constraint and the server routine that raised it, which is what
   // the edge matches, not by wording.
   // Two sessions, one decision id, for every write route from items (0012) to ordering setup
-  // (0024) and both imports. The original commits only
+  // (0024) and all three imports. The original commits only
   // once the retry is seen waiting on a lock, so the overlap is arranged rather than
   // hoped for. Without erp.assert_item_decision_is_new()'s
   // lock, both passed its check before either committed, and the retry came back "has
@@ -504,6 +504,13 @@ try {
        'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
     ['clear_lot_rule', (d) => `select erp.clear_lot_rule(${d}, ${id('000000004110')}, ${decisionOf('set_lot_rule')},
        'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
+    // 0030's import, against 0070's seed: the warehouse manager imports WH-001's gloves, which
+    // no other probe moves, as 4 cartons and 3 loose boxes. An import is a count, so it answers
+    // on stock_decision_pkey, before any line is read.
+    ['import_opening_stock', (d) => `select erp.import_opening_stock(${d}, ${id('000000000403')}, null, 'opening.csv',
+       repeat('ab', 32), '[{"line": "2", "item_code": "op-gloves", "unit_key": "carton", "quantity": "4"},
+         {"line": "3", "item_code": "OP-GLOVES", "unit_key": "box", "quantity": "3"}]'::jsonb,
+       'db-check retry probe', ${id('000000000904')}, now())`, 'stock_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {

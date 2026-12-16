@@ -158,6 +158,14 @@ that PR.
   Lots are read with stock, and rules set with the item master, so nothing new is switched
   on. Next come step 1b, the bell's expiry alerts (§7 proposes a sweep when the bell is
   read; the owner answers question 4), then steps 2, 3 and 5.
+- **Module 17, data import, is under way (2026-12-16).** Items and suppliers already come in
+  from a file, so the module is opening stock. The owner decided O1 that day
+  ([ADR-0038](docs/adr/ADR-0038-opening-stock-import.md)): an item that expires is refused by
+  name until an opening can state an expiry per lot, which needs `erp.post_stock()` and is done
+  with module 14. Step 1, the database layer (migration `20261216001700_opening_stock_import.sql`,
+  pgTAP 240, db:check's `opening-stock-imports-are-counts` and retry probe), is on
+  `claude/project-thread-4layb6`, by PR. One import is one count through the seam as it stands;
+  nothing new to switch on. Next: the edge route, the console's import page and the pack.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
