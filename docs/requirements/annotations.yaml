@@ -1164,3 +1164,22 @@ MFG-005:
   owner: "Operations management"
   test_refs:
     - UAT-production
+
+# Module 14, lots and expiry (ADR-0037). The pack is the module's step 5, and is cited only
+# where it evidences a requirement whole: every lot keeps the day it began and its expiry,
+# from the label for what is bought and from the shelf life for what is made; an item given
+# an expiry rule is warned of by the bell, and a write-off naming no lot takes the first to
+# expire. It exercises parts of MFG-007 and MFG-008 without evidencing them, so it is not
+# cited there: nobody approves a rule (ADR-0037, question 1), and nothing in the session is
+# sent to a branch or made from a lot.
+INV-004:
+  status: "baselined"
+  owner: "Operations management"
+  test_refs:
+    - UAT-lots
+
+INV-012:
+  status: "baselined"
+  owner: "Operations management"
+  test_refs:
+    - UAT-lots

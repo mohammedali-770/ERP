@@ -322,7 +322,7 @@ a write-off and the bell's words (step 3).
 
 Node tests: `apps/console/test/notifications.test.ts`, `stock.test.ts`, `purchase-orders.test.ts`.
 
-**Not built yet:** the staff testing pack (step 5).
+**Not built yet:** the staff testing pack (step 5), written in the step 5 addendum below.
 
 ## Step 3b addendum (2026-12-16): an item's expiry rule on its page
 
@@ -340,3 +340,21 @@ clears the rule.
   kept by expiry with no shelf life.
 
 Node tests: `apps/console/test/lots.test.ts`.
+
+## Step 5 addendum (2026-12-16): the staff testing pack
+
+[`docs/lab/uat/lots.md`](../lab/uat/lots.md), with an Arabic copy, is run by the warehouse
+manager, with the administrator and the factory manager on a second computer and a branch
+worker for a few minutes. On the test data as rebuilt, it sets an expiry rule on rice,
+receives rice with its label's expiry and refuses one without it or already passed, reads
+the lots on the stock card first to expire first, is told once by the bell, writes off from
+a named lot and from the first to expire, dates a batch's lot by the strips' shelf life, and
+clears the rule, the lot keeping its expiry.
+
+It evidences INV-004 and INV-012 (`annotations.yaml`), and exercises MFG-007 and MFG-008
+without evidencing them: nobody approves a rule (question 1), and nothing in the session is
+sent to a branch or made from a lot. Questions 1 to 3 are its owner questions A to C, beside
+three the session's staff meet: whether "in date through the expiry day" suits a best-before
+date, who the bell tells, and where lots are switched on.
+
+The module is switched on only once the pack is signed.
