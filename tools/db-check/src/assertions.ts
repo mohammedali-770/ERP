@@ -1709,6 +1709,31 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           group by o.decision_id, o.row_count
           having count(c.line_no) <> o.row_count`,
   },
+  {
+    id: 'lot-alerts-match-their-lots',
+    title: 'every lot alert is of a lot that held something, at the expiry it has, and each of its notifications names that lot',
+    because:
+      'ADR-0037 §7, L4: the bell tells a lot due or expired once, when it is read, from erp.lot_alert_log. ' +
+      'An alert must be of its lot\'s facility and item, at the lot\'s own expiry (which never ' +
+      'changes), found no earlier than the lot began; and each notification of it must be of its ' +
+      'kind, at its facility, and hold exactly one item: the alert\'s lot and item, its quantity and ' +
+      'its expiry. A notification naming another lot would send a person to stock nobody warned of.',
+    sql: `select 'alert ' || a.alert_id || ' is of lot ' || a.lot_id || ' as it is not' as violation
+          from erp.lot_alert_log a
+          join erp.stock_lot l on l.lot_id = a.lot_id
+          where (l.facility_id, l.item_id) is distinct from (a.facility_id, a.item_id)
+             or l.expires_on is distinct from a.expires_on
+             or a.business_date < l.begun_on
+          union all
+          select 'notification ' || n.notification_id || ' does not name its alert''s lot'
+          from erp.notification n
+          join erp.lot_alert_log a on a.alert_id = n.lot_alert_id
+          where n.kind <> a.kind or n.facility_id <> a.facility_id
+             or jsonb_array_length(n.data -> 'items') <> 1
+             or n.data -> 'items' -> 0 is distinct from jsonb_build_object(
+                  'item_id', a.item_id, 'on_hand', trim_scale(a.on_hand)::text,
+                  'lot_id', a.lot_id, 'expires_on', to_char(a.expires_on, 'YYYY-MM-DD'))`,
+  },
 ];
 
 /**
