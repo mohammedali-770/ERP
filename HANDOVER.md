@@ -175,8 +175,9 @@ that PR.
   `procurement.cash_purchases` with its seed grants in `0030` and `0035`, pgTAP 280. A cash
   purchase is a stock decision of kind `receipt` posted through `erp.post_stock()`, called
   unchanged; db-check's receipt check now admits a cash purchase in place of an order.
-  `erp.stock_day()` reads the day from the ledger. Steps 2, 3 and 5 come next, each on its
-  own branch stacked on the last.
+  `erp.stock_day()` reads the day from the ledger. Step 2, the `cash-purchases` edge
+  function, is by PR from `claude/module-15-daily-sheet-edge`, stacked on step 1. Steps 3
+  and 5 come next, each on its own branch stacked on the last.
 - **Module 16, costing and stock valuation, is under way (2026-12-16)**, in parallel with
   modules 15, 17, 18 and 19. The owner decided C1 to C3 that day
   ([ADR-0042](docs/adr/ADR-0042-costing-and-valuation.md)): moving average per
