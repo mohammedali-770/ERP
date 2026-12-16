@@ -14,6 +14,7 @@ import type { OrderingSetupDb } from '../ordering-setup-db.ts';
 import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { BatchRow, ProductionDb, RecipeRow, RequirementRow } from '../production-db.ts';
+import type { LotsDb } from '../lots-db.ts';
 import type { HomeDb } from '../home-db.ts';
 import { production } from '../production.ts';
 import { Refusal } from '../refusal.ts';
@@ -97,6 +98,9 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
   branchOrderItemSummary: true, branchOrderBranchTotals: true,
 });
+const lotsNotUsed = notUsed<LotsDb>('lots', {
+  stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
+});
 const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
 
 const METHODS: readonly (keyof ProductionDb)[] = [
@@ -137,6 +141,7 @@ function fakeDb(person: string | null, override: Partial<ProductionDb> = {}): Db
     ...orderingSetupNotUsed,
     ...branchOrdersNotUsed,
     ...branchOrderReportsNotUsed,
+    ...lotsNotUsed,
     ...homeNotUsed,
     ...Object.fromEntries(METHODS.map((m) => [m, record(m)])) as unknown as ProductionDb,
   };

@@ -252,3 +252,55 @@ job is built.
 **Not built yet:** the console's words for the two kinds, and opening a lot from the bell
 (step 3). Until then the console shows the two kinds by their key and offers nothing to open,
 as it does for any kind it does not know.
+
+## Step 2 addendum (2026-12-16): the edge
+
+0029's reads and rule routes are served by a sixteenth edge function, `lots`:
+
+| Route | Calls |
+|---|---|
+| `GET /lots?facility_id[&item_id][&held]` | `erp.stock_lots()` |
+| `GET /lots/{lot_id}/trace?facility_id` | `erp.lot_trace()` |
+| `GET /lots/rules[?facility_id]` | `erp.lot_rules()` |
+| `GET /lots/rules/{item_id}[?facility_id]` | `erp.lot_rule_history()` |
+| `POST /lots/rules/{item_id}` | `erp.set_lot_rule()` |
+| `POST /lots/rules/{item_id}/clear` | `erp.clear_lot_rule()` |
+
+A lot moves only through the routes that already move stock, so two existing functions carry
+the rest of §4:
+
+- **`stock`**: a line may carry `lot_id`, a UUID, or `null` or nothing for none. Only a
+  write-off may name one (0029's `stock_line_lot_not_for_kind`); a lot gives no more than it
+  holds (`stock_lot_holds_less`).
+- **`purchase-orders`**: a receipt line may carry `expiry_date`, as `'YYYY-MM-DD'` text
+  checked on the calendar, as a report's day is. Whether it must, or must not, be stated is
+  0029's `lot_expiry_stated_iff_rule`. A receipt line naming a `lot_id` has it dropped: a
+  receipt begins its lot, it does not choose one.
+
+As every module's function: the actor is the token's person (ADR-0025), the edge checks shape
+only, and a database refusal reaches the person in 0029's words.
+
+Three rules are the function's own:
+
+- **A rule's item is the path, and a rule names no facility.** It is the item's,
+  organisation-wide (§2). Set and clear read no item and no facility from the body.
+- **The stamp is stated.** A set's `expected_decision_id` is present: the rule the form read,
+  or `null` where the item never had one. Absent or empty is a 400, never read as "none". A
+  clear's is always a decision. A retry is 409 `already_recorded` on
+  `lot_rule_decision_pkey`; a stamp that moved is 409 `stale` on `lot_rule_stale`.
+- **Days are JSON integers; a shelf life is present.** `warning_days` and `shelf_life_days`
+  sent as text or a fraction are refused. `shelf_life_days` absent is a 400; `null` says
+  none. Their ranges, and that a shelf life is only for what is made, are 0029's.
+
+What is answered: days as `'YYYY-MM-DD'` text, quantities as decimal text, a ledger entry's id
+as text.
+
+**Verification.**
+- Node: `supabase/functions/_shared/test/lots.test.ts`, and the new cases in `stock.test.ts`
+  and `purchase-orders.test.ts`.
+- Deno: `supabase/functions/_deno/test/lots.test.ts`. A cashier reads no warehouse lot. Then,
+  rolled back, every route runs as `erp_edge`. A write-off through `stock` names the
+  chicken's opening lot, and the lot's story tells it.
+
+**Not built yet:** the console's lot screens, the expiry field on a receipt, the lot picker on
+a write-off and the bell's words (step 3).

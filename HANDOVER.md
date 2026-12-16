@@ -156,18 +156,19 @@ that PR.
   `20261216000100_lots_and_expiry.sql`, seed `0089_lots.sql` and pgTAP 230. Every movement
   is allocated to lots inside `erp.post_stock()`, which is replaced whole a third time.
   Lots are read with stock, and rules set with the item master, so nothing new is switched
-  on. Step 1b, the bell's expiry alerts, is by PR from `claude/project-thread-y6nsd6`:
-  migration `20261216000200_lot_expiry_alerts.sql` and pgTAP 240. The bell sweeps when it
-  is read (§7's first means); the owner decided on 2026-12-16 that the next click is enough
-  (question 4).
-  Steps 2, 3 and 5 come next.
+  on. Step 1b, the bell's expiry alerts, merged as PR #92: migration
+  `20261216000200_lot_expiry_alerts.sql` and pgTAP 240. The bell sweeps when it is read
+  (§7's first means); the owner decided on 2026-12-16 that the next click is enough
+  (question 4). Step 2, the edge, is by PR from `claude/project-thread-y6nsd6`: the `lots`
+  function (the sixteenth), a write-off line's `lot_id` and a receipt line's `expiry_date`.
+  Steps 3 and 5 come next.
 - **Module 19, home dashboards, is under way (2026-12-16)**, in a thread of its own beside
   modules 17 and 18. The owner chose H1 that day: one home made of cards by permission, not
   the warehouse's five role homes. Step 1, the database layer, is on
   `claude/module-19-home-dashboards`: migration `20261216001900_home_cards.sql`, pgTAP 270,
   [ADR-0040](docs/adr/ADR-0040-home-cards.md), RPT-P02. `erp.home_cards()` asks each card's
   list's own rights, so it adds no capability and switches nothing on. Step 2, the `home`
-  edge function (the sixteenth), is on `claude/module-19-home-dashboards-edge`; step 3, the console's
+  edge function (the seventeenth), is on `claude/module-19-home-dashboards-edge`; step 3, the console's
   home page, on `-screens`; the staff testing pack (`docs/lab/uat/home.md` and its Arabic
   copy), on `-uat`; each stacked on the one before. The pack asks the owner A to E.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
@@ -314,7 +315,7 @@ project. Every step is the owner's. Values go in the dashboards, never in a file
   platform differences: PostgreSQL 17's `m` (MAINTAIN) privilege in owner ACLs,
   creator memberships, and roles being cluster-level.
 - Check the seed's rows exist.
-- Check the sixteen functions are listed.
+- Check the seventeen functions are listed.
 
 ---
 
@@ -497,7 +498,7 @@ This is what the owner has accepted and expects.
    after a big change.
 5. Then, one feature at a time and only as the owner directs. Ask first which branch the
    next step goes on (§0, rule 6). Then:
-   - module 14's steps 2, 3 and 5, after its step 1b merges;
+   - module 14's steps 3 and 5, after its step 2 merges;
    - module 13's switch-on, once its pack is signed;
    - module 12's switch-on, once its pack is signed;
    - module 10's bell producers, once the owner words them (ADR-0034, question 4);
