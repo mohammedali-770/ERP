@@ -39,6 +39,7 @@ functions/     edge functions (ADR-0023, ADR-0025), one directory each, the
                  branch-order-reports
                                    module 12, ADR-0035
                  production        module 13, ADR-0036
+                 lots              module 14, ADR-0037
                  till-sales        module 18, ADR-0039
                _shared/ is plain TypeScript, tested by `npm test`. _deno/ holds
                serve.ts, the Deno tests and db.ts, the one function file that

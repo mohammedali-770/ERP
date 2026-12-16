@@ -14,6 +14,7 @@ import type { OrderingSetupDb } from '../ordering-setup-db.ts';
 import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
+import type { LotsDb } from '../lots-db.ts';
 import type {
   TillBranchRow, TillMappingRow, TillProductRow, TillProductSalesRow, TillSalesDb, TillSalesImportRow,
   TillSalesImportSummary, TillUsageRow,
@@ -113,6 +114,9 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
   branchOrderItemSummary: true, branchOrderBranchTotals: true,
 });
+const lotsNotUsed = notUsed<LotsDb>('lots', {
+  stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
+});
 const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
@@ -159,6 +163,7 @@ function fakeDb(person: string | null, override: Partial<TillSalesDb> = {}): Db 
     ...branchOrdersNotUsed,
     ...branchOrderReportsNotUsed,
     ...productionNotUsed,
+    ...lotsNotUsed,
     ...Object.fromEntries(METHODS.map((m) => [m, record(m)])) as unknown as TillSalesDb,
   };
 }
