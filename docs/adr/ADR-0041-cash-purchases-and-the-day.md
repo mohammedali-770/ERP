@@ -104,6 +104,7 @@ also asks write on stock, read on suppliers and read on items at the facility.
 3. **Should a cash purchase over an amount need approval,** as a purchase order over its
    limit does? **Answered by the owner 2026-12-16: no approval, any amount, as built.**
 4. **Who buys for cash in a real database?** Built for the test data as §6.
+   **Answered by the owner 2026-12-16: as §6, for a real database too.**
 
 ## Verification
 
@@ -190,3 +191,6 @@ Tests: `apps/console/test/cash-purchases.test.ts`, and the shared write-lifecycl
   the freeze; it pays, settles and reconciles nothing. As built; nothing changes.
 - **Question 3, approval (pack question C):** no approval; whoever may buy records any amount,
   within 0034's caps, and it moves stock at once. As built; nothing changes.
+- **Question 4, who (pack question D):** the factory manager at the factory, the warehouse
+  manager at a warehouse and the administrator anywhere record; the general manager and the
+  accountant read only. As the test data; a real database is switched on the same way.
