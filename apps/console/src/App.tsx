@@ -48,6 +48,8 @@ import { STOCK_FACILITY_TYPES } from './stock.ts';
 import { holdsOverride, stockWritable, workingFacility } from './stock.ts';
 import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
+import { ScreenSearch } from './screens/ScreenSearch.tsx';
+import { opensScreenSearch, recentStore, screenEntries, visit } from './screen-search.ts';
 import { FailureNotice, Loading, Notice } from './screens/ui.tsx';
 import mark from './assets/brand/mark.svg';
 import markDark from './assets/brand/mark-dark.svg';
@@ -116,6 +118,9 @@ export function App() {
   const [unread, setUnread] = useState(0);
   const [bellAsk, setBellAsk] = useState(0);
   const [bellPage, setBellPage] = useState(0);
+  /** The screen search (Ctrl K) and the person's recent screens in this browser (screen-search.ts). */
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [recent, setRecent] = useState<readonly string[]>([]);
   /** Whether the browser has a connection, for the notice every screen shows without one (offline.ts). */
   const link = useMemo(() => connectivity(window), []);
   const [online, setOnline] = useState(() => link.online());
@@ -237,6 +242,35 @@ export function App() {
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
+
+  // Ctrl K (⌘ K) opens the screen search once the shell is shown; the search is the menu's.
+  const shellShown = ready;
+  useEffect(() => {
+    if (!shellShown) {
+      setSearchOpen(false);
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (!opensScreenSearch(e)) return;
+      e.preventDefault();
+      setSearchOpen(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [shellShown]);
+
+  // Each menu screen opened goes to the front of the person's recent screens.
+  const recents = useMemo(() => (session === null ? null : recentStore(prefs, session.person_id)), [prefs, session?.person_id]);
+  const visitedId = ready ? navIdOf(route) : null;
+  const visitedVisible = ready && visitedId !== null
+    && screenEntries(visibleNavigation(NAVIGATION, toViewer(session.viewer)), seesBell).some((e) => e.id === visitedId);
+  useEffect(() => {
+    if (recents === null) return;
+    const kept = recents.read();
+    const next = visitedVisible && visitedId !== null ? visit(kept, visitedId) : kept;
+    if (next.join() !== kept.join()) recents.write(next);
+    setRecent(next);
+  }, [recents, visitedId, visitedVisible]);
 
   const toggleLang = () => setLang((l) => (l === 'ar' ? 'en' : 'ar'));
   const offlineNotice = online ? null : <Notice tone="info" text={t(lang, 'offline_notice')} />;
@@ -397,6 +431,10 @@ export function App() {
             {badge(unread) !== '' ? <span className="badge" aria-hidden="true">{badge(unread)}</span> : null}
           </a>
         ) : null}
+        <button type="button" className="screen-search-open" onClick={() => setSearchOpen(true)}
+                aria-keyshortcuts="Control+K Meta+K" title="Ctrl K">
+          <span aria-hidden="true">⌕</span> {t(lang, 'finder_open')} <kbd aria-hidden="true">Ctrl K</kbd>
+        </button>
         <span className="person">{person}</span>
         <button type="button" className="link" onClick={toggleLang}>{t(lang, 'language')}</button>
         <button type="button" onClick={() => signOut()}>{t(lang, 'sign_out')}</button>
@@ -423,6 +461,8 @@ export function App() {
           <Screen ctx={ctx} route={route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />
         </main>
       </div>
+      <ScreenSearch lang={lang} open={searchOpen} entries={screenEntries(groups, seesBell)} recent={recent}
+              onClose={() => setSearchOpen(false)} />
     </div>
   );
 }
