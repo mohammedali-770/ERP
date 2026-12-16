@@ -936,6 +936,8 @@ requirements:
     status: "proposed"
     text_en: "Every signed-in person shall land on one home page that shows, for the facility they are working at or for the organisation, a card for each thing waiting that they may open there — branch orders to approve, send or receive, purchase orders to approve or receive, stock at or below its minimum, lots due or expired, today's production batches, the month's receipts and their value, and items a branch cannot order — each a count with its oldest moment and value where there is one, counted exactly as the page it opens lists it, and left out, never shown as nought, where that page would be refused."
     text_ar: "يجب أن ينتقل كل شخص مسجِّل للدخول إلى صفحة رئيسية واحدة تعرض، للمنشأة التي يعمل فيها أو للمؤسسة، بطاقة لكل ما ينتظر مما يحق له فتحه هناك — طلبات الفروع التي تنتظر الاعتماد أو الإرسال أو الاستلام، وأوامر الشراء التي تنتظر الاعتماد أو الاستلام، والمخزون الذي بلغ حده الأدنى أو نزل عنه، والتشغيلات التي اقتربت صلاحيتها أو انتهت، ودفعات الإنتاج لليوم، واستلامات الشهر وقيمتها، والأصناف التي لا يستطيع الفرع طلبها — كل بطاقة عدد مع أقدم موعد والقيمة حيث وُجدت، تُحتسب تماماً كما تسردها الصفحة التي تفتحها، وتُحذف، ولا تُعرض صفراً أبداً، حيث تُرفض تلك الصفحة."
+    test_refs:
+      - UAT-home
     relates_to:
       - IAM-004
       - RPT-006
