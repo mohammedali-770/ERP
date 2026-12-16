@@ -85,6 +85,11 @@ export interface Ctx {
   readonly workAt: (facilityId: string, route: Route) => boolean;
   /** A form with unsaved work registers what makes it dirty; every way out then asks first (leave.ts). Null clears it. */
   readonly setLeaveGuard: (dirty: (() => boolean) | null) => void;
+  /**
+   * True when a way out that is not a change of hash may go ahead: nothing typed, or the
+   * person confirms leaving it. A panel opened inside a screen asks this before closing.
+   */
+  readonly mayLeave: () => boolean;
   /** Goes to `route`, with a notice shown once on arrival (an `already_recorded` success). */
   readonly navigate: (route: Route, notice?: string) => void;
   /**

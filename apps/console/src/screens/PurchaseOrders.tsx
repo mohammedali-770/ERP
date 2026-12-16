@@ -13,10 +13,12 @@ import {
   receiptReversalBody, receiptReversible, RECEIPT_WOULD_GO_NEGATIVE, setLimitBody, vatInput,
   type DraftOrderLine, type OrderDecision, type OrderLineProblem, type ReceiptProblem,
 } from '../purchase-orders.ts';
+import { goodsReceivedDoc, purchaseOrderDoc } from '../print.ts';
 import { formatQuantity, stockMoment, writableHere } from '../stock.ts';
 import { formatMinor, formatRiyadh } from '../transfer-prices.ts';
 import type { Done } from '../write.ts';
 import { FailureNotice, Field, InDoubt, Loading, Notice, ReasonField } from './ui.tsx';
+import { PrintButton, usePrint } from './Print.tsx';
 import { MomentFields } from './StockEntry.tsx';
 import { stockPlace, useFacilityStatus } from './StockList.tsx';
 import { useWrite } from './useWrite.tsx';
@@ -468,6 +470,7 @@ export function PurchaseOrderPage({ ctx, purchaseOrderId }: { ctx: Ctx; purchase
   // meanwhile, as what it offers depends on the order's state (stock alerts' rule).
   const [reloading, setReloading] = useState(false);
   const seq = useRef(0);
+  const printer = usePrint(lang);
 
   const load = useCallback(async () => {
     if (facilityId === null) return;
@@ -514,13 +517,18 @@ export function PurchaseOrderPage({ ctx, purchaseOrderId }: { ctx: Ctx; purchase
   const lineOf = new Map(order.lines.map((l) => [l.line_no, l]));
   const pack = (key: string) => unitName(lang, data.units, key);
   const decisionsDone = afterWrite(t(lang, 'saved'), t(lang, 'decision_already_recorded'));
+  const printing = { lang, units: data.units };
+  const here = place.facility;
 
   return (
     <section>
       <a href="#purchase_orders">{t(lang, 'back')}</a>
       <header className="page-header">
         <h1><bdi dir="ltr">{order.number}</bdi> · <StateBadge lang={lang} state={order.state} /></h1>
+        <PrintButton text={t(lang, 'print_order_button')}
+          onPrint={() => printer.print(() => purchaseOrderDoc({ ...printing, now: new Date().toISOString() }, order, here))} />
       </header>
+      {printer.sheet}
       {banner ? <Notice tone={banner.tone} text={banner.text} /> : null}
       {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
       {ownPending ? <Notice tone="info" text={t(lang, 'po_own_order')} /> : null}
@@ -609,6 +617,8 @@ export function PurchaseOrderPage({ ctx, purchaseOrderId }: { ctx: Ctx; purchase
                 </td>
                 <td dir="ltr" title={r.actor_id}>{personLabel(ctx, r.actor_id)}</td>
                 <td>
+                  <PrintButton text={t(lang, 'print_receipt_button')}
+                    onPrint={() => printer.print(() => goodsReceivedDoc({ ...printing, now: new Date().toISOString() }, order, r, here))} />
                   {r.reversed_by_decision_id !== null ? (
                     <em>
                       {t(lang, 'po_receipt_reversed')}

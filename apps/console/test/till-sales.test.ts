@@ -308,6 +308,27 @@ test('a row that cannot be read is refused by its line before anything is sent; 
   assert.deepEqual(prepareTillImport(big, COLS, 'dmy', choices), { ok: false, problems: [{ kind: 'too_many', rows: MAX_TILL_ROWS + 1 }] });
 });
 
+test('a blank branch is never left out, and names 0031 reads as one are left out once, as 0031 asks', () => {
+  const file = parseCsv(`${HEADER}\n01/12/2026,SM-N,C1,Cola,3,34.50\n01/12/2026,,C1,Cola,1,1\n01/12/2026,Old Mall,C1,Cola,1,1\n01/12/2026,OLD MALL,C1,Cola,1,1\n`);
+  const blankOut = new Map<string, BranchChoice>([['SM-N', { kind: 'branch', branchId: NORTH }], ['', { kind: 'left_out' }],
+    ['Old Mall', { kind: 'left_out' }], ['OLD MALL', { kind: 'left_out' }]]);
+  assert.deepEqual(prepareTillImport(file, COLS, 'dmy', blankOut), { ok: false, problems: [{ kind: 'undecided', label: '' }] },
+    '0031 refuses a blank label left out, so it is never sent as one');
+  const matched = new Map<string, BranchChoice>(blankOut).set('', { kind: 'branch', branchId: SOUTH });
+  const ok = prepareTillImport(file, COLS, 'dmy', matched);
+  assert.ok(ok.ok);
+  assert.deepEqual(ok.value.leftOut, [{ label: 'Old Mall', rows: 2 }], 'one name, compared without case, with both its rows');
+  assert.deepEqual(new Set(ok.value.leftOut.map((l) => l.label.trim().toLowerCase())).size, ok.value.leftOut.length);
+  assert.match(SCREEN, /\{l\.label === '' \? null : <option value="-">/, 'a blank label is not offered Leave out');
+  assert.match(SCREEN, /p\.label === '' \? t\(lang, 'ts_problem_blank_label'\)/);
+});
+
+test('Back from a product asks before dropping typed lines, and waits while a write is out or in doubt', () => {
+  assert.match(SCREEN, /<button type="button" className="link" disabled=\{held > 0\} onClick=\{\(\) => \{ if \(ctx\.mayLeave\(\)\) onBack\(\); \}\}>/);
+  assert.doesNotMatch(SCREEN, /onClick=\{\(\) => \{ setOpen\(null\)/, 'no Back closes the product without asking');
+  assert.match(APP, /mayLeave: \(\) => guard\.allows\(\),/);
+});
+
 // --- mappings ------------------------------------------------------------------
 
 test('a mapping is 1 to 50 lines, one per item, each a pack and a quantity more than nothing, and nothing else', () => {

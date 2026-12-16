@@ -13,10 +13,12 @@ import { formatFactor, shortId } from '../format.ts';
 import { formIds } from '../ids.ts';
 import { label, localName, t, type Lang } from '../i18n.ts';
 import { isUnanswered, unitName, writeOutcome } from '../items.ts';
+import { branchOrderDoc, deliveryNoteDoc, hasDeliveryNote } from '../print.ts';
 import { formatQuantity } from '../stock.ts';
 import { formatMinor, formatRiyadh } from '../transfer-prices.ts';
 import type { Done, PageHooks } from '../write.ts';
 import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
+import { PrintButton, usePrint } from './Print.tsx';
 import { useFacilityStatus } from './StockList.tsx';
 import { useWrite } from './useWrite.tsx';
 
@@ -544,6 +546,7 @@ export function BranchOrderPage({ ctx, branchOrderId }: { ctx: Ctx; branchOrderI
   const [reloading, setReloading] = useState(false);
   const [refusal, setRefusal] = useState<Failure | null>(null);
   const seq = useRef(0);
+  const printer = usePrint(lang);
 
   const load = useCallback(async () => {
     if (facilityId === undefined) return;
@@ -610,13 +613,22 @@ export function BranchOrderPage({ ctx, branchOrderId }: { ctx: Ctx; branchOrderI
   const done = afterWrite(t(lang, 'saved'), t(lang, 'decision_already_recorded'));
   const receipt = standingReceipt(order);
   const forms = { ctx, order, facilityId: at, page, onDone: done };
+  const printing = () => ({ lang, units: data.units, now: new Date().toISOString() });
 
   return (
     <section>
       <a href="#branch_orders">{t(lang, 'back')}</a>
       <header className="page-header">
         <h1><bdi dir="ltr">{order.number}</bdi> · <StateBadge lang={lang} state={order.state} /></h1>
+        <div className="actions">
+          <PrintButton text={t(lang, 'print_order_button')} onPrint={() => printer.print(() => branchOrderDoc(printing(), order))} />
+          {hasDeliveryNote(order) ? (
+            <PrintButton text={t(lang, 'print_delivery_note_button')}
+              onPrint={() => printer.print(() => deliveryNoteDoc(printing(), order, receipt))} />
+          ) : null}
+        </div>
       </header>
+      {printer.sheet}
       {refusal ? <FailureNotice lang={lang} failure={refusal} /> : banner ? <Notice tone={banner.tone} text={banner.text} /> : null}
       {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
 
