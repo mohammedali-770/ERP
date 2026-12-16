@@ -100,3 +100,21 @@ paged by `before`), `GET /changes/{id}`, `POST /changes`, and `POST /changes/{id
 - Verified by the Node tests (`supabase/functions/_shared/test/payment-requests.test.ts`) and the
   Deno test, which asks a discount and a payment taken back as the accountant and approves both as
   the CFO, end to end, rolled back.
+
+## Addendum, 2026-12-16: step 3, the console's payment change screens
+
+Under the payment requests entry (Finance), organisation-wide only, as every finance screen:
+
+- **Payment changes** (`#payment_requests/changes`), linked from the requests list: every
+  change, newest first, filtered by state; the CFO opens on what waits for them.
+- **Ask for an adjustment** (`#payment_requests/changes/new`, or `/new/{invoice}` from a matched
+  or approved invoice's page): the adjustment's kind, an amount typed in riyals and read into
+  whole halalas by its digits, and a reason.
+- **Ask to take this payment back**, on a paid request's page, for whoever holds write.
+- **One change** (`#payment_requests/changes/{id}`): what it asks, the invoice's total, amount
+  to pay and what is requested, the request it takes back, and its history. Approve and reject
+  are offered only on a waiting change someone else asked, to whoever holds approve; cancel to
+  whoever holds write.
+
+A lost write is retried only as first sent, and known by its own change id (write.test.ts).
+Verified by `apps/console/test/payment-changes.test.ts`. The Arabic strings await native review.

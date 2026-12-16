@@ -2765,6 +2765,85 @@ export interface PaymentRequestQuery {
   readonly limit: number;
 }
 
+/** A payment change asked (0052): an adjustment names its invoice, kind and halalas; a payment taken back, its request. */
+export type RequestPaymentChangeInput = {
+  readonly decision_id: string;
+  readonly payment_change_id: string;
+  readonly reason: string;
+} & (
+  | { readonly change_kind: 'invoice_adjustment'; readonly supplier_invoice_id: string; readonly adjustment: string;
+      readonly amount_minor: number }
+  | { readonly change_kind: 'payment_reversal'; readonly payment_request_id: string }
+);
+
+/** Approve, reject or cancel a change: the change and the decision are the path. */
+export interface DecidePaymentChangeInput {
+  readonly decision_id: string;
+  readonly reason: string;
+}
+
+/** One change as erp.payment_changes() lists it, newest first. */
+export interface PaymentChangeRow {
+  readonly payment_change_id: string;
+  readonly seq: string;
+  readonly change_kind: string;
+  readonly supplier_invoice_id: string;
+  readonly invoice_number: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly currency: string;
+  readonly adjustment: string | null;
+  readonly amount_minor: number | null;
+  readonly payment_request_id: string | null;
+  readonly state: string;
+  readonly requested_by: string;
+  readonly requested_at: string;
+}
+
+export interface PaymentChangeDecision {
+  readonly decision_id: string;
+  readonly kind: string;
+  readonly state: string;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly decided_at: string;
+}
+
+/** One change whole (erp.get_payment_change()), with what its invoice is to pay. */
+export interface PaymentChange {
+  readonly payment_change_id: string;
+  readonly change_kind: string;
+  readonly supplier_invoice_id: string;
+  readonly invoice_number: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly currency: string;
+  readonly invoice_total_minor: number;
+  readonly invoice_payable_minor: number;
+  readonly invoice_requested_minor: number;
+  readonly adjustment: string | null;
+  readonly amount_minor: number | null;
+  readonly payment_request_id: string | null;
+  readonly payment_request_amount_minor: number | null;
+  readonly payment_request_state: string | null;
+  readonly state: string;
+  readonly requested_by: string;
+  readonly requested_at: string;
+  readonly as_of_decision_id: string;
+  readonly history: readonly PaymentChangeDecision[];
+}
+
+export interface PaymentChangeQuery {
+  readonly state: string | null;
+  readonly supplierInvoiceId: string | null;
+  readonly before: string | null;
+  readonly limit: number;
+}
+
 export interface Api {
   signIn(employeeNumber: string, pin: string): Promise<Answer<SignInResult>>;
   session(facilityId: string | null): Promise<Answer<SessionData>>;
@@ -2954,6 +3033,12 @@ export interface Api {
   rejectPaymentRequest(paymentRequestId: string, input: DecidePaymentRequestInput): Promise<Answer<{ decision_id: string }>>;
   cancelPaymentRequest(paymentRequestId: string, input: DecidePaymentRequestInput): Promise<Answer<{ decision_id: string }>>;
   markPaymentRequestPaid(paymentRequestId: string, input: MarkPaymentRequestPaidInput): Promise<Answer<{ decision_id: string }>>;
+  paymentChanges(query: PaymentChangeQuery): Promise<Answer<{ changes: readonly PaymentChangeRow[]; next_before: string | null }>>;
+  getPaymentChange(paymentChangeId: string): Promise<Answer<PaymentChange>>;
+  requestPaymentChange(input: RequestPaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
+  approvePaymentChange(paymentChangeId: string, input: DecidePaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
+  rejectPaymentChange(paymentChangeId: string, input: DecidePaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
+  cancelPaymentChange(paymentChangeId: string, input: DecidePaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -3377,5 +3462,14 @@ export function createApi(config: ApiConfig): Api {
     rejectPaymentRequest: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/reject`, input, decision),
     cancelPaymentRequest: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/cancel`, input, decision),
     markPaymentRequestPaid: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/paid`, input, decision),
+    paymentChanges: (q) =>
+      call('GET', `/payment-requests/changes${query({ state: q.state, invoice: q.supplierInvoiceId, before: q.before, limit: q.limit })}`,
+        undefined, (b) => ({ changes: b['changes'] as PaymentChangeRow[], next_before: text(b['next_before']) })),
+    getPaymentChange: (id) =>
+      call('GET', `/payment-requests/changes/${encodeURIComponent(id)}`, undefined, (b) => b['change'] as PaymentChange),
+    requestPaymentChange: (input) => call('POST', '/payment-requests/changes', input, decision),
+    approvePaymentChange: (id, input) => call('POST', `/payment-requests/changes/${encodeURIComponent(id)}/approve`, input, decision),
+    rejectPaymentChange: (id, input) => call('POST', `/payment-requests/changes/${encodeURIComponent(id)}/reject`, input, decision),
+    cancelPaymentChange: (id, input) => call('POST', `/payment-requests/changes/${encodeURIComponent(id)}/cancel`, input, decision),
   };
 }

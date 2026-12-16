@@ -44,6 +44,9 @@ export type Route =
   | { readonly screen: 'payment_requests' }
   | { readonly screen: 'payment_request_new' }
   | { readonly screen: 'payment_request'; readonly paymentRequestId: string }
+  | { readonly screen: 'payment_changes' }
+  | { readonly screen: 'payment_change_new'; readonly supplierInvoiceId: string | null }
+  | { readonly screen: 'payment_change'; readonly paymentChangeId: string }
   | { readonly screen: 'costing_item'; readonly itemId: string }
   | { readonly screen: 'purchase_orders' }
   | { readonly screen: 'purchase_order_new' }
@@ -158,6 +161,18 @@ export function parseRoute(hash: string): Route {
   }
   if (path[0] === 'payment_requests') {
     if (path.length === 1) return { screen: 'payment_requests' };
+    // A payment change (0052) is about a request's invoice or a request: under the same entry.
+    if (path[1] === 'changes') {
+      if (path.length === 2) return { screen: 'payment_changes' };
+      if (path.length === 3 && path[2] === 'new') return { screen: 'payment_change_new', supplierInvoiceId: null };
+      const of = path[3];
+      if (path.length === 4 && path[2] === 'new' && of !== undefined && UUID.test(of)) {
+        return { screen: 'payment_change_new', supplierInvoiceId: of.toLowerCase() };
+      }
+      const change = path[2];
+      if (path.length === 3 && change !== undefined && UUID.test(change)) return { screen: 'payment_change', paymentChangeId: change.toLowerCase() };
+      return unknown;
+    }
     if (path.length === 2 && path[1] === 'new') return { screen: 'payment_request_new' };
     const id = path[1];
     if (path.length === 2 && id !== undefined && UUID.test(id)) return { screen: 'payment_request', paymentRequestId: id.toLowerCase() };
@@ -295,6 +310,10 @@ export function formatRoute(route: Route): string {
     case 'payment_requests': return '#payment_requests';
     case 'payment_request_new': return '#payment_requests/new';
     case 'payment_request': return `#payment_requests/${route.paymentRequestId}`;
+    case 'payment_changes': return '#payment_requests/changes';
+    case 'payment_change_new':
+      return route.supplierInvoiceId === null ? '#payment_requests/changes/new' : `#payment_requests/changes/new/${route.supplierInvoiceId}`;
+    case 'payment_change': return `#payment_requests/changes/${route.paymentChangeId}`;
     case 'purchase_orders': return '#purchase_orders';
     case 'purchase_order_new': return '#purchase_orders/new';
     case 'purchase_limits': return '#purchase_limits';
@@ -334,7 +353,8 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'notifications') return 'notifications';
   if (route.screen === 'costing' || route.screen === 'costing_item') return 'costing';
   if (route.screen === 'invoices' || route.screen === 'invoice_new' || route.screen === 'invoice') return 'supplier_invoices';
-  if (route.screen === 'payment_requests' || route.screen === 'payment_request_new' || route.screen === 'payment_request') return 'payment_requests';
+  if (route.screen === 'payment_requests' || route.screen === 'payment_request_new' || route.screen === 'payment_request'
+      || route.screen === 'payment_changes' || route.screen === 'payment_change_new' || route.screen === 'payment_change') return 'payment_requests';
   if (route.screen === 'change_log') return 'change_log';
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';
   if (route.screen === 'till_sales' || route.screen.startsWith('till_sales_')) return 'till_sales';

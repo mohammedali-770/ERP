@@ -47,6 +47,7 @@ import { tillSalesRights } from './till-sales.ts';
 import { supplierInvoiceRights } from './supplier-invoices.ts';
 import { InvoiceNew, InvoicePage, InvoicesList } from './screens/SupplierInvoices.tsx';
 import { paymentRequestRights } from './payment-requests.ts';
+import { ChangeNew, ChangePage, ChangesList } from './screens/PaymentChanges.tsx';
 import { RequestNew, RequestPage, RequestsList } from './screens/PaymentRequests.tsx';
 import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
 import { cashPurchaseRights } from './cash-purchases.ts';
@@ -759,6 +760,9 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'payment_requests': return <RequestsList ctx={ctx} />;
       case 'payment_request_new': return <RequestNew ctx={ctx} />;
       case 'payment_request': return <RequestPage ctx={ctx} paymentRequestId={route.paymentRequestId} />;
+      case 'payment_changes': return <ChangesList ctx={ctx} />;
+      case 'payment_change_new': return <ChangeNew ctx={ctx} supplierInvoiceId={route.supplierInvoiceId} />;
+      case 'payment_change': return <ChangePage ctx={ctx} paymentChangeId={route.paymentChangeId} />;
     }
   }
   if (navIdOf(route) === 'cash_purchases') {

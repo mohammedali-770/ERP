@@ -11,6 +11,7 @@ import {
   decideRequestBody, MAX_REASON, MAX_REFERENCE, paidBody, PAYMENT_METHODS, raiseRequestBody, REQUEST_PAGE, REQUEST_STATES,
   requestActions, requestAmount, requestHoldsDecision, riyalsOf, type RequestDecision,
 } from '../payment-requests.ts';
+import { changeHoldsDecision, mayTakeBack, takeBackBody } from '../payment-changes.ts';
 import { formatMinor, formatRiyadh } from '../transfer-prices.ts';
 import type { Done } from '../write.ts';
 import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
@@ -91,7 +92,10 @@ export function RequestsList({ ctx }: { ctx: Ctx }) {
     <section>
       <header className="page-header">
         <h1>{t(lang, 'payment_requests')}</h1>
-        {ctx.paymentRequests.raises ? <a className="button primary" href="#payment_requests/new">{t(lang, 'pay_raise')}</a> : null}
+        <span className="actions">
+          <a className="button" href="#payment_requests/changes">{t(lang, 'pch_title')}</a>
+          {ctx.paymentRequests.raises ? <a className="button primary" href="#payment_requests/new">{t(lang, 'pay_raise')}</a> : null}
+        </span>
       </header>
       <p className="muted">{t(lang, 'pay_hint')}</p>
       {!ctx.paymentRequests.raises && !ctx.paymentRequests.approves ? <Notice tone="info" text={t(lang, 'pay_read_only')} /> : null}
@@ -382,6 +386,7 @@ export function RequestPage({ ctx, paymentRequestId }: { ctx: Ctx; paymentReques
       {actions.map((a) => a === 'paid'
         ? <MarkPaid key={a} ctx={ctx} request={request} onDone={onDone} />
         : <DecideRequest key={a} ctx={ctx} request={request} decision={a} onDone={onDone} />)}
+      {mayTakeBack(request, ctx.paymentRequests) ? <TakeBack ctx={ctx} request={request} /> : null}
 
       <h2>{t(lang, 'history')}</h2>
       <table className="table">
@@ -523,6 +528,61 @@ function MarkPaid({ ctx, request, onDone }: { ctx: Ctx; request: PaymentRequest;
           <input type="text" required maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         <button type="submit" className="primary" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'pay_mark_paid')}</button>
+        <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
+  );
+}
+
+/**
+ * Ask for a payment marked paid to be taken back (0052's erp.request_payment_change(), a
+ * payment_reversal): asked here, decided by the CFO on the change's own page. Nothing is
+ * refunded: a mark taken back. Once asked, the change's page opens.
+ */
+function TakeBack({ ctx, request }: { ctx: Ctx; request: PaymentRequest }) {
+  const { api, lang } = ctx;
+  const [open, setOpen] = useState(false);
+  const [ids, setIds] = useState(() => formIds(['decision_id', 'payment_change_id'] as const));
+  const [reason, setReason] = useState('');
+  const asked = useRef(ids.payment_change_id);
+  asked.current = ids.payment_change_id;
+  const opened: Done = (outcome) => {
+    if (outcome === 'checked') return;
+    ctx.navigate({ screen: 'payment_change', paymentChangeId: asked.current },
+      outcome === 'already' ? t(lang, 'decision_already_recorded') : t(lang, 'saved'));
+  };
+  // A change not found after a lost answer was never asked: asked once more, it settles.
+  const w = useWrite(ctx, () => ctx.api.getPaymentChange(ids.payment_change_id), opened, () => {
+    setOpen(false);
+  }, (seen) => changeHoldsDecision(seen, ids.decision_id), (f) => f.status === 'not_found');
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const body = takeBackBody(ids, { paymentRequestId: request.payment_request_id, reason });
+    void w.run(() => api.requestPaymentChange(body));
+  }
+
+  if (!open) {
+    return (
+      <p className="actions">
+        <button type="button" className="danger" onClick={() => {
+          setIds(formIds(['decision_id', 'payment_change_id'] as const));
+          setReason('');
+          setOpen(true);
+        }}>{t(lang, 'pch_take_back')}</button>
+      </p>
+    );
+  }
+  return (
+    <form className="inline-form compact" onSubmit={submit}>
+      <p className="muted">{t(lang, 'pch_take_back_hint')}</p>
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        <Field label={t(lang, 'reason')}>
+          <input type="text" required maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <button type="submit" className="danger" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'pch_ask')}</button>
         <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
       </fieldset>
     </form>
