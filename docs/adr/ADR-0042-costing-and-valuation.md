@@ -152,6 +152,12 @@ accountant read and write and the general manager read (C4 as recommended), and 
 module's synthetic pilot. The seed's stock has no price, so its valuation is the "no cost"
 list until pgTAP or a person sets one.
 
+**Found in review (2026-12-16).** A batch that used something with no cost brings in what it
+made at nothing, recorded as `none`, even where the item made already had a cost: taking that
+item's average would invent what the batch was worth. And a shortage comes back at what the
+dispatch in force when it was received took, even if that dispatch was reversed before the
+sweep reached it. pgTAP 290 holds both, with the rule undone each case fails.
+
 ## Step 2 addendum (2026-12-16): the edge
 
 0033's reads and route are served by a seventeenth edge function, `costing`:

@@ -263,6 +263,9 @@ create trigger stock_value_never_truncated
 --                         held after it: P × (q + b) / b, nothing if that is nothing or less
 --     no price (none)     nothing; an item already costed takes its average instead (average,
 --                         last_cost), and only one never costed here takes 'none'
+--     unknown             a batch that used something with no cost (C2, C3): nothing, and never
+--                         the average, which would invent what the batch was worth; it is
+--                         recorded as 'none' and what is held is spread over the value there was
 create or replace function erp.apply_cost_entry(
   p_facility_id   uuid,
   p_item_id       uuid,
@@ -295,7 +298,14 @@ begin
     q0 := s.on_hand; v0 := s.value_minor; u0 := s.unit_cost;
   end if;
 
-  if p_movement = 'out' then
+  if v_basis = 'unknown' then
+    -- Kept apart from 'none' only to say it is not to take the average (found in review).
+    v_basis := 'none';
+    if p_movement = 'in' then
+      q1 := q0 + p_base_quantity; v_val := 0; v1 := v0;
+      u1 := case when u0 is not null and q1 > 0 then round(v1 / q1, 6) else u0 end;
+    end if;
+  elsif p_movement = 'out' then
     q1 := q0 - p_base_quantity;
     if u0 is null then
       v_basis := 'none'; v_val := 0; v1 := 0;
@@ -410,7 +420,7 @@ begin
       -- C2: what the batch used. Split over what it made by base quantity, the last line taking
       -- what rounding leaves. One line in 0028, but nothing here depends on that.
       if v_unknown then
-        v_basis := 'none';
+        v_basis := 'unknown';
       else
         -- What is still to be made from what is still to be shared out, this line included.
         select sum(x.base_quantity), coalesce(sum(x.base_quantity) filter (where x.line_no > e.line_no), 0)
@@ -429,8 +439,12 @@ begin
         join erp.stock_cost_ledger c on c.entry_id = de.entry_id
        where rl.decision_id = e.decision_id and rl.return_line_no = e.line_no
          and de.item_id = e.item_id
+         -- The dispatch in force when the receipt was recorded: one reversed after it still
+         -- supplied the shortage, and a later reading must not cost it otherwise (found in review).
+         and bd.seq < (select rc.seq from erp.branch_order_decision rc where rc.decision_id = rl.decision_id)
          and not exists (select 1 from erp.branch_order_decision rv
-                          where rv.reverses_decision_id = bd.decision_id and rv.kind = 'dispatch_reversed')
+                          where rv.reverses_decision_id = bd.decision_id and rv.kind = 'dispatch_reversed'
+                            and rv.seq < (select rc.seq from erp.branch_order_decision rc where rc.decision_id = rl.decision_id))
        order by bd.seq desc
        limit 1;
       if found and v_disp.basis <> 'none' then

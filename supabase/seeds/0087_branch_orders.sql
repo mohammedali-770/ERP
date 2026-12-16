@@ -25,6 +25,11 @@
 -- Fixed identifiers: decisions …63NN, orders …64NN. None contains '0000000e', the db-fixtures
 -- pattern. EVERY TIMESTAMP IS LITERAL, recorded_at included.
 
+-- A position is not news: 0032's producer tells the other side of each decision as it is
+-- made, and nobody made these. It is held off for this statement alone, so the seed still holds
+-- no notification (0090), and is on again before anything else is written.
+alter table erp.branch_order_decision disable trigger branch_order_decision_is_notified;
+
 insert into erp.branch_order_decision (
   decision_id, kind, branch_order_id, branch_id, supplier_id, state, number, business_date, day_seq,
   for_date, cutoff_decision_id, placed_at, note, actor_id, decided_at, recorded_at
@@ -52,6 +57,8 @@ insert into erp.branch_order_decision (
    '01936f00-0000-7000-8000-000000000402', '01936f00-0000-7000-8000-000000000403', 'approved',
    null, null, null, null, null, null, 'Synthetic: one carton will not last a weekend; boxes added.',
    '01936f00-0000-7000-8000-000000000904', timestamptz '2026-10-05 13:00:00+00', timestamptz '2026-10-05 13:00:00+00');
+
+alter table erp.branch_order_decision enable trigger branch_order_decision_is_notified;
 
 insert into erp.branch_order (
   branch_order_id, branch_id, supplier_id, number, business_date, day_seq, for_date, cutoff_decision_id,

@@ -112,8 +112,12 @@ that PR.
   writing it: the stock screens' labels for 0026's kinds, and a history that called every
   approval a change. Step 6, the switch-on, waits on the pack being signed. Orders are
   dated through `erp.order_day()` from module 9.
-  - **Not built yet: the bell's producers for branch orders.** They wait on the owner's
-    wording (ADR-0034, question 4), and need their own migration.
+  - **The bell's producers for branch orders** are by PR from `claude/project-thread-dwkl2b`
+    (2026-12-16): migration `20261216001000_branch_order_alerts.sql` and pgTAP 205. Each
+    decision tells the other side, never its maker (ADR-0034's bell addendum), as the owner
+    decided on 2026-12-16 (question 4). `erp.list_notifications()` is
+    dropped and made again with a `branch_order` column: a later migration replacing it
+    must keep that column.
   - **The display font draws Western digits as Arabic-Indic in headings**, even in
     English: an order number in an `h1` reads `WH-٠٠١-BO-…`. Purchase orders already show
     it. The cause is the display font, not a screen, so it belongs with Q-31.
@@ -503,7 +507,7 @@ This is what the owner has accepted and expects.
    - module 14's steps 3 and 5, after its step 2 merges;
    - module 13's switch-on, once its pack is signed;
    - module 12's switch-on, once its pack is signed;
-   - module 10's bell producers, once the owner words them (ADR-0034, question 4);
+   - module 10's bell producers, by PR #105 (question 4 answered 2026-12-16);
    - the remaining sweep items in §5. Row 8 is now unblocked, since #69 has merged; rows
      6 and 5 come next. Row 21 still needs recording as Q-31;
    - modules 1–4's switch-on drafts.

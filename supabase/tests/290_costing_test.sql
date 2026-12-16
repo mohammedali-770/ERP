@@ -21,7 +21,7 @@
 -- Fixture ids are …0e34NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(39);
+select plan(41);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -216,6 +216,13 @@ select is(pg_temp.after($$select pg_temp.v('4101', '404')$$,
   $$select pg_temp.cost('e3402', '4201', 2000, null, '404')$$,
   $$select pg_temp.adjust('e3403', 'adjustment', jsonb_build_array(pg_temp.l('4201', '50', 'in')), '908', '404')$$),
   '40 80000 2000', 'below zero with a cost, stock with no price comes in at the last average, and fills the shortfall first');
+select is(pg_temp.after($$select pg_temp.v('4102', '404')$$,
+  $$select pg_temp.cost('e3402', '4205', 300, null, '404')$$,
+  $$select pg_temp.adjust('e3403', 'adjustment', jsonb_build_array(pg_temp.l('4201', '50', 'in')), '908', '404')$$,
+  $$select erp.record_production_batch(pg_temp.u('e3405'), pg_temp.u('404'), pg_temp.u('e3406'), pg_temp.u('4207'), '1',
+      jsonb_build_array(pg_temp.l('4201', '4.5'), pg_temp.l('4223', '0')), null, null, null, pg_temp.u('908'), now())$$),
+  '212 51600 243.396226',
+  'CONTROL: made from chicken with no cost, strips that had one come in at nothing, never at their average (found in review)');
 
 -- ---------------------------------------------------------------------------
 -- Branch orders: a dispatch at the average, a shortage back at what it left at
@@ -236,6 +243,19 @@ select is(pg_temp.after($$select pg_temp.v('4101')$$,
 select is(pg_temp.after($$select pg_temp.v('4104')$$,
   $$select erp.dispatch_branch_order(pg_temp.u('e3408'), pg_temp.u('403'), pg_temp.u('6403'), 'testing', null, pg_temp.u('904'), now())$$),
   '450 0 none', 'meal boxes with no cost go out with none');
+select is(pg_temp.after(
+  $$select basis || ':' || value_minor from erp.stock_cost_ledger
+     where stock_decision_id = pg_temp.u('e3409') and movement = 'in' and item_id = pg_temp.u('4101')$$,
+  $$select pg_temp.cost('e3402', '4203', 25000)$$,
+  $$select erp.dispatch_branch_order(pg_temp.u('e3408'), pg_temp.u('403'), pg_temp.u('6403'), 'testing', null, pg_temp.u('904'), now())$$,
+  $$select pg_temp.cost('e3410', '4203', 30000, 'e3402')$$,
+  $$select erp.receive_branch_order(pg_temp.u('e3409'), null, pg_temp.u('6403'),
+      '[{"line_no": 1, "short_quantity": "1", "damaged_quantity": "0"},
+        {"line_no": 2, "short_quantity": "0", "damaged_quantity": "0"}]'::jsonb, 'testing', null, null, null, pg_temp.u('904'), now())$$,
+  $$select erp.reverse_branch_order_receipt(pg_temp.u('e3411'), null, pg_temp.u('6403'), 'testing', null, pg_temp.u('904'), now())$$,
+  $$select erp.reverse_branch_order_dispatch(pg_temp.u('e3412'), pg_temp.u('403'), pg_temp.u('6403'), 'testing', null, pg_temp.u('904'), now())$$,
+  $$select erp.cost_stock()$$),
+  'dispatch:25000', 'a shortage costed after its dispatch was reversed still comes back at what that dispatch took (found in review)');
 select is(pg_temp.after($$select pg_temp.v('4101')$$,
   $$select pg_temp.cost('e3402', '4203', 25000)$$,
   $$select erp.dispatch_branch_order(pg_temp.u('e3408'), pg_temp.u('403'), pg_temp.u('6403'), 'testing', null, pg_temp.u('904'), now())$$,
