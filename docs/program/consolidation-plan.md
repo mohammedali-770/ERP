@@ -246,10 +246,10 @@ open it. So, before module 10:
 | | Steps | Done |
 |---|---|---|
 | Phases 1–3 — foundations | 3 | 3 |
-| Phase 3 residuals — the API layer and sign-in; the console's layout, Arabic/RTL, print and offline support | 2 | 1 — the API layer and sign-in, 2026-10-03. The console's layout and Arabic/RTL came with module 1's screens on 2026-10-04; print came on 2026-12-16 (a purchase order, its goods received notes, a branch order and its delivery note, in either language, from `apps/console/src/print.ts`); offline support remains |
+| Phase 3 residuals — the API layer and sign-in; the console's layout, Arabic/RTL, print and offline support | 2 | 2 — the API layer and sign-in, 2026-10-03. The console's layout and Arabic/RTL came with module 1's screens on 2026-10-04; print came on 2026-12-16 (a purchase order, its goods received notes, a branch order and its delivery note, in either language, from `apps/console/src/print.ts`); offline support came the same day: every screen says when the browser has no connection, nothing is queued or sent on its own, and a service worker keeps the console's own page and files so a reload without a connection still opens (`apps/console/src/offline.ts`, `apps/console/public/sw.js`; [ADR-0021](../adr/ADR-0021-one-project.md)'s addendum of 2026-12-16) |
 | Phase 4 — modules | 22 | 0 — module 1 has 4 of its 6 sub-steps, module 2 has 4 (its database layer, tests, data layer and screens), module 3 has 4 (its database layer, tests, data layer and screens), module 4 has 4 (its database layer, tests, data layer and screens), module 5 has 4 (its database layer, tests, data layer and screens), module 6 has 4 (its database layer, tests, data layer and screens), module 7 has 4 (its database layer, tests, data layer and screens), module 8 has 4 (its database layer, tests, data layer and screens), module 9 has 4 (its database layer, tests, data layer and screens) |
 | Phase 5 — decommission | 1 | 0 |
-| **Total** | **28** | **4 — about 14%** |
+| **Total** | **28** | **5 — about 18%** |
 
 By warehouse functionality actually carried, it is near **0%**: about 23,800 lines of
 warehouse application code are still to come across, and 3 of its 60 tables have an
@@ -285,13 +285,13 @@ Sizes are the warehouse's own: source lines of its screens and logic, and its ta
 | 12 | **Branch order reports** — monthly summary, customer overview | 514 · 0 | **No** | **Database layer and tests built** (2026-12-15) — by the owner's decisions R1 to R4 of that day: an order counts on the day its standing receipt was made, in its supplier's time zone; what counts is sent less short less damaged, at each line's own price; a report right of its own, read organisation-wide or at the supplying warehouse or factory, never at a branch; and the screens download what they show as CSV. Two routes, a summary per branch, supplier, item and pack and an overview per branch, over 1 to 366 days ([ADR-0035](../adr/ADR-0035-branch-order-reports.md), RPT-P01, [process mapping](../estate/process-mapping-branch-order-reports.md)). **Data layer built** (2026-12-15): the `branch-order-reports` edge function, a period stated as two `'YYYY-MM-DD'` days and never defaulted, quantities as decimal text and values as whole halalas. **Screens built** (2026-12-15): one page, by item or by branch, over a month or chosen days worked out in Riyadh, with totals in BigInt, a notice for lines priced at nothing, and a CSV of what is shown, UTF-8 with a byte-order mark. **Staff testing pack written** (2026-12-15): [`branch-order-reports`](../lab/uat/branch-order-reports.md), run by the accountant with the warehouse manager, every figure run first in a browser; seven questions for the owner. The switch-on remains |
 | 13 | **Recipes and production** — versioned, multi-level recipes; batches recorded against them | 825 · 5 | Yes | **Database layer and tests built** (2026-12-15) — by the owner's decisions P1 to P4 of that day: a recipe is a version, fixed once set, in force from a moment and never backdated, withdrawn only before it; recipes nest over raw, semi-finished and packaging items and never contain themselves, even when two are set at once; a batch is recorded at a factory by the version in force when it was made, every recipe item stated as used, `0` where none was, with what the recipe expected kept beside it; and a batch is one stock decision of kind `production`, reversed only through its batch ([ADR-0036](../adr/ADR-0036-recipes-and-production.md), MFG-003, MFG-005, MFG-006, MNU-011, [process mapping](../estate/process-mapping-recipes-and-production.md)). **Not built here:** lots and shelf life (module 14), the daily sheet (module 15), costing (module 16), the production plan, and production orders with approval (MFG-002). **Data layer built** (2026-12-15): the `production` edge function, nine routes; a recipe write states a factory or `null`, a batch always its factory; lines carry only a pack and a quantity as decimal text; a moment carries its offset; a period of batches is two calendar days, never defaulted. **Screens built** (2026-12-16): recipes at a factory or organisation-wide, batches at a factory; a version set from now or ahead and withdrawn only before its moment; a batch started from the recipe in force at its moment, what was used kept beside what was expected, and reversed whole. **Staff testing pack written** (2026-12-16): [`production`](../lab/uat/production.md), run by the factory manager, with an Arabic copy; the module is switched on only once it is signed |
 | 14 | **Factory lots** — lots, expiry, FEFO, write-off | 277 · 2 | **No** | **Database layer and tests built** (2026-12-16), under the owner's decisions L1 to L4 of that day ([ADR-0037](../adr/ADR-0037-lots-and-expiry.md), INV-004, INV-012, MFG-007, MFG-008, [process mapping](../estate/process-mapping-lots-and-expiry.md)). Lots are kept at every warehouse and factory, for what is bought and what is made. A purchase receipt line states the expiry on its label. A batch's lot expires on its day plus the item's shelf life, from a lot rule set per item as a recorded decision. Every movement is allocated inside 0020's seam, first expiry first out, and each lot taken is recorded. Nothing expired is dispatched or used in a batch; it is written off from its lot. A return goes back to the lots its dispatch took. The lots hold the stock above zero. **The bell's expiry alerts built** (2026-12-16, step 1b): the bell sweeps when it is read, telling whoever reads a facility's stock and items of a lot due within its warning period and again when it has expired, once per lot and stage. **Data layer built** (2026-12-16, step 2): the `lots` edge function reads a facility's lots and a lot's story, and sets and clears an item's rule, named in the path and stated against its stamp; a write-off line may name its lot, and a purchase receipt line states its expiry as calendar text. **Not built yet:** the screens and the staff testing pack |
-| 15 | The daily factory sheet | 1,276 · 8 | Yes | Records cash purchases; not frozen, but the owner should confirm |
+| 15 | **The daily factory sheet** — cash purchases, and the day read from the ledger | 1,276 · 8 | Yes | **Database layer and tests built** (2026-12-16), under the owner's decisions D1 to D3 of that day ([ADR-0041](../adr/ADR-0041-cash-purchases-and-the-day.md), PRC-006, INV-006, PRC-P03, [process mapping](../estate/process-mapping-daily-factory-sheet.md)): the sheet is cash purchases and a day summary, not the warehouse's draft submitted once. A cash purchase is a stock receipt with no order, from an active supplier, in any pack of an active item, at any warehouse or factory, with what was paid per line in halalas; it moves stock at once and is reversed only through its own route. The day is read per item from the ledger: opening, what moved by kind, closing. Production, waste and write-offs stay their own modules'. Recording what was paid pays nothing, so the freeze is not touched; ADR-0041 asks the owner to confirm. **Not built yet:** the edge function, the screens and the staff testing pack |
 | 16 | Costing and valuation | 511 · 1 | Yes | |
 | 17 | **Data import** — opening master data and opening stock | 295 · 0 | **No** | Needed precisely because nothing is migrated |
 | 18 | POS import | 496 · 4 | Yes | **Moved before the frozen three**: it depends on none of them |
 | 19 | **Home dashboards** | 1,184 · 0 | **No** | |
-| 20 | Month close | 571 · 3 | Yes | **Frozen** — built, stays hidden |
-| 21 | Supplier invoices and payments | 808 · 4 | Yes | **Frozen** — built, stays hidden |
+| 20 | Month close | 571 · 3 | Yes | **Hidden until Q-20** — to be built in the gap plan's waves 5 and 6; recording and approving only, no provider (`CLAUDE.md` §6, 2026-12-16) |
+| 21 | Supplier invoices and payments | 808 · 4 | Yes | **Hidden until Q-20** — to be built in the gap plan's waves 5 and 6; recording and approving only, no provider (`CLAUDE.md` §6, 2026-12-16) |
 | 22 | Accounting export | 259 · 1 | Yes | **Frozen** — built, stays hidden. FIN-001 requires native accounting, so this is a bridge at most |
 
 ### Each module, every time
@@ -316,7 +316,9 @@ wrap their handlers in `withSession` and pass `session.personId` as the actor
 **Payment-adjacent modules stay `hidden`** — supplier invoices, supplier payments,
 month close, accounting export, and the supplier-invoice tolerance, which module 9 leaves to
 module 21 with the matching that reads it (ADR-0033 §9) — while
-`CLAUDE.md` §6 and Q-20 are open, so the freeze fails closed.
+Q-20 is open. Since 2026-12-16 `CLAUDE.md` §6 freezes only payment providers, live bank
+connections and refund execution, so these modules may be built (waves 5 and 6 of the
+gap plan) but are switched on for real data only once Q-20 is settled.
 
 ### Carried into every module
 
@@ -336,6 +338,49 @@ module 21 with the matching that reads it (ADR-0033 §9) — while
   roadmap should say so when it is next revised.
 - **Per-person language** has no home yet: `erp.person` has no language column, and the
   warehouse's per-user language setting needs one.
+
+### Decided 2026-12-16: the old system's remaining features
+
+The warehouse system's own feature list was compared line by line with the ERP. Of its
+100 feature lines the ERP has 21, partly has 21, lacks 56, and differs by design on 2.
+The gaps — drivers, branch stock, finance and payments, maintenance, messages, staff
+scheduling, and the console's everyday tools — are planned in
+[`feature-gap-plan.md`](./feature-gap-plan.md) as **eleven waves**, numbered apart from
+this plan's phases. Every wave sits inside Phase 4, before Phase 5, and each module in
+it follows "Each module, every time" above.
+
+The owner's six answers of that day:
+
+1. **Finance and payments are planned early, beside operations.** Modules 20, 21 and 22
+   are built in waves 5 and 6 rather than kept frozen. `CLAUDE.md` §6 is narrowed by a
+   pull request of its own: recording, checking and approving payments inside the ERP
+   is permitted; a payment provider, a live bank connection and refund execution stay
+   frozen. Until that pull request merges, the freeze stands as written.
+2. **A branch's business day ends at the branch's closing time** — the answer to
+   [Q-06](./open-questions.md). Each branch gets a closing time, and branch stock
+   (wave 3) is unblocked.
+3. **Quick wins first, then by dependency.**
+4. **Payroll, attendance and ZATCA are included**, as the final wave.
+5. **Waiting screens refresh themselves, and an open console stays signed in up to its
+   12-hour limit.** This replaces the 30-minute idle end for an open console and the
+   bell's never-on-a-timer rule. The wave-1 step that builds it carries the ADR-0025 and
+   ADR-0030 addenda and changes their tests; nothing changes before that step.
+6. **Reminders stay on the bell first**; WhatsApp, e-mail and SMS come in the final wave,
+   each off until the owner connects an account and approves it.
+
+| Wave | Track | Delivers | Starts after |
+|---|---|---|---|
+| 0 | Operations | Modules 14 to 19 finished and merged | Now |
+| 1 | Operations | About 20 small console steps: search, tables, labels, users, refresh | Wave 0 |
+| 2 | Operations | Returns, losses, stock value, dashboard, suggested orders, delivery photos | Module 16 |
+| 3 | Operations | Branch stock: counts, waste, transfers, usage, scorecard | Wave 2 |
+| 4 | Operations | Drivers, routes, picking, driver phone screens | Wave 3 |
+| 5 | Finance | Payables: supplier invoices, payment requests, approvals, petty cash, budgets | Module 16 and the §6 change |
+| 6 | Finance | The books: ledger, journals, month close, statements, bank, customers, assets, VAT | Wave 5 |
+| 7 | People | Teams, messages, requests, calendar, fuller bell | Wave 1 |
+| 8 | People | Maintenance | Wave 7 |
+| 9 | People | Staff list and scheduling | Wave 7 |
+| 10 | Final | Payroll, leave, attendance, ZATCA, outside reminders, production backups | Waves 6 and 9 |
 
 ---
 
