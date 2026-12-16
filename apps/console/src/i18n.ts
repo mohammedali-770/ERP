@@ -1068,6 +1068,8 @@ const EN = {
   home_branch_orders_approved_hint: 'Approved, and not yet sent.',
   home_branch_orders_dispatched: 'Branch orders on their way',
   home_branch_orders_dispatched_hint: 'Sent, and not yet received at the branch.',
+  home_branch_orders_placed_today: 'Branch orders placed today',
+  home_branch_orders_placed_today_hint: 'Placed today, whatever has happened to them since.',
   home_purchase_orders_pending: 'POs awaiting approval',
   home_purchase_orders_pending_hint: 'Raised here, and not yet approved. Value before VAT.',
   home_purchase_orders_approved: 'POs to receive',
@@ -1084,6 +1086,8 @@ const EN = {
   home_branch_orders_received_hint: 'Branch orders received this month, at the price each line was placed at.',
   home_items_unorderable: 'Items branches cannot order',
   home_items_unorderable_hint: 'A warehouse or factory supplies them, but no pack has a price, so no order can include them.',
+  home_items_unsupplied: 'Items no one supplies',
+  home_items_unsupplied_hint: 'No warehouse or factory supplies them, so no branch can order them. Set where each comes from.',
 } as const;
 
 export type Key = keyof typeof EN;
@@ -2129,6 +2133,8 @@ const AR: Readonly<Record<Key, string>> = {
   home_branch_orders_approved_hint: 'معتمدة ولم تُرسل بعد.',
   home_branch_orders_dispatched: 'طلبات فروع في الطريق',
   home_branch_orders_dispatched_hint: 'أُرسلت ولم يستلمها الفرع بعد.',
+  home_branch_orders_placed_today: 'طلبات فروع قُدّمت اليوم',
+  home_branch_orders_placed_today_hint: 'قُدّمت اليوم، أياً كان ما حدث لها بعد ذلك.',
   home_purchase_orders_pending: 'أوامر شراء بانتظار الاعتماد',
   home_purchase_orders_pending_hint: 'صدرت هنا ولم تُعتمد بعد. القيمة قبل ضريبة القيمة المضافة.',
   home_purchase_orders_approved: 'أوامر شراء للاستلام',
@@ -2145,6 +2151,8 @@ const AR: Readonly<Record<Key, string>> = {
   home_branch_orders_received_hint: 'طلبات الفروع المستلمة هذا الشهر، بالسعر الذي سُعّر به كل بند.',
   home_items_unorderable: 'أصناف لا تستطيع الفروع طلبها',
   home_items_unorderable_hint: 'يوردها مستودع أو مصنع، لكن لا توجد عبوة مسعّرة، فلا يمكن أن يشملها أي طلب.',
+  home_items_unsupplied: 'أصناف لا يورّدها أحد',
+  home_items_unsupplied_hint: 'لا يورّدها مستودع ولا مصنع، فلا يستطيع أي فرع طلبها. حدّد مصدر كل منها.',
 };
 
 export const STRINGS: Readonly<Record<Lang, Readonly<Record<Key, string>>>> = { en: EN, ar: AR };
