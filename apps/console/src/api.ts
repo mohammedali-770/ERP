@@ -1749,6 +1749,182 @@ export interface ProductionBatchQuery {
   readonly to: string;
 }
 
+// --- till sales (0031, module 18) ------------------------------------------------
+
+/** One branch left out of a till file on purpose, by the file's own name for it (S6). */
+export interface TillLeftOut {
+  readonly label: string;
+  readonly rows: number;
+}
+
+/** A till file as 0031 takes it: every row matched to a branch, amounts whole halalas, quantities text. */
+export interface ImportTillSalesInput {
+  readonly decision_id: string;
+  readonly file_name: string;
+  /** The VAT the amounts include, in basis points; 0 when they are net (S2). */
+  readonly amounts_vat_bp: number;
+  readonly rows: readonly {
+    readonly line: number; readonly branch_id: string; readonly day: string; readonly code: string; readonly name?: string;
+    readonly quantity: string; readonly amount_minor: number;
+  }[];
+  readonly left_out: readonly TillLeftOut[];
+  readonly note: string | null;
+}
+
+/** What erp.import_till_sales() counted. */
+export interface TillImportSummary {
+  readonly decision_id: string;
+  readonly rows: number;
+  readonly lines: number;
+  readonly days: number;
+  readonly replaced_days: number;
+  readonly new_products: number;
+  readonly first_day: string;
+  readonly last_day: string;
+  readonly left_out_rows: number;
+}
+
+/** One import, newest first (erp.till_sales_imports()). */
+export interface TillImportRow {
+  readonly decision_id: string;
+  readonly seq: string;
+  readonly brand_id: string;
+  readonly file_name: string;
+  readonly amounts_vat_bp: number;
+  readonly first_day: string;
+  readonly last_day: string;
+  readonly row_count: number;
+  readonly line_count: number;
+  readonly day_count: number;
+  readonly standing_day_count: number;
+  readonly amount_minor: number;
+  readonly left_out: readonly TillLeftOut[];
+  readonly left_out_row_count: number;
+  readonly note: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly currency: string;
+}
+
+export interface TillImportPage {
+  readonly imports: readonly TillImportRow[];
+  readonly next_before: string | null;
+}
+
+/** One till product with the mapping in force on the day asked (erp.till_products()). */
+export interface TillProductRow {
+  readonly till_product_id: string;
+  readonly brand_id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly first_decision_id: string;
+  readonly first_seen_at: string;
+  readonly mapping_decision_id: string | null;
+  readonly mapping_effective_from: string | null;
+  readonly mapping_line_count: number | null;
+}
+
+export interface TillProductPage {
+  readonly products: readonly TillProductRow[];
+  readonly next: { readonly after_code: string; readonly after_id: string } | null;
+}
+
+export interface TillProductQuery {
+  /** The day whose mapping is shown, 'YYYY-MM-DD'; null for today in Riyadh. */
+  readonly on: string | null;
+  readonly unmappedOnly: boolean;
+  readonly after: { readonly after_code: string; readonly after_id: string } | null;
+}
+
+/** One line of a mapping as 0031 answers it. */
+export interface TillMappingLineRow {
+  readonly line_no: number;
+  readonly item_unit_id: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  readonly quantity: string;
+  readonly base_quantity: string;
+  readonly base_unit_key: string;
+}
+
+/** One mapping decision about a product, newest day first (erp.till_product_mappings()). */
+export interface TillMappingRow {
+  readonly decision_id: string;
+  readonly seq: string;
+  readonly kind: 'mapping_set' | 'mapping_cleared';
+  readonly effective_from: string;
+  readonly in_force_today: boolean;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly lines: readonly TillMappingLineRow[] | null;
+}
+
+/** A mapping's line as the console sends it: a pack and a quantity, nothing else. */
+export interface TillMappingLineInput {
+  readonly item_unit_id: string;
+  readonly quantity: string;
+}
+
+export interface SetTillMappingInput {
+  readonly decision_id: string;
+  /** The first sale day it counts for, 'YYYY-MM-DD'. */
+  readonly effective_from: string;
+  readonly lines: readonly TillMappingLineInput[];
+  readonly reason: string;
+}
+
+export interface ClearTillMappingInput {
+  readonly decision_id: string;
+  readonly effective_from: string;
+  readonly reason: string;
+}
+
+/** A period: the first day, and the day after the last. */
+export interface TillPeriod {
+  readonly from: string;
+  readonly to: string;
+}
+
+export interface TillBranchRow {
+  readonly branch_id: string;
+  readonly branch_code: string;
+  readonly branch_name_en: string;
+  readonly branch_name_ar: string;
+  readonly day_count: number;
+  readonly amount_minor: number;
+  readonly unmapped_amount_minor: number;
+  readonly unmapped_line_count: number;
+  readonly currency: string;
+}
+
+export interface TillProductSalesRow {
+  readonly till_product_id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly quantity: string;
+  readonly amount_minor: number;
+  readonly unmapped_quantity: string;
+  readonly currency: string;
+}
+
+export interface TillUsageRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly expected_base_quantity: string;
+  readonly received_base_quantity: string;
+  readonly difference_base_quantity: string;
+}
+
 export interface ApiConfig {
   /** The functions' base, e.g. `http://127.0.0.1:54321/functions/v1`. No trailing slash needed. */
   readonly base: string;
@@ -1868,6 +2044,18 @@ export interface Api {
   recordProductionBatch(input: RecordBatchInput): Promise<Answer<{ decision_id: string }>>;
   /** The batch reversed is named in the path. */
   reverseProductionBatch(batchId: string, input: ReverseBatchInput): Promise<Answer<{ decision_id: string }>>;
+  /** Organisation-wide, all of them: no facility is ever sent (ADR-0039 §6). */
+  importTillSales(input: ImportTillSalesInput): Promise<Answer<TillImportSummary>>;
+  tillSalesImports(before?: string | null): Promise<Answer<TillImportPage>>;
+  tillSalesImport(decisionId: string): Promise<Answer<TillImportRow>>;
+  tillProducts(query: TillProductQuery): Promise<Answer<TillProductPage>>;
+  tillProductMappings(tillProductId: string): Promise<Answer<readonly TillMappingRow[]>>;
+  /** The product is the one the path names. */
+  setTillProductMapping(tillProductId: string, input: SetTillMappingInput): Promise<Answer<{ decision_id: string }>>;
+  clearTillProductMapping(tillProductId: string, input: ClearTillMappingInput): Promise<Answer<{ decision_id: string }>>;
+  tillSalesByBranch(period: TillPeriod): Promise<Answer<readonly TillBranchRow[]>>;
+  tillSalesByProduct(branchId: string, period: TillPeriod): Promise<Answer<readonly TillProductSalesRow[]>>;
+  tillSalesUsage(branchId: string, period: TillPeriod): Promise<Answer<readonly TillUsageRow[]>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -2169,5 +2357,29 @@ export function createApi(config: ApiConfig): Api {
     withdrawRecipe: (id, input) => call('POST', `/production/recipes/${encodeURIComponent(id)}/withdraw`, input, decision),
     recordProductionBatch: (input) => call('POST', '/production/batches', input, decision),
     reverseProductionBatch: (id, input) => call('POST', `/production/batches/${encodeURIComponent(id)}/reverse`, input, decision),
+
+    importTillSales: (input) => call('POST', '/till-sales/imports', input, (b) => b['summary'] as TillImportSummary),
+    tillSalesImports: (before = null) =>
+      call('GET', `/till-sales/imports${query({ before, limit: 20 })}`, undefined,
+        (b) => ({ imports: b['imports'] as TillImportRow[], next_before: text(b['next_before']) })),
+    tillSalesImport: (id) =>
+      call('GET', `/till-sales/imports/${encodeURIComponent(id)}`, undefined, (b) => b['import'] as TillImportRow),
+    tillProducts: (q) =>
+      call('GET', `/till-sales/products${query({
+        on: q.on, unmapped_only: q.unmappedOnly ? 'true' : null, after_code: q.after?.after_code, after_id: q.after?.after_id,
+      })}`, undefined, (b) => ({ products: b['products'] as TillProductRow[], next: (b['next'] ?? null) as TillProductPage['next'] })),
+    tillProductMappings: (id) =>
+      call('GET', `/till-sales/products/${encodeURIComponent(id)}/mappings`, undefined, (b) => b['mappings'] as TillMappingRow[]),
+    setTillProductMapping: (id, input) => call('POST', `/till-sales/products/${encodeURIComponent(id)}/mapping`, input, decision),
+    clearTillProductMapping: (id, input) =>
+      call('POST', `/till-sales/products/${encodeURIComponent(id)}/mapping/clear`, input, decision),
+    tillSalesByBranch: (p) =>
+      call('GET', `/till-sales/branches${query({ from: p.from, to: p.to })}`, undefined, (b) => b['branches'] as TillBranchRow[]),
+    tillSalesByProduct: (branchId, p) =>
+      call('GET', `/till-sales/branches/${encodeURIComponent(branchId)}/products${query({ from: p.from, to: p.to })}`, undefined,
+        (b) => b['products'] as TillProductSalesRow[]),
+    tillSalesUsage: (branchId, p) =>
+      call('GET', `/till-sales/branches/${encodeURIComponent(branchId)}/usage${query({ from: p.from, to: p.to })}`, undefined,
+        (b) => b['usage'] as TillUsageRow[]),
   };
 }

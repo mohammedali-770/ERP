@@ -40,6 +40,8 @@ import { BranchOrderReports } from './screens/BranchOrderReports.tsx';
 import { reportPlace } from './branch-order-reports.ts';
 import { productionPlace, productionRights } from './production.ts';
 import { BatchNew, BatchPage, BatchesList, RecipeItem, RecipesList } from './screens/Production.tsx';
+import { tillSalesRights } from './till-sales.ts';
+import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
 import { holdsOverride, stockWritable, workingFacility } from './stock.ts';
 import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
@@ -72,6 +74,7 @@ const ORDERING = {
 const BRANCH_ORDERS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_orders')!;
 const BRANCH_ORDER_REPORTS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_order_reports')!;
 const PRODUCTION: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'production')!;
+const TILL_SALES: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'till_sales')!;
 
 function storage(kind: 'sessionStorage' | 'localStorage'): StorageLike | null {
   try {
@@ -310,6 +313,9 @@ export function App() {
     // Recipes at a factory or organisation-wide; batches only at a factory (0028, ADR-0036 §6).
     productionPlace: producesAt,
     production: productionRights(producesAt, viewer, PRODUCTION, itemIsVisible),
+    // Organisation-wide only: every 0031 route asks with no facility (ADR-0039 §6).
+    tillSales: tillSalesRights(facilityId, viewer, TILL_SALES, itemIsVisible, itemIsWritable,
+      itemIsVisible(ITEMS, viewer), itemIsVisible(BRANCH_ORDER_REPORTS, viewer)),
     navigate: (r, notice) => {
       setArrival(notice === undefined ? null : { hash: formatRoute(r), text: notice });
       // A form's own way out after a save asks nothing; only a real change of hash uses the pass.
@@ -503,6 +509,16 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'production_batches': return <BatchesList ctx={ctx} />;
       case 'production_batch_new': return <BatchNew ctx={ctx} />;
       case 'production_batch': return <BatchPage ctx={ctx} batchId={route.batchId} />;
+    }
+  }
+  if (navIdOf(route) === 'till_sales') {
+    // Refused without the right; with it, at a facility the page says till sales are the organisation's.
+    if (!ctx.tillSales.holds) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    if (!ctx.tillSales.sees) return <Notice tone="info" text={t(lang, 'ts_choose_org')} />;
+    switch (route.screen) {
+      case 'till_sales': return <TillSalesReport ctx={ctx} />;
+      case 'till_sales_import': return <TillSalesImport ctx={ctx} />;
+      case 'till_sales_products': return <TillProducts ctx={ctx} />;
     }
   }
   if (navIdOf(route) === 'branch_orders') {

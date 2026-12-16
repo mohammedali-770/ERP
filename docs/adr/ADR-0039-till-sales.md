@@ -232,3 +232,46 @@ Verification:
   from the next day, and is refused a warehouse's row, a period of six years and an amount
   sent as text. Run locally against a scratch cluster on 2026-12-16, with every other Deno
   suite: 27 passed.
+
+## Addendum — 2026-12-16: the screens (module 18, step 3)
+
+The console's **Sales** group holds one entry, **Till sales**, on `sales.till_sales` read,
+with three tabs: `#till_sales` (sales by branch), `#till_sales/import` (upload a file, and
+the imports so far) and `#till_sales/products` (the products and their mappings).
+
+- **Organisation-wide only.** Every 0031 route asks with no facility, so while the person
+  works at a facility the page asks them to choose the organisation, and reads nothing.
+  Importing is offered on write; a product's mappings are read with items read too, and
+  set or cleared with write and items read; a branch's usage is asked only of someone who
+  also reads items and branch order reports, as `erp.till_sales_usage()` asks.
+- **A file is read here and judged by 0031.** The person says which column is which
+  (guessed from the header's known words, in English or Arabic), how days are written
+  (year, day or month first, guessed from the first rows; a time a spreadsheet adds is
+  dropped, and 30 February is never 2 March), and whether the amounts include VAT and at
+  what rate (15% by default; 0 when net). Riyals become halalas digit by digit, so 0.29 is
+  29, and a third decimal place is refused, never rounded. A cell that cannot be read is
+  refused by its line, at most 20 at a time, before anything is sent.
+- **Every branch the file names is matched or left out on purpose** (S6): matched where it
+  is a branch's code or either name, exactly, without case; the rest are chosen by the
+  person, and Upload refuses while one is undecided. A label left out is sent with its row
+  count, and every import lists what it left out.
+- **A lost answer is retried as sent.** The import's id is minted with the file; while an
+  upload is unanswered the file and its settings lock, and Upload resends exactly what was
+  sent. A mapping is set or cleared from a first sale day through the shared write
+  lifecycle (`useWrite`), known again by its own id when the product is read.
+- **The report** reads a month (Riyadh's) or chosen days, per branch, without VAT, with how
+  much was of products not mapped on the day sold; a branch opened shows its products and
+  what its sales should have used beside what it received, in base units. Totals are
+  BigInt.
+
+Verification: `apps/console/test/till-sales.test.ts` (14 tests) reads 0031 and the edge
+for their bounds and patterns; holds every call to no actor and no facility, the product
+in the path; the rights, organisation-wide only (a control that fails when the facility
+check is removed); the routes; days, quantities, amounts and VAT; column guessing; branch
+matching and leaving out (a control that fails when an undecided label is let through);
+lines refused by their number; mapping lines; a lost write known by its id; BigInt totals;
+and every 0031 refusal worded in both languages. `write.test.ts` holds the two mapping
+forms to the shared lifecycle. `npm run verify`: 817 passed.
+
+Not done here: a CSV download of the report, and a sample export to confirm the column
+words and the day format against Lazywait's own file.
