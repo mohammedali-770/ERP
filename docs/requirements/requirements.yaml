@@ -2212,9 +2212,10 @@ requirements:
     text_en: "Food and factory stock shall track batch, production date and expiry date."
     text_ar: "يجب أن يتتبع مخزون الطعام والمصنع رقم الدفعة وتاريخ الإنتاج وتاريخ الانتهاء."
     status: "baselined"
-    owner: null
+    owner: "Operations management"
     adr_refs: []
-    test_refs: []
+    test_refs:
+      - "UAT-lots"
     estate_refs: []
   - id: "INV-005"
     module: "INV"
@@ -2312,9 +2313,10 @@ requirements:
     text_en: "Expiry monitoring shall produce alerts and support first-expiry-first-out picking where configured."
     text_ar: "يجب أن تنتج مراقبة الانتهاء تنبيهات وأن تدعم الصرف حسب الأقرب انتهاء عند ضبط ذلك."
     status: "baselined"
-    owner: null
+    owner: "Operations management"
     adr_refs: []
-    test_refs: []
+    test_refs:
+      - "UAT-lots"
     estate_refs: []
   - id: "INV-013"
     module: "INV"
