@@ -174,6 +174,9 @@ that PR.
   `erp.stock_day()` reads the day from the ledger. Step 2, the `cash-purchases` edge
   function, is by PR from `claude/module-15-daily-sheet-edge`, stacked on step 1. Steps 3
   and 5 come next, each on its own branch stacked on the last.
+  Step 3, the console (`claude/module-15-daily-sheet-screens`): Cash purchases under
+  Purchasing (list, record, one purchase with Reverse) and Daily sheet under Inventory,
+  in `screens/CashPurchases.tsx` and `cash-purchases.ts` (ADR-0041's step 3 addendum).
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.

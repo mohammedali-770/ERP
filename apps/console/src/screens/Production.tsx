@@ -96,7 +96,7 @@ function lineOfItem(key: string, item: Item, activeOnly: boolean): FormLine {
  * recipe and what a batch makes are new work, on active items; what a batch uses may be a
  * retired item still on the shelf.
  */
-function ItemFinder({ ctx, kinds, activeOnly, actionKey, onPick }: {
+export function ItemFinder({ ctx, kinds, activeOnly, actionKey, onPick }: {
   ctx: Ctx; kinds: ReadonlySet<string>; activeOnly: boolean; actionKey: 'add_line' | 'pr_choose'; onPick: (item: Item) => void;
 }) {
   const { api, lang } = ctx;

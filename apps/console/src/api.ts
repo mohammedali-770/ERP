@@ -1749,6 +1749,102 @@ export interface ProductionBatchQuery {
   readonly to: string;
 }
 
+// --- cash purchases (0034, module 15) ------------------------------------------
+
+/** One line of a cash purchase as sent: a pack, a quantity as decimal text, what was paid in whole halalas, and the label's expiry where the item expires. */
+export interface CashPurchaseLineInput {
+  readonly item_unit_id: string;
+  readonly quantity: string;
+  readonly amount_minor: number;
+  /** 'YYYY-MM-DD', sent only when typed: 0020's seam asks it of an item with a lot rule, and refuses it of any other. */
+  readonly expiry_date?: string;
+}
+
+/** One cash purchase as erp.cash_purchases() lists it, newest first. */
+export interface CashPurchaseRow {
+  readonly decision_id: string;
+  readonly business_date: string;
+  readonly occurred_at: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly slip_number: string | null;
+  readonly currency: string;
+  /** Whole halalas. */
+  readonly total_minor: number;
+  readonly line_count: number;
+  readonly bought_by: string;
+  readonly reversed_by_decision_id: string | null;
+}
+
+/** One line of a cash purchase as erp.get_cash_purchase() answers it. */
+export interface CashPurchaseLine {
+  readonly line_no: number;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  readonly quantity: string;
+  readonly base_quantity: string;
+  /** Whole halalas. */
+  readonly amount_minor: number;
+  /** The lot it began, 'YYYY-MM-DD', or null for an item with no lot rule. */
+  readonly expires_on: string | null;
+}
+
+/** One cash purchase whole (erp.get_cash_purchase()). */
+export interface CashPurchase extends CashPurchaseRow {
+  readonly facility_id: string;
+  readonly recorded_at: string;
+  readonly reversed_at: string | null;
+  readonly reversal_reason: string | null;
+  readonly lines: readonly CashPurchaseLine[];
+}
+
+/** One item on a day's sheet (erp.stock_day()): what it held when the day began and ended, and what moved, in its base unit. */
+export interface StockDayRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly opening: string;
+  readonly closing: string;
+  readonly moved: readonly { readonly kind: string; readonly direction: 'in' | 'out'; readonly base_quantity: string }[];
+}
+
+export interface RecordCashPurchaseInput {
+  /** The purchase's id too: a cash purchase is the stock decision it records. */
+  readonly decision_id: string;
+  /** A warehouse or a factory: always named. */
+  readonly facility_id: string;
+  readonly supplier_id: string;
+  /** With Riyadh's offset, or null for now. */
+  readonly bought_at: string | null;
+  readonly lines: readonly CashPurchaseLineInput[];
+  readonly slip_number: string | null;
+}
+
+export interface ReverseCashPurchaseInput {
+  readonly decision_id: string;
+  readonly facility_id: string;
+  readonly reason: string;
+  readonly override_reason: string | null;
+}
+
+/** A facility's cash purchases over a period: the first day, and the day after the last, 'YYYY-MM-DD'. */
+export interface CashPurchaseQuery {
+  readonly facilityId: string;
+  readonly from: string;
+  readonly to: string;
+}
+
 export interface ApiConfig {
   /** The functions' base, e.g. `http://127.0.0.1:54321/functions/v1`. No trailing slash needed. */
   readonly base: string;
@@ -1868,6 +1964,13 @@ export interface Api {
   recordProductionBatch(input: RecordBatchInput): Promise<Answer<{ decision_id: string }>>;
   /** The batch reversed is named in the path. */
   reverseProductionBatch(batchId: string, input: ReverseBatchInput): Promise<Answer<{ decision_id: string }>>;
+  cashPurchases(query: CashPurchaseQuery): Promise<Answer<readonly CashPurchaseRow[]>>;
+  getCashPurchase(facilityId: string, decisionId: string): Promise<Answer<CashPurchase>>;
+  /** The day is stated, never "today": the console's Riyadh day, sent as 'YYYY-MM-DD'. */
+  stockDay(facilityId: string, day: string): Promise<Answer<readonly StockDayRow[]>>;
+  recordCashPurchase(input: RecordCashPurchaseInput): Promise<Answer<{ decision_id: string }>>;
+  /** The purchase reversed is named in the path. */
+  reverseCashPurchase(decisionId: string, input: ReverseCashPurchaseInput): Promise<Answer<{ decision_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -2169,5 +2272,16 @@ export function createApi(config: ApiConfig): Api {
     withdrawRecipe: (id, input) => call('POST', `/production/recipes/${encodeURIComponent(id)}/withdraw`, input, decision),
     recordProductionBatch: (input) => call('POST', '/production/batches', input, decision),
     reverseProductionBatch: (id, input) => call('POST', `/production/batches/${encodeURIComponent(id)}/reverse`, input, decision),
+
+    cashPurchases: (q) =>
+      call('GET', `/cash-purchases${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`, undefined,
+        (b) => b['purchases'] as CashPurchaseRow[]),
+    getCashPurchase: (facilityId, id) =>
+      call('GET', `/cash-purchases/${encodeURIComponent(id)}${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['purchase'] as CashPurchase),
+    stockDay: (facilityId, day) =>
+      call('GET', `/cash-purchases/day${query({ facility_id: facilityId, day })}`, undefined, (b) => b['items'] as StockDayRow[]),
+    recordCashPurchase: (input) => call('POST', '/cash-purchases', input, decision),
+    reverseCashPurchase: (id, input) => call('POST', `/cash-purchases/${encodeURIComponent(id)}/reverse`, input, decision),
   };
 }

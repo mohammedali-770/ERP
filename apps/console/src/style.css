@@ -270,6 +270,8 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; 
 .plain-list { list-style: none; margin: 0; padding: 0; }
 .plain-list li { padding: 0.25rem 0; }
 .form .table select { min-width: 13rem; }
+/* Cash purchases (module 15): seven columns squeezed the amount paid to two digits; each field keeps room for its figure. */
+.table.cash-lines input { min-width: 7rem; }
 .filters .check { flex: 0 0 auto; white-space: nowrap; margin: 0; }
 .filters .check input { flex: none; }
 

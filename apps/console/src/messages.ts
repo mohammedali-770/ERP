@@ -172,6 +172,21 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   purchase_receipt_line_once: 'rule_receipt_line_once',
   purchase_receipt_lines_are_stated: 'rule_receipt_lines',
   stock_receipt_reversed_through_its_order: 'rule_stock_receipt_through_order',
+  // 0034's, for cash purchases and the day's sheet. Not stock_decision_pkey, for the reason
+  // given above for supplier_decision_pkey; cash_purchase_is_fixed is the owner's, never a person's.
+  cash_purchase_lines_are_stated: 'rule_cp_lines',
+  cash_purchase_line_pack_once: 'rule_cp_pack_once',
+  cash_purchase_line_pack_is_retired: 'rule_cp_pack_retired',
+  cash_purchase_line_amount_is_minor_units: 'rule_cp_amount',
+  cash_purchase_total_is_minor_units: 'rule_cp_total',
+  cash_purchase_slip_number_is_canonical: 'rule_cp_slip',
+  cash_purchase_exists: 'rule_cp_no_purchase',
+  cash_purchase_period: 'rule_cp_period',
+  stock_day_is_stated: 'rule_sd_day',
+  // 0029's lot seam, which a cash purchase's receipt meets line by line (ADR-0037 §2).
+  lot_expiry_stated_iff_rule: 'rule_lot_expiry_stated',
+  lot_expiry_already_passed: 'rule_lot_expiry_passed',
+  lot_expiry_is_a_date: 'rule_lot_expiry_date',
   purchase_limit_stale: 'rule_limit_stale',
   purchase_limit_unchanged: 'rule_limit_unchanged',
   purchase_limit_not_set: 'rule_limit_not_set',

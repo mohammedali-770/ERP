@@ -150,3 +150,34 @@ The `cash-purchases` edge function (`supabase/functions/_shared/cash-purchases.t
 Tests: Node, in `_shared/test/cash-purchases.test.ts`. Deno, in
 `_deno/test/cash-purchases.test.ts`: every route runs as `erp_edge` in a transaction that is
 then rolled back. A BR-001 cashier is refused, both reading and buying.
+
+## Step 3 addendum (2026-12-16): the console
+
+Four pages in `apps/console/src/screens/CashPurchases.tsx`, their logic in
+`apps/console/src/cash-purchases.ts`:
+
+- **Cash purchases** (Purchasing menu, `#cash_purchases`): a month's purchases at the
+  warehouse or factory worked at, newest first, with supplier, slip, lines, total and
+  whether it was reversed. The entry asks read on cash purchases, suppliers and items, as
+  every 0034 purchase read does.
+- **Record a cash purchase** (`#cash_purchases/new`): an active supplier found by code or
+  name; lines of any active pack of any active item, each with its quantity, what was paid
+  for the whole line in riyals and, only where typed, the expiry on its label. The total is
+  added in BigInt from the halalas. The moment is now or stated, as every stock form's. No
+  VAT rate is typed (§3). It is offered only with write on cash purchases and on stock.
+- **One purchase** (`#cash_purchases/{id}`): its facts, its lines with the lot each began,
+  a link to its stock movement, and **Reverse**, with a reason and, for one who holds it,
+  the override when stock would go below zero.
+- **Daily sheet** (Inventory menu, `#stock_day`): one day at the place worked at, per item
+  opening, what moved by kind and closing, exactly as 0034 answers. Its entry asks read on
+  stock and items. "Today" is Riyadh's calendar day; the page adds nothing up.
+
+Nothing is offered organisation-wide, at a branch or at an office. No route names a facility
+or a day. Each 0034 refusal, and the three lot-expiry refusals a receipt line can meet, is
+worded in English and Arabic. The console does not know which items have a lot rule, so the
+expiry field is on every line and 0029's seam answers by name if it is missing or not wanted.
+Module 14's lots screens may later show it only where needed.
+
+Tests: `apps/console/test/cash-purchases.test.ts`, and the shared write-lifecycle checks in
+`write.test.ts` now cover this page.
+
