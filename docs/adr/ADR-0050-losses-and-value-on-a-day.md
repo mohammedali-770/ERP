@@ -37,8 +37,8 @@ and 42 of the feature comparison; Wave 2 of `docs/program/feature-gap-plan.md`.
 
 ## Questions for the owner
 
-- **Q1. Is a count shortfall a loss?** Asked 2026-12-16; built as recommended: yes, as its own
-  reason beside waste, damage and expiry.
+- **Q1. Is a count shortfall a loss?** Answered by the owner 2026-12-16: yes, as its own reason
+  beside waste, damage and expiry. Built so; nothing changes.
 
 ## Consequences
 
@@ -46,3 +46,11 @@ and 42 of the feature comparison; Wave 2 of `docs/program/feature-gap-plan.md`.
 - A value "as recorded on that day" (ignoring later late entries) is not offered: the cost ledger
   is ordered by recording, and that view would need a snapshot per day. If month close needs a
   frozen figure, it records one when it closes (Wave 6).
+
+## Addendum: 0043, from review (2026-12-16)
+
+A reversal takes back what its write-off took out, at that write-off's cost entry, not at the
+reversal's own. Rice written off before it had a cost counts at nothing; when the write-off is
+reversed after a cost was set, the reversal's own entry carries the new average, and subtracting
+it showed a negative loss. `erp.stock_losses()` is replaced in 0043 with only that change.
+pgTAP 400 holds it as a control.

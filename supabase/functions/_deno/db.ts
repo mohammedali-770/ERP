@@ -35,7 +35,7 @@ import type { Facility } from '../_shared/facilities-db.ts';
 import type { OpeningStockSummary, StockBalance } from '../_shared/stock-db.ts';
 import type { Notification } from '../_shared/notifications-db.ts';
 import type { StockMinimum } from '../_shared/stock-alerts-db.ts';
-import type { PurchaseOrderRow, SuggestionRow } from '../_shared/purchase-orders-db.ts';
+import type { PurchaseOrderRow, ReturnableRow, SuggestionRow, SupplierReturnRow } from '../_shared/purchase-orders-db.ts';
 import type { OrderCutoff, ParLevel, ReplenishmentSource } from '../_shared/ordering-setup-db.ts';
 import type { BranchOrderRow, CatalogueRow, QuickFillRow } from '../_shared/branch-orders-db.ts';
 import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-reports-db.ts';
@@ -385,6 +385,24 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.receiptDecisionId}::uuid, ${i.reason}::text,
         ${i.overrideReason}::text, ${actor}::uuid, now())`;
     }),
+    // 0042: a return names its receipt line by number and its quantity as text; the lines go
+    // as one JSON array, as a receipt's do.
+    returnToSupplier: (actor, i) => run(async () => {
+      await sql`select erp.return_to_supplier(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.receiptDecisionId}::uuid, ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb,
+        ${i.reason}::text, ${i.overrideReason}::text, ${actor}::uuid, now())`;
+    }),
+    supplierReturnable: (actor, facilityId, receiptDecisionId) => run(async () => (await sql`
+      select receipt_line_no, item_unit_id, item_id, code, name_en, name_ar, unit_key, factor, received, returned,
+             returnable, price_minor, reversed
+        from erp.supplier_returnable(${actor}::uuid, ${facilityId}::uuid, ${receiptDecisionId}::uuid)`
+    ).map((row) => withMinor<ReturnableRow>('erp.supplier_returnable', row, ['price_minor']))),
+    supplierReturns: (actor, q) => run(async () => (await sql`
+      select decision_id, business_date::text as business_date, occurred_at, purchase_order_id, order_number,
+             receipt_decision_id, supplier_id, supplier_code, supplier_name_en, supplier_name_ar, reason, actor_id,
+             reversed, credit_minor, lines
+        from erp.supplier_returns(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((row) => withMinor<SupplierReturnRow>('erp.supplier_returns', row, ['credit_minor']))),
     setPurchaseLimit: (actor, i) => run(async () => {
       await sql`select erp.set_purchase_limit(
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.limitMinor}::bigint, ${i.currency}::text,

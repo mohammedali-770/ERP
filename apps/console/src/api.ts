@@ -1061,6 +1061,63 @@ export interface ReceiptReversalInput {
   readonly override_reason: string | null;
 }
 
+/** A line sent back to the supplier: the receipt line's number and a quantity as typed, in that line's pack (0042). */
+export interface ReturnLineInput {
+  readonly receipt_line_no: number;
+  readonly quantity: string;
+}
+
+/** A return to a supplier names its receipt in the path only (ADR-0052). */
+export interface SupplierReturnInput {
+  readonly decision_id: string;
+  readonly facility_id: string;
+  readonly lines: readonly ReturnLineInput[];
+  readonly reason: string;
+  readonly override_reason: string | null;
+}
+
+/** A receipt line and what it may still send back (0042's erp.supplier_returnable()). */
+export interface ReturnableLine {
+  readonly receipt_line_no: number;
+  readonly item_unit_id: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  /** Decimal text in the receipt line's pack. */
+  readonly received: string;
+  readonly returned: string;
+  readonly returnable: string;
+  /** Whole halalas per pack, before VAT. */
+  readonly price_minor: number;
+  readonly reversed: boolean;
+}
+
+/** A return made at a facility (0042's erp.supplier_returns()). */
+export interface SupplierReturnRow {
+  readonly decision_id: string;
+  readonly business_date: string;
+  readonly occurred_at: string;
+  readonly purchase_order_id: string;
+  readonly order_number: string;
+  readonly receipt_decision_id: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly reversed: boolean;
+  /** Whole halalas before VAT: what the supplier owes back at the price bought. */
+  readonly credit_minor: number;
+  readonly lines: readonly {
+    readonly line_no: number; readonly receipt_line_no: number; readonly item_unit_id: string; readonly code: string;
+    readonly name_en: string; readonly name_ar: string; readonly unit_key: string; readonly quantity: string;
+  }[];
+}
+
 export interface SetLimitInput {
   readonly decision_id: string;
   readonly facility_id: string;
@@ -2659,6 +2716,11 @@ export interface Api {
   receivePurchaseOrder(purchaseOrderId: string, input: ReceiveInput): Promise<Answer<{ decision_id: string }>>;
   /** The receipt reversed is named in the path. */
   reversePurchaseReceipt(receiptId: string, input: ReceiptReversalInput): Promise<Answer<{ decision_id: string }>>;
+  /** What each line of a receipt may still send back to its supplier (0042). */
+  supplierReturnable(facilityId: string, receiptId: string): Promise<Answer<readonly ReturnableLine[]>>;
+  /** The returns made at a facility from `from` up to the day before `to` (0042). */
+  supplierReturns(facilityId: string, from: string, to: string): Promise<Answer<readonly SupplierReturnRow[]>>;
+  returnToSupplier(receiptId: string, input: SupplierReturnInput): Promise<Answer<{ decision_id: string }>>;
   setPurchaseLimit(input: SetLimitInput): Promise<Answer<{ decision_id: string }>>;
   clearPurchaseLimit(input: ClearLimitInput): Promise<Answer<{ decision_id: string }>>;
   replenishmentSources(query: SourceQuery): Promise<Answer<SourceList>>;
@@ -2982,6 +3044,14 @@ export function createApi(config: ApiConfig): Api {
       call('POST', `/purchase-orders/${encodeURIComponent(purchaseOrderId)}/receipts`, input, decision),
     reversePurchaseReceipt: (receiptId, input) =>
       call('POST', `/purchase-orders/receipts/${encodeURIComponent(receiptId)}/reverse`, input, decision),
+    supplierReturnable: (facilityId, receiptId) =>
+      call('GET', `/purchase-orders/receipts/${encodeURIComponent(receiptId)}/returnable${query({ facility_id: facilityId })}`,
+        undefined, (b) => b['lines'] as ReturnableLine[]),
+    supplierReturns: (facilityId, from, to) =>
+      call('GET', `/purchase-orders/returns${query({ facility_id: facilityId, from, to })}`, undefined,
+        (b) => b['returns'] as SupplierReturnRow[]),
+    returnToSupplier: (receiptId, input) =>
+      call('POST', `/purchase-orders/receipts/${encodeURIComponent(receiptId)}/return`, input, decision),
     setPurchaseLimit: (input) => call('POST', '/purchase-orders/limits', input, decision),
     clearPurchaseLimit: (input) => call('POST', '/purchase-orders/limits/clear', input, decision),
 

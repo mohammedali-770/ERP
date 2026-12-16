@@ -269,6 +269,39 @@ Deno.test('every purchase-orders route, as erp_edge, through the router and the 
         equal([pending.http, pending.body.constraint], [422, 'purchase_order_not_approved'], 'nothing arrives against a pending order');
       });
 
+      await t.step('0042: goods sent back to the supplier leave stock, and hold the receipt until reversed', async () => {
+        const left = await send('GET', `/receipts/${receipt}/returnable?facility_id=${WAREHOUSE}`);
+        equal((left.body.lines as Row[]).map((l) => [l.receipt_line_no, l.returnable, l.price_minor]), [[1, '5', 4500]],
+          'all 5 bags may go back, at the price bought');
+        const sent = id();
+        const ret = await send('POST', `/receipts/${receipt}/return`, {
+          decision_id: sent, facility_id: WAREHOUSE, lines: [{ receipt_line_no: 1, quantity: '1' }], reason: 'Torn bag.',
+        });
+        equal(ret, { http: 200, body: { status: 'ok', decision_id: sent } }, 'a bag sent back');
+        equal(await riceOnHand(), '120', '5 kg out');
+        const retry = await send('POST', `/receipts/${receipt}/return`, {
+          decision_id: sent, facility_id: WAREHOUSE, lines: [{ receipt_line_no: 1, quantity: '1' }], reason: 'Torn bag.',
+        });
+        equal([retry.http, retry.body.status, retry.body.constraint], [409, 'already_recorded', 'stock_decision_pkey'], 'a return retried');
+        const over = await send('POST', `/receipts/${receipt}/return`, {
+          decision_id: id(), facility_id: WAREHOUSE, lines: [{ receipt_line_no: 1, quantity: '5' }], reason: 'Torn bag.',
+        });
+        equal([over.http, over.body.status, over.body.constraint], [422, 'invalid', 'supplier_return_within_receipt'],
+          'never more than the receipt has left');
+        const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+        const tomorrow = new Date(Date.now() + 27 * 3600_000).toISOString().slice(0, 10);
+        const list = await send('GET', `/returns?facility_id=${WAREHOUSE}&from=${today}&to=${tomorrow}`);
+        equal((list.body.returns as Row[]).map((r) => [r.decision_id, r.credit_minor, r.reversed]), [[sent, 4500, false]],
+          'listed, with what the supplier owes back as a number of halalas');
+        const held = await send('POST', `/receipts/${receipt}/reverse`, { decision_id: id(), facility_id: WAREHOUSE, reason });
+        equal([held.http, held.body.constraint], [422, 'purchase_receipt_has_supplier_returns'], 'the receipt holds while it stands');
+        const undone = await through('stock', 'POST', `/decisions/${sent}/reverse`, {
+          decision_id: id(), facility_id: WAREHOUSE, reason,
+        }, manager.token);
+        equal(undone.http, 200, 'a return is reversed from the stock route');
+        equal(await riceOnHand(), '125', 'and the bag is back');
+      });
+
       await t.step('a receipt is reversed through its order, never the stock route, and the order reopens', async () => {
         const viaStock = await through('stock', 'POST', `/decisions/${receipt}/reverse`, {
           decision_id: id(), facility_id: WAREHOUSE, reason,

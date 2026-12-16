@@ -18,13 +18,21 @@
  * A document names the person who printed it nowhere, and nobody else by id: signatures
  * are blank lines, signed by hand (SUP-007 keeps names off what is not theirs to show).
  *
+ * A BRANCH STATEMENT (Wave 2, gap 42) is the one document that adds up: it is module 12's
+ * items report for one branch and period on paper, and its total is the report's own, the
+ * BigInt sum of the rows the page shows (totalMinor), never a float. Lines with no price are
+ * said, as the page says them.
+ *
  * Arabic is written right to left by the page's own direction (App.tsx sets it on <html>);
  * a code, a number or an amount is marked left to right so a bidi run never reorders it.
  * The title is given in both languages, as the warehouse's printed forms were.
  *
  * Requirements: PRC-001 · PRC-006 · PRG-014
  */
-import type { BranchOrder, BranchReceipt, PurchaseOrder, ReceiptRow, ViewerFacility, ViewerUnit } from './api.ts';
+import type {
+  BranchOrder, BranchOrderSummaryRow, BranchReceipt, PurchaseOrder, ReceiptRow, ViewerFacility, ViewerUnit,
+} from './api.ts';
+import { currencyOf, formatTotal, lastDay, totalMinor, type Period } from './branch-order-reports.ts';
 import { formatFactor } from './format.ts';
 import { label, localName, t, type Key, type Lang } from './i18n.ts';
 import { unitName } from './items.ts';
@@ -39,7 +47,7 @@ export interface Run {
 }
 export type Cell = readonly Run[];
 
-export const PRINT_KINDS = ['purchase_order', 'goods_received', 'branch_order', 'delivery_note'] as const;
+export const PRINT_KINDS = ['purchase_order', 'goods_received', 'branch_order', 'delivery_note', 'branch_statement'] as const;
 export type PrintKind = (typeof PRINT_KINDS)[number];
 
 export interface PrintDoc {
@@ -268,6 +276,52 @@ export function deliveryNoteDoc(c: PrintContext, order: BranchOrder, receipt: Br
     totals: [],
     notes: receipt === null ? [t(lang, 'print_delivery_hint')] : (receipt.note === null ? [] : [receipt.note]),
     signatures: [t(lang, 'print_sign_sent'), t(lang, 'print_sign_driver'), t(lang, 'print_sign_received')],
+    printedAt: formatRiyadh(lang, c.now),
+  };
+}
+
+/**
+ * One branch's statement for a period: what it received usable from each supplier, by item and
+ * pack, valued at each line's own price, as module 12's items report shows it (ADR-0035 R2).
+ * `rows` are that report's rows for the one branch; `supplierSide` is where it was read from,
+ * or null organisation-wide.
+ */
+export function branchStatementDoc(c: PrintContext, branch: { code: string; name: string }, period: Period,
+  rows: readonly BranchOrderSummaryRow[], supplierSide: ViewerFacility | null, unpricedLines: number): PrintDoc {
+  const { lang } = c;
+  const currency = currencyOf(rows);
+  const unit = (key: string) => unitName(lang, c.units, key);
+  const supplierName = (r: BranchOrderSummaryRow) => localName(lang, { name_en: r.supplier_name_en, name_ar: r.supplier_name_ar });
+  const itemName = (r: BranchOrderSummaryRow) => localName(lang, { name_en: r.item_name_en, name_ar: r.item_name_ar });
+  return {
+    kind: 'branch_statement',
+    ...titles(lang, 'print_branch_statement'),
+    number: `${branch.code}-${period.from}`,
+    stamp: null,
+    facts: [
+      { label: t(lang, 'print_branch'), value: codeAndName(branch.code, branch.name) },
+      { label: t(lang, 'print_period'), value: [ltr(period.from), plain(' – '), ltr(lastDay(period))] },
+      ...(supplierSide === null ? [] : [{ label: t(lang, 'supplier'), value: codeAndName(supplierSide.code, localName(lang, supplierSide)) }]),
+    ],
+    columns: [
+      { label: t(lang, 'supplier'), numeric: false },
+      { label: t(lang, 'item_code'), numeric: false },
+      { label: t(lang, 'pack'), numeric: false },
+      { label: t(lang, 'print_orders'), numeric: true },
+      { label: t(lang, 'po_received'), numeric: true },
+      { label: t(lang, 'po_amount'), numeric: true },
+    ],
+    rows: rows.map((r) => [
+      codeAndName(r.supplier_code, supplierName(r)),
+      codeAndName(r.item_code, itemName(r)),
+      [plain(`${unit(r.unit_key)} (`), ltr(formatFactor(r.factor)), plain(` ${unit(r.base_unit_key)})`)],
+      [ltr(String(r.order_count))],
+      qty(r.received_quantity),
+      [ltr(formatMinor(lang, r.value_minor, r.currency))],
+    ]),
+    totals: [{ label: t(lang, 'po_total'), value: formatTotal(lang, totalMinor(rows), currency), strong: true }],
+    notes: [t(lang, 'print_statement_note'), ...(unpricedLines > 0 ? [t(lang, 'bor_unpriced_warning', { n: unpricedLines })] : [])],
+    signatures: [t(lang, 'print_sign_prepared'), t(lang, 'print_sign_branch')],
     printedAt: formatRiyadh(lang, c.now),
   };
 }
