@@ -157,3 +157,37 @@ made at nothing, recorded as `none`, even where the item made already had a cost
 item's average would invent what the batch was worth. And a shortage comes back at what the
 dispatch in force when it was received took, even if that dispatch was reversed before the
 sweep reached it. pgTAP 290 holds both, with the rule undone each case fails.
+
+## Step 2 addendum (2026-12-16): the edge
+
+0033's reads and route are served by an eighteenth edge function, `costing`:
+
+| Route | Calls |
+|---|---|
+| `GET /costing[?facility_id]` | `erp.stock_valuation()` |
+| `GET /costing/items/{item_id}?facility_id[&before][&limit]` | `erp.stock_cost_history()` |
+| `POST /costing/costs` | `erp.set_stock_cost()` |
+
+As every module's function: the actor is the token's person (ADR-0025), the edge checks shape
+only, and a database refusal reaches the person in 0033's words.
+
+Four rules are the function's own:
+
+- **A price is whole halalas in a JSON integer.** `price_minor` sent as text, a fraction or
+  beyond a safe integer is refused, never guessed at; its range is 0033's. Values answer as
+  whole halalas too, a unit cost and a quantity as decimal text.
+- **A cost set names its facility.** `facility_id` absent, empty or `null` is a 400, never read
+  as organisation-wide: a value is a warehouse's or a factory's (C1).
+- **The stamp is stated.** `expected_decision_id` is present: the cost decision the form read,
+  or `null` where the item never had one there. Absent or empty is a 400. A retry is 409
+  `already_recorded` on `stock_cost_decision_pkey`; a cost that moved is 409 `stale` on
+  `stock_cost_stale`.
+- **A cost card names its facility and item.** The item is the path; the facility is
+  required, and its absence is 0033's `stock_facility_required`. A page goes back from
+  `before`, a cost entry's id sent as text; the limit is 1 to 500.
+
+**Verification.**
+- Node: `supabase/functions/_shared/test/costing.test.ts`.
+- Deno: `supabase/functions/_deno/test/costing.test.ts`, against a scratch database: a cashier
+  is refused both; the accountant sets a cost, a retry and a stale stamp are 409, a waste
+  through the `stock` function is costed at the average on the card.

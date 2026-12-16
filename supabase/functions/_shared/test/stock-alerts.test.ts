@@ -16,6 +16,7 @@ import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
+import type { CostingDb } from '../costing-db.ts';
 import { stockAlerts } from '../stock-alerts.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
@@ -90,6 +91,9 @@ const lotsNotUsed = notUsed<LotsDb>('lots', {
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
 });
+const costingNotUsed = notUsed<CostingDb>('costing', {
+  stockValuation: true, stockCostHistory: true, setStockCost: true,
+});
 
 /** A stock-alerts database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<StockAlertsDb> = {}): Db & { calls: Call[] } {
@@ -123,6 +127,7 @@ function fakeDb(person: string | null, override: Partial<StockAlertsDb> = {}): D
     ...productionNotUsed,
     ...lotsNotUsed,
     ...cashPurchasesNotUsed,
+    ...costingNotUsed,
     stockMinimums: record('stockMinimums') as StockAlertsDb['stockMinimums'],
     stockMinimumHistory: record('stockMinimumHistory') as StockAlertsDb['stockMinimumHistory'],
     setStockMinimum: record('setStockMinimum') as StockAlertsDb['setStockMinimum'],

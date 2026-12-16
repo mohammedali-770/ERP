@@ -186,7 +186,9 @@ that PR.
   asked, and is built as recommended. Step 1, the database layer, is migration
   `20261216001600_costing.sql` and pgTAP 290. Costs are **pulled**: `erp.cost_stock()` costs
   every stock decision not yet costed when a costing read or a cost set runs, so
-  `erp.post_stock()` and module 14's files are untouched. Steps 2, 3 and 5 are stacked on it.
+  `erp.post_stock()` and module 14's files are untouched. Step 2, the edge, is the `costing`
+  function (the eighteenth): a price crosses as whole halalas in a JSON integer, every write
+  names its facility and states the cost it read. Steps 3 and 5 are stacked on it.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
@@ -331,7 +333,7 @@ project. Every step is the owner's. Values go in the dashboards, never in a file
   platform differences: PostgreSQL 17's `m` (MAINTAIN) privilege in owner ACLs,
   creator memberships, and roles being cluster-level.
 - Check the seed's rows exist.
-- Check the sixteen functions are listed.
+- Check the eighteen functions are listed.
 
 ---
 

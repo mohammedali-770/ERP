@@ -15,6 +15,7 @@ import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
+import type { CostingDb } from '../costing-db.ts';
 import type { CashPurchaseRow, CashPurchasesDb } from '../cash-purchases-db.ts';
 import { cashPurchases } from '../cash-purchases.ts';
 import { Refusal } from '../refusal.ts';
@@ -39,6 +40,9 @@ const ROW: CashPurchaseRow = {
 
 type Call = { method: string; actor: string; args: unknown[] };
 
+const costingNotUsed = notUsed<CostingDb>('costing', {
+  stockValuation: true, stockCostHistory: true, setStockCost: true,
+});
 const itemsNotUsed = notUsed<ItemsDb>('items', {
   listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,
   changeItemStatus: true, addItemUnit: true, retireItemUnit: true, importItems: true,
@@ -117,6 +121,7 @@ function fakeDb(person: string | null, override: Partial<CashPurchasesDb> = {}):
     signOut: async () => { throw new Error('not used'); },
     resolveSession: async () => session,
     viewer: async () => { throw new Error('not used'); },
+    ...costingNotUsed,
     ...itemsNotUsed,
     ...suppliersNotUsed,
     ...transferPricesNotUsed,
