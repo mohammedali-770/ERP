@@ -12,7 +12,7 @@ import {
   MAX_REASON, MAX_RESOLUTION, MAX_TITLE, reportBody, workBody, type JobAction,
 } from '../maintenance.ts';
 import { formatRiyadh } from '../transfer-prices.ts';
-import type { Done } from '../write.ts';
+import type { Done, PageHooks } from '../write.ts';
 import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
 import { useWrite } from './useWrite.tsx';
 
@@ -294,6 +294,9 @@ export function JobPage({ ctx, maintenanceJobId, from = 'jobs' }: { ctx: Ctx; ma
   const [job, setJob] = useState<MaintenanceJob | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [banner, setBanner] = useState<Banner>(null);
+  // How many of the page's forms have a request out or in doubt: while one does, the others
+  // are held, so a decision made on one cannot unmount another whose outcome is not settled.
+  const [held, setHeld] = useState(0);
   const seq = useRef(0);
   const back = from === 'mine' ? '#my_jobs' : '#maintenance';
 
@@ -332,6 +335,7 @@ export function JobPage({ ctx, maintenanceJobId, from = 'jobs' }: { ctx: Ctx; ma
       : { tone: 'ok', text: t(lang, 'saved') });
     void load();
   };
+  const page: PageHooks = { started: () => setBanner(null), doubt: (on) => setHeld((n) => n + (on ? 1 : -1)), held: held > 0 };
   const actions = jobActions(job, data.person.person_id, ctx.maintenance);
   const ownDone = job.state === 'done' && job.done_by === data.person.person_id && ctx.maintenance.supervises;
   return (
@@ -358,11 +362,11 @@ export function JobPage({ ctx, maintenanceJobId, from = 'jobs' }: { ctx: Ctx; ma
         {job.resolution !== null ? <><dt>{t(lang, 'mnt_resolution')}</dt><dd><bdi className="multiline">{job.resolution}</bdi></dd></> : null}
       </dl>
 
-      {actions.includes('assign') ? <AssignJob ctx={ctx} job={job} onDone={onDone} /> : null}
+      {actions.includes('assign') ? <AssignJob ctx={ctx} job={job} onDone={onDone} page={page} /> : null}
       {actions.filter((a): a is 'start' | 'done' => a === 'start' || a === 'done')
-        .map((a) => <WorkJob key={a} ctx={ctx} job={job} step={a} onDone={onDone} />)}
+        .map((a) => <WorkJob key={a} ctx={ctx} job={job} step={a} onDone={onDone} page={page} />)}
       {actions.filter((a): a is 'close' | 'reopen' | 'cancel' => a === 'close' || a === 'reopen' || a === 'cancel')
-        .map((a) => <DecideJob key={a} ctx={ctx} job={job} step={a} onDone={onDone} />)}
+        .map((a) => <DecideJob key={a} ctx={ctx} job={job} step={a} onDone={onDone} page={page} />)}
 
       <h2>{t(lang, 'history')}</h2>
       <table className="table">
@@ -398,7 +402,7 @@ export function JobPage({ ctx, maintenanceJobId, from = 'jobs' }: { ctx: Ctx; ma
  * Give a job out, or move it to another technician, priority or day (0100's
  * erp.assign_maintenance_job()). The technicians offered are 0100's list, with their open jobs.
  */
-function AssignJob({ ctx, job, onDone }: { ctx: Ctx; job: MaintenanceJob; onDone: Done }) {
+function AssignJob({ ctx, job, onDone, page }: { ctx: Ctx; job: MaintenanceJob; onDone: Done; page: PageHooks }) {
   const { api, lang, onFailure } = ctx;
   const [open, setOpen] = useState(false);
   const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
@@ -413,7 +417,7 @@ function AssignJob({ ctx, job, onDone }: { ctx: Ctx; job: MaintenanceJob; onDone
     setIds(formIds(['decision_id'] as const));
     setOpen(false);
     setReason('');
-  }, (seen) => jobHoldsDecision(seen, ids.decision_id));
+  }, (seen) => jobHoldsDecision(seen, ids.decision_id), undefined, page);
 
   useEffect(() => {
     if (!open || technicians !== null) return;
@@ -430,6 +434,8 @@ function AssignJob({ ctx, job, onDone }: { ctx: Ctx; job: MaintenanceJob; onDone
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    // Refused here or by the route, the earlier word on the page is not this attempt's answer.
+    page.started?.();
     if (technicianId === '') return setProblem(t(lang, 'mnt_choose_technician'));
     if (!isDay(dueOn.trim())) return setProblem(t(lang, 'mnt_bad_due_on'));
     setProblem(null);
@@ -442,7 +448,8 @@ function AssignJob({ ctx, job, onDone }: { ctx: Ctx; job: MaintenanceJob; onDone
   if (!open) {
     return (
       <p className="actions">
-        <button type="button" className="primary" onClick={() => { setReason(''); setOpen(true); }}>{t(lang, verb)}</button>
+        <button type="button" className="primary" disabled={page.held === true}
+          onClick={() => { setReason(''); setOpen(true); }}>{t(lang, verb)}</button>
       </p>
     );
   }
@@ -487,7 +494,9 @@ function AssignJob({ ctx, job, onDone }: { ctx: Ctx; job: MaintenanceJob; onDone
  * The technician's two steps (0100's erp.work_maintenance_job()): started, and done with what
  * was done. The technician is the token, never named.
  */
-function WorkJob({ ctx, job, step, onDone }: { ctx: Ctx; job: MaintenanceJob; step: 'start' | 'done'; onDone: Done }) {
+function WorkJob({ ctx, job, step, onDone, page }: {
+  ctx: Ctx; job: MaintenanceJob; step: 'start' | 'done'; onDone: Done; page: PageHooks;
+}) {
   const { api, lang } = ctx;
   const [open, setOpen] = useState(false);
   const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
@@ -496,7 +505,7 @@ function WorkJob({ ctx, job, step, onDone }: { ctx: Ctx; job: MaintenanceJob; st
     setIds(formIds(['decision_id'] as const));
     setOpen(false);
     setResolution('');
-  }, (seen) => jobHoldsDecision(seen, ids.decision_id));
+  }, (seen) => jobHoldsDecision(seen, ids.decision_id), undefined, page);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -513,7 +522,8 @@ function WorkJob({ ctx, job, step, onDone }: { ctx: Ctx; job: MaintenanceJob; st
   if (!open) {
     return (
       <p className="actions">
-        <button type="button" className="primary" onClick={() => { setResolution(''); setOpen(true); }}>{t(lang, `mnt_${step}`)}</button>
+        <button type="button" className="primary" disabled={page.held === true}
+          onClick={() => { setResolution(''); setOpen(true); }}>{t(lang, `mnt_${step}`)}</button>
       </p>
     );
   }
@@ -539,8 +549,8 @@ function WorkJob({ ctx, job, step, onDone }: { ctx: Ctx; job: MaintenanceJob; st
  * The supervisor's decisions on a job (0100's erp.decide_maintenance_job()): close what is
  * done, never by whoever did it; send it back with a new day and why; cancel it with why.
  */
-function DecideJob({ ctx, job, step, onDone }: {
-  ctx: Ctx; job: MaintenanceJob; step: Extract<JobAction, 'close' | 'reopen' | 'cancel'>; onDone: Done;
+function DecideJob({ ctx, job, step, onDone, page }: {
+  ctx: Ctx; job: MaintenanceJob; step: Extract<JobAction, 'close' | 'reopen' | 'cancel'>; onDone: Done; page: PageHooks;
 }) {
   const { api, lang } = ctx;
   const [open, setOpen] = useState(false);
@@ -552,10 +562,11 @@ function DecideJob({ ctx, job, step, onDone }: {
     setIds(formIds(['decision_id'] as const));
     setOpen(false);
     setReason('');
-  }, (seen) => jobHoldsDecision(seen, ids.decision_id));
+  }, (seen) => jobHoldsDecision(seen, ids.decision_id), undefined, page);
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    page.started?.();
     if (step === 'reopen' && !isDay(dueOn.trim())) return setProblem(t(lang, 'mnt_bad_due_on'));
     setProblem(null);
     const id = job.maintenance_job_id;
@@ -575,7 +586,8 @@ function DecideJob({ ctx, job, step, onDone }: {
   if (!open) {
     return (
       <p className="actions">
-        <button type="button" className={tone} onClick={() => { setReason(''); setOpen(true); }}>{t(lang, `mnt_${step}`)}</button>
+        <button type="button" className={tone} disabled={page.held === true}
+          onClick={() => { setReason(''); setOpen(true); }}>{t(lang, `mnt_${step}`)}</button>
       </p>
     );
   }

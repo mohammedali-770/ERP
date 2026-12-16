@@ -222,3 +222,11 @@ test('the shell refuses each door without its right, and the screens never name 
   // A report is sent only with the facility worked at, read once the right says it may.
   assert.match(SCREEN, /if \(!ctx\.maintenance\.reports \|\| facilityId === null\) return/);
 });
+
+test('CONTROL: a job page holds its other forms while one has a request out or in doubt', () => {
+  // Start and Mark done (or Give out and Cancel) are offered together: a decision made on one
+  // reloads the job and unmounts the other, so one in doubt must hold the rest (found in review).
+  assert.match(SCREEN, /const page: PageHooks = \{ started: \(\) => setBanner\(null\), doubt: \(on\) => setHeld\(\(n\) => n \+ \(on \? 1 : -1\)\), held: held > 0 \};/);
+  assert.equal([...SCREEN.matchAll(/jobHoldsDecision\(seen, ids\.decision_id\), undefined, page\);/g)].length, 3, 'every decision form reports to the page');
+  assert.equal([...SCREEN.matchAll(/page=\{page\}/g)].length, 3);
+});
