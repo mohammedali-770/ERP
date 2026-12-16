@@ -1,4 +1,4 @@
-# ADR-0041 — Costing and valuation: what each item's stock is worth, at its moving average
+# ADR-0042 — Costing and valuation: what each item's stock is worth, at its moving average
 
 - **Status:** Proposed. The owner decided C1 to C3 (§1) on 2026-12-16, and module 16's
   database layer was built under them the same day (step 1 addendum). C4, who reads and sets
@@ -136,7 +136,7 @@ or a watermark can be added without changing what is recorded.
 
 ## Verification
 
-pgTAP 280 (39 cases) and db:check: `stock-value-guard-triggers-exist`,
+pgTAP 290 (39 cases) and db:check: `stock-value-guard-triggers-exist`,
 `stock-values-match-their-cost-ledger` (asked of the seed and again after the probes, costed
 first), the three logs found by name, a retry probe on `set_stock_cost`, and a two-session probe:
 a cost set while a waste of its item is held open must wait and price what the waste left.
@@ -144,7 +144,7 @@ Without the stock key in the route the probe fails (checked by hand, 2026-12-16)
 
 ## Step 1 addendum (2026-12-16): the database layer
 
-Migration 0034 (`20261216001600_costing.sql`): `erp.stock_cost_decision`,
+Migration 0033 (`20261216001600_costing.sql`): `erp.stock_cost_decision`,
 `erp.stock_costing_log`, `erp.stock_cost_ledger` (all append-only) and the projection
 `erp.stock_value`; the sweep and its rules; the route and the two reads; the capability
 `inventory.costing`, hidden, the administrator's in a real database. The seed grants the

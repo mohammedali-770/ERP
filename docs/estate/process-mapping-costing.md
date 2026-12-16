@@ -3,7 +3,7 @@
 - **Requirement:** MFG-012 says warehouse and factory workflows are "optimized and migrated
   through approved process mapping rather than copied without review"
 - **Module:** Phase 4, module 16 ([consolidation plan](../program/consolidation-plan.md))
-- **Decided by:** [ADR-0041](../adr/ADR-0041-costing-and-valuation.md) (proposed), with the
+- **Decided by:** [ADR-0042](../adr/ADR-0042-costing-and-valuation.md) (proposed), with the
   owner's decisions C1 to C3 of 2026-12-16
 - **Built in:** `supabase/migrations/20261216001600_costing.sql`
 - **Status:** a mapping for review, not yet approved. As for the earlier modules,
@@ -31,7 +31,7 @@ the first day has no cost until a purchase or the accountant gives it one (C3).
 | Method | Moving average | **The same** (C1), per warehouse or factory and item |
 | What is kept | A unit cost in SAR (`numeric`) on the stock counter, re-averaged in place | **A value in whole halalas** per facility and item, and every change to it in an append-only cost ledger. The average is the value over the quantity |
 | How it learns why stock moved | A session setting read by a BEFORE trigger on the counter | **From the stock record itself**: each decision's kind and its receipt, batch or branch order. No session setting, no trigger on the stock tables |
-| When | As the counter changes | **When costs are read**: a sweep costs every decision not yet costed, in the order the decisions were made (ADR-0041 §4) |
+| When | As the counter changes | **When costs are read**: a sweep costs every decision not yet costed, in the order the decisions were made (ADR-0042 §4) |
 
 ## What stock coming in is worth
 

@@ -115,7 +115,7 @@ insert into erp.capability_decision (
    'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
    '01936f00-0000-7000-8000-000000000900', 'administrator',
    timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00'),
-  -- inventory.costing (0034): the same, for module 16.
+  -- inventory.costing (0033): the same, for module 16.
   ('01936f00-0000-7000-8000-00000000c020', 'inventory.costing', null, 'pilot',
    'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
    '01936f00-0000-7000-8000-000000000900', 'administrator',
