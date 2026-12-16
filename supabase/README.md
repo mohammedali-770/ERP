@@ -21,7 +21,7 @@ seeds/         synthetic development fixtures, listed in config.toml's
                [db.seed] sql_paths — the CLI sends seed SQL over the wire, so a
                psql meta-command like \ir is a syntax error there
 functions/     edge functions (ADR-0023, ADR-0025), one directory each, the
-               sixteen config.toml lists:
+               seventeen config.toml lists:
                  sign-in           sessions, ADR-0025
                  session           sessions, ADR-0025; also the console's
                                    viewer, erp.viewer() from 0015
@@ -41,6 +41,7 @@ functions/     edge functions (ADR-0023, ADR-0025), one directory each, the
                  production        module 13, ADR-0036
                  lots              module 14, ADR-0037
                  change-log        Phase 1 gap 16, ADR-0045
+                 cash-purchases    module 15, ADR-0041
                _shared/ is plain TypeScript, tested by `npm test`. _deno/ holds
                serve.ts, the Deno tests and db.ts, the one function file that
                imports the driver; deno.json and deno.lock pin the driver
@@ -75,7 +76,7 @@ They connect as `erp_edge`, a login role migration `20261003000100_sessions.sql`
 creates **without a password**. Nothing in this repository sets one for a real
 project; that, and deploying, are owner-approved actions (`CLAUDE.md` §4). On
 staging, the owner sets the password from `psql`, and the two function secrets in
-the dashboard; the owner's run of `Deploy to staging` deploys all sixteen functions
+the dashboard; the owner's run of `Deploy to staging` deploys all seventeen functions
 ([`supabase-deployment.md`](../docs/program/supabase-deployment.md), "Staging, as
 built", steps 5, 6 and 9).
 

@@ -18,6 +18,7 @@ import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { ChangeLogDb } from '../change-log-db.ts';
+import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import { notUsed } from './not-used.ts';
 import { session, signIn, signOut, withSession, type Session } from '../handlers.ts';
 import type { FacilitiesDb } from '../facilities-db.ts';
@@ -94,6 +95,9 @@ const lotsNotUsed = notUsed<LotsDb>('lots', {
   stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
 });
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
+const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
+  cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
+});
 
 /** A database that records what it was asked and answers what it is told to. */
 function fakeDb(answers: {
@@ -117,6 +121,7 @@ function fakeDb(answers: {
     ...productionNotUsed,
     ...lotsNotUsed,
     ...changeLogNotUsed,
+    ...cashPurchasesNotUsed,
     calls,
     async signIn(n, p) {
       calls.push(`signIn ${n} ${p}`);

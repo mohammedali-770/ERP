@@ -16,6 +16,7 @@ import type { BranchOrderReportsDb, BranchTotalRow, ItemSummaryRow } from '../br
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { ChangeLogDb } from '../change-log-db.ts';
+import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import { branchOrderReports, day } from '../branch-order-reports.ts';
 import { Malformed } from '../fields.ts';
 import { Refusal } from '../refusal.ts';
@@ -97,6 +98,10 @@ const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true })
 
 const METHODS: readonly (keyof BranchOrderReportsDb)[] = ['branchOrderItemSummary', 'branchOrderBranchTotals'];
 
+const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
+  cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
+});
+
 /** A reports database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<BranchOrderReportsDb> = {}): Db & { calls: Call[] } {
   const calls: Call[] = [];
@@ -127,6 +132,7 @@ function fakeDb(person: string | null, override: Partial<BranchOrderReportsDb> =
     ...productionNotUsed,
     ...lotsNotUsed,
     ...changeLogNotUsed,
+    ...cashPurchasesNotUsed,
     ...Object.fromEntries(METHODS.map((m) => [m, record(m)])) as unknown as BranchOrderReportsDb,
   };
 }
