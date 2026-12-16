@@ -127,7 +127,7 @@ const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
 const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
   branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, branchOrderQuickFill: true, placeBranchOrder: true, changeBranchOrder: true,
   approveBranchOrder: true, rejectBranchOrder: true, cancelBranchOrder: true, dispatchBranchOrder: true,
-  receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true,
+  receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true, addDeliveryPhoto: true, deliveryPhotos: true, deliveryPhotoContent: true,
 });
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
   branchOrderItemSummary: true, branchOrderBranchTotals: true,

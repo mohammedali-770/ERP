@@ -20,7 +20,8 @@ import type { ChangeLogDb } from '../change-log-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import type { HomeDb } from '../home-db.ts';
 import type { CostingDb } from '../costing-db.ts';
-import { branchOrders } from '../branch-orders.ts';
+import { base64Of, branchOrders, photoBytes, PHOTO_BODY_LIMIT } from '../branch-orders.ts';
+import { PHOTO_MAX_BYTES } from '../branch-orders-db.ts';
 import { Refusal } from '../refusal.ts';
 import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import type { PaymentRequestsDb } from '../payment-requests-db.ts';
@@ -127,7 +128,7 @@ const costingNotUsed = notUsed<CostingDb>('costing', {
 const METHODS: readonly (keyof BranchOrdersDb)[] = [
   'branchOrders', 'getBranchOrder', 'branchOrderCatalogue', 'branchOrderQuickFill', 'placeBranchOrder', 'changeBranchOrder', 'approveBranchOrder',
   'rejectBranchOrder', 'cancelBranchOrder', 'dispatchBranchOrder', 'receiveBranchOrder', 'reverseBranchOrderDispatch',
-  'reverseBranchOrderReceipt',
+  'reverseBranchOrderReceipt', 'addDeliveryPhoto', 'deliveryPhotos', 'deliveryPhotoContent',
 ];
 
 /** A branch-orders database that records every call, signed in as `person`. */
@@ -590,4 +591,68 @@ test('a quick fill passes its supplier, basis and day as stated, and places noth
     assert.equal((await json(answer))['field'], field, path);
     assert.equal(none.calls.length, 0, path);
   }
+});
+
+// --- delivery photos (0045, ADR-0054) ------------------------------------------------
+
+const PHOTO = '01936f00-0000-7000-8000-0000000f4501';
+const RECEIPT = '01936f00-0000-7000-8000-0000000f4502';
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+const ADD = { photo_id: PHOTO, facility_id: BRANCH, receipt_decision_id: RECEIPT, content_type: 'image/jpeg', content_base64: base64Of(JPEG) };
+
+test('CONTROL: a photo is added as the signed-in person, to the order in the path, with its bytes as sent', async () => {
+  const other = '01936f00-0000-7000-8000-000000006403';
+  const db = fakeDb(WORKER);
+  const response = await branchOrders(post(`/${ORDER}/photos`, { ...ADD, branch_order_id: other, actor_id: ADMIN, seq: 1 }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', photo_id: PHOTO });
+  assert.equal(db.calls[0]!.method, 'addDeliveryPhoto');
+  assert.equal(db.calls[0]!.actor, WORKER);
+  assert.deepEqual(db.calls[0]!.args, [{
+    photoId: PHOTO, facilityId: BRANCH, branchOrderId: ORDER, receiptDecisionId: RECEIPT, contentType: 'image/jpeg', content: JPEG,
+  }], 'no seq, no other order: 0045 numbers it and the path names the order');
+});
+
+test('a photo states where it is added from, an image type, and standard base64 of 1 byte to 1 MiB', async () => {
+  for (const [patch, field] of [
+    [{ facility_id: undefined }, 'facility_id'], [{ content_type: 'image/gif' }, 'content_type'], [{ content_type: undefined }, 'content_type'],
+    [{ content_base64: '' }, 'content_base64'], [{ content_base64: '/9j/4A' }, 'content_base64'], [{ content_base64: '/9j_4AAQ' }, 'content_base64'],
+    [{ content_base64: 1234 }, 'content_base64'], [{ receipt_decision_id: 'x' }, 'receipt_decision_id'], [{ photo_id: undefined }, 'photo_id'],
+  ] as const) {
+    const db = fakeDb(WORKER);
+    const response = await branchOrders(post(`/${ORDER}/photos`, { ...ADD, ...patch }), deps(db));
+    assert.equal(response.status, 400, JSON.stringify(patch));
+    assert.equal((await json(response))['field'], field, JSON.stringify(patch));
+    assert.deepEqual(db.calls, []);
+  }
+  assert.equal(photoBytes({ b: base64Of(new Uint8Array(PHOTO_MAX_BYTES)) }, 'b').length, PHOTO_MAX_BYTES, 'exactly 1 MiB passes');
+  assert.throws(() => photoBytes({ b: base64Of(new Uint8Array(PHOTO_MAX_BYTES + 1)) }, 'b'), 'one byte more does not');
+  assert.ok(base64Of(new Uint8Array(PHOTO_MAX_BYTES)).length + 400 < PHOTO_BODY_LIMIT, 'a whole 1 MiB photo fits in the body limit');
+});
+
+test('the photos are listed where the order is read, and one comes back whole, only for its own order', async () => {
+  const listed = fakeDb(WORKER);
+  await branchOrders(get(`/${ORDER}/photos?facility_id=${BRANCH}`), deps(listed));
+  assert.deepEqual(listed.calls.map((c) => [c.method, c.args]), [['deliveryPhotos', [BRANCH, ORDER]]]);
+  const content = { photo_id: PHOTO, branch_order_id: ORDER, content_type: 'image/jpeg' as const, content: JPEG, sha256: 'ab'.repeat(32) };
+  const one = await branchOrders(get(`/${ORDER}/photos/${PHOTO}?facility_id=${BRANCH}`),
+    deps(fakeDb(WORKER, { deliveryPhotoContent: async () => content })));
+  assert.deepEqual((await json(one))['photo'], { photo_id: PHOTO, content_type: 'image/jpeg', sha256: 'ab'.repeat(32), content_base64: base64Of(JPEG) });
+  const elsewhere = await branchOrders(get(`/01936f00-0000-7000-8000-000000006403/photos/${PHOTO}?facility_id=${BRANCH}`),
+    deps(fakeDb(WORKER, { deliveryPhotoContent: async () => content })));
+  assert.equal(elsewhere.status, 404, 'CONTROL: a photo of another order is not this order\'s');
+  assert.equal((await json(elsewhere))['constraint'], 'delivery_photo_exists');
+  const nowhere = await branchOrders(post(`/${ORDER}/photos/${PHOTO}`, ADD), deps(fakeDb(WORKER)));
+  assert.equal(nowhere.status, 404, 'a photo is never written to by its own path');
+});
+
+test('a photo retried is answered as already recorded; 0045\'s refusals reach the person by name', async () => {
+  const retry = new Refusal('23505', 'duplicate key value violates unique constraint "delivery_photo_pkey"', 'delivery_photo_pkey', null, null);
+  const again = await branchOrders(post(`/${ORDER}/photos`, ADD), deps(fakeDb(WORKER, { addDeliveryPhoto: async () => { throw retry; } })));
+  assert.equal(again.status, 409);
+  assert.equal((await json(again))['status'], 'already_recorded');
+  const three = new Refusal('23514', 'a receipt has at most three photos', 'delivery_photo_at_most_three', null, null);
+  const fourth = await branchOrders(post(`/${ORDER}/photos`, ADD), deps(fakeDb(WORKER, { addDeliveryPhoto: async () => { throw three; } })));
+  assert.equal(fourth.status, 422);
+  assert.deepEqual([(await json(fourth))['constraint']], ['delivery_photo_at_most_three']);
 });

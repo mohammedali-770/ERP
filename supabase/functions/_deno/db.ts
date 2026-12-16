@@ -37,7 +37,9 @@ import type { Notification } from '../_shared/notifications-db.ts';
 import type { StockMinimum } from '../_shared/stock-alerts-db.ts';
 import type { PurchaseOrderRow, ReturnableRow, SuggestionRow, SupplierReturnRow } from '../_shared/purchase-orders-db.ts';
 import type { OrderCutoff, ParLevel, ReplenishmentSource } from '../_shared/ordering-setup-db.ts';
-import type { BranchOrderRow, CatalogueRow, QuickFillRow } from '../_shared/branch-orders-db.ts';
+import type {
+  BranchOrderRow, CatalogueRow, DeliveryPhotoContent, DeliveryPhotoRow, QuickFillRow,
+} from '../_shared/branch-orders-db.ts';
 import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-reports-db.ts';
 import type { BatchRow, PlanIngredientRow, PlanRow, RecipeRow, RecipeVersion, RequirementRow, YieldRow } from '../_shared/production-db.ts';
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
@@ -71,6 +73,18 @@ async function run<T>(query: () => Promise<T>): Promise<T> {
 }
 
 /** The routes, over any connection or transaction. connect() is the only production caller. */
+function toHex(bytes: Uint8Array): string {
+  let out = '';
+  for (const b of bytes) out += b.toString(16).padStart(2, '0');
+  return out;
+}
+
+function fromHex(hex: string): Uint8Array {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
 export function makeDb(sql: Sql): Db {
   return {
     async signIn(employeeNumber, pin) {
@@ -550,6 +564,26 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.reverse_branch_order_receipt(
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.branchOrderId}::uuid, ${i.note}::text, ${i.overrideReason}::text,
         ${actor}::uuid, now())`;
+    }),
+    // 0045. A photo's bytes cross as hex text both ways, so no driver guesses at a bytea's shape.
+    addDeliveryPhoto: (actor, i) => run(async () => {
+      await sql`select erp.add_delivery_photo(
+        ${i.photoId}::uuid, ${i.facilityId}::uuid, ${i.branchOrderId}::uuid, ${i.receiptDecisionId}::uuid,
+        ${i.contentType}::text, decode(${toHex(i.content)}::text, 'hex'), ${actor}::uuid, now())`;
+    }),
+    deliveryPhotos: (actor, facilityId, branchOrderId) => run(async () => (await sql`
+      select photo_id, receipt_decision_id, seq, content_type, byte_size, sha256, added_by, added_at, receipt_reversed
+        from erp.delivery_photos(${actor}::uuid, ${facilityId}::uuid, ${branchOrderId}::uuid)`
+    ) as unknown as DeliveryPhotoRow[]),
+    deliveryPhotoContent: (actor, facilityId, photoId) => run(async () => {
+      const [row] = await sql`
+        select photo_id, branch_order_id, content_type, encode(content, 'hex') as content_hex, sha256
+          from erp.delivery_photo_content(${actor}::uuid, ${facilityId}::uuid, ${photoId}::uuid)`;
+      if (row === undefined) throw new UnexpectedAnswer('erp.delivery_photo_content', { status: 'no row' });
+      return {
+        photo_id: row['photo_id'], branch_order_id: row['branch_order_id'], content_type: row['content_type'],
+        sha256: row['sha256'], content: fromHex(row['content_hex'] as string),
+      } as DeliveryPhotoContent;
     }),
 
     // 0027. Values are bigints, which postgres.js answers as text: each becomes a number

@@ -339,6 +339,15 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   // 0026's, for branch orders. Not branch_order_decision_pkey, for the reason given above
   // for supplier_decision_pkey.
   branch_order_acted_at_its_branch: 'rule_bo_at_branch',
+  // 0045's, for delivery photos. Not delivery_photo_pkey, for the reason given above for
+  // supplier_decision_pkey; delivery_photo_is_fixed and _kept_90_days are the owner's, never a person's.
+  delivery_photo_receipt_stands: 'rule_photo_receipt_stands',
+  delivery_photo_of_a_problem: 'rule_photo_of_a_problem',
+  delivery_photo_is_small: 'rule_photo_is_small',
+  delivery_photo_is_an_image: 'rule_photo_is_an_image',
+  delivery_photo_at_most_three: 'rule_photo_at_most_three',
+  delivery_photo_exists: 'rule_photo_exists',
+  delivery_photo_is_named: 'rule_photo_is_named',
   branch_order_acted_at_its_supplier: 'rule_bo_at_supplier',
   branch_order_branch_required: 'rule_bo_branch_required',
   branch_order_for_a_branch: 'rule_bo_for_a_branch',

@@ -366,7 +366,7 @@ test('CONTROL: every detail page\'s sub-forms share one write lifecycle, and loc
     'ReplenishmentSources.tsx', 'OrderCutoffs.tsx', 'ParLevels.tsx', 'BranchOrders.tsx', 'Production.tsx', 'TillSales.tsx', 'CashPurchases.tsx', 'Costing.tsx', 'SupplierInvoices.tsx', 'PaymentRequests.tsx'];
   const forms: Record<string, number> = {
     'ItemDetail.tsx': 3, 'SupplierDetail.tsx': 3, 'FacilityDetail.tsx': 2, 'ItemPrices.tsx': 2, 'StockDecision.tsx': 1,
-    'StockAlerts.tsx': 2, 'ReplenishmentSources.tsx': 2, 'OrderCutoffs.tsx': 2, 'ParLevels.tsx': 2, 'BranchOrders.tsx': 8,
+    'StockAlerts.tsx': 2, 'ReplenishmentSources.tsx': 2, 'OrderCutoffs.tsx': 2, 'ParLevels.tsx': 2, 'BranchOrders.tsx': 9,
     'Production.tsx': 3, 'TillSales.tsx': 2, 'CashPurchases.tsx': 1, 'Costing.tsx': 1, 'SupplierInvoices.tsx': 1, 'PaymentRequests.tsx': 2,
   };
   for (const name of screens.filter((f) => f !== 'useWrite.tsx')) {
