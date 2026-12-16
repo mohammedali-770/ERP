@@ -7,6 +7,7 @@ import type { Ctx } from '../context.ts';
 import { formatFactor, shortId } from '../format.ts';
 import { formIds } from '../ids.ts';
 import { label, localName, t, type Lang } from '../i18n.ts';
+import { labelsOffered } from '../labels.ts';
 import { isUnanswered, unitName, writeOutcome } from '../items.ts';
 import {
   batchHoldsDecision, batchLines, expectedInPack, holdsVersion, holdsWithdrawal, INPUT_KINDS, MAX_NOTE, MAX_PRODUCTION_LINES,
@@ -16,6 +17,7 @@ import {
 import { formatQuantity, isNegative, stockMoment, WOULD_GO_NEGATIVE } from '../stock.ts';
 import { formatRiyadh, momentInput } from '../transfer-prices.ts';
 import type { Done, PageHooks } from '../write.ts';
+import { BatchLabels } from './BatchLabel.tsx';
 import { MomentFields } from './StockEntry.tsx';
 import { useFacilityStatus } from './StockList.tsx';
 import { FailureNotice, Field, InDoubt, Loading, Notice, ReasonField } from './ui.tsx';
@@ -1012,6 +1014,8 @@ export function BatchPage({ ctx, batchId }: { ctx: Ctx; batchId: string }) {
           ))}
         </tbody>
       </table>
+
+      {ctx.seesStock && labelsOffered(batch) ? <BatchLabels ctx={ctx} batch={batch} facilityId={facilityId} /> : null}
 
       {reversible ? <ReverseBatch ctx={ctx} batch={batch} facilityId={facilityId} onDone={onDone} /> : null}
 

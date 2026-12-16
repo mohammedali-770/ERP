@@ -1680,6 +1680,31 @@ export interface BatchDecision {
   readonly recorded_at: string;
 }
 
+/** One lot at a facility, as erp.stock_lots() lists it (the lots function, GET /lots). */
+export interface LotRow {
+  readonly lot_id: string;
+  /** <item code>-<yymmdd>-<n>. */
+  readonly code: string;
+  readonly item_id: string;
+  readonly item_code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  /** 'YYYY-MM-DD': the business day it began. */
+  readonly begun_on: string;
+  /** 'YYYY-MM-DD', or null where unknown. */
+  readonly expires_on: string | null;
+  /** Decimal text, in the item's base unit. */
+  readonly on_hand: string;
+  readonly expiry_state: string;
+  readonly days_left: number | null;
+  readonly warning_days: number | null;
+  /** The stock decision kind that began it, or 'opening'. */
+  readonly begun_kind: string;
+  readonly begun_decision_id: string | null;
+  readonly as_of_decision_id: string;
+}
+
 /** One batch whole (erp.get_production_batch()). */
 export interface ProductionBatch {
   readonly batch_id: string;
@@ -1880,6 +1905,8 @@ export interface Api {
   recordProductionBatch(input: RecordBatchInput): Promise<Answer<{ decision_id: string }>>;
   /** The batch reversed is named in the path. */
   reverseProductionBatch(batchId: string, input: ReverseBatchInput): Promise<Answer<{ decision_id: string }>>;
+  /** The lots of one item at a warehouse or factory, emptied ones too where `heldOnly` is false. */
+  stockLots(facilityId: string, itemId: string, heldOnly: boolean): Promise<Answer<readonly LotRow[]>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -2181,5 +2208,8 @@ export function createApi(config: ApiConfig): Api {
     withdrawRecipe: (id, input) => call('POST', `/production/recipes/${encodeURIComponent(id)}/withdraw`, input, decision),
     recordProductionBatch: (input) => call('POST', '/production/batches', input, decision),
     reverseProductionBatch: (id, input) => call('POST', `/production/batches/${encodeURIComponent(id)}/reverse`, input, decision),
+    stockLots: (facilityId, itemId, heldOnly) =>
+      call('GET', `/lots${query({ facility_id: facilityId, item_id: itemId, held: heldOnly ? 'true' : 'false' })}`, undefined,
+        (b) => b['lots'] as LotRow[]),
   };
 }
