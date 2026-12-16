@@ -213,3 +213,14 @@ One menu entry, **Stock value**, under Finance: 0033's right with read on items 
 
 **Verification.** `apps/console/test/costing.test.ts`, and `write.test.ts` holds the form to the
 shared write lifecycle.
+
+## Addendum — step 5, the staff testing pack (2026-12-16)
+
+[`docs/lab/uat/costing.md`](../lab/uat/costing.md), with an Arabic copy, is run by the
+accountant with the warehouse manager. It evidences INV-P11 on what a session can show: a
+first cost set per pack and what is held revalued, stock going out at the average, a purchase
+at its order's price before VAT, a cost set meanwhile refused as stale, a lost answer retried,
+and the page never offered to a manager. A batch, a returned shortage and a reversal are left
+to pgTAP 290. Every figure in it was run in a browser before it was written. It asks the owner
+five questions: who reads and sets (C4), before VAT, revaluing on a set, valuing module 15's
+cash buys at what was paid, and the menu's name.
