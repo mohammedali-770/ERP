@@ -197,6 +197,15 @@ export const NAVIGATION: readonly NavGroup[] = [
     items: [{ id: 'production', labelKey: 'production', capability: 'factory.production', action: 'read', alsoReads: ['inventory.items'] }],
   },
   {
+    labelKey: 'nav_maintenance',
+    items: [
+      // 0100 (ADR-0110): jobs are read where they were reported, or organisation-wide; a
+      // technician's own jobs are their own right, read with no facility.
+      { id: 'maintenance', labelKey: 'maintenance_jobs', capability: 'maintenance.jobs', action: 'read' },
+      { id: 'my_jobs', labelKey: 'my_jobs', capability: 'maintenance.work', action: 'read' },
+    ],
+  },
+  {
     labelKey: 'nav_sales',
     // 0031: read organisation-wide by the accountant and the general manager, written by the
     // accountant (ADR-0039 S8). Its reads ask for nothing besides; a product's mappings ask

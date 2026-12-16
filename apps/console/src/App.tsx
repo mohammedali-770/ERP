@@ -47,6 +47,8 @@ import { tillSalesRights } from './till-sales.ts';
 import { supplierInvoiceRights } from './supplier-invoices.ts';
 import { InvoiceNew, InvoicePage, InvoicesList } from './screens/SupplierInvoices.tsx';
 import { paymentRequestRights } from './payment-requests.ts';
+import { maintenanceRights } from './maintenance.ts';
+import { JobNew, JobPage, JobsList, MyJobs } from './screens/Maintenance.tsx';
 import { ChangeNew, ChangePage, ChangesList } from './screens/PaymentChanges.tsx';
 import { RequestNew, RequestPage, RequestsList } from './screens/PaymentRequests.tsx';
 import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
@@ -106,6 +108,10 @@ const CASH = {
 };
 const SUPPLIER_INVOICES: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'supplier_invoices')!;
 const PAYMENT_REQUESTS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'payment_requests')!;
+const MAINTENANCE = {
+  jobs: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'maintenance')!,
+  work: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'my_jobs')!,
+};
 const CHANGE_LOG: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'change_log')!;
 
 function storage(kind: 'sessionStorage' | 'localStorage'): StorageLike | null {
@@ -466,6 +472,8 @@ export function App() {
     // Organisation-wide only: every 0050 route asks its rights with no facility (ADR-0060 F4).
     supplierInvoices: supplierInvoiceRights(facilityId, viewer, SUPPLIER_INVOICES, itemIsVisible),
     paymentRequests: paymentRequestRights(facilityId, viewer, PAYMENT_REQUESTS, itemIsVisible),
+    // A problem is reported AT a facility; given out, closed and worked organisation-wide too (0100).
+    maintenance: maintenanceRights(facilityId, viewer, MAINTENANCE, itemIsVisible),
     navigate: (r, notice) => {
       setArrival(notice === undefined ? null : { hash: formatRoute(r), text: notice });
       // A form's own way out after a save asks nothing; only a real change of hash uses the pass.
@@ -784,6 +792,21 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'payment_changes': return <ChangesList ctx={ctx} />;
       case 'payment_change_new': return <ChangeNew ctx={ctx} supplierInvoiceId={route.supplierInvoiceId} />;
       case 'payment_change': return <ChangePage ctx={ctx} paymentChangeId={route.paymentChangeId} />;
+    }
+  }
+  if (navIdOf(route) === 'maintenance') {
+    if (!ctx.maintenance.holdsJobs) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'maintenance_jobs': return <JobsList ctx={ctx} />;
+      case 'maintenance_job_new': return <JobNew ctx={ctx} />;
+      case 'maintenance_job': return <JobPage ctx={ctx} maintenanceJobId={route.maintenanceJobId} />;
+    }
+  }
+  if (navIdOf(route) === 'my_jobs') {
+    if (!ctx.maintenance.holdsWork) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'my_jobs': return <MyJobs ctx={ctx} />;
+      case 'my_job': return <JobPage ctx={ctx} maintenanceJobId={route.maintenanceJobId} from="mine" />;
     }
   }
   if (navIdOf(route) === 'cash_purchases') {

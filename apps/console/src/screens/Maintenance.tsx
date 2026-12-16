@@ -1,0 +1,608 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import type { Failure, MaintenanceJob, MaintenanceJobRow, MaintenanceTechnician, ReportMaintenanceJobInput } from '../api.ts';
+import { isDay } from '../branch-order-reports.ts';
+import { dayIn } from '../cash-purchases.ts';
+import type { Ctx } from '../context.ts';
+import { shortId } from '../format.ts';
+import { formIds } from '../ids.ts';
+import { label, localName, t, type Lang } from '../i18n.ts';
+import { isUnanswered, writeOutcome } from '../items.ts';
+import {
+  assignBody, decideJobBody, JOB_CATEGORIES, JOB_PAGE, JOB_PRIORITIES, JOB_STATES, jobActions, jobHoldsDecision, MAX_DESCRIPTION,
+  MAX_REASON, MAX_RESOLUTION, MAX_TITLE, reportBody, workBody, type JobAction,
+} from '../maintenance.ts';
+import { formatRiyadh } from '../transfer-prices.ts';
+import type { Done } from '../write.ts';
+import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
+import { useWrite } from './useWrite.tsx';
+
+type Banner = { tone: 'ok' | 'info'; text: string } | null;
+/** Which door a job page was opened from: its back link returns there. */
+type From = 'jobs' | 'mine';
+
+/** Who decided something: the person's own name, or a short id for anyone else (as on every history). */
+function personLabel(ctx: Ctx, id: string): string {
+  const { lang, data } = ctx;
+  return id === data.person.person_id
+    ? (localName(lang, { name_en: data.person.full_name_en, name_ar: data.person.full_name_ar }) || shortId(id))
+    : shortId(id);
+}
+
+function facilityName(lang: Lang, r: { facility_code: string; facility_name_en: string; facility_name_ar: string }): string {
+  return `${r.facility_code} — ${localName(lang, { name_en: r.facility_name_en, name_ar: r.facility_name_ar })}`;
+}
+
+function technicianName(lang: Lang, r: { technician_name_en: string | null; technician_name_ar: string | null }): string {
+  return localName(lang, { name_en: r.technician_name_en, name_ar: r.technician_name_ar });
+}
+
+function StateText({ lang, state }: { lang: Lang; state: string }) {
+  const text = label(lang, `mnt_state_${state}`);
+  return state === 'reported' || state === 'done' ? <strong>{text}</strong> : state === 'cancelled' ? <em>{text}</em> : <>{text}</>;
+}
+
+// --- the lists -----------------------------------------------------------------
+
+/**
+ * Jobs, newest first: every job where the person works, or organisation-wide (0100's
+ * erp.maintenance_jobs()), or only the jobs given to the person (erp.my_maintenance_jobs()).
+ */
+function JobTable({ ctx, mine }: { ctx: Ctx; mine: boolean }) {
+  const { api, lang, onFailure } = ctx;
+  const facilityId = ctx.facilityId;
+  const [state, setState] = useState('');
+  const [rows, setRows] = useState<readonly MaintenanceJobRow[] | null>(null);
+  const [next, setNext] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // Only the newest load may draw, as on the other lists.
+  const seq = useRef(0);
+
+  const ask = useCallback((before: string | null) => {
+    const q = { state: state === '' ? null : state, before, limit: JOB_PAGE };
+    return mine ? api.myMaintenanceJobs(q) : api.maintenanceJobs({ ...q, facilityId });
+  }, [api, facilityId, mine, state]);
+
+  useEffect(() => {
+    const now = ++seq.current;
+    setRows(null);
+    setNext(null);
+    setFailure(null);
+    setLoadingMore(false);
+    void ask(null).then((answer) => {
+      if (now !== seq.current) return;
+      if (answer.ok) {
+        setRows(answer.value.jobs);
+        setNext(answer.value.next_before);
+      } else if (!onFailure(answer)) {
+        setFailure(answer);
+      }
+    });
+    return () => {
+      seq.current++;
+    };
+  }, [ask, onFailure]);
+
+  async function older() {
+    if (next === null) return;
+    const now = seq.current;
+    setLoadingMore(true);
+    const answer = await ask(next);
+    if (now !== seq.current) return;
+    setLoadingMore(false);
+    if (answer.ok) {
+      setRows((current) => [...(current ?? []), ...answer.value.jobs]);
+      setNext(answer.value.next_before);
+    } else if (!onFailure(answer)) {
+      setFailure(answer);
+    }
+  }
+
+  const base = mine ? '#my_jobs' : '#maintenance';
+  return (
+    <>
+      <div className="filters">
+        <Field label={t(lang, 'mnt_state')}>
+          <select value={state} onChange={(e) => setState(e.target.value)}>
+            <option value="">{t(lang, 'mnt_state_all')}</option>
+            {JOB_STATES.map((s) => <option key={s} value={s}>{label(lang, `mnt_state_${s}`)}</option>)}
+          </select>
+        </Field>
+      </div>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {rows === null ? (failure ? null : <Loading lang={lang} />) : rows.length === 0 ? <p className="muted">{t(lang, 'mnt_none')}</p> : (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t(lang, 'mnt_no')}</th><th>{t(lang, 'mnt_title')}</th><th>{t(lang, 'facility')}</th>
+              <th>{t(lang, 'mnt_priority')}</th><th>{t(lang, 'mnt_state')}</th><th>{t(lang, 'mnt_technician')}</th><th>{t(lang, 'mnt_due_on')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.maintenance_job_id} className={r.state === 'cancelled' || r.state === 'closed' ? 'retired' : undefined}>
+                <td><a href={`${base}/${r.maintenance_job_id}`} dir="ltr">{r.job_no}</a></td>
+                <td><bdi>{r.title}</bdi><div className="muted">{label(lang, `mnt_category_${r.category}`)}</div></td>
+                <td><bdi>{facilityName(lang, r)}</bdi></td>
+                <td>{label(lang, `mnt_priority_${r.priority}`)}</td>
+                <td><StateText lang={lang} state={r.state} /></td>
+                <td>{r.technician_id === null ? null : <bdi>{technicianName(lang, r)}</bdi>}</td>
+                <td>
+                  {r.due_on === null ? null : <bdi dir="ltr">{r.due_on}</bdi>}
+                  {r.overdue ? <div><strong>{t(lang, 'mnt_overdue')}</strong></div> : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {next !== null ? (
+        <button type="button" onClick={() => void older()} disabled={loadingMore}>{loadingMore ? t(lang, 'loading') : t(lang, 'older')}</button>
+      ) : null}
+    </>
+  );
+}
+
+/** "Maintenance jobs": every job where the person works, or organisation-wide. */
+export function JobsList({ ctx }: { ctx: Ctx }) {
+  const { lang } = ctx;
+  return (
+    <section>
+      <header className="page-header">
+        <h1>{t(lang, 'maintenance_jobs')}</h1>
+        <span className="actions">
+          {ctx.maintenance.reports ? <a className="button primary" href="#maintenance/new">{t(lang, 'mnt_report')}</a> : null}
+        </span>
+      </header>
+      <p className="muted">{t(lang, 'mnt_hint')}</p>
+      {!ctx.maintenance.reports && ctx.facilityId === null && ctx.maintenance.holdsJobs
+        ? <Notice tone="info" text={t(lang, 'mnt_report_at_facility')} /> : null}
+      <JobTable ctx={ctx} mine={false} />
+    </section>
+  );
+}
+
+/** "My jobs": only the jobs given to the person signed in. */
+export function MyJobs({ ctx }: { ctx: Ctx }) {
+  const { lang } = ctx;
+  return (
+    <section>
+      <header className="page-header"><h1>{t(lang, 'my_jobs')}</h1></header>
+      <p className="muted">{t(lang, 'mnt_mine_hint')}</p>
+      <JobTable ctx={ctx} mine />
+    </section>
+  );
+}
+
+// --- reporting one ---------------------------------------------------------------
+
+/**
+ * A problem reported (0100's erp.report_maintenance_job()), AT the facility worked at: what is
+ * wrong, its kind and how urgent it is. Who works on it is the supervisor's to say.
+ */
+export function JobNew({ ctx }: { ctx: Ctx }) {
+  const { api, lang, onFailure } = ctx;
+  const [ids, setIds] = useState(() => formIds(['decision_id', 'maintenance_job_id'] as const));
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [category, setCategory] = useState<string>(JOB_CATEGORIES[0]);
+  const [priority, setPriority] = useState<string>('normal');
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [inDoubt, setInDoubt] = useState(false);
+  // The report as first sent: Retry resends exactly this, never the fields as they are now.
+  const sent = useRef<ReportMaintenanceJobInput | null>(null);
+  // One request at a time: two quick Enters sent the same id twice (found in review, on stock).
+  const out = useRef(false);
+  // Anything typed is work: every way out of the page asks first (leave.ts).
+  const { setLeaveGuard } = ctx;
+  useEffect(() => {
+    setLeaveGuard(() => title.trim() !== '' || description.trim() !== '');
+    return () => setLeaveGuard(null);
+  }, [setLeaveGuard, title, description]);
+
+  const facilityId = ctx.facilityId;
+  if (!ctx.maintenance.reports || facilityId === null) return <Notice tone="info" text={t(lang, 'mnt_report_at_facility')} />;
+
+  async function send(body: ReportMaintenanceJobInput) {
+    sent.current = body;
+    if (out.current) return;
+    out.current = true;
+    setBusy(true);
+    setFailure(null);
+    const answer = await api.reportMaintenanceJob(body);
+    out.current = false;
+    setBusy(false);
+    const outcome = writeOutcome(answer);
+    if (outcome === 'saved' || outcome === 'already') {
+      setLeaveGuard(null);
+      ctx.navigate({ screen: 'maintenance_job', maintenanceJobId: body.maintenance_job_id },
+        outcome === 'already' ? t(lang, 'decision_already_recorded') : t(lang, 'saved'));
+      return;
+    }
+    if (isUnanswered(answer)) setInDoubt(true);
+    else if (!answer.ok && !onFailure(answer)) setFailure(answer);
+  }
+
+  /** Is the job there? Then the lost attempt reported it. If not, nothing was reported yet: new ids. */
+  async function startOver() {
+    setBusy(true);
+    const found = await api.getMaintenanceJob(ids.maintenance_job_id);
+    setBusy(false);
+    if (found.ok) {
+      setLeaveGuard(null);
+      ctx.navigate({ screen: 'maintenance_job', maintenanceJobId: ids.maintenance_job_id }, t(lang, 'decision_already_recorded'));
+    } else if (found.status === 'not_found') {
+      setIds(formIds(['decision_id', 'maintenance_job_id'] as const));
+      sent.current = null;
+      setInDoubt(false);
+      setFailure(null);
+    } else if (!onFailure(found)) {
+      setFailure(found);
+    }
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (facilityId === null) return;
+    const body = reportBody(ids, facilityId, { title, description, category, priority });
+    void send(body);
+  }
+
+  return (
+    <section>
+      <a href="#maintenance">{t(lang, 'back')}</a>
+      <h1>{t(lang, 'mnt_report')}</h1>
+      <p className="muted">{t(lang, 'mnt_report_hint')}</p>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {inDoubt && sent.current !== null
+        ? <InDoubt lang={lang} busy={busy} onRetry={() => void send(sent.current!)} onStartOver={() => void startOver()} /> : null}
+      <form className="form" onSubmit={submit}>
+        {/* Locked while a request is out, not only once it is in doubt: what Retry resends is what was on screen. */}
+        <fieldset className="plain" disabled={inDoubt || busy}>
+          <Field label={t(lang, 'mnt_title')}>
+            <input type="text" required maxLength={MAX_TITLE} value={title} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+          <Field label={t(lang, 'mnt_description')} hint={t(lang, 'mnt_description_hint')}>
+            <textarea required maxLength={MAX_DESCRIPTION} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
+          </Field>
+          <Field label={t(lang, 'mnt_category')}>
+            <select value={category} onChange={(e) => setCategory(e.target.value)}>
+              {JOB_CATEGORIES.map((c) => <option key={c} value={c}>{label(lang, `mnt_category_${c}`)}</option>)}
+            </select>
+          </Field>
+          <Field label={t(lang, 'mnt_priority')}>
+            <select value={priority} onChange={(e) => setPriority(e.target.value)}>
+              {JOB_PRIORITIES.map((p) => <option key={p} value={p}>{label(lang, `mnt_priority_${p}`)}</option>)}
+            </select>
+          </Field>
+          <button type="submit" className="primary" disabled={busy}>{busy ? t(lang, 'saving') : t(lang, 'mnt_report')}</button>
+        </fieldset>
+      </form>
+    </section>
+  );
+}
+
+// --- one job -----------------------------------------------------------------------
+
+/**
+ * One job whole (0100's erp.get_maintenance_job()): what was reported, where, who it is given
+ * to and by when, what was done, and every decision about it. What is offered is jobActions'.
+ */
+export function JobPage({ ctx, maintenanceJobId, from = 'jobs' }: { ctx: Ctx; maintenanceJobId: string; from?: From }) {
+  const { api, lang, data, onFailure } = ctx;
+  const [job, setJob] = useState<MaintenanceJob | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [banner, setBanner] = useState<Banner>(null);
+  const seq = useRef(0);
+  const back = from === 'mine' ? '#my_jobs' : '#maintenance';
+
+  const load = useCallback(async () => {
+    const now = ++seq.current;
+    const answer = await api.getMaintenanceJob(maintenanceJobId);
+    if (now !== seq.current) return;
+    if (answer.ok) {
+      setJob(answer.value);
+      setFailure(null);
+    } else if (!onFailure(answer)) {
+      setFailure(answer);
+    }
+  }, [api, onFailure, maintenanceJobId]);
+
+  useEffect(() => {
+    setJob(null);
+    setBanner(null);
+    void load();
+    return () => {
+      seq.current++;
+    };
+  }, [load]);
+
+  if (job === null) {
+    return (
+      <section>
+        <a href={back}>{t(lang, 'back')}</a>
+        {failure ? <FailureNotice lang={lang} failure={failure} /> : <Loading lang={lang} />}
+      </section>
+    );
+  }
+
+  const onDone: Done = (outcome) => {
+    setBanner(outcome === 'checked' ? null : outcome === 'already' ? { tone: 'info', text: t(lang, 'decision_already_recorded') }
+      : { tone: 'ok', text: t(lang, 'saved') });
+    void load();
+  };
+  const actions = jobActions(job, data.person.person_id, ctx.maintenance);
+  const ownDone = job.state === 'done' && job.done_by === data.person.person_id && ctx.maintenance.supervises;
+  return (
+    <section>
+      <a href={back}>{t(lang, 'back')}</a>
+      <header className="page-header">
+        <h1><bdi dir="ltr">{job.job_no}</bdi> · <bdi>{job.title}</bdi> · <StateText lang={lang} state={job.state} /></h1>
+      </header>
+      {banner ? <Notice tone={banner.tone} text={banner.text} /> : null}
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {job.overdue ? <Notice tone="error" text={t(lang, 'mnt_overdue_hint', { day: job.due_on ?? '' })} /> : null}
+      {ownDone ? <Notice tone="info" text={t(lang, 'mnt_own_done')} /> : null}
+      <dl className="facts">
+        <dt>{t(lang, 'facility')}</dt><dd><bdi>{facilityName(lang, job)}</bdi></dd>
+        <dt>{t(lang, 'mnt_category')}</dt><dd>{label(lang, `mnt_category_${job.category}`)}</dd>
+        <dt>{t(lang, 'mnt_priority')}</dt><dd>{label(lang, `mnt_priority_${job.priority}`)}</dd>
+        <dt>{t(lang, 'mnt_description')}</dt><dd><bdi className="multiline">{job.description}</bdi></dd>
+        <dt>{t(lang, 'mnt_reported')}</dt>
+        <dd>
+          {formatRiyadh(lang, job.reported_at)} · <bdi>{localName(lang, { name_en: job.reported_by_name_en, name_ar: job.reported_by_name_ar })}</bdi>
+        </dd>
+        {job.technician_id !== null ? <><dt>{t(lang, 'mnt_technician')}</dt><dd><bdi>{technicianName(lang, job)}</bdi></dd></> : null}
+        {job.due_on !== null ? <><dt>{t(lang, 'mnt_due_on')}</dt><dd><bdi dir="ltr">{job.due_on}</bdi></dd></> : null}
+        {job.resolution !== null ? <><dt>{t(lang, 'mnt_resolution')}</dt><dd><bdi className="multiline">{job.resolution}</bdi></dd></> : null}
+      </dl>
+
+      {actions.includes('assign') ? <AssignJob ctx={ctx} job={job} onDone={onDone} /> : null}
+      {actions.filter((a): a is 'start' | 'done' => a === 'start' || a === 'done')
+        .map((a) => <WorkJob key={a} ctx={ctx} job={job} step={a} onDone={onDone} />)}
+      {actions.filter((a): a is 'close' | 'reopen' | 'cancel' => a === 'close' || a === 'reopen' || a === 'cancel')
+        .map((a) => <DecideJob key={a} ctx={ctx} job={job} step={a} onDone={onDone} />)}
+
+      <h2>{t(lang, 'history')}</h2>
+      <table className="table">
+        <thead>
+          <tr><th>{t(lang, 'decided_at')}</th><th>{t(lang, 'mnt_decision')}</th><th>{t(lang, 'reason')}</th><th>{t(lang, 'decided_by')}</th></tr>
+        </thead>
+        <tbody>
+          {job.history.map((h) => (
+            <tr key={h.decision_id}>
+              <td>{formatRiyadh(lang, h.decided_at)}</td>
+              <td>
+                {label(lang, `mnt_kind_${h.kind}`)}
+                {h.technician_id !== null && h.kind === 'job_assigned' ? (
+                  <div className="muted">
+                    <span dir="ltr" title={h.technician_id}>{personLabel(ctx, h.technician_id)}</span>
+                    {h.due_on !== null ? <> · <bdi dir="ltr">{h.due_on}</bdi></> : null}
+                    {h.priority !== null ? <> · {label(lang, `mnt_priority_${h.priority}`)}</> : null}
+                  </div>
+                ) : h.due_on !== null ? <div className="muted"><bdi dir="ltr">{h.due_on}</bdi></div> : null}
+                {h.resolution !== null ? <div className="muted"><bdi>{h.resolution}</bdi></div> : null}
+              </td>
+              <td>{h.reason === null ? null : <bdi>{h.reason}</bdi>}</td>
+              <td dir="ltr" title={h.actor_id}>{personLabel(ctx, h.actor_id)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+/**
+ * Give a job out, or move it to another technician, priority or day (0100's
+ * erp.assign_maintenance_job()). The technicians offered are 0100's list, with their open jobs.
+ */
+function AssignJob({ ctx, job, onDone }: { ctx: Ctx; job: MaintenanceJob; onDone: Done }) {
+  const { api, lang, onFailure } = ctx;
+  const [open, setOpen] = useState(false);
+  const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
+  const [technicians, setTechnicians] = useState<readonly MaintenanceTechnician[] | null>(null);
+  const [listFailure, setListFailure] = useState<Failure | null>(null);
+  const [technicianId, setTechnicianId] = useState(job.technician_id ?? '');
+  const [priority, setPriority] = useState(job.priority);
+  const [dueOn, setDueOn] = useState(job.due_on ?? dayIn(new Date()));
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const w = useWrite(ctx, () => ctx.api.getMaintenanceJob(job.maintenance_job_id), onDone, () => {
+    setIds(formIds(['decision_id'] as const));
+    setOpen(false);
+    setReason('');
+  }, (seen) => jobHoldsDecision(seen, ids.decision_id));
+
+  useEffect(() => {
+    if (!open || technicians !== null) return;
+    let live = true;
+    void api.maintenanceTechnicians().then((answer) => {
+      if (!live) return;
+      if (answer.ok) setTechnicians(answer.value);
+      else if (!onFailure(answer)) setListFailure(answer);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, onFailure, open, technicians]);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (technicianId === '') return setProblem(t(lang, 'mnt_choose_technician'));
+    if (!isDay(dueOn.trim())) return setProblem(t(lang, 'mnt_bad_due_on'));
+    setProblem(null);
+    const id = job.maintenance_job_id;
+    const body = assignBody(ids, { technicianId, priority, dueOn, reason });
+    void w.run(() => api.assignMaintenanceJob(id, body));
+  }
+
+  const verb = job.technician_id === null ? 'mnt_assign' : 'mnt_reassign';
+  if (!open) {
+    return (
+      <p className="actions">
+        <button type="button" className="primary" onClick={() => { setReason(''); setOpen(true); }}>{t(lang, verb)}</button>
+      </p>
+    );
+  }
+  return (
+    <form className="inline-form compact" onSubmit={submit}>
+      <p className="muted">{t(lang, 'mnt_assign_hint')}</p>
+      {problem ? <Notice tone="error" text={problem} /> : null}
+      {listFailure ? <FailureNotice lang={lang} failure={listFailure} /> : null}
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        <Field label={t(lang, 'mnt_technician')}>
+          <select required value={technicianId} onChange={(e) => setTechnicianId(e.target.value)}>
+            <option value="">{technicians === null ? t(lang, 'loading') : t(lang, 'mnt_choose_technician')}</option>
+            {(technicians ?? []).map((p) => (
+              <option key={p.person_id} value={p.person_id}>
+                {p.employee_number} — {localName(lang, { name_en: p.full_name_en, name_ar: p.full_name_ar })}
+                {' '}({t(lang, 'mnt_open_jobs', { count: p.open_jobs })})
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t(lang, 'mnt_priority')}>
+          <select value={priority} onChange={(e) => setPriority(e.target.value)}>
+            {JOB_PRIORITIES.map((p) => <option key={p} value={p}>{label(lang, `mnt_priority_${p}`)}</option>)}
+          </select>
+        </Field>
+        <Field label={t(lang, 'mnt_due_on')}>
+          <input type="date" dir="ltr" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
+        </Field>
+        <Field label={t(lang, 'reason')} hint={t(lang, 'mnt_reason_optional')}>
+          <input type="text" maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <button type="submit" className="primary" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, verb)}</button>
+        <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
+  );
+}
+
+/**
+ * The technician's two steps (0100's erp.work_maintenance_job()): started, and done with what
+ * was done. The technician is the token, never named.
+ */
+function WorkJob({ ctx, job, step, onDone }: { ctx: Ctx; job: MaintenanceJob; step: 'start' | 'done'; onDone: Done }) {
+  const { api, lang } = ctx;
+  const [open, setOpen] = useState(false);
+  const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
+  const [resolution, setResolution] = useState('');
+  const w = useWrite(ctx, () => ctx.api.getMaintenanceJob(job.maintenance_job_id), onDone, () => {
+    setIds(formIds(['decision_id'] as const));
+    setOpen(false);
+    setResolution('');
+  }, (seen) => jobHoldsDecision(seen, ids.decision_id));
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const id = job.maintenance_job_id;
+    if (step === 'start') {
+      const body = workBody(ids, 'start', '');
+      void w.run(() => api.startMaintenanceJob(id, body));
+    } else {
+      const body = workBody(ids, 'done', resolution);
+      void w.run(() => api.doneMaintenanceJob(id, body));
+    }
+  }
+
+  if (!open) {
+    return (
+      <p className="actions">
+        <button type="button" className="primary" onClick={() => { setResolution(''); setOpen(true); }}>{t(lang, `mnt_${step}`)}</button>
+      </p>
+    );
+  }
+  return (
+    <form className="inline-form compact" onSubmit={submit}>
+      <p className="muted">{t(lang, `mnt_${step}_hint`)}</p>
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        {step === 'done' ? (
+          <Field label={t(lang, 'mnt_resolution')}>
+            <textarea required maxLength={MAX_RESOLUTION} rows={3} value={resolution} onChange={(e) => setResolution(e.target.value)} />
+          </Field>
+        ) : null}
+        <button type="submit" className="primary" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, `mnt_${step}`)}</button>
+        <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
+  );
+}
+
+/**
+ * The supervisor's decisions on a job (0100's erp.decide_maintenance_job()): close what is
+ * done, never by whoever did it; send it back with a new day and why; cancel it with why.
+ */
+function DecideJob({ ctx, job, step, onDone }: {
+  ctx: Ctx; job: MaintenanceJob; step: Extract<JobAction, 'close' | 'reopen' | 'cancel'>; onDone: Done;
+}) {
+  const { api, lang } = ctx;
+  const [open, setOpen] = useState(false);
+  const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
+  const [dueOn, setDueOn] = useState(() => dayIn(new Date()));
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const w = useWrite(ctx, () => ctx.api.getMaintenanceJob(job.maintenance_job_id), onDone, () => {
+    setIds(formIds(['decision_id'] as const));
+    setOpen(false);
+    setReason('');
+  }, (seen) => jobHoldsDecision(seen, ids.decision_id));
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (step === 'reopen' && !isDay(dueOn.trim())) return setProblem(t(lang, 'mnt_bad_due_on'));
+    setProblem(null);
+    const id = job.maintenance_job_id;
+    if (step === 'close') {
+      const body = decideJobBody(ids, 'close', { dueOn, reason });
+      void w.run(() => api.closeMaintenanceJob(id, body));
+    } else if (step === 'reopen') {
+      const body = decideJobBody(ids, 'reopen', { dueOn, reason });
+      void w.run(() => api.reopenMaintenanceJob(id, body));
+    } else {
+      const body = decideJobBody(ids, 'cancel', { dueOn, reason });
+      void w.run(() => api.cancelMaintenanceJob(id, body));
+    }
+  }
+
+  const tone = step === 'close' ? 'primary' : 'danger';
+  if (!open) {
+    return (
+      <p className="actions">
+        <button type="button" className={tone} onClick={() => { setReason(''); setOpen(true); }}>{t(lang, `mnt_${step}`)}</button>
+      </p>
+    );
+  }
+  return (
+    <form className="inline-form compact" onSubmit={submit}>
+      <p className="muted">{t(lang, `mnt_${step}_hint`)}</p>
+      {problem ? <Notice tone="error" text={problem} /> : null}
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        {step === 'reopen' ? (
+          <Field label={t(lang, 'mnt_due_on')}>
+            <input type="date" dir="ltr" required value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
+          </Field>
+        ) : null}
+        {step === 'close' ? (
+          <Field label={t(lang, 'reason')} hint={t(lang, 'mnt_reason_optional')}>
+            <input type="text" maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </Field>
+        ) : (
+          <Field label={t(lang, 'reason')}>
+            <input type="text" required maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </Field>
+        )}
+        <button type="submit" className={tone} disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, `mnt_${step}`)}</button>
+        <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
+  );
+}

@@ -2955,6 +2955,105 @@ export interface PaymentRequestQuery {
   readonly limit: number;
 }
 
+// --- maintenance (Wave 8, 0100, ADR-0110) -------------------------------------------------------
+
+/** One job as erp.maintenance_jobs() and erp.my_maintenance_jobs() list it, newest first. */
+export interface MaintenanceJobRow {
+  readonly maintenance_job_id: string;
+  /** Decimal text: the job's number, and the page cursor. */
+  readonly job_no: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly facility_name_en: string;
+  readonly facility_name_ar: string;
+  readonly title: string;
+  readonly category: string;
+  readonly priority: string;
+  readonly state: string;
+  readonly technician_id: string | null;
+  readonly technician_name_en: string | null;
+  readonly technician_name_ar: string | null;
+  /** 'YYYY-MM-DD', once given to a technician. */
+  readonly due_on: string | null;
+  readonly overdue: boolean;
+  readonly reported_by: string;
+  readonly reported_at: string;
+}
+
+export interface MaintenanceJobDecision {
+  readonly decision_id: string;
+  readonly kind: string;
+  readonly state: string;
+  readonly priority: string | null;
+  readonly technician_id: string | null;
+  readonly due_on: string | null;
+  readonly resolution: string | null;
+  readonly reason: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+}
+
+/** One job whole (erp.get_maintenance_job()). */
+export interface MaintenanceJob extends MaintenanceJobRow {
+  readonly description: string;
+  readonly done_by: string | null;
+  readonly resolution: string | null;
+  readonly reported_by_name_en: string;
+  readonly reported_by_name_ar: string;
+  readonly as_of_decision_id: string;
+  readonly history: readonly MaintenanceJobDecision[];
+}
+
+/** Someone a job may be given to, with how many jobs they have open (decimal text). */
+export interface MaintenanceTechnician {
+  readonly person_id: string;
+  readonly employee_number: string;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
+  readonly open_jobs: string;
+}
+
+export interface MaintenanceJobQuery {
+  /** The facility read at, or null for organisation-wide. */
+  readonly facilityId: string | null;
+  readonly state: string | null;
+  readonly before: string | null;
+  readonly limit: number;
+}
+
+/** A problem reported: always at a facility; both ids minted by the console. */
+export interface ReportMaintenanceJobInput {
+  readonly decision_id: string;
+  readonly maintenance_job_id: string;
+  readonly facility_id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly category: string;
+  readonly priority: string;
+}
+
+/** A job given out: the job is the path; a reason stated, null for none. */
+export interface AssignMaintenanceJobInput {
+  readonly decision_id: string;
+  readonly technician_id: string;
+  readonly priority: string;
+  readonly due_on: string;
+  readonly reason: string | null;
+}
+
+/** Started or done: only done says what was done. */
+export interface WorkMaintenanceJobInput {
+  readonly decision_id: string;
+  readonly resolution?: string;
+}
+
+/** Closed (reason or null), sent back (new due day and reason) or cancelled (reason). */
+export interface DecideMaintenanceJobInput {
+  readonly decision_id: string;
+  readonly due_on?: string;
+  readonly reason: string | null;
+}
+
 /** A payment change asked (0052): an adjustment names its invoice, kind and halalas; a payment taken back, its request. */
 export type RequestPaymentChangeInput = {
   readonly decision_id: string;
@@ -3254,6 +3353,18 @@ export interface Api {
   approvePaymentChange(paymentChangeId: string, input: DecidePaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
   rejectPaymentChange(paymentChangeId: string, input: DecidePaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
   cancelPaymentChange(paymentChangeId: string, input: DecidePaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
+  maintenanceJobs(query: MaintenanceJobQuery): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
+  myMaintenanceJobs(query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
+  getMaintenanceJob(maintenanceJobId: string): Promise<Answer<MaintenanceJob>>;
+  maintenanceTechnicians(): Promise<Answer<readonly MaintenanceTechnician[]>>;
+  reportMaintenanceJob(input: ReportMaintenanceJobInput): Promise<Answer<{ decision_id: string }>>;
+  /** Assign, start, done, close, reopen and cancel are six paths: no body names a step. */
+  assignMaintenanceJob(maintenanceJobId: string, input: AssignMaintenanceJobInput): Promise<Answer<{ decision_id: string }>>;
+  startMaintenanceJob(maintenanceJobId: string, input: WorkMaintenanceJobInput): Promise<Answer<{ decision_id: string }>>;
+  doneMaintenanceJob(maintenanceJobId: string, input: WorkMaintenanceJobInput): Promise<Answer<{ decision_id: string }>>;
+  closeMaintenanceJob(maintenanceJobId: string, input: DecideMaintenanceJobInput): Promise<Answer<{ decision_id: string }>>;
+  reopenMaintenanceJob(maintenanceJobId: string, input: DecideMaintenanceJobInput): Promise<Answer<{ decision_id: string }>>;
+  cancelMaintenanceJob(maintenanceJobId: string, input: DecideMaintenanceJobInput): Promise<Answer<{ decision_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -3716,5 +3827,22 @@ export function createApi(config: ApiConfig): Api {
     approvePaymentChange: (id, input) => call('POST', `/payment-requests/changes/${encodeURIComponent(id)}/approve`, input, decision),
     rejectPaymentChange: (id, input) => call('POST', `/payment-requests/changes/${encodeURIComponent(id)}/reject`, input, decision),
     cancelPaymentChange: (id, input) => call('POST', `/payment-requests/changes/${encodeURIComponent(id)}/cancel`, input, decision),
+    maintenanceJobs: (q) =>
+      call('GET', `/maintenance/jobs${query({ facility_id: q.facilityId, state: q.state, before: q.before, limit: q.limit })}`,
+        undefined, (b) => ({ jobs: b['jobs'] as MaintenanceJobRow[], next_before: text(b['next_before']) })),
+    myMaintenanceJobs: (q) =>
+      call('GET', `/maintenance/jobs/mine${query({ state: q.state, before: q.before, limit: q.limit })}`,
+        undefined, (b) => ({ jobs: b['jobs'] as MaintenanceJobRow[], next_before: text(b['next_before']) })),
+    getMaintenanceJob: (id) =>
+      call('GET', `/maintenance/jobs/${encodeURIComponent(id)}`, undefined, (b) => b['job'] as MaintenanceJob),
+    maintenanceTechnicians: () =>
+      call('GET', '/maintenance/technicians', undefined, (b) => b['technicians'] as MaintenanceTechnician[]),
+    reportMaintenanceJob: (input) => call('POST', '/maintenance/jobs', input, decision),
+    assignMaintenanceJob: (id, input) => call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/assign`, input, decision),
+    startMaintenanceJob: (id, input) => call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/start`, input, decision),
+    doneMaintenanceJob: (id, input) => call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/done`, input, decision),
+    closeMaintenanceJob: (id, input) => call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/close`, input, decision),
+    reopenMaintenanceJob: (id, input) => call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/reopen`, input, decision),
+    cancelMaintenanceJob: (id, input) => call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/cancel`, input, decision),
   };
 }
