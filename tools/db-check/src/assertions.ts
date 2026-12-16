@@ -639,6 +639,30 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'cash-purchase-guard-triggers-exist',
+    title: 'erp.cash_purchase and erp.cash_purchase_line refuse every change, TRUNCATE included',
+    because:
+      'ADR-0041: a cash purchase and its lines are written once, and undone only by a reversal that names ' +
+      'them — only because 0034\'s triggers say so, binding the owner too. They are not logs by name, so ' +
+      'they are named here. A consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.cash_purchase'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.cash_purchase_is_fixed()'::regprocedure),
+                  ('erp.cash_purchase'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.cash_purchase_is_fixed()'::regprocedure),
+                  ('erp.cash_purchase_line'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.cash_purchase_is_fixed()'::regprocedure),
+                  ('erp.cash_purchase_line'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.cash_purchase_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'ordering-setup-guard-triggers-exist',
     title: 'erp.replenishment_source, erp.order_cutoff and erp.par_level carry their enabled guard triggers, TRUNCATE included',
     because:
@@ -1130,7 +1154,7 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
   },
   {
     id: 'purchase-receipts-match-their-orders',
-    title: 'every receipt is a stock receipt against an approved order, line for ledger line, and never more than was ordered',
+    title: 'every receipt is a stock receipt against an approved order, line for ledger line, and never more than was ordered — or a cash purchase (0034)',
     because:
       'ADR-0032 P4: what an order has received is never stored, it is the sum of its receipts not ' +
       'reversed, so it is only as true as the binding between a receipt and the stock it posted. Keys ' +
@@ -1140,14 +1164,19 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
       'the order\'s lock — and none still stands against an order since cancelled or rejected, and no ' +
       'order line has received more than it ordered. Asked again after the two-session probes, where ' +
       'two receipts raced one line.',
-    sql: `select 'stock decision ' || d.decision_id || ' is a receipt against no order' as violation
+    sql: `select 'stock decision ' || d.decision_id || ' is a receipt against no order and no cash purchase' as violation
           from erp.stock_decision d
           where d.kind = 'receipt' and not exists (select 1 from erp.purchase_receipt r where r.decision_id = d.decision_id)
+            and not exists (select 1 from erp.cash_purchase c where c.decision_id = d.decision_id)
+          union all
+          select 'stock decision ' || r.decision_id || ' is both a purchase receipt and a cash purchase'
+          from erp.purchase_receipt r join erp.cash_purchase c on c.decision_id = r.decision_id
           union all
           select 'receipt ' || e.decision_id || ' posted line ' || e.line_no || ' against no order line'
           from erp.stock_ledger e
           where e.kind = 'receipt'
             and not exists (select 1 from erp.purchase_receipt_line r where r.decision_id = e.decision_id and r.line_no = e.line_no)
+            and not exists (select 1 from erp.cash_purchase c where c.decision_id = e.decision_id)
           union all
           select 'receipt ' || r.decision_id || ' still stands against ' || o.number || ', which is ' || o.state
           from erp.purchase_receipt r join erp.purchase_order o on o.purchase_order_id = r.purchase_order_id
@@ -1166,6 +1195,31 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           where l.quantity < (select coalesce(sum(r.quantity), 0) from erp.purchase_receipt_line r
                                where r.purchase_order_id = l.purchase_order_id and r.order_line_no = l.line_no
                                  and not exists (select 1 from erp.stock_decision v where v.reverses_decision_id = r.decision_id))`,
+  },
+  {
+    id: 'cash-purchases-match-their-stock',
+    title: 'every cash purchase is a stock receipt at a warehouse or factory, line for ledger line, and totals its lines',
+    because:
+      'ADR-0041: a cash purchase is a stock decision of kind receipt with no order, and what was bought is ' +
+      'read from the ledger, so it is only as true as the binding between the two. Keys bind each line to ' +
+      'its ledger line and the purchase to its decision; these are the rules no key can state: every ledger ' +
+      'line of a cash purchase has its line, the total is the sum of the lines, and the facility is a ' +
+      'warehouse or factory. A consistent seed passes with the route gone; asked again after the probes.',
+    sql: `select 'cash purchase ' || e.decision_id || ' posted line ' || e.line_no || ' with no line of its own' as violation
+          from erp.stock_ledger e join erp.cash_purchase c on c.decision_id = e.decision_id
+          where not exists (select 1 from erp.cash_purchase_line l where l.decision_id = e.decision_id and l.line_no = e.line_no)
+          union all
+          select 'cash purchase ' || c.decision_id || ' has no lines'
+          from erp.cash_purchase c
+          where not exists (select 1 from erp.cash_purchase_line l where l.decision_id = c.decision_id)
+          union all
+          select 'cash purchase ' || c.decision_id || ' totals ' || c.total_minor || ', not the sum of its lines'
+          from erp.cash_purchase c
+          where c.total_minor <> (select coalesce(sum(l.amount_minor), 0) from erp.cash_purchase_line l where l.decision_id = c.decision_id)
+          union all
+          select 'cash purchase ' || c.decision_id || ' is at ' || f.code || ', which holds no stock'
+          from erp.cash_purchase c join erp.facility f on f.facility_id = c.facility_id
+          where f.facility_type not in ('warehouse', 'factory')`,
   },
   {
     id: 'purchase-limits-match-their-decisions',
