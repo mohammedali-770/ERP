@@ -114,8 +114,8 @@ that PR.
   dated through `erp.order_day()` from module 9.
   - **The bell's producers for branch orders** are by PR from `claude/project-thread-dwkl2b`
     (2026-12-16): migration `20261216001000_branch_order_alerts.sql` and pgTAP 205. Each
-    decision tells the other side, never its maker (ADR-0034's bell addendum), built on the
-    recommended answer to question 4 while the owner decides. `erp.list_notifications()` is
+    decision tells the other side, never its maker (ADR-0034's bell addendum), as the owner
+    decided on 2026-12-16 (question 4). `erp.list_notifications()` is
     dropped and made again with a `branch_order` column: a later migration replacing it
     must keep that column.
   - **The display font draws Western digits as Arabic-Indic in headings**, even in
@@ -495,7 +495,7 @@ This is what the owner has accepted and expects.
    - module 14's steps 2, 3 and 5, after its step 1b merges;
    - module 13's switch-on, once its pack is signed;
    - module 12's switch-on, once its pack is signed;
-   - module 10's bell producers, by PR, once the owner confirms question 4's answer;
+   - module 10's bell producers, by PR #105 (question 4 answered 2026-12-16);
    - the remaining sweep items in §5. Row 8 is now unblocked, since #69 has merged; rows
      6 and 5 come next. Row 21 still needs recording as Q-31;
    - modules 1–4's switch-on drafts.

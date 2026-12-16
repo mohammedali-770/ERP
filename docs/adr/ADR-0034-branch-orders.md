@@ -423,8 +423,8 @@ The pack evidences two requirements proposed with it, `INV-P08` (an order) and `
 ## Addendum — 2026-12-16: the bell (question 4)
 
 §9 kept the bell's producers out "until the wording is agreed". Migration
-`20261216001000_branch_order_alerts.sql` (0032) adds them, built on the recommended answer to
-question 4, which was put to the owner on 2026-12-16: **each decision tells the side of the
+`20261216001000_branch_order_alerts.sql` (0032) adds them. The owner answered
+question 4 on 2026-12-16: **each decision tells the side of the
 order that did not make it, and never the person who made it.**
 
 | Told at the supplier | Told at the branch |
