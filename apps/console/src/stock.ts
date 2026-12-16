@@ -154,7 +154,12 @@ export interface DraftLine {
   readonly itemUnitId: string;
   readonly quantity: string;
   readonly direction: 'in' | 'out' | '';
+  /** On a write-off, the lot chosen; '' or absent takes first expiry first out. */
+  readonly lotId?: string;
 }
+
+/** The kinds that may name the lot they take from: 0029's write-offs, and nothing else. */
+export const LOT_KINDS: ReadonlySet<string> = new Set(['waste', 'damage', 'expiry']);
 
 export type LineProblem =
   | { readonly kind: 'no_lines' }
@@ -187,6 +192,8 @@ export function stockLines(kind: AdjustmentKind | 'count', drafts: readonly Draf
     if (kind === 'adjustment') {
       if (d.direction !== 'in' && d.direction !== 'out') return { ok: false, problem: { kind: 'direction', line } };
       lines.push({ item_unit_id: d.itemUnitId, quantity: q.value, direction: d.direction });
+    } else if (LOT_KINDS.has(kind) && d.lotId !== undefined && d.lotId !== '') {
+      lines.push({ item_unit_id: d.itemUnitId, quantity: q.value, lot_id: d.lotId });
     } else {
       lines.push({ item_unit_id: d.itemUnitId, quantity: q.value });
     }

@@ -304,3 +304,22 @@ as text.
 
 **Not built yet:** the console's lot screens, the expiry field on a receipt, the lot picker on
 a write-off and the bell's words (step 3).
+
+## Step 3a addendum (2026-12-16): the console's lots, write-offs, receipts and bell
+
+- **An item's stock card lists its lots** at the facility worked at, first expiry first out as
+  0029 lists them, each with its expiry and its state by the facility's day. A lot's history
+  is read only when the person asks for it, at this facility. A batch's lot names the lots it
+  was made from, and a lot used in a batch names the lot it went into (MFG-008).
+- **A write-off line may name its lot.** Waste, damage and expiry, 0029's write-offs, offer a
+  choice of the lots held here, read once as the line is added, or "First to expire". Nothing
+  else names a lot, and a lot chosen before the kind changed is dropped.
+- **A purchase receipt line takes the expiry on the label**, as a cash purchase's does. It is
+  sent only where it was typed; whether an item must have one is 0029's
+  `lot_expiry_stated_iff_rule`, worded in both languages.
+- **The bell has words for `lot_due` and `lot_expired`.** Each names its lot and expiry, and
+  opens the item's stock card at the lot's facility, after switching there.
+
+Node tests: `apps/console/test/notifications.test.ts`, `stock.test.ts`, `purchase-orders.test.ts`.
+
+**Not built yet:** setting and clearing an item's lot rule (step 3b), and the staff testing pack (step 5).

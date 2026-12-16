@@ -163,9 +163,10 @@ that PR.
   on. Step 1b, the bell's expiry alerts, merged as PR #92: migration
   `20261216000200_lot_expiry_alerts.sql` and pgTAP 240. The bell sweeps when it is read
   (§7's first means); the owner decided on 2026-12-16 that the next click is enough
-  (question 4). Step 2, the edge, is by PR from `claude/project-thread-y6nsd6`: the `lots`
-  function (the sixteenth), a write-off line's `lot_id` and a receipt line's `expiry_date`.
-  Steps 3 and 5 come next.
+  (question 4). Step 2, the edge, merged as PR #100: the `lots` function (the sixteenth), a
+  write-off line's `lot_id` and a receipt line's `expiry_date`. Step 3a, the console's lots on
+  the stock card, a write-off's lot, a receipt's expiry and the bell's lot words, is by PR from
+  `claude/project-thread-y6nsd6`. Step 3b (lot rules on screen) and step 5 come next.
 - **Module 17, data import, is under way (2026-12-16).** Items and suppliers already come in
   from a file, so the module is opening stock. The owner decided O1 that day
   ([ADR-0038](docs/adr/ADR-0038-opening-stock-import.md)): an item that expires is refused by
@@ -545,7 +546,7 @@ This is what the owner has accepted and expects.
    after a big change.
 5. Then, one feature at a time and only as the owner directs. Ask first which branch the
    next step goes on (§0, rule 6). Then:
-   - module 14's steps 3 and 5, after its step 2 merges;
+   - module 14's steps 3b and 5;
    - module 13's switch-on, once its pack is signed;
    - module 12's switch-on, once its pack is signed;
    - module 10's bell producers, by PR #105 (question 4 answered 2026-12-16);

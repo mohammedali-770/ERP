@@ -685,11 +685,13 @@ export interface StockDecision {
   readonly counted: readonly StockCounted[];
 }
 
-/** A line as the edge takes it: a conversion, a quantity as decimal text, and a direction on an adjustment. */
+/** A line as the edge takes it: a conversion, a quantity as decimal text, a direction on an adjustment, and on a write-off the lot it takes from, where one is chosen. */
 export interface StockLineInput {
   readonly item_unit_id: string;
   readonly quantity: string;
   readonly direction?: 'in' | 'out';
+  /** A waste, a damage or an expiry only (0029's stock_line_lot_not_for_kind); absent takes first expiry first out. */
+  readonly lot_id?: string;
 }
 
 /**
@@ -765,6 +767,10 @@ export interface NotificationItem {
   readonly on_hand: string;
   /** Decimal text: on a low-stock notification only, the minimum it crossed (0022). */
   readonly minimum?: string;
+  /** On a lot notification only (0030): the lot, its code read when the bell is read, and its expiry as 'YYYY-MM-DD'. */
+  readonly lot_id?: string;
+  readonly lot_code?: string;
+  readonly expires_on?: string;
 }
 
 /**
@@ -1034,6 +1040,8 @@ export interface DecideOrderInput {
 export interface ReceiptLineInput {
   readonly line_no: number;
   readonly quantity: string;
+  /** 'YYYY-MM-DD', the expiry on the label, sent only when typed: 0029 asks it of an item with a lot rule, and refuses it of any other. */
+  readonly expiry_date?: string;
 }
 
 export interface ReceiveInput {
@@ -1769,6 +1777,26 @@ export interface LotRow {
   readonly as_of_decision_id: string;
 }
 
+/** One line of a lot's story, as erp.lot_trace() answers it, oldest first (the lots function, GET /lots/{lot_id}/trace). */
+export interface LotTraceRow {
+  /** 'movement'; 'made_from', a lot this batch's lot was made from; 'went_into', a batch's lot it went into (MFG-008). */
+  readonly relation: string;
+  readonly lot_entry_id: string;
+  readonly direction: 'in' | 'out';
+  /** Decimal text, in the item's base unit. */
+  readonly base_quantity: string;
+  readonly decision_id: string;
+  readonly kind: string;
+  readonly occurred_at: string;
+  /** 'YYYY-MM-DD'. */
+  readonly business_date: string;
+  readonly purchase_order_id: string | null;
+  readonly branch_order_id: string | null;
+  readonly batch_id: string | null;
+  readonly other_lot_id: string | null;
+  readonly other_lot_code: string | null;
+}
+
 /** One batch's yield check (0036's erp.production_yield(), GET /production/yield; ADR-0044). */
 export interface YieldRow {
   readonly batch_id: string;
@@ -2399,6 +2427,8 @@ export interface Api {
   setStockCost(input: SetCostInput): Promise<Answer<{ decision_id: string }>>;
   /** The lots of one item at a warehouse or factory, emptied ones too where `heldOnly` is false. */
   stockLots(facilityId: string, itemId: string, heldOnly: boolean): Promise<Answer<readonly LotRow[]>>;
+  /** One lot's story at the facility it is at: 0029 reads it nowhere else. */
+  lotTrace(facilityId: string, lotId: string): Promise<Answer<readonly LotTraceRow[]>>;
   changeLog(query: ChangeLogQuery): Promise<Answer<readonly ChangeLogRow[]>>;
 }
 
@@ -2760,6 +2790,9 @@ export function createApi(config: ApiConfig): Api {
     stockLots: (facilityId, itemId, heldOnly) =>
       call('GET', `/lots${query({ facility_id: facilityId, item_id: itemId, held: heldOnly ? 'true' : 'false' })}`, undefined,
         (b) => b['lots'] as LotRow[]),
+    lotTrace: (facilityId, lotId) =>
+      call('GET', `/lots/${encodeURIComponent(lotId)}/trace${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['trace'] as LotTraceRow[]),
 
     changeLog: (q) =>
       call('GET', `/change-log${query({

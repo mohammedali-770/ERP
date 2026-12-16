@@ -9,7 +9,7 @@ import { formatRoute, navIdOf, parseRoute, type Route } from '../src/route.ts';
 import { leaveGuard } from '../src/leave.ts';
 import {
   adjustmentBody, ADJUSTMENT_KINDS, countBody, findBalance, formatQuantity, holdsOverride, isNegative, isZero, MAX_BALANCE_PAGES,
-  MAX_LINES, quantityInput, reversalBody, reversible, STOCK_KINDS, stockLines, stockMoment, stockWritable, workingFacility,
+  LOT_KINDS, MAX_LINES, quantityInput, reversalBody, reversible, STOCK_KINDS, stockLines, stockMoment, stockWritable, workingFacility,
   writableHere, type DraftLine,
 } from '../src/stock.ts';
 import type { Answer, StockBalance, StockList } from '../src/api.ts';
@@ -122,6 +122,28 @@ test('a quantity is shown from its text: trailing zeros dropped, the sign kept',
   assert.equal(isZero('0.001'), false);
 });
 
+// --- lots on a write-off (module 14) -------------------------------------------------
+
+const LOTS_MIGRATION = read('supabase/migrations/20261216000100_lots_and_expiry.sql');
+const ENTRY = read('apps/console/src/screens/StockEntry.tsx');
+
+test('CONTROL: only a write-off names the lot it takes from, and none chosen sends none', () => {
+  const LOT = '01936f00-0000-7000-8000-000000006804';
+  const kinds = /v_line \? 'lot_id' and p_kind not in \(([^)]*)\)/.exec(LOTS_MIGRATION)!;
+  assert.deepEqual([...LOT_KINDS].sort(), [...kinds[1]!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!).sort(), "0029's write-offs");
+  for (const kind of LOT_KINDS) {
+    assert.deepEqual(stockLines(kind as 'waste', [{ ...line(KG, '1.5'), lotId: LOT }]),
+      { ok: true, value: [{ item_unit_id: KG, quantity: '1.5', lot_id: LOT }] }, kind);
+  }
+  assert.deepEqual(stockLines('waste', [{ ...line(KG, '1'), lotId: '' }]), { ok: true, value: [{ item_unit_id: KG, quantity: '1' }] },
+    'first expiry first out: no lot_id at all');
+  assert.deepEqual(stockLines('adjustment', [{ ...line(KG, '1', 'out'), lotId: LOT }]),
+    { ok: true, value: [{ item_unit_id: KG, quantity: '1', direction: 'out' }] }, 'a lot chosen before the kind changed is dropped');
+  assert.deepEqual(stockLines('count', [{ ...line(KG, '1'), lotId: LOT }]), { ok: true, value: [{ item_unit_id: KG, quantity: '1' }] });
+  assert.match(ENTRY, /withLot=\{LOT_KINDS\.has\(kind\)\}/, 'the lot column is offered on a write-off only');
+  assert.match(ENTRY, /ctx\.api\.stockLots\(facilityId, item\.item_id, true\)/, 'the lots held here, at the facility worked at');
+});
+
 // --- lines ------------------------------------------------------------------------
 
 test('lines: one per pack, each with a quantity; a direction on an adjustment only; a problem names its line', () => {
@@ -228,13 +250,14 @@ test('the kinds are the latest check\'s, a write-off form offers only what its r
   for (const kind of known) assert.notEqual(asKey(`stock_kind_${kind}`), null, kind);
 });
 
-test('every constraint the console words for stock is one 0020, 0022, 0023, 0026, 0028, 0033 or 0034 raises or checks, and the commonest refusals are worded', () => {
+test('every constraint the console words for stock is one 0020, 0022, 0023, 0026, 0028, 0029, 0033 or 0034 raises or checks, and the commonest refusals are worded', () => {
   const messages = read('apps/console/src/messages.ts');
   const worded = [...messages.matchAll(/^\s+(stock_\w+): '/gm)].map((m) => m[1]!);
   assert.ok(worded.length >= 15);
   const raised = [STOCK_MIGRATION, read('supabase/migrations/20261007000200_stock_minimums.sql'),
     read('supabase/migrations/20261007000400_purchase_orders.sql'), read('supabase/migrations/20261215000100_branch_orders.sql'),
     read('supabase/migrations/20261215000300_recipes_and_production.sql'),
+    read('supabase/migrations/20261216000100_lots_and_expiry.sql'),
     read('supabase/migrations/20261216001500_cash_purchases.sql'),
     read('supabase/migrations/20261216001600_costing.sql')].join('\n');
   for (const c of worded) assert.match(raised, new RegExp(`constraint = '${c}'|constraint ${c} check`), c);

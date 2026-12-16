@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
-import type { Failure, Item, StockAdjustmentInput, StockCountInput } from '../api.ts';
+import type { Failure, Item, LotRow, StockAdjustmentInput, StockCountInput } from '../api.ts';
 import type { Ctx } from '../context.ts';
 import { formatFactor } from '../format.ts';
 import { formIds } from '../ids.ts';
 import { label, localName, t, type Lang } from '../i18n.ts';
 import { isUnanswered, unitName, writeOutcome } from '../items.ts';
 import {
-  adjustmentBody, ADJUSTMENT_KINDS, countBody, MAX_LINES, stockLines, stockMoment, WOULD_GO_NEGATIVE, writableHere,
+  adjustmentBody, ADJUSTMENT_KINDS, countBody, formatQuantity, LOT_KINDS, MAX_LINES, stockLines, stockMoment, WOULD_GO_NEGATIVE, writableHere,
   type AdjustmentKind, type DraftLine, type LineProblem,
 } from '../stock.ts';
 import { FailureNotice, Field, InDoubt, Notice, ReasonField } from './ui.tsx';
@@ -16,6 +16,8 @@ import { stockPlace, useFacilityStatus } from './StockList.tsx';
 interface FormLine extends DraftLine {
   readonly key: string;
   readonly item: Item;
+  /** The lots holding the item here, read when the line was added; null while reading or where they could not be read. */
+  readonly lots?: readonly LotRow[] | null;
 }
 
 /** The pack a new line starts in: the item's base unit, the one every balance is kept in. */
@@ -89,8 +91,10 @@ function ItemFinder({ ctx, facilityId, onAdd }: { ctx: Ctx; facilityId: string; 
 }
 
 /** The lines of a movement or a count: one per pack, each with its quantity, and a direction on an adjustment. */
-function Lines({ ctx, lines, setLines, withDirection }: {
+function Lines({ ctx, lines, setLines, withDirection, withLot = false }: {
   ctx: Ctx; lines: readonly FormLine[]; setLines: (f: (l: readonly FormLine[]) => readonly FormLine[]) => void; withDirection: boolean;
+  /** A write-off: each line may name the lot it takes from, or leave it to first expiry first out. */
+  withLot?: boolean;
 }) {
   const { lang, data } = ctx;
   const change = (key: string, patch: Partial<DraftLine>) =>
@@ -102,6 +106,7 @@ function Lines({ ctx, lines, setLines, withDirection }: {
         <tr>
           <th>#</th><th>{t(lang, 'item_code')}</th><th>{t(lang, 'pack')}</th>
           {withDirection ? <th>{t(lang, 'direction')}</th> : null}
+          {withLot ? <th>{t(lang, 'lot')}</th> : null}
           <th>{t(lang, 'quantity')}</th><th />
         </tr>
       </thead>
@@ -129,6 +134,21 @@ function Lines({ ctx, lines, setLines, withDirection }: {
                   <option value="in">{t(lang, 'direction_in')}</option>
                   <option value="out">{t(lang, 'direction_out')}</option>
                 </select>
+              </td>
+            ) : null}
+            {withLot ? (
+              <td>
+                {l.lots === undefined || l.lots === null || l.lots.length === 0 ? <span className="muted">{t(lang, 'lot_first_to_expire')}</span> : (
+                  <select aria-label={t(lang, 'lot')} value={l.lotId ?? ''} onChange={(e) => change(l.key, { lotId: e.target.value })}>
+                    <option value="">{t(lang, 'lot_first_to_expire')}</option>
+                    {l.lots.map((lot) => (
+                      <option key={lot.lot_id} value={lot.lot_id}>
+                        {lot.code} · {lot.expires_on ?? t(lang, 'lot_state_unknown')} · {formatQuantity(lot.on_hand)} {unitName(lang, data.units, lot.base_unit_key)}
+                        {lot.expiry_state === 'expired' ? ` (${t(lang, 'lot_state_expired')})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </td>
             ) : null}
             <td>
@@ -267,8 +287,15 @@ export function StockAdjust({ ctx }: { ctx: Ctx }) {
     }
   }
 
-  const add = (item: Item) =>
-    setLines((ls) => [...ls, { key: `l${++keySeq.current}`, item, itemUnitId: basePack(item), quantity: '', direction: '' }]);
+  const add = (item: Item) => {
+    const key = `l${++keySeq.current}`;
+    setLines((ls) => [...ls, { key, item, itemUnitId: basePack(item), quantity: '', direction: '', lots: null }]);
+    // The item's lots here, read once as the line is added, so a write-off may name one.
+    // Unread, the line takes first expiry first out, as 0029 does with no lot named.
+    void ctx.api.stockLots(facilityId, item.item_id, true).then((answer) => {
+      if (answer.ok) setLines((ls) => ls.map((l) => (l.key === key ? { ...l, lots: answer.value } : l)));
+    });
+  };
 
   return (
     <section>
@@ -293,7 +320,7 @@ export function StockAdjust({ ctx }: { ctx: Ctx }) {
           <MomentFields lang={lang} legend={t(lang, 'occurred_at')} when={when} setWhen={setWhen}
             date={date} setDate={setDate} time={time} setTime={setTime} dateRef={dateRef} timeRef={timeRef} />
           <ItemFinder ctx={ctx} facilityId={facilityId} onAdd={add} />
-          <Lines ctx={ctx} lines={lines} setLines={setLines} withDirection={kind === 'adjustment'} />
+          <Lines ctx={ctx} lines={lines} setLines={setLines} withDirection={kind === 'adjustment'} withLot={LOT_KINDS.has(kind)} />
           <ReasonField lang={lang} value={reason} onChange={setReason} />
           {ctx.stockOverride ? (
             <Field label={t(lang, 'override_reason')} hint={t(lang, 'override_reason_hint')}>

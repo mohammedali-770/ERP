@@ -232,6 +232,10 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   lot_expiry_stated_iff_rule: 'rule_lot_expiry_stated',
   lot_expiry_already_passed: 'rule_lot_expiry_passed',
   lot_expiry_is_a_date: 'rule_lot_expiry_date',
+  // A write-off naming its lot, and stock taken first expiry first out (ADR-0037 §4, L3).
+  stock_lot_holds_less: 'rule_lot_holds_less',
+  stock_lot_exists: 'rule_lot_missing',
+  stock_lot_only_expired_left: 'rule_lot_only_expired',
   purchase_limit_stale: 'rule_limit_stale',
   purchase_limit_unchanged: 'rule_limit_unchanged',
   purchase_limit_not_set: 'rule_limit_not_set',
