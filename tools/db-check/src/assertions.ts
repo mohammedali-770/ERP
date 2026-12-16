@@ -1694,8 +1694,9 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
       'ADR-0038 and ADR-0011 §4: an opening is a count posted through 0020\'s seam, and its log ' +
       'names the file it came from. A log row whose decision is not a count, or whose count holds ' +
       'more or fewer lines than the rows it says the file had, would trace a figure to a file that ' +
-      'did not produce it. And O1: no item with a lot rule in force when it was imported is counted ' +
-      'by one, since its lot would begin with no expiry.',
+      'did not produce it. O1, that no item with a lot rule in force is counted by one, is not asked ' +
+      'here: a log\'s recorded_at is its transaction\'s start, which does not order a rule against an ' +
+      'import (found in review). The race probe below holds it instead.',
     sql: `select 'import ' || o.decision_id || ' is a ' || coalesce(d.kind, 'missing decision') || ' at '
                  || coalesce(d.facility_id::text, 'nowhere') as violation
           from erp.opening_stock_import_log o
@@ -1706,16 +1707,7 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           from erp.opening_stock_import_log o
           left join erp.stock_count_log c on c.decision_id = o.decision_id
           group by o.decision_id, o.row_count
-          having count(c.line_no) <> o.row_count
-          union all
-          select 'import ' || o.decision_id || ' counted ' || c.item_id || ', which had a lot rule in force'
-          from erp.opening_stock_import_log o
-          join erp.stock_count_log c on c.decision_id = o.decision_id
-          where exists (select 1 from erp.lot_rule_decision r
-                         where r.item_id = c.item_id and r.recorded_at <= o.recorded_at
-                           and r.kind = 'lot_rule_set'
-                           and not exists (select 1 from erp.lot_rule_decision n
-                                            where n.item_id = r.item_id and n.seq > r.seq and n.recorded_at <= o.recorded_at))`,
+          having count(c.line_no) <> o.row_count`,
   },
 ];
 

@@ -1062,6 +1062,30 @@ try {
     }
   }
 
+  // OPENING STOCK (0030). An import of an item whose lot rule is being set must wait for the
+  // rule and then refuse the item by name (O1): the import reads each rule under its key,
+  // shared, which every rule decision takes exclusively. Read without it, the import saw no
+  // rule, counted the item, and began a lot of unknown expiry for an item that expires (found
+  // in review). The fryer basket at WH-001, which nothing here counts or gives a rule.
+  {
+    const [ruled, imported] = await overlap(
+      `select erp.set_lot_rule(${id('0000000d1701')}, ${id('000000004107')}, 3, null, null,
+        'db-check opening probe', ${admin}, now())`,
+      `select erp.import_opening_stock(${id('0000000d1702')}, ${id('000000000403')}, null, 'db-check-probe.csv',
+        repeat('cd', 32), '[{"line": "2", "item_code": "EQ-FRYER-BASKET", "unit_key": "piece", "quantity": "2"}]'::jsonb,
+        'db-check opening probe', ${id('000000000904')}, now())`, 'opening_rule');
+    const ok = ruled.status === 0 && /ERROR:\s+22023:/.test(imported.stderr)
+      && /CONSTRAINT NAME:\s+opening_stock_import_refused(\s|$)/m.test(imported.stderr)
+      && imported.stderr.includes('EQ-FRYER-BASKET expires');
+    if (ok) {
+      console.log('  pass  import_opening_stock: an import while its item\'s lot rule is set waits, and refuses the item');
+    } else {
+      failures++;
+      console.log(`  FAIL  import_opening_stock: an import while its item's lot rule was set was answered "${errorOf(imported)}"` +
+        (ruled.status === 0 ? '' : `; the rule failed too: ${errorOf(ruled)}`));
+    }
+  }
+
   // And the ledger's rules again, over everything the probes above posted through the
   // routes, races included.
   check(cluster, 'Stock assertions, after the probes', STOCK_ASSERTIONS);
