@@ -33,7 +33,7 @@ export interface Notification {
   readonly notification_id: string;
   /** The page cursor, as decimal text of an int8: a whole number no client can round. */
   readonly seq: string;
-  /** 'stock_below_zero', 'stock_low' (0022), 'lot_due' or 'lot_expired' (0030); each later module adds its own. */
+  /** 'stock_below_zero', 'stock_low' (0022), 'lot_due' or 'lot_expired' (0030), 'branch_order_…' (0032); each later module adds its own. */
   readonly kind: string;
   readonly facility_id: string;
   readonly facility_code: string;
@@ -42,6 +42,18 @@ export interface Notification {
   readonly created_at: string;
   readonly read_at: string | null;
   readonly items: readonly NotificationItem[];
+  /** On a branch order notification only (0032): the order's id and number and its two sides, read now; null otherwise. */
+  readonly branch_order: NotificationBranchOrder | null;
+}
+
+/** The order a branch order notification is about (0032), as erp.list_notifications() reads it now. */
+export interface NotificationBranchOrder {
+  readonly branch_order_id: string;
+  readonly number: string;
+  readonly branch_id: string;
+  readonly branch_code: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
 }
 
 export interface NotificationQuery {

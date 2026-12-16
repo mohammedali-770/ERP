@@ -65,7 +65,10 @@ deliver them:
 - **`INV-017`, transfers.** Sending and receiving are recorded with who and when, but
   nothing tracks an order between the two.
 
-Nobody is told by the bell of an order placed, decided, sent or received (question D).
+The bell tells each side of an order what the other did, and never the person who did it
+(question D, Part 14): the warehouse or factory of an order placed, changed, withdrawn
+while it waited, or received; the branch of one approved, rejected, sent, cancelled after
+approval, or a sending or receipt reversed. Nothing is pushed to a phone (ADR-0030, N1).
 
 This is step 5 of module 10: the module is switched on only after this pack is signed.
 
@@ -99,7 +102,7 @@ ones the session's staff will meet.
 | A | Is a typed reason enough when the warehouse rejects an order, or should it pick from a list? | A typed reason, required, which the branch reads | |
 | B | Is every branch given an area before branch orders are switched on? | A branch without one can neither place nor receive: Part 12 shows BR-002 | |
 | C | Should a second van ever carry the rest of an order? | An approved order is sent whole | |
-| D | Who is told, and of what: an order placed, approved, rejected, sent? In what words? | Nobody, by the bell | |
+| D | Who is told, and of what: an order placed, approved, rejected, sent? In what words? | The other side of each step, by the bell, never the person who did it (Part 14). The words are in Part 14.1 and 14.3 | |
 | E | A branch has at most one order waiting at each warehouse or factory, and changes it rather than placing another (3.4). Is that right? | Yes | |
 | F | An order placed at or after the supplier's cut-off is for the next day. Is the warehouse's 14:00 right? | 14:00 at the warehouse, Riyadh time, in the test data | |
 | G | The history says who approved and when, but not whether the approval changed the lines. The lines shown are the ones approved. Should it say? | It does not: the page shows the order as it now stands | |
@@ -322,6 +325,20 @@ recorded, and Start over then says the order was placed.
 |---|---|---|
 | 13.1 | On 5 October's order, switch the console to the other language | Every label changes, and the page mirrors. In Arabic: the state «مُستلم», «الإجمالي» 515.00 ر.س, the receipt «قائم» with «وصل 2.5 كرتون · لم يصل 0 · تالف 0»; every amount and quantity in Western digits, read left to right. Dates and times are in Arabic-Indic digits, as on every Arabic page |
 | 13.2 | Switch back | Every label is back in the participant's own language, and nothing on the page has changed |
+
+## Part 14 · The bell
+
+The bell is read when it is pressed, when the screen changes and when the console comes back
+into view, never on a timer. Each notification names the order by its number and both sides
+by their codes.
+
+| # | Task | Passes when |
+|---|---|---|
+| 14.1 | The participant presses the bell | Their own notifications, newest first. Among them, today's: "Order WH-001-BO-…-0002 from BR-001 was cancelled" (10.5), "Order …-0002 was approved by WH-001" (10.4), "Order …-0001 was rejected by WH-001" (10.2); and for 5 October's order, "was approved by WH-001" (5.4) and "is on its way from WH-001" (6.3). **None** for an order the branch placed, changed, cancelled or received: the branch did those |
+| 14.2 | Open "Order …-0001 was rejected by WH-001" | The order's page at BR-001, Rejected, with the reason in its history. Back on the bell, it is no longer unread |
+| 14.3 | The warehouse manager, at the central warehouse, presses the bell | "New order WH-001-BO-…-0001 from BR-001", the same for 0002 and 0003, "Order … from BR-001 was changed" (Part 2) and "Order … was received at BR-001" (Part 7). **None** for an approval, a rejection, a sending, a cancellation after approval or a reversal: the warehouse manager made those |
+| 14.4 | The cashier at BR-002 signs in and presses the bell | Nothing about BR-001's orders |
+| 14.5 | The accountant signs in and presses the bell | No branch order notification: the accountant cannot open a branch order (question I) |
 
 ---
 
