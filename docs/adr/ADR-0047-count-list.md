@@ -1,4 +1,4 @@
-# ADR-0043 — Today's count list: the items longest without a count, read from what stock already answers
+# ADR-0047 — Today's count list: the items longest without a count, read from what stock already answers
 
 - **Status:** Proposed. Console only: no migration, no edge change, no new right
 - **Date:** 2026-12-16
