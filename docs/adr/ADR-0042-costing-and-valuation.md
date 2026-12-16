@@ -232,3 +232,14 @@ revalues what is held at once, as built. D: a cash buy recorded on module 15's d
 valued at its amount paid before VAT; to be built once module 15's and this module's database
 layers are both merged, whichever merges second. E: the page stays "Stock value" under
 Finance, as built.
+
+## Addendum — a cash purchase at what was paid (2026-12-16)
+
+The owner's answer D is built in 0033 now that 0034 is merged: a stock receipt that is a cash
+purchase, with no order behind it, comes in at its line's `amount_minor` under a basis of its
+own, `cash` ("Amount paid"), never at the average. The amount is as 0034 records it: ADR-0041
+records what was paid, VAT included where the slip showed any, and whether it should hold VAT
+is that ADR's question 1. If it is answered "before VAT and a rate", costing reads the amount
+before VAT with no change here. `db:check`'s `stock-values-match-their-cost-ledger` asks every
+cash purchase entry to be worth what was paid; pgTAP 290 holds it, and fails with it undone
+(the purchase came in at the average, 80.00, not 95.00).

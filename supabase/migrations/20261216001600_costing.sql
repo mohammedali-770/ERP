@@ -108,11 +108,11 @@ create table erp.stock_cost_ledger (
   movement              text        not null constraint stock_cost_ledger_movement_is_known check (movement in ('in', 'out', 'cost_set')),
   base_quantity         numeric     not null
     constraint stock_cost_ledger_base_is_exact check (base_quantity >= 0 and base_quantity = round(base_quantity, 6)),
-  -- Where the value came from: a purchase order's price; what a batch used; what its dispatch
+  -- Where the value came from: a purchase order's price; what a cash purchase paid (0034); what a batch used; what its dispatch
   -- took; what the entry it reverses carried; the average held; the last average, when none
   -- is held; nothing known; or a person's cost.
   basis                 text        not null constraint stock_cost_ledger_basis_is_known check (
-                                      basis in ('purchase', 'production', 'dispatch', 'reversal', 'average', 'last_cost', 'none', 'cost_set')),
+                                      basis in ('purchase', 'cash', 'production', 'dispatch', 'reversal', 'average', 'last_cost', 'none', 'cost_set')),
   -- What moved, in halalas. Never below nothing.
   value_minor           bigint      not null constraint stock_cost_ledger_value_is_minor_units check (value_minor >= 0),
   -- What the rules added to the value beyond what moved (signed): stock that came in against a
@@ -415,7 +415,17 @@ begin
         from erp.purchase_receipt_line pr
         join erp.purchase_order_line ol on ol.purchase_order_id = pr.purchase_order_id and ol.line_no = pr.order_line_no
        where pr.decision_id = e.decision_id and pr.line_no = e.line_no;
-      if v_value is not null then v_basis := 'purchase'; end if;
+      if v_value is not null then
+        v_basis := 'purchase';
+      else
+        -- 0034: a cash purchase, received with no order, at what was paid for the line (the
+        -- owner's answer D, 2026-12-16). The amount is as 0034 records it; whether it holds VAT
+        -- is ADR-0041's question 1, not this module's.
+        select l.amount_minor into v_value
+          from erp.cash_purchase_line l
+         where l.decision_id = e.decision_id and l.line_no = e.line_no;
+        if v_value is not null then v_basis := 'cash'; end if;
+      end if;
     elsif e.direction = 'in' and e.kind = 'production' then
       -- C2: what the batch used. Split over what it made by base quantity, the last line taking
       -- what rounding leaves. One line in 0028, but nothing here depends on that.
