@@ -71,12 +71,12 @@ system before it is switched on.
 
 | # | Question | Today | Answer |
 |---|---|---|---|
-| A | Can the team have one real Lazywait export, with names and amounts replaced, to check the column words and the date format? | The columns are guessed from the header's words and chosen by the person (Part 4) | |
-| B | Do Lazywait's amounts always include 15% VAT? | "The amounts include VAT" is ticked, at 15%, and may be changed for each file (Part 4) | |
-| C | Should the sales by branch be downloadable as a CSV file, as the branch order reports are? | Read on screen only | |
-| D | Besides the accountant and the general manager, who reads till sales? | Only those two roles hold it. The warehouse manager does not (Part 9) | |
-| E | Is a mapping's history enough, or should a second person approve a mapping? | The accountant sets one alone (Part 6) | |
-| F | Where, and for which roles, are till sales switched on? | The test data opens them as a pilot for the whole organisation. A real database shows no Sales group until they are switched on | |
+| A | Can the team have one real Lazywait export, with names and amounts replaced, to check the column words and the date format? | The columns are guessed from the header's words and chosen by the person (Part 4) | Awaited (owner asked 2026-12-16) |
+| B | Do Lazywait's amounts always include 15% VAT? | "The amounts include VAT" is ticked, at 15%, and may be changed for each file (Part 4) | Yes, always 15% included (owner, 2026-12-16). As built |
+| C | Should the sales by branch be downloadable as a CSV file, as the branch order reports are? | Each table has a Download CSV button (2.6) | Yes (owner, 2026-12-16). Built: each table downloads as CSV (2.6) |
+| D | Besides the accountant and the general manager, who reads till sales? | Only those two roles hold it. The warehouse manager does not (Part 9) | Only those two (owner, 2026-12-16). As built |
+| E | Is a mapping's history enough, or should a second person approve a mapping? | The accountant sets one alone (Part 6) | History is enough, no second approver (owner, 2026-12-16). As built |
+| F | Where, and for which roles, are till sales switched on? | The test data opens them as a pilot for the whole organisation. A real database shows no Sales group until they are switched on | A pilot for the whole organisation (owner, 2026-12-16) |
 
 ## Setup — the team, before the participant arrives
 
@@ -147,6 +147,7 @@ system before it is switched on.
 | 2.3 | Show December 2026 | Only BR-001: 1 day, **SAR 815.00**, of products not mapped **SAR 95.00**. The figure is the second file's, not the first's |
 | 2.4 | Open BR-001 | By product: COLA 20, SAR 100.00, not mapped 20; FRIES **−1**, **SAR −5.00** (the refund), not mapped −1; SW-01 36, SAR 720.00, not mapped "—" |
 | 2.5 | Read "What its sales should have used" | PK-MEAL-BOX-M 36 Piece; SF-CHK-STRIPS **144 Piece** (36 wraps at 4 strips, December's mapping). Received 0 of each, so Received less used −36 and −144, in red |
+| 2.6 | Press **Download CSV** above BR-001's products, and open the file in Excel | `till-sales-products_BR-001_2026-12-01_2026-12-31.csv`: the same rows and amounts as the screen, Arabic names readable, and a Total row of **SAR 815.00** |
 
 ## Part 3 · The files imported so far
 
