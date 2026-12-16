@@ -67,7 +67,7 @@ Approval for one action is **never** blanket approval for the next.
 - Applying a migration, or writing migration history
 - Deploying or deleting an edge function
 - Authentication configuration changes
-- Any payment, refund or provider work while a freeze is active
+- Any payment-provider, refund or live bank work while a freeze is active
 - Sending a push broadcast, or changing push targeting or the master flag
 - Production deployments
 - Store or device builds

@@ -51,7 +51,7 @@ Approval for one action is never blanket approval for the next.
 - Applying a migration, or writing migration history
 - Deploying or deleting an edge function
 - Authentication or permission configuration changes
-- Any payment, refund or provider work while the freeze is active
+- Any payment-provider, refund or live bank work while the freeze is active
 - Sending a push notification or changing its targeting
 - Production deployments, store builds, releases and tags
 - Destructive repository operations — branch deletion, force push, history rewriting
@@ -74,9 +74,18 @@ one action at a time.**
 
 ## 6. The payment freeze
 
-**No provider has been selected.** A freeze covers payment initiation,
-verification, webhooks, provider configuration, refund logic and financial
-reconciliation.
+**No provider has been selected.** The freeze covers everything that moves money or
+talks to something that does: payment initiation, verification, webhooks, provider
+configuration and credentials, refund logic and its execution, and any live
+connection to a bank.
+
+**Narrowed by the owner on 2026-12-16** (`docs/program/feature-gap-plan.md`,
+decision 1). The ERP's own finance records are **not** frozen, so they may be built
+through the ordinary module workflow. That covers supplier invoices and their checks,
+payment requests and their approvals, a payment marked paid by hand, recurring and due
+payments, petty cash, budgets, the general ledger, month close, and reconciliation
+against a bank statement imported as a file. Every capability still starts `hidden`,
+and none is switched on for real data before Q-20 is settled.
 
 Simulator-based work is fine and encouraged — `spikes/payment-reconciliation/`
 exists precisely so design can proceed. Touching a real provider, credential or
