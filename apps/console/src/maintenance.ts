@@ -1,0 +1,157 @@
+/**
+ * The maintenance screens' logic (Wave 8, ADR-0110), kept out of .tsx so
+ * test/maintenance.test.ts can read it.
+ *
+ * TWO DOORS. "Maintenance jobs" is maintenance.jobs: read the jobs where the person works, or
+ * organisation-wide; report a problem AT the facility worked at (0100 refuses a report with no
+ * facility); and, holding approve, give a job out, close it, send it back or cancel it. "My jobs"
+ * is maintenance.work, the technician's: only the jobs given to them, started and marked done.
+ *
+ * Nothing here decides who may: every rule is 0100's. These only keep the console from offering
+ * what 0100 would refuse — approve and work where the capability admits new work, a report only
+ * at a facility, close never to whoever marked the job done.
+ *
+ * A DAY IS CALENDAR TEXT, Riyadh's: a due day is typed as 'YYYY-MM-DD' and sent as typed.
+ *
+ * Requirements: AST-004 · AST-005 · EMP-009 · PRG-014
+ */
+import type {
+  AssignMaintenanceJobInput, DecideMaintenanceJobInput, MaintenanceJob, ReportMaintenanceJobInput, WorkMaintenanceJobInput,
+} from './api.ts';
+import { holds, stateOf, type NavItem, type Viewer } from './navigation.ts';
+
+/** The two capabilities (0100). */
+export const MAINTENANCE_JOBS = 'maintenance.jobs';
+export const MAINTENANCE_WORK = 'maintenance.work';
+
+/** 0100's kinds of problem (maintenance_job_category_is_known), in its order. */
+export const JOB_CATEGORIES = ['equipment', 'refrigeration', 'electrical', 'plumbing', 'building', 'it', 'vehicle', 'other'] as const;
+
+/** 0100's priorities (maintenance_job_priority_is_known), lowest first. */
+export const JOB_PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const;
+
+/** 0100's states, in its order. */
+export const JOB_STATES = ['reported', 'assigned', 'in_progress', 'done', 'closed', 'cancelled'] as const;
+export type JobState = (typeof JOB_STATES)[number];
+
+/** What a job page offers: the supervisor's four, and the technician's two. */
+export type JobAction = 'assign' | 'close' | 'reopen' | 'cancel' | 'start' | 'done';
+
+/** 0100's lengths. */
+export const MAX_TITLE = 120;
+export const MAX_DESCRIPTION = 2000;
+export const MAX_RESOLUTION = 2000;
+export const MAX_REASON = 500;
+
+/** The lists' page (0100 answers 1 to 500). */
+export const JOB_PAGE = 100;
+
+// --- rights --------------------------------------------------------------------
+
+export interface MaintenanceRights {
+  /** Holds read on the jobs (the menu shows "Maintenance jobs"). */
+  readonly holdsJobs: boolean;
+  /** Reports a problem: write, where the capability admits new work, AT a facility. */
+  readonly reports: boolean;
+  /** Gives jobs out, closes, sends back and cancels: approve, where the capability admits new work. */
+  readonly supervises: boolean;
+  /** Holds read on their own work (the menu shows "My jobs"). */
+  readonly holdsWork: boolean;
+  /** Starts and marks done the jobs given to them: write on maintenance.work, where it admits new work. */
+  readonly works: boolean;
+}
+
+export const NO_MAINTENANCE_RIGHTS: MaintenanceRights = {
+  holdsJobs: false, reports: false, supervises: false, holdsWork: false, works: false,
+};
+
+function admits(viewer: Viewer, capability: string, action: 'write' | 'approve'): boolean {
+  const state = stateOf(viewer, capability);
+  return !viewer.preview && (state === 'enabled' || state === 'pilot') && holds(viewer, capability, action);
+}
+
+/** What the person may do, by the menu entries' own checks. A report needs a facility worked at. */
+export function maintenanceRights(facilityId: string | null, viewer: Viewer, entries: { jobs: NavItem; work: NavItem },
+                                  visible: (i: NavItem, v: Viewer) => boolean): MaintenanceRights {
+  const holdsJobs = visible(entries.jobs, viewer);
+  const holdsWork = visible(entries.work, viewer);
+  return {
+    holdsJobs,
+    reports: holdsJobs && facilityId !== null && admits(viewer, MAINTENANCE_JOBS, 'write'),
+    supervises: holdsJobs && admits(viewer, MAINTENANCE_JOBS, 'approve'),
+    holdsWork,
+    works: holdsWork && admits(viewer, MAINTENANCE_WORK, 'write'),
+  };
+}
+
+/**
+ * What is offered on one job, as 0100 takes it: give out while reported, assigned or in
+ * progress; close or send back once done, close never to whoever marked it done; cancel before
+ * it is done; start once given out, done while in hand — only to the technician it is given to.
+ */
+export function jobActions(job: Pick<MaintenanceJob, 'state' | 'technician_id' | 'done_by'>, personId: string,
+                           rights: MaintenanceRights): readonly JobAction[] {
+  const out: JobAction[] = [];
+  const mine = rights.works && job.technician_id === personId;
+  if (mine && job.state === 'assigned') out.push('start');
+  if (mine && (job.state === 'assigned' || job.state === 'in_progress')) out.push('done');
+  if (rights.supervises) {
+    if (job.state === 'reported' || job.state === 'assigned' || job.state === 'in_progress') out.push('assign');
+    if (job.state === 'done' && job.done_by !== personId) out.push('close');
+    if (job.state === 'done') out.push('reopen');
+    if (job.state === 'reported' || job.state === 'assigned' || job.state === 'in_progress') out.push('cancel');
+  }
+  return out;
+}
+
+// --- bodies ---------------------------------------------------------------------
+
+/** A report: its ids minted when the form opened, AT the facility worked at, trimmed. */
+export function reportBody(ids: { decision_id: string; maintenance_job_id: string }, facilityId: string, f: {
+  title: string; description: string; category: string; priority: string;
+}): ReportMaintenanceJobInput {
+  return {
+    decision_id: ids.decision_id,
+    maintenance_job_id: ids.maintenance_job_id,
+    facility_id: facilityId,
+    title: f.title.trim(),
+    description: f.description.trim(),
+    category: f.category,
+    priority: f.priority,
+  };
+}
+
+/** A reason stated: what was typed, or null for none — never left out (the edge's step 2 addendum). */
+export function statedReason(raw: string): string | null {
+  const r = raw.trim();
+  return r === '' ? null : r;
+}
+
+/** A job given out: the job is the path, never here. */
+export function assignBody(ids: { decision_id: string }, f: {
+  technicianId: string; priority: string; dueOn: string; reason: string;
+}): AssignMaintenanceJobInput {
+  return {
+    decision_id: ids.decision_id, technician_id: f.technicianId, priority: f.priority, due_on: f.dueOn.trim(),
+    reason: statedReason(f.reason),
+  };
+}
+
+/** Start or done: the technician is the token, never named; only done says what was done. */
+export function workBody(ids: { decision_id: string }, step: 'start' | 'done', resolution: string): WorkMaintenanceJobInput {
+  return step === 'done' ? { decision_id: ids.decision_id, resolution: resolution.trim() } : { decision_id: ids.decision_id };
+}
+
+/** Close, send back or cancel: a close's reason may be none; a send-back states its new day. */
+export function decideJobBody(ids: { decision_id: string }, step: 'close' | 'reopen' | 'cancel', f: {
+  dueOn: string; reason: string;
+}): DecideMaintenanceJobInput {
+  if (step === 'close') return { decision_id: ids.decision_id, reason: statedReason(f.reason) };
+  if (step === 'reopen') return { decision_id: ids.decision_id, due_on: f.dueOn.trim(), reason: f.reason.trim() };
+  return { decision_id: ids.decision_id, reason: f.reason.trim() };
+}
+
+/** Whether a job read after a lost answer holds the decision in doubt. */
+export function jobHoldsDecision(seen: unknown, decisionId: string): boolean {
+  return ((seen as MaintenanceJob | null)?.history ?? []).some((h) => h.decision_id === decisionId);
+}

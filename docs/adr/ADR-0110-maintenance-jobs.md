@@ -109,3 +109,33 @@ edge, and every rule is 0100's refusal.
 
 Verified by `supabase/functions/_shared/test/maintenance.test.ts` and
 `supabase/functions/_deno/test/maintenance.test.ts`.
+
+## Addendum, 2026-12-16: step 3, the console's maintenance screens
+
+A "Maintenance" menu group holds two entries, each its own capability's door:
+
+- **Maintenance jobs** (`#maintenance`, `maintenance.jobs` read): the jobs where the person
+  works, or organisation-wide, filtered by state; overdue jobs say so. "Report a problem"
+  (`#maintenance/new`) is offered only AT a facility, with write, where the capability admits
+  new work: 0100 refuses a report with no facility, so organisation-wide the page says to choose
+  one. The report's two ids are minted when the form opens; Retry resends the report first sent,
+  and Start over reads the job by its id before minting new ones.
+- **My jobs** (`#my_jobs`, `maintenance.work` read): only the jobs given to the person. Nothing
+  is reported from here.
+
+A job's page offers what 0100 takes from the person in the job's state, and nothing else:
+Start and Mark done only to the technician it is given to; Give out (or change technician, day
+or priority), Close, Send back and Cancel to whoever holds approve; Close never to whoever
+marked it done, who is told so. A close's reason is optional and sent as `null` when empty; a
+send-back states its new due day and why; a cancel states why. Every decision form shares the
+console's write lifecycle, and a lost answer is settled by the job's history.
+
+Verified by `apps/console/test/maintenance.test.ts` (and `write.test.ts`, which reads the screen).
+
+## Addendum, 2026-12-16: a job given to nobody (0101)
+
+Review of PR #148 found that `erp.get_maintenance_job()` answered a job with no technician to
+any technician: `technician_id = actor` is NULL for such a job, and `if not v_seen` never ran.
+0101 replaces the function so that a technician without `maintenance.jobs` read opens only a job
+given to them; a job waiting or cancelled before it was given out answers as missing. Verified by
+pgTAP `1010_maintenance_job_read_test.sql`, whose controls fail against 0100 alone.
