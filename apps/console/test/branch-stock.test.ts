@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createApi, type BranchClosingRow, type Fetch } from '../src/api.ts';
 import {
-  CLOSING_PATTERN, closesAfterMidnight, closingEditable, closingInput, closingRecorded, seesClosings, setClosingBody, setsClosings,
+  closingCountBody, closingCountOffer, CLOSING_PATTERN, closesAfterMidnight, closingEditable, closingInput, closingRecorded, seesClosings, setClosingBody, setsClosings,
 } from '../src/branch-stock.ts';
 import { asKey, STRINGS } from '../src/i18n.ts';
 import { failureMessage } from '../src/messages.ts';
@@ -21,6 +21,8 @@ const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
 const MIGRATION = read('supabase/migrations/20261216007000_branch_closing_and_stock.sql');
 const EDGE = read('supabase/functions/_shared/branch-stock.ts');
 const SCREEN = read('apps/console/src/screens/BranchClosings.tsx');
+const COUNTS = read('supabase/migrations/20261216007100_branch_closing_counts.sql');
+const ENTRY = read('apps/console/src/screens/StockEntry.tsx');
 const APP = read('apps/console/src/App.tsx');
 
 const BRANCH = '01936f00-0000-7000-8000-000000000401';
@@ -153,6 +155,48 @@ test('every refusal 0070 raises is worded in both languages, and the page\'s wor
   assert.doesNotMatch(messages, /branch_closing_decision_pkey:/, 'a native collision is no "already saved"');
   for (const key of [...SCREEN.matchAll(/t\(lang, '(\w+)'/g)].map((m) => m[1]!)) {
     assert.notEqual(asKey(key), null, key);
+    for (const lang of ['en', 'ar'] as const) assert.ok((STRINGS[lang] as Record<string, string>)[key], `${key} (${lang})`);
+  }
+});
+
+// --- the closing count (0071, W3-A) ------------------------------------------------------
+
+test('a closing count is offered until six hours after the close, 0071\'s window, and not once the day has one', () => {
+  assert.match(COUNTS, /select interval '6 hours'/);
+  const due = { business_day: '2026-12-15', closes_at: '2026-12-15T23:00:00.000Z', open_until: '2026-12-16T05:00:00.000Z', decision_id: null };
+  assert.equal(closingCountOffer(due, Date.parse('2026-12-16T04:59:00Z')), 'open');
+  assert.equal(closingCountOffer(due, Date.parse('2026-12-16T05:00:00Z')), 'open', 'to the moment, as 0071\'s "> closes_at + window"');
+  assert.equal(closingCountOffer(due, Date.parse('2026-12-16T05:00:01Z')), 'closed');
+  assert.equal(closingCountOffer({ ...due, decision_id: D }, Date.parse('2026-12-16T01:00:00Z')), 'done');
+  assert.equal(closingCountOffer(null, Date.now()), null, 'no closing time when it last closed');
+  assert.match(COUNTS, /if v_now > v_at \+ erp\.branch_closing_count_window\(\) then/);
+});
+
+test('a closing count states no branch, day or moment, and each line only its pack and quantity', async () => {
+  const body = closingCountBody({ decision_id: D }, [{ item_unit_id: 'u', quantity: '3', direction: 'in', lot_id: 'x' }], '  after closing ');
+  assert.deepEqual(body, { decision_id: D, lines: [{ item_unit_id: 'u', quantity: '3' }], reason: 'after closing' });
+  const f = fake();
+  const api = createApi({ base: 'https://edge.test/functions/v1', fetch: f.fetch, token: () => 'ab'.repeat(32) });
+  await api.recordClosingCount(BRANCH, body);
+  await api.closingCountDue(BRANCH);
+  assert.equal(f.sent[0]!.url, `https://edge.test/functions/v1/branch-stock/closing-counts/${BRANCH}`);
+  assert.equal(f.sent[0]!.method, 'POST');
+  assert.equal(f.sent[1]!.url, `https://edge.test/functions/v1/branch-stock/closing-counts/${BRANCH}`);
+  // The count screen sends a closing count without a moment, and an ordinary one with it.
+  assert.match(ENTRY, /closing: true, branchId, body: closingCountBody\(ids, built\.value, reason\)/);
+  assert.match(ENTRY, /\{closing \? null : \(\s*<MomentFields/);
+});
+
+test('every refusal 0071 raises is worded in both languages', () => {
+  const raised = [...new Set([...COUNTS.matchAll(/constraint = '(branch_closing_count_\w+)'/g)].map((m) => m[1]!))];
+  assert.deepEqual(raised.sort(), ['branch_closing_count_is_a_branchs', 'branch_closing_count_taken', 'branch_closing_count_too_late']);
+  for (const c of [...raised, 'branch_closing_time_unset']) {
+    for (const lang of ['en', 'ar'] as const) {
+      const none = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: null, detail: null, field: null }).text;
+      assert.notEqual(failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: c, detail: null, field: null }).text, none, `${c} (${lang})`);
+    }
+  }
+  for (const key of [...ENTRY.matchAll(/t\(lang, '(closing_count\w*)'/g)].map((m) => m[1]!)) {
     for (const lang of ['en', 'ar'] as const) assert.ok((STRINGS[lang] as Record<string, string>)[key], `${key} (${lang})`);
   }
 });

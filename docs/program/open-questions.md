@@ -84,8 +84,10 @@ it closes. Each branch gets a closing time. Recorded in
 [`feature-gap-plan.md`](./feature-gap-plan.md) (decision 2); the ADR for branch stock
 (wave 3) states the rule exactly: [ADR-0080](../adr/ADR-0080-branch-business-day-and-branch-stock.md),
 built 2026-12-16 (migration 0070). A closing time before noon is after midnight; the closing
-moment belongs to the day it closes; a moment is dated by the closing time in force then. How a
-count entered after closing names its day is asked of the owner with Wave 3's step 2.
+moment belongs to the day it closes; a moment is dated by the closing time in force then. **A
+count entered after closing (W3-A, answered 2026-12-16):** it closes the last day the branch
+closed, automatically, if entered within 6 hours of that close, and is refused later (migration
+0071, ADR-0080's step 2 addendum).
 
 **Decides:** Finance · **Expensive after:** first month-end close
 

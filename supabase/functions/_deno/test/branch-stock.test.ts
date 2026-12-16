@@ -13,7 +13,9 @@
  *
  *   2. AS ERP_EDGE, in one transaction on its own login that is ROLLED BACK: the administrator
  *      gives BR-002 its first closing time, is answered a retry as one, a stale stamp as stale and
- *      '24:00' by 0070's own refusal, then takes stock in at BR-002 through the stock function.
+ *      '24:00' by 0070's own refusal, then takes stock in at BR-002 through the stock function;
+ *      reads BR-001's closing count due, and is refused one at BR-002, whose day closed with none
+ *      (0071).
  *      The rollback is checked afterwards.
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
@@ -152,6 +154,17 @@ Deno.test('closing times and branch stock, as erp_edge, through the routers and 
         const list = await through(branchStock, 'branch-stock', 'GET', `/closings?facility_id=${BRANCH_TWO}`);
         equal(read.body.decision.business_date, (list.body.closings as Row[])[0]!.business_day,
           'dated the business day BR-002 is in, by its closing time');
+      });
+
+      await t.step('a closing count: BR-001\'s day due is read, and BR-002, given a closing time only now, has no day to close', async () => {
+        const due = await through(branchStock, 'branch-stock', 'GET', `/closing-counts/${BRANCH_ONE}`);
+        equal(due.http, 200, 'read');
+        assert(/^\d{4}-\d{2}-\d{2}$/.test(due.body.due.business_day), 'the last day it closed, as calendar text');
+        assert(Date.parse(due.body.due.open_until) - Date.parse(due.body.due.closes_at) === 6 * 3600 * 1000, 'open six hours (W3-A)');
+        const counted = await through(branchStock, 'branch-stock', 'POST', `/closing-counts/${BRANCH_TWO}`, {
+          decision_id: id(), lines: [{ item_unit_id: KG, quantity: '1' }], reason: note,
+        });
+        equal([counted.http, counted.body.constraint], [422, 'branch_closing_time_unset'], '0071\'s refusal, by name');
       });
 
       throw new Rollback();

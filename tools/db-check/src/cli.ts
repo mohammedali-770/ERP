@@ -332,6 +332,29 @@ try {
   console.log('');
   const id = (tail: string) => `'01936f00-0000-7000-8000-${tail}'::uuid`;
   const admin = id('000000000900');
+  // BRANCH CLOSING COUNTS (0071). A closing count closes the last day a branch closed, within
+  // six hours of it, by the closing time in force then; a closing time set through the route is
+  // in force only from now. So two synthetic branches are given, as the owner, a closing time an
+  // hour before this run, in force for two days: one for the retry below, one for the race.
+  // Their records are backdated as the owner, which no route can do.
+  const closingCountProbeBranch = (facility: string, decision: string, closing: string, code: string) => {
+    cluster!.sql(`select erp.create_facility(${id(decision)}, ${id(facility)}, ${id('000000000301')}, 'branch',
+                   '${code}', 'Closing count probe branch (synthetic)', 'فرع فحص جرد الإغلاق (تجريبي)', null, null,
+                   'db-check closing count probe', ${admin}, now())`);
+    // Its record begins two days back too, as a branch that has traded would (stock_moment_before_facility).
+    cluster!.sql(`update erp.facility set created_at = now() - interval '2 days' where facility_id = ${id(facility)}`);
+    cluster!.sql(`insert into erp.branch_closing_decision (decision_id, kind, facility_id, closing, effective_at, reason, actor_id, decided_at)
+                  values (${id(closing)}, 'closing_set', ${id(facility)},
+                          date_trunc('minute', (now() - interval '1 hour') at time zone 'Asia/Riyadh')::time(0),
+                          now() - interval '2 days', 'db-check closing count probe', ${admin}, now() - interval '2 days');
+                  insert into erp.branch_closing (facility_id, closing, as_of_decision_id)
+                  select facility_id, closing, decision_id from erp.branch_closing_decision where decision_id = ${id(closing)}`);
+  };
+  closingCountProbeBranch('0000000d7005', '0000000d7006', '0000000d7009', 'BR-COUNT-PROBE-1');
+  closingCountProbeBranch('0000000d7007', '0000000d7008', '0000000d7010', 'BR-COUNT-PROBE-2');
+  const closingCount = (decision: string, facility: string) => `select erp.record_branch_closing_count(${decision}, ${id(facility)},
+       '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "3"}]'::jsonb,
+       'db-check closing count probe', ${admin}, now())`;
   // [route, call, the decision log's primary key the retry must name]
   const routes: ReadonlyArray<readonly [string, (decision: string) => string, string?]> = [
     ['amend_item', (d) => `select erp.amend_item(${d}, ${id('000000004111')}, ${id('000000004342')},
@@ -621,6 +644,8 @@ try {
     ['record_stock_adjustment (branch)', (d) => `select erp.record_stock_adjustment(${d}, ${id('000000000401')},
        'adjustment', null, '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "2", "direction": "in"}]'::jsonb,
        'db-check retry probe', null, ${id('000000000901')}, now())`, 'stock_decision_pkey'],
+    // 0071's: a closing count at the first probe branch, closing the day that closed an hour ago.
+    ['record_branch_closing_count', (d) => closingCount(d, '0000000d7005'), 'stock_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {
@@ -1497,6 +1522,18 @@ try {
       'post_stock: a branch movement made while its closing time is set waits, and is dated by it',
       `post_stock: a branch movement made while its closing time was set was answered "${errorOf(moved)}"` +
         (set.status === 0 ? '' : `; the setting failed too: ${errorOf(set)}`));
+  }
+
+  {
+    // BRANCH CLOSING COUNTS (0071). Two staff entering the closing count of one day at once: the
+    // second waits on the day's lock and is refused by name. Without the lock both read no count
+    // for the day and the second collided natively on branch_closing_count_taken's index.
+    const [first, second] = await overlap(closingCount(id('0000000d7011'), '0000000d7007'),
+      closingCount(id('0000000d7012'), '0000000d7007'), 'closing_count');
+    report(first.status === 0 && raisedAs(second.stderr, '23001', 'branch_closing_count_taken'),
+      'record_branch_closing_count: two closing counts of one day at once — the second waits, and is refused by name',
+      `record_branch_closing_count: the second of two closing counts of one day was answered "${errorOf(second)}"` +
+        (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
   }
 
   // And the ledger's rules again, over everything the probes above posted through the

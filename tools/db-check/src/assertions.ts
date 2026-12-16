@@ -1131,6 +1131,25 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
                 <> erp.branch_day_for(d.effective_at, f.tz_name, d.closing)`,
   },
   {
+    id: 'branch-closing-counts-match-their-stock',
+    title: 'every closing count is a count at a branch, dated at the moment its day closed by the closing time then, one per day',
+    because:
+      'W3-A, ADR-0080 step 2: a closing count closes the last day the branch closed, within six hours, ' +
+      'posted at that closing moment so the late-count rule counts the book as it stood then. A log ' +
+      'row whose count was dated otherwise would let usage between two counts read a day by a count ' +
+      'that did not close it. Asked of the seed and again after the probes.',
+    sql: `select 'closing count ' || c.decision_id || ' at ' || f.code || ' for ' || c.business_day as violation
+          from erp.branch_closing_count_log c
+          join erp.facility f on f.facility_id = c.facility_id
+          join erp.stock_decision d on d.decision_id = c.decision_id
+          where f.facility_type <> 'branch'
+             or d.kind <> 'count'
+             or (d.facility_id, d.occurred_at, d.business_date) is distinct from (c.facility_id, c.closes_at, c.business_day)
+             or erp.branch_closing_at(c.facility_id, c.closes_at) is null
+             or c.closes_at <> erp.branch_day_closes_at(c.business_day, f.tz_name, erp.branch_closing_at(c.facility_id, c.closes_at))
+             or d.recorded_at > c.closes_at + erp.branch_closing_count_window() + interval '1 minute'`,
+  },
+  {
     id: 'stock-balances-match-their-ledger',
     title: 'every stock balance equals its ledger, and none went below zero unless overridden',
     because:
