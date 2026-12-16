@@ -82,6 +82,20 @@ const REFUSAL_KEY: Readonly<Record<string, Key>> = {
  * missing Arabic description read only "a value is not valid" (found running the screens).
  */
 const RULE_KEY: Readonly<Record<string, Key>> = {
+  // 0060's, for roles and who holds them (ADR-0070). Not role_decision_pkey or
+  // identity_decision_pkey, for the reason given below for supplier_decision_pkey.
+  role_key_is_taken: 'rule_role_key_taken',
+  role_key_is_well_formed: 'rule_role_key',
+  role_decision_names_are_short: 'rule_role_names',
+  role_decision_reason_is_stated: 'rule_reason_required',
+  role_unchanged: 'rule_role_unchanged',
+  role_permission_unchanged: 'rule_role_permission_unchanged',
+  role_permission_named_once: 'rule_role_permission_once',
+  role_keeps_its_administration: 'rule_role_keeps_admin',
+  role_is_held: 'rule_role_is_held',
+  role_is_retired: 'rule_role_is_retired',
+  role_exists: 'rule_no_role',
+  person_role_unchanged: 'rule_person_role_unchanged',
   item_code_key: 'rule_code_taken',
   item_code_is_canonical: 'rule_code_canonical',
   item_description_is_bilingual: 'rule_descriptions_paired',
