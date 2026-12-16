@@ -799,6 +799,25 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'branch-closing-guard-triggers-exist',
+    title: 'erp.branch_closing carries its enabled guard triggers, TRUNCATE included',
+    because:
+      'I-8, B-11, ADR-0080: a closing time stays its branch\'s and is changed, never deleted, only ' +
+      'because 0070\'s triggers say so, binding the owner too. The log is covered by ' +
+      'every-decision-log-is-append-only; the projection is not a log by name, so it is named here. ' +
+      'A consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.branch_closing'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger'),
+                  ('erp.branch_closing'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger')
+               ) as x(rel, mask, row_bit, what)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = 'erp.branch_closing_is_fixed()'::regprocedure
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'branch-order-guard-triggers-exist',
     title: 'erp.branch_order carries its guards, and an order\'s lines and receipt lines refuse every change',
     because:
@@ -1075,6 +1094,43 @@ export const ASSERTIONS: readonly Assertion[] = [
  */
 export const STOCK_ASSERTIONS: readonly Assertion[] = [
   {
+    id: 'branch-closings-match-their-decisions',
+    title: 'every closing time equals the latest decision about it, at a branch, and no change moved the day the branch was in',
+    because:
+      'Q-06, ADR-0080: a branch\'s business day ends at its closing time, and every stock movement there ' +
+      'is dated by the closing time in force at its moment. A projection that drifted from its log would ' +
+      'tell a branch it is in a day the ledger does not date by. Each decision is in force from its ' +
+      'effective_at; one made where the old and the new time gave different days would let a later ' +
+      'moment fall in an earlier day, so it is refused, and this finds one that got past. Asked of the ' +
+      'seed and again after the probes.',
+    sql: `select 'closing time at ' || c.facility_id as violation
+          from erp.branch_closing c
+          left join erp.branch_closing_decision d on d.decision_id = c.as_of_decision_id
+          where d.decision_id is null
+             or (d.facility_id, d.closing) is distinct from (c.facility_id, c.closing)
+             or exists (select 1 from erp.branch_closing_decision l
+                        where l.facility_id = c.facility_id and (l.seq > d.seq or l.effective_at > d.effective_at))
+          union all
+          select 'decision ' || d.decision_id || ' names no closing time'
+          from erp.branch_closing_decision d
+          where not exists (select 1 from erp.branch_closing c where c.facility_id = d.facility_id)
+          union all
+          select 'decision ' || d.decision_id || ' is at ' || f.code || ', a ' || f.facility_type
+          from erp.branch_closing_decision d join erp.facility f on f.facility_id = d.facility_id
+          where f.facility_type <> 'branch'
+          union all
+          select 'decision ' || d.decision_id || ' moved ' || f.code || ' from day '
+                 || erp.branch_day_for(d.effective_at, f.tz_name, p.closing) || ' to '
+                 || erp.branch_day_for(d.effective_at, f.tz_name, d.closing)
+          from erp.branch_closing_decision d
+          join erp.facility f on f.facility_id = d.facility_id
+          join lateral (select x.closing from erp.branch_closing_decision x
+                         where x.facility_id = d.facility_id and x.effective_at < d.effective_at
+                         order by x.effective_at desc limit 1) p on true
+          where erp.branch_day_for(d.effective_at, f.tz_name, p.closing)
+                <> erp.branch_day_for(d.effective_at, f.tz_name, d.closing)`,
+  },
+  {
     id: 'stock-balances-match-their-ledger',
     title: 'every stock balance equals its ledger, and none went below zero unless overridden',
     because:
@@ -1152,9 +1208,10 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
     title: 'every stock decision is dated by D3, has its lines, and a reversal mirrors its target',
     because:
       'D3 (ADR-0029): a warehouse\'s or a factory\'s business day is the calendar date of the ' +
-      'moment in the facility\'s time zone, and no branch or office holds stock until a ' +
-      'branch\'s business day is decided (Q-06) — a date stamped on an append-only ledger can ' +
-      'never be corrected. Nothing is recorded at or before a count of the item made earlier, ' +
+      'moment in the facility\'s time zone; a branch\'s ends at its closing time, by the closing ' +
+      'time in force at the moment (Q-06, ADR-0080), and an office holds no stock — a date stamped ' +
+      'on an append-only ledger can never be corrected. A branch makes only counts, adjustments, ' +
+      'write-offs and their reversals. Nothing is recorded at or before a count of the item made earlier, ' +
       'and a count never shares a moment with a movement, or it is counted twice. What a count ' +
       'posts is what it found less the book at its moment. A reversal ' +
       'undoes an adjustment or a write-off whole: one mirrored entry per entry, the same ' +
@@ -1167,9 +1224,21 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           where f.facility_type in ('warehouse', 'factory')
             and d.business_date <> (d.occurred_at at time zone f.tz_name)::date
           union all
+          select 'decision ' || d.decision_id || ': business day ' || d.business_date
+                 || ' is not the day ' || d.occurred_at || ' falls in at ' || f.code || ' by its closing time'
+          from erp.stock_decision d join erp.facility f on f.facility_id = d.facility_id
+          where f.facility_type = 'branch'
+            and d.business_date is distinct from
+                erp.branch_day_for(d.occurred_at, f.tz_name, erp.branch_closing_at(d.facility_id, d.occurred_at))
+          union all
+          select 'decision ' || d.decision_id || ' is a ' || d.kind || ' at branch ' || f.code
+          from erp.stock_decision d join erp.facility f on f.facility_id = d.facility_id
+          where f.facility_type = 'branch'
+            and d.kind not in ('count', 'adjustment', 'waste', 'damage', 'expiry', 'reversal')
+          union all
           select 'decision ' || d.decision_id || ' is at ' || f.code || ', a ' || f.facility_type
           from erp.stock_decision d join erp.facility f on f.facility_id = d.facility_id
-          where f.facility_type not in ('warehouse', 'factory')
+          where f.facility_type not in ('warehouse', 'factory', 'branch')
           union all
           select 'decision ' || d.decision_id || ' has no lines'
           from erp.stock_decision d

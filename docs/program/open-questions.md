@@ -82,7 +82,10 @@ priced into the business case before signing, not discovered afterwards.
 the branch's closing time**, so a branch open past midnight keeps one business day until
 it closes. Each branch gets a closing time. Recorded in
 [`feature-gap-plan.md`](./feature-gap-plan.md) (decision 2); the ADR for branch stock
-(wave 3) states the rule exactly, including a count entered after closing.
+(wave 3) states the rule exactly: [ADR-0080](../adr/ADR-0080-branch-business-day-and-branch-stock.md),
+built 2026-12-16 (migration 0070). A closing time before noon is after midnight; the closing
+moment belongs to the day it closes; a moment is dated by the closing time in force then. How a
+count entered after closing names its day is asked of the owner with Wave 3's step 2.
 
 **Decides:** Finance · **Expensive after:** first month-end close
 

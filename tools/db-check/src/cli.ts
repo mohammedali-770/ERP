@@ -613,6 +613,14 @@ try {
        ${id('000000000907')}, now())`, 'payment_change_decision_pkey'],
     ['decide_payment_change (reversal)', (d) => `select erp.decide_payment_change(${d}, ${id('0000000d5202')},
        'change_approved', 'db-check retry probe', ${id('000000000950')}, now())`, 'payment_change_decision_pkey'],
+    // 0070's route, and 0020's at a branch. BR-002, which has no closing time, given one at 23:00
+    // from none; then two kilograms of rice taken in at BR-001 by its own branch worker, dated by
+    // its 02:00 closing time. The stock route answers on stock_decision_pkey wherever it acts.
+    ['set_branch_closing', (d) => `select erp.set_branch_closing(${d}, ${id('000000000402')}, '23:00', null,
+       'db-check retry probe', ${admin}, now())`, 'branch_closing_decision_pkey'],
+    ['record_stock_adjustment (branch)', (d) => `select erp.record_stock_adjustment(${d}, ${id('000000000401')},
+       'adjustment', null, '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "2", "direction": "in"}]'::jsonb,
+       'db-check retry probe', null, ${id('000000000901')}, now())`, 'stock_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {
@@ -1468,6 +1476,27 @@ try {
       'decide_payment_change: two reductions that together take an invoice below its requests — the second waits, and is refused',
       `decide_payment_change: the second of two reductions beyond what is left was answered "${errorOf(second)}"` +
         (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
+  }
+
+  {
+    // BRANCH STOCK (0070). A movement at a branch whose first closing time is being set must wait
+    // for it and be dated by it: the seam takes the closing time's lock shared, which every
+    // closing decision takes exclusively. Read without it, the movement saw no closing time and
+    // was refused, or, past a change, was dated by the time being replaced. A new branch, with no
+    // closing time; the administrator takes a kilogram of rice in there as it is set.
+    cluster.sql(`select erp.create_facility(${id('0000000d7001')}, ${id('0000000d7002')}, ${id('000000000301')}, 'branch',
+                   'BR-RACE-PROBE', 'Race probe branch (synthetic)', 'فرع فحص السباق (تجريبي)', null, null,
+                   'db-check closing probe', ${admin}, now())`);
+    const [set, moved] = await overlap(
+      `select erp.set_branch_closing(${id('0000000d7003')}, ${id('0000000d7002')}, '01:00', null,
+        'db-check closing probe', ${admin}, now())`,
+      `select erp.record_stock_adjustment(${id('0000000d7004')}, ${id('0000000d7002')}, 'adjustment', null,
+        '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "1", "direction": "in"}]'::jsonb,
+        'db-check closing probe', null, ${admin}, now())`, 'branch_closing');
+    report(set.status === 0 && moved.status === 0,
+      'post_stock: a branch movement made while its closing time is set waits, and is dated by it',
+      `post_stock: a branch movement made while its closing time was set was answered "${errorOf(moved)}"` +
+        (set.status === 0 ? '' : `; the setting failed too: ${errorOf(set)}`));
   }
 
   // And the ledger's rules again, over everything the probes above posted through the

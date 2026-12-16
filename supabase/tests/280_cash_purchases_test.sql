@@ -180,7 +180,7 @@ select is(pg_temp.refusal($$select pg_temp.buy('e3501', jsonb_build_array(pg_tem
 select is(pg_temp.refusal($$select pg_temp.buy('e3501', jsonb_build_array(pg_temp.l('4225', '1', 450)), p_at => now() + interval '1 hour')$$),
   '23514 stock_not_in_future', 'nothing is bought before it arrives');
 select is(pg_temp.refusal($$select pg_temp.buy('e3501', jsonb_build_array(pg_temp.l('4225', '1', 450)), '900', '401')$$),
-  '23001 stock_branch_business_day_undecided', 'a branch holds no stock record, so buys nothing for cash yet');
+  '23001 stock_kind_not_at_branch', 'a branch buys nothing for cash: a receipt is a warehouse''s or a factory''s (0070)');
 select is(pg_temp.refusal($$select pg_temp.buy('e3501', jsonb_build_array(pg_temp.l('4225', '1', 450)))$$,
                           $$select pg_temp.buy('e3501', jsonb_build_array(pg_temp.l('4225', '1', 450)))$$),
   '23505 stock_decision_pkey', 'a retry is answered as a retry');
