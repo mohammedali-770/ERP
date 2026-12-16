@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { CostEntry, Failure, Item, ValuationRow } from '../api.ts';
 import type { Ctx } from '../context.ts';
 import {
-  COST_PAGE, costInput, costPacks, costStamp, formatBigMinor, setCostBody, totalValue, unitCostRiyals, valuationRows,
+  COST_PAGE, costInput, costPacks, costStamp, formatBigMinor, formatUnitCost, setCostBody, totalValue, unitCostRiyals, valuationRows,
 } from '../costing.ts';
 import { formatFactor, shortId } from '../format.ts';
 import { formIds } from '../ids.ts';
@@ -18,9 +18,9 @@ import { useWrite } from './useWrite.tsx';
 type Banner = { tone: 'ok' | 'info'; text: string } | null;
 
 /** A cost per base unit in riyals, or the "No cost" mark (C3). */
-function UnitCost({ lang, cost }: { lang: Lang; cost: string | null }) {
+function UnitCost({ lang, cost, unit }: { lang: Lang; cost: string | null; unit: string }) {
   const riyals = cost === null ? null : unitCostRiyals(cost);
-  return riyals === null ? <em>{t(lang, 'no_cost')}</em> : <bdi dir="ltr">{riyals}</bdi>;
+  return riyals === null ? <em>{t(lang, 'no_cost')}</em> : <>{formatUnitCost(lang, riyals, unit)}</>;
 }
 
 /**
@@ -112,7 +112,7 @@ export function CostingList({ ctx }: { ctx: Ctx }) {
                 <td className={isNegative(r.on_hand) ? 'negative' : undefined}>
                   <bdi dir="ltr">{formatQuantity(r.on_hand)}</bdi> {unitName(lang, data.units, r.base_unit_key)}
                 </td>
-                <td><UnitCost lang={lang} cost={r.has_cost ? r.unit_cost : null} /></td>
+                <td><UnitCost lang={lang} cost={r.has_cost ? r.unit_cost : null} unit={unitName(lang, data.units, r.base_unit_key)} /></td>
                 <td>{formatMinor(lang, r.value_minor)}</td>
               </tr>
             ))}
@@ -261,7 +261,7 @@ export function CostingItem({ ctx, itemId }: { ctx: Ctx; itemId: string }) {
             <strong className={isNegative(row.on_hand) ? 'negative' : undefined}><bdi dir="ltr">{formatQuantity(row.on_hand)}</bdi> {base}</strong>
           </p>
           <p>
-            {t(lang, 'unit_cost')}: <strong><UnitCost lang={lang} cost={row.has_cost ? row.unit_cost : null} /></strong>
+            {t(lang, 'unit_cost')}: <strong><UnitCost lang={lang} cost={row.has_cost ? row.unit_cost : null} unit={base} /></strong>
             {' · '}{t(lang, 'stock_value')}: <strong>{formatMinor(lang, row.value_minor)}</strong>
           </p>
         </>
@@ -311,7 +311,7 @@ export function CostingItem({ ctx, itemId }: { ctx: Ctx; itemId: string }) {
                   <bdi dir="ltr">{formatQuantity(e.on_hand_after)}</bdi> {base}
                 </td>
                 <td>{formatMinor(lang, e.value_after_minor)}</td>
-                <td><UnitCost lang={lang} cost={e.unit_cost_after} /></td>
+                <td><UnitCost lang={lang} cost={e.unit_cost_after} unit={base} /></td>
                 <td><bdi>{e.reason}</bdi></td>
                 <td dir="ltr" title={e.actor_id}>{person(e.actor_id)}</td>
               </tr>

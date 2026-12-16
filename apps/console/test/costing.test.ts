@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createApi, type Fetch, type ItemUnit, type ValuationRow } from '../src/api.ts';
 import {
-  bigMinorText, COST_BASES, costInput, costPacks, costStamp, MAX_COST_MINOR, setCostBody, totalValue, unitCostRiyals,
+  bigMinorText, COST_BASES, costInput, formatUnitCost, costPacks, costStamp, MAX_COST_MINOR, setCostBody, totalValue, unitCostRiyals,
   valuationRows,
 } from '../src/costing.ts';
 import { asKey, t } from '../src/i18n.ts';
@@ -99,6 +99,8 @@ test('a cost per base unit is shown in riyals from its decimal text, rounded hal
   assert.equal(unitCostRiyals('99999999999.999999'), '1000000000.00', 'beyond a float\'s exact range');
   assert.equal(unitCostRiyals('12'), '0.12');
   assert.equal(unitCostRiyals('not a number'), null);
+  assert.equal(formatUnitCost('en', '8.1667', 'kg'), 'SAR 8.1667 / kg');
+  assert.equal(formatUnitCost('ar', '8.00', 'كيلوغرام'), '8.00 ر.س / كيلوغرام');
 });
 
 test('a total is BigInt, and written from BigInt', () => {

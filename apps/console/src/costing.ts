@@ -71,6 +71,11 @@ export function formatBigMinor(lang: Lang, minor: bigint): string {
   return lang === 'ar' ? `${bigMinorText(minor)} ر.س` : `${CURRENCY} ${bigMinorText(minor)}`;
 }
 
+/** A cost per base unit, as unitCostRiyals writes it, with the currency as money is shown and the unit it is per. */
+export function formatUnitCost(lang: Lang, riyals: string, unit: string): string {
+  return lang === 'ar' ? `${riyals} ر.س / ${unit}` : `${CURRENCY} ${riyals} / ${unit}`;
+}
+
 /** The rows with no cost (C3), or every row. Held items first is the database's order: by facility, then code. */
 export function valuationRows(rows: readonly ValuationRow[], noCostOnly: boolean): ValuationRow[] {
   return noCostOnly ? rows.filter((r) => !r.has_cost) : [...rows];
