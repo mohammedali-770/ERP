@@ -1,0 +1,73 @@
+# ADR-0101 — Requests: work asked of one person, with a day it is due
+
+- **Status:** Proposed. Step 2's database layer built 2026-12-16 under R1 as recommended; the
+  owner's answer to R1 is pending
+- **Date:** 2026-12-16
+- **Requirements:** SUP-007 · IAM-006 · CAP-P02 · CAP-P04 · PRG-014
+- **Related:** ADR-0100 (teams and messages) · ADR-0030 (the bell) ·
+  [`feature-gap-plan.md`](../program/feature-gap-plan.md) Wave 7, gaps 11 and 21 ·
+  `supabase/migrations/20261216009100_requests.sql` · `supabase/tests/910_requests_test.sql`
+
+## Context
+
+In the warehouse a request was a WhatsApp message: nobody could say later who was asked, by when,
+or whether it was done. Drivers' tasks went the same way. The old system's "Ask someone about this
+screen" sent a message with no link back to what the asker was looking at. Wave 7's step 2 brings
+requests into the ERP; step 3 brings them to the bell.
+
+## Decision
+
+### 1. A request has one owner and a due day
+
+Whoever raises a request names one active person who owns it and the calendar day it is due,
+never before the day it is raised (the organisation's day, Riyadh's, as every report's). It has a
+title (1 to 120 characters) and may have words (up to 4,000). A request to oneself is allowed: a
+note with a day. **A driver's task is a request whose owner is a driver**, with no kind of its own.
+
+### 2. Who moves it (R1)
+
+- its **owner marks it done**, with a note if they wish, and it is closed;
+- its **raiser reopens** a done request, with a reason, or **cancels** an open one, with a reason;
+  a cancellation is final;
+- **either hands it on** to another active person, or **moves its day**, while it is open.
+
+R1 is built as recommended (the owner closes it, the asker may reopen). If the owner chooses that
+the asker confirms, a `confirmed` step is added between done and closed; nothing built is lost.
+
+### 3. About a screen
+
+A request may name the console page it is about: a menu id (`^[a-z][a-z0-9_]{0,39}$`) and the page's
+address within the console (`^#[a-z0-9_/-]{0,199}$`), so the owner opens what the asker saw. It is
+where to look, never data: the owner still reads only what their own rights allow, and a link
+anywhere outside the console is refused by name.
+
+### 4. Who reads it
+
+Only its raiser and its owner. Anyone else, the administrator included, is told it is missing, as
+for any record a person may not open. Rights (`people.requests`) are asked where the person works,
+as messages' are, so a branch worker raises from their branch.
+
+### 5. A record, never deleted
+
+`erp.request_decision` is append-only; `erp.request` is its projection, stamped with the latest
+decision (I-8). What was asked, by whom, when and from where is written once; a cancelled request
+stays cancelled; nothing is deleted or truncated. db:check's `requests-match-their-decisions` holds
+the projection to the log, and that every done was its owner's and every reopening or cancellation
+its raiser's.
+
+### Kept out
+
+- The bell: step 3, with each person's choices and references only.
+- Requests to a team: a request has one owner. A team is written to by message (ADR-0100).
+- Attachments and comments: a request's conversation is a message (ADR-0100).
+
+## Questions for the owner
+
+- **R1** — when a request is finished, who closes it (asked 2026-12-16 by card).
+
+## Verification
+
+- **pgTAP** `910_requests_test.sql` — raising, reading, handing on, moving, done, reopened,
+  cancelled, the guards; each rule collided with, controls marked.
+- **db:check** — `requests-match-their-decisions`, `request-guard-triggers-exist`; the log found by
+  name as append-only; a retry overlapping its original on all six write routes.

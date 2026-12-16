@@ -2966,6 +2966,64 @@ export const SEED_ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'requests-match-their-decisions',
+    title: 'every request equals its raising and the latest decision about its owner, day and state',
+    because:
+      'I-8, as teams-match-their-decisions holds it: a request must carry the owner of the latest ' +
+      'decision that gave it one, the day of the latest that set one, the state its latest state ' +
+      'decision left, and be stamped with its latest decision; it was raised once, first, by the ' +
+      'person it names as raiser, at its moment; a done request was done by its owner of the time, ' +
+      'and a reopening or cancellation by its raiser (ADR-0101, R1). A drifted owner would show ' +
+      'somebody work nobody gave them.',
+    sql: `select 'request ' || r.request_id as violation
+          from erp.request r
+          left join lateral (select d.* from erp.request_decision d where d.request_id = r.request_id
+                             order by d.seq desc limit 1) l on true
+          left join lateral (select d.owner_id from erp.request_decision d where d.request_id = r.request_id
+                             and d.kind in ('raised', 'reassigned') order by d.seq desc limit 1) o on true
+          left join lateral (select d.due_on from erp.request_decision d where d.request_id = r.request_id
+                             and d.kind in ('raised', 'due_changed') order by d.seq desc limit 1) w on true
+          left join lateral (select d.kind from erp.request_decision d where d.request_id = r.request_id
+                             and d.kind in ('raised', 'done', 'reopened', 'cancelled') order by d.seq desc limit 1) st on true
+          left join lateral (select d.* from erp.request_decision d where d.request_id = r.request_id
+                             order by d.seq limit 1) f on true
+          where l.decision_id is distinct from r.as_of_decision_id
+             or o.owner_id is distinct from r.owner_id
+             or w.due_on is distinct from r.due_on
+             or r.status <> case st.kind when 'done' then 'done' when 'cancelled' then 'cancelled' else 'open' end
+             or f.kind is distinct from 'raised' or f.actor_id is distinct from r.raised_by
+             or f.decided_at is distinct from r.raised_at or f.facility_id is distinct from r.facility_id
+          union all
+          select 'decision ' || d.decision_id || ' names no request, or was made by the wrong person'
+          from erp.request_decision d
+          left join erp.request r on r.request_id = d.request_id
+          where r.request_id is null
+             or (d.kind = 'raised' and (select count(*) from erp.request_decision x
+                                         where x.request_id = d.request_id and x.kind = 'raised') <> 1)
+             or (d.kind in ('reopened', 'cancelled') and d.actor_id <> r.raised_by)
+             or (d.kind = 'done' and d.actor_id is distinct from (
+                   select x.owner_id from erp.request_decision x where x.request_id = d.request_id
+                      and x.kind in ('raised', 'reassigned') and x.seq < d.seq order by x.seq desc limit 1))`,
+  },
+  {
+    id: 'request-guard-triggers-exist',
+    title: 'requests carry their enabled guard triggers, TRUNCATE included',
+    because:
+      'A request is cancelled, never deleted, and what was asked, by whom and when, is written once ' +
+      '(ADR-0101). The request log is covered by every-decision-log-is-append-only; the projection ' +
+      'is held here, binding the owner too.',
+    sql: `select x.what || ' on ' || x.rel::text as violation
+          from (values
+                  ('erp.request'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.request_is_fixed()'::regprocedure),
+                  ('erp.request'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.request_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'transfer-prices-match-their-decisions',
     title: 'every transfer price equals the latest decision about it, and none was backdated',
     because:
