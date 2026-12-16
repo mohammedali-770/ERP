@@ -4,6 +4,7 @@ import type { Ctx } from './context.ts';
 import { dir, label, localName, t, type Lang } from './i18n.ts';
 import { leaveGuard } from './leave.ts';
 import { failureMessage } from './messages.ts';
+import { connectivity } from './offline.ts';
 import { NAVIGATION, itemIsVisible, itemIsWritable, visibleNavigation, type NavItem } from './navigation.ts';
 import { formatRoute, navIdOf, parseRoute, type Route } from './route.ts';
 import { storeLang, storedLang, tokenStore, type StorageLike } from './session.ts';
@@ -111,6 +112,12 @@ export function App() {
   const [unread, setUnread] = useState(0);
   const [bellAsk, setBellAsk] = useState(0);
   const [bellPage, setBellPage] = useState(0);
+  /** Whether the browser has a connection, for the notice every screen shows without one (offline.ts). */
+  const link = useMemo(() => connectivity(window), []);
+  const [online, setOnline] = useState(() => link.online());
+  useEffect(() => link.subscribe(setOnline), [link]);
+  /** Asks for the session again, on the person's Try again; never on its own (offline.ts). */
+  const [sessionAsk, setSessionAsk] = useState(0);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -194,7 +201,7 @@ export function App() {
     return () => {
       live = false;
     };
-  }, [api, token, facilityId, onFailure]);
+  }, [api, token, facilityId, onFailure, sessionAsk]);
 
   // The bell's count, read only on the person's own doing: the shell opening, another
   // facility, another screen, a mark, coming back to the tab. Never on a timer: every
@@ -228,6 +235,7 @@ export function App() {
   }, []);
 
   const toggleLang = () => setLang((l) => (l === 'ar' ? 'en' : 'ar'));
+  const offlineNotice = online ? null : <Notice tone="info" text={t(lang, 'offline_notice')} />;
 
   /**
    * Forgets the token first, then tells the server. Waiting for the server first left a
@@ -248,6 +256,7 @@ export function App() {
         api={api}
         lang={lang}
         notice={notice}
+        offlineNotice={offlineNotice}
         onToggleLang={toggleLang}
         onSignedIn={(tk) => {
           tokens.set(tk);
@@ -261,7 +270,14 @@ export function App() {
   if (session === null || facilityId === undefined || session.viewer.facility_id !== facilityId) {
     return (
       <main className="centered">
+        {offlineNotice}
         {failure ? <FailureNotice lang={lang} failure={failure} /> : <Loading lang={lang} />}
+        {failure ? (
+          <button type="button" onClick={() => {
+            setFailure(null);
+            setSessionAsk((n) => n + 1);
+          }}>{t(lang, 'try_again')}</button>
+        ) : null}
         {failure ? <button type="button" onClick={() => signOut()}>{t(lang, 'sign_out')}</button> : null}
       </main>
     );
@@ -397,6 +413,7 @@ export function App() {
           ))}
         </nav>
         <main className="content">
+          {offlineNotice}
           {viewer.preview ? <p role="status">{t(lang, 'preview_read_only')}</p> : null}
           {arrival !== null && arrival.hash === formatRoute(route) ? <Notice tone="info" text={arrival.text} /> : null}
           <Screen ctx={ctx} route={route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />
