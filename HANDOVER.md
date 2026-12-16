@@ -203,6 +203,21 @@ that PR.
   in `screens/CashPurchases.tsx` and `cash-purchases.ts` (ADR-0041's step 3 addendum).
   Step 5, the staff testing pack (`claude/module-15-daily-sheet-uat`):
   `docs/lab/uat/cash-purchases.md` and `ar/`, evidencing PRC-P03; it asks the owner A to F.
+- **Module 16, costing and stock valuation, is under way (2026-12-16)**, in parallel with
+  modules 15, 17, 18 and 19. The owner decided C1 to C3 that day
+  ([ADR-0042](docs/adr/ADR-0042-costing-and-valuation.md)): moving average per
+  warehouse or factory and item; a batch costs what it used; stock with no price is listed
+  as having no cost until the accountant sets one per pack. C4 was answered the same day:
+  the accountant corrects, the general manager reads (as built). Step 1, the database layer, is migration
+  `20261216001600_costing.sql` and pgTAP 290. Costs are **pulled**: `erp.cost_stock()` costs
+  every stock decision not yet costed when a costing read or a cost set runs, so
+  `erp.post_stock()` and module 14's files are untouched. Step 2, the edge, is the `costing`
+  function (the eighteenth): a price crosses as whole halalas in a JSON integer, every write
+  names its facility and states the cost it read. Step 3, the console's stock value page
+  and cost card, is stacked on it. Step 5, the staff testing pack
+  [`costing`](docs/lab/uat/costing.md), run by the accountant, is stacked on that, with an
+  Arabic copy; it evidences INV-P11 and asks the owner A to E. Step 1b (recipe cost, food
+  cost and usage variance in money) comes next.
 - **The UAT packs are run by real staff, not by agents.** All 22 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.

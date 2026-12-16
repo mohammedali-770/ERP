@@ -17,6 +17,7 @@ import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import type { HomeDb } from '../home-db.ts';
+import type { CostingDb } from '../costing-db.ts';
 import { purchaseOrders } from '../purchase-orders.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
@@ -94,6 +95,9 @@ const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
   tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
 });
 const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
+const costingNotUsed = notUsed<CostingDb>('costing', {
+  stockValuation: true, stockCostHistory: true, setStockCost: true,
+});
 
 const METHODS: readonly (keyof PurchaseOrdersDb)[] = [
   'purchaseOrders', 'getPurchaseOrder', 'purchaseLimitHistory', 'raisePurchaseOrder', 'decidePurchaseOrder',
@@ -139,6 +143,7 @@ function fakeDb(person: string | null, override: Partial<PurchaseOrdersDb> = {})
     ...cashPurchasesNotUsed,
     ...tillSalesNotUsed,
     ...homeNotUsed,
+    ...costingNotUsed,
     ...Object.fromEntries(METHODS.map((m) => [m, record(m)])) as unknown as PurchaseOrdersDb,
   };
 }

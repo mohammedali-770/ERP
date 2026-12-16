@@ -228,15 +228,16 @@ test('the kinds are the latest check\'s, a write-off form offers only what its r
   for (const kind of known) assert.notEqual(asKey(`stock_kind_${kind}`), null, kind);
 });
 
-test('every constraint the console words for stock is one 0020, 0022, 0023, 0026, 0028 or 0034 raises, and the commonest refusals are worded', () => {
+test('every constraint the console words for stock is one 0020, 0022, 0023, 0026, 0028, 0033 or 0034 raises or checks, and the commonest refusals are worded', () => {
   const messages = read('apps/console/src/messages.ts');
   const worded = [...messages.matchAll(/^\s+(stock_\w+): '/gm)].map((m) => m[1]!);
   assert.ok(worded.length >= 15);
   const raised = [STOCK_MIGRATION, read('supabase/migrations/20261007000200_stock_minimums.sql'),
     read('supabase/migrations/20261007000400_purchase_orders.sql'), read('supabase/migrations/20261215000100_branch_orders.sql'),
     read('supabase/migrations/20261215000300_recipes_and_production.sql'),
-    read('supabase/migrations/20261216001500_cash_purchases.sql')].join('\n');
-  for (const c of worded) assert.match(raised, new RegExp(`constraint = '${c}'`), c);
+    read('supabase/migrations/20261216001500_cash_purchases.sql'),
+    read('supabase/migrations/20261216001600_costing.sql')].join('\n');
+  for (const c of worded) assert.match(raised, new RegExp(`constraint = '${c}'|constraint ${c} check`), c);
   assert.doesNotMatch(messages, /stock_decision_pkey:/, 'a native collision is no "already saved"');
   for (const c of ['stock_would_go_negative', 'stock_backdated_before_count', 'stock_reversal_counted_since', 'stock_already_reversed']) {
     const m = failureMessage('en', { ok: false, http: 422, status: 'refused', message: 'm', constraint: c, detail: null, field: null });

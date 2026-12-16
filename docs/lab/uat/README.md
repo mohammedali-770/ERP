@@ -51,6 +51,7 @@ this file before using them.
 | [`till-sales`](./till-sales.md) | The accountant, the warehouse manager | The tills' export uploaded with every branch matched or left out and recorded, a mistaken amount refused by its line, a day sent again counted once with the earlier file kept, a product mapped and cleared from a sale day, what each branch sold and should have used, and never read at a branch — module 18's step 5 (ADR-0039) |
 | [`home`](./home.md) | The warehouse manager, a worker at a branch, the factory manager, the accountant | The home every signed-in person lands on: one card per thing waiting, each counted as the list it opens, shown only where that list would open, moved by the work done and read again only when asked, and a way back from every page — module 19's step 5 (ADR-0040) |
 | [`cash-purchases`](./cash-purchases.md) | The factory manager, the warehouse manager, a worker at a branch | A cash purchase recorded from an active supplier with what was paid per line, a retired supplier not offered, an item kept by expiry date bought with its label's expiry, a purchase reversed, the daily sheet's opening, moves and closing against current stock, where cash purchases are read — module 15's step 5 (ADR-0041) |
+| [`costing`](./costing.md) | The accountant, the warehouse manager | What stock is worth at each warehouse and factory and across them, items with no cost marked and counted at nothing, a cost set per pack with a reason and what is held revalued, a cost set meanwhile by someone else refused, stock going out at the average and a purchase at its order's price before VAT, and never offered to a manager — module 16's step 5 (ADR-0042) |
 | [`customer-app`](./customer-app.md) | Customers, or staff acting as them | Ordering, tracking, history, notifications |
 | [`reporting`](./reporting.md) | Finance, operations | Standard reports reconciling to source |
 | [`support`](./support.md) | IT, branch managers | Runbooks, alerts, incident handling |
@@ -77,7 +78,7 @@ whether they could do it.
 
 ## Before these are used
 
-> **Arabic versions exist as of 2026-09-21: [`ar/`](./ar/), all nine packs; `items` and `suppliers` added 2026-10-04, `transfer-prices` and `facilities` 2026-10-05, `stock` and `notifications` 2026-10-06, `stock-alerts` and `purchase-orders` 2026-10-07, `ordering-setup` 2026-10-08, `branch-orders` and `branch-order-reports` 2026-12-15, `production`, `opening-stock` and `till-sales` and `home` and `cash-purchases` 2026-12-16.**
+> **Arabic versions exist as of 2026-09-21: [`ar/`](./ar/), all nine packs; `items` and `suppliers` added 2026-10-04, `transfer-prices` and `facilities` 2026-10-05, `stock` and `notifications` 2026-10-06, `stock-alerts` and `purchase-orders` 2026-10-07, `ordering-setup` 2026-10-08, `branch-orders` and `branch-order-reports` 2026-12-15, `production`, `opening-stock` and `till-sales` and `home` and `cash-purchases` and `costing` 2026-12-16.**
 >
 > `PRG-014` requires user-facing material in both languages. The English packs
 > here remain the source of truth — they are updated first and the Arabic

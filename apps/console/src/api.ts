@@ -2096,6 +2096,67 @@ export interface ApiConfig {
   readonly token: () => string | null;
 }
 
+// --- costing (module 16; 0033) ---------------------------------------------------
+
+/**
+ * What an item held at a warehouse or factory is worth, as erp.stock_valuation() lists it
+ * (0033): its balance in the base unit as decimal TEXT, its value in whole halalas, and its
+ * moving average per base unit as decimal TEXT of halalas, null where it has never had a cost
+ * there (C3). `cost_decision_id` is the latest cost a person set there: a set's stamp.
+ */
+export interface ValuationRow {
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_status: 'active' | 'retired';
+  readonly on_hand: string;
+  readonly value_minor: number;
+  readonly unit_cost: string | null;
+  readonly has_cost: boolean;
+  readonly cost_decision_id: string | null;
+  readonly as_of_cost_entry_id: string;
+  readonly updated_at: string;
+}
+
+/** One line of an item's cost card, as erp.stock_cost_history() answers it, newest first. */
+export interface CostEntry {
+  /** Decimal text of an int8: a page of older entries ends before it. */
+  readonly cost_entry_id: string;
+  readonly movement: 'in' | 'out' | 'cost_set';
+  /** The stock decision's kind, or 'cost_set'. */
+  readonly kind: string;
+  readonly stock_decision_id: string | null;
+  readonly cost_decision_id: string | null;
+  readonly occurred_at: string;
+  readonly base_quantity: string;
+  readonly basis: string;
+  readonly value_minor: number;
+  readonly adjustment_minor: number;
+  readonly on_hand_after: string;
+  readonly value_after_minor: number;
+  readonly unit_cost_after: string | null;
+  readonly unit_key: string | null;
+  readonly price_minor: number | null;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly costed_at: string;
+}
+
+/** A cost per pack, in whole halalas before VAT, at a named facility, against the cost read: null only where none ever was there. */
+export interface SetCostInput {
+  readonly decision_id: string;
+  readonly facility_id: string;
+  readonly item_unit_id: string;
+  readonly price_minor: number;
+  readonly expected_decision_id: string | null;
+  readonly reason: string;
+}
+
 export interface Api {
   signIn(employeeNumber: string, pin: string): Promise<Answer<SignInResult>>;
   session(facilityId: string | null): Promise<Answer<SessionData>>;
@@ -2230,6 +2291,11 @@ export interface Api {
   recordCashPurchase(input: RecordCashPurchaseInput): Promise<Answer<{ decision_id: string }>>;
   /** The purchase reversed is named in the path. */
   reverseCashPurchase(decisionId: string, input: ReverseCashPurchaseInput): Promise<Answer<{ decision_id: string }>>;
+  /** Organisation-wide with `null`; otherwise one warehouse or factory. */
+  stockValuation(facilityId: string | null): Promise<Answer<readonly ValuationRow[]>>;
+  /** One item's cost card at one facility: 0033 reads it nowhere else. */
+  stockCostHistory(facilityId: string, itemId: string, before?: string | null, limit?: number): Promise<Answer<readonly CostEntry[]>>;
+  setStockCost(input: SetCostInput): Promise<Answer<{ decision_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -2573,5 +2639,12 @@ export function createApi(config: ApiConfig): Api {
       call('GET', `/cash-purchases/day${query({ facility_id: facilityId, day })}`, undefined, (b) => b['items'] as StockDayRow[]),
     recordCashPurchase: (input) => call('POST', '/cash-purchases', input, decision),
     reverseCashPurchase: (id, input) => call('POST', `/cash-purchases/${encodeURIComponent(id)}/reverse`, input, decision),
+
+    stockValuation: (facilityId) =>
+      call('GET', `/costing${query({ facility_id: facilityId })}`, undefined, (b) => b['values'] as ValuationRow[]),
+    stockCostHistory: (facilityId, itemId, before = null, limit) =>
+      call('GET', `/costing/items/${encodeURIComponent(itemId)}${query({ facility_id: facilityId, before, limit })}`, undefined,
+        (b) => b['entries'] as CostEntry[]),
+    setStockCost: (input) => call('POST', '/costing/costs', input, decision),
   };
 }

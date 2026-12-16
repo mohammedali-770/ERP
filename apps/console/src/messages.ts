@@ -183,6 +183,10 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   stock_minimum_is_valid: 'rule_minimum_quantity',
   stock_minimum_inexact: 'rule_minimum_inexact',
   stock_minimum_reason_is_stated: 'rule_reason_required',
+  // 0033's, for costs. Not stock_cost_decision_pkey, for the reason given above.
+  stock_cost_stale: 'rule_cost_stale',
+  stock_cost_decision_price_is_minor_units: 'rule_cost_price',
+  stock_cost_decision_reason_is_stated: 'rule_reason_required',
   // 0023's, for purchase orders, receipts and limits. Not purchase_order_decision_pkey or
   // purchase_limit_decision_pkey, for the reason given above for supplier_decision_pkey.
   purchase_order_self_approval: 'rule_po_self_approval',

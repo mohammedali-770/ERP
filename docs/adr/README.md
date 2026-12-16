@@ -70,3 +70,4 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0039](./ADR-0039-till-sales.md) | Till sales: what each branch sold, imported from its tills, and what it should have used |
 | [ADR-0040](./ADR-0040-home-cards.md) | Home cards: what is waiting for each person, where they work |
 | [ADR-0041](./ADR-0041-cash-purchases-and-the-day.md) | The daily factory sheet: cash purchases, and the day read from the ledger |
+| [ADR-0042](./ADR-0042-costing-and-valuation.md) | Costing and valuation: what each item's stock is worth, at its moving average |

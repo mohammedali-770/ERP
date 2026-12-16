@@ -185,6 +185,8 @@ export const NAVIGATION: readonly NavGroup[] = [
   {
     labelKey: 'nav_finance',
     items: [
+      // Every 0033 read asks for read on items too: a value names an item (ADR-0042, C4).
+      { id: 'costing', labelKey: 'costing', capability: 'inventory.costing', action: 'read', alsoReads: ['inventory.items'] },
       { id: 'month_end', labelKey: 'month_end', capability: 'finance.month_close', action: 'read' },
       { id: 'payroll', labelKey: 'payroll', capability: 'hr.payroll', action: 'read' },
     ],

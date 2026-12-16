@@ -20,6 +20,7 @@ import type { TillSalesDb } from '../till-sales-db.ts';
 import type { HomeCard, HomeDb } from '../home-db.ts';
 import { home } from '../home.ts';
 import { Refusal } from '../refusal.ts';
+import type { CostingDb } from '../costing-db.ts';
 import { notUsed } from './not-used.ts';
 
 const TOKEN = 'ab'.repeat(32);
@@ -90,6 +91,9 @@ const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
   importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
   tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
 });
+const costingNotUsed = notUsed<CostingDb>('costing', {
+  stockValuation: true, stockCostHistory: true, setStockCost: true,
+});
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
 });
@@ -119,6 +123,7 @@ function fakeDb(person: string | null, override: Partial<HomeDb> = {}): Db & { c
     ...branchOrdersNotUsed,
     ...branchOrderReportsNotUsed,
     ...productionNotUsed,
+    ...costingNotUsed,
     ...tillSalesNotUsed,
     ...lotsNotUsed,
     ...cashPurchasesNotUsed,
