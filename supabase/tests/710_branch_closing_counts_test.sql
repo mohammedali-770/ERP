@@ -10,7 +10,7 @@
 -- Its worker is …0903. Fixture ids are …0e71NN.
 
 begin;
-select plan(21);
+select plan(24);
 
 -- ---------------------------------------------------------------------------
 -- Helpers — pgTAP only; db-fixtures never sees them
@@ -158,6 +158,18 @@ select is(pg_temp.refusal($$select pg_temp.closed_ago('e7120', 1)$$,
   '23001 -', 'hidden, branch stock takes no closing count (CAP-P04)');
 select is(pg_temp.refusal($$select pg_temp.closed_ago('e7123', 1)$$, $$select pg_temp.closing_count('e7124')$$, $$select pg_temp.closing_count('e7124')$$),
   '23505 stock_decision_pkey', 'a retry is answered on the stock log''s key, as every stock route''s');
+
+select is(pg_temp.refusal($$select pg_temp.closed_ago('e7132', 1)$$,
+                          $$select pg_temp.adjust('e7133', 'adjustment', jsonb_build_array(pg_temp.l('4225', '5', 'in')), pg_temp.hour_ago() + interval '30 seconds', '903', '402')$$,
+                          $$select pg_temp.closing_count('e7134')$$),
+  'none', 'CONTROL: a movement half a minute after the close does not stop the closing count: its moment is an instant, not a typed minute');
+select is(pg_temp.after($$select d.moment_stated::text from erp.stock_decision d where d.decision_id = pg_temp.u('e7136')$$,
+                        $$select pg_temp.closed_ago('e7135', 1)$$, $$select pg_temp.closing_count('e7136')$$),
+  'false', 'and it is recorded as an instant, so nothing later in that minute is held up');
+select is(pg_temp.refusal($$select pg_temp.closed_ago('e7137', 1)$$,
+                          $$select pg_temp.adjust('e7138', 'adjustment', jsonb_build_array(pg_temp.l('4225', '5', 'in')), pg_temp.hour_ago() + interval '30 seconds', '903', '402')$$,
+                          $$select erp.record_stock_count(pg_temp.u('e7139'), pg_temp.u('402'), pg_temp.hour_ago(), jsonb_build_array(pg_temp.l('4225', '3')), 'testing', pg_temp.u('903'), now())$$),
+  '23001 stock_count_moment_taken', 'while an ordinary count typed at that minute is still asked which side it was');
 
 -- ---------------------------------------------------------------------------
 -- The read

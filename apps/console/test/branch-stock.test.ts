@@ -185,6 +185,9 @@ test('a closing count states no branch, day or moment, and each line only its pa
   // The count screen sends a closing count without a moment, and an ordinary one with it.
   assert.match(ENTRY, /closing: true, branchId, body: closingCountBody\(ids, built\.value, reason\)/);
   assert.match(ENTRY, /\{closing \? null : \(\s*<MomentFields/);
+  // The switch stays while it is on, so a count begun in the window can still be made ordinary
+  // once the window has passed (found in review).
+  assert.match(ENTRY, /due !== null && \(offer === 'open' \|\| closing\) \?/);
 });
 
 test('every refusal 0071 raises is worded in both languages', () => {

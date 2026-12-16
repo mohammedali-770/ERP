@@ -465,7 +465,7 @@ export function StockCount({ ctx }: { ctx: Ctx }) {
       <form className="form" onSubmit={submit}>
         {/* Locked while a request is out, not only once it is in doubt: what Retry resends is what was on screen. */}
         <fieldset className="plain" disabled={inDoubt || busy}>
-          {due !== null && offer === 'open' ? (
+          {due !== null && (offer === 'open' || closing) ? (
             <fieldset className="plain">
               <legend>{t(lang, 'closing_count')}</legend>
               <label className="check">

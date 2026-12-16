@@ -172,6 +172,12 @@ branch closed, automatically, if it is entered within 6 hours of that close; lat
   window is open, sends it without a moment, and says when the day already has one or the time
   has passed.
 
+- **The closing moment is an instant** (found in review). 0020 reads a stated moment as a typed
+  minute and refuses a count in a minute with a movement. 0071 copies the seam whole and treats
+  the count its route marks, at exactly the last closing moment, as an instant
+  (`moment_stated` false), so a sale at 02:00:30 after a 02:00 close neither blocks the count
+  nor is held up by it. An ordinary count typed at that minute is still asked which side it was.
+
 **Verification:** pgTAP 710; db-check `branch-closing-counts-match-their-stock` (seed and after
 the probes), a retry overlapping its original, and two closing counts of one day at once (the
 second waits and is refused by name; without the lock it collided on the count's minute).
