@@ -14,6 +14,7 @@ import type { OrderingSetupDb } from '../ordering-setup-db.ts';
 import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
+import type { LotsDb } from '../lots-db.ts';
 import { stock } from '../stock.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
@@ -84,6 +85,9 @@ const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
 });
+const lotsNotUsed = notUsed<LotsDb>('lots', {
+  stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
+});
 
 /** A stock database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<StockDb> = {}): Db & { calls: Call[] } {
@@ -126,6 +130,7 @@ function fakeDb(person: string | null, override: Partial<StockDb> = {}): Db & { 
     ...branchOrdersNotUsed,
     ...branchOrderReportsNotUsed,
     ...productionNotUsed,
+    ...lotsNotUsed,
   };
   return db;
 }
@@ -182,6 +187,17 @@ test('CONTROL: a line carries on only its conversion, quantity and direction', a
   assert.equal(response.status, 200);
   assert.deepEqual((db.calls[0]!.args[0] as { lines: unknown }).lines, [{ item_unit_id: BOX, quantity: '1', direction: 'in' }]);
   assert.doesNotMatch(JSON.stringify(db.calls[0]!.args), new RegExp(ADMIN));
+});
+
+test('a write-off line may name the lot it takes from, and the lot goes on as sent (0029)', async () => {
+  const db = fakeDb(MANAGER);
+  const lot = '01936f00-0000-7000-8000-000000006806';
+  const lines = [{ item_unit_id: KG, quantity: '2', lot_id: lot, expires_on: '2026-12-20' }, { item_unit_id: BOX, quantity: '1', lot_id: null }];
+  const response = await stock(post('/adjustments', { ...ADJUST, kind: 'waste', lines }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual((db.calls[0]!.args[0] as { lines: unknown }).lines,
+    [{ item_unit_id: KG, quantity: '2', lot_id: lot }, { item_unit_id: BOX, quantity: '1' }],
+    'a lot named goes on; null is none, and the line takes first expiry first out; nothing else does');
 });
 
 test('every stock read asks as the signed-in person, at the facility asked', async () => {
@@ -354,6 +370,9 @@ test('a malformed stock field is a 400 naming it, and nothing reaches the databa
     [get(`/items/${ITEM}?before=12345678901234567890`), 'before'],
     [get('/decisions/not-a-uuid'), 'decision_id'],
     [get(`/decisions/${STAMP}?facility_id=nope`), 'facility_id'],
+    [post('/adjustments', line({ item_unit_id: KG, quantity: '1', lot_id: 'RM-RICE-260925-1' })), 'lines[1].lot_id'],
+    [post('/adjustments', line({ item_unit_id: KG, quantity: '1', lot_id: '' })), 'lines[1].lot_id'],
+    [post('/adjustments', line({ item_unit_id: KG, quantity: '1', lot_id: 7 })), 'lines[1].lot_id'],
     [post('/adjustments', { ...ADJUST, decision_id: 'x' }), 'decision_id'],
     // A write names its facility: stock is held at one, and 0020 asks permission there.
     [post('/adjustments', without(ADJUST, 'facility_id')), 'facility_id'],
