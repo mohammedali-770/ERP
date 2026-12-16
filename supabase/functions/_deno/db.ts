@@ -42,6 +42,10 @@ import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-rep
 import type { BatchRow, RecipeRow, RecipeVersion, RequirementRow } from '../_shared/production-db.ts';
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
+import type {
+  TillBranchRow, TillMappingRow, TillProductRow, TillProductSalesRow, TillSalesImportRow, TillSalesImportSummary,
+  TillUsageRow,
+} from '../_shared/till-sales-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -648,6 +652,57 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.purchaseDecisionId}::uuid, ${i.reason}::text,
         ${i.overrideReason}::text, ${actor}::uuid, now())`;
     }),
+    // 0031. Organisation-wide: no route takes a facility. Amounts are bigints, which
+    // postgres.js answers as text: each becomes a number through withMinor(). A seq is cast
+    // to text and stays text; days are cast to text, never read as a JavaScript Date; and
+    // quantities come as text already. A file's rows go through sql.json(), as every jsonb.
+    importTillSales: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.import_till_sales(
+        ${i.decisionId}::uuid, ${i.fileName}::text, ${i.amountsVatBp}::integer,
+        ${sql.json(i.rows as unknown as postgres.JSONValue)}::jsonb,
+        ${sql.json(i.leftOut as unknown as postgres.JSONValue)}::jsonb, ${i.note}::text, ${actor}::uuid, now()) as summary`;
+      return row?.['summary'] as TillSalesImportSummary;
+    }),
+    setTillProductMapping: (actor, i) => run(async () => {
+      await sql`select erp.set_till_product_mapping(
+        ${i.decisionId}::uuid, ${i.tillProductId}::uuid, ${i.effectiveFrom}::date,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    clearTillProductMapping: (actor, i) => run(async () => {
+      await sql`select erp.clear_till_product_mapping(
+        ${i.decisionId}::uuid, ${i.tillProductId}::uuid, ${i.effectiveFrom}::date, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    tillSalesImports: (actor, q) => run(async () => (await sql`
+      select decision_id, seq::text as seq, brand_id, file_name, amounts_vat_bp, first_day::text as first_day,
+             last_day::text as last_day, row_count, line_count, day_count, standing_day_count, amount_minor, left_out,
+             left_out_row_count, note, actor_id, decided_at, currency
+        from erp.till_sales_imports(${actor}::uuid, ${q.decisionId}::uuid, ${q.beforeSeq}::bigint, ${q.limit}::integer)`
+    ).map((row) => withMinor<TillSalesImportRow>('erp.till_sales_imports', row, ['amount_minor']))),
+    tillProducts: (actor, q) => run(async () => (await sql`
+      select till_product_id, brand_id, code, name, first_decision_id, first_seen_at, mapping_decision_id,
+             mapping_effective_from::text as mapping_effective_from, mapping_line_count
+        from erp.till_products(${actor}::uuid, ${q.on}::date, ${q.unmappedOnly}::boolean, ${q.afterCode}::text,
+                               ${q.afterId}::uuid, ${q.limit}::integer)`
+    ) as unknown as TillProductRow[]),
+    tillProductMappings: (actor, tillProductId) => run(async () => (await sql`
+      select decision_id, seq::text as seq, kind, effective_from::text as effective_from, in_force_today, reason, actor_id,
+             decided_at, lines
+        from erp.till_product_mappings(${actor}::uuid, ${tillProductId}::uuid)`
+    ) as unknown as TillMappingRow[]),
+    tillSalesByBranch: (actor, q) => run(async () => (await sql`
+      select branch_id, branch_code, branch_name_en, branch_name_ar, day_count, amount_minor, unmapped_amount_minor,
+             unmapped_line_count, currency
+        from erp.till_sales_by_branch(${actor}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((row) => withMinor<TillBranchRow>('erp.till_sales_by_branch', row, ['amount_minor', 'unmapped_amount_minor']))),
+    tillSalesByProduct: (actor, q) => run(async () => (await sql`
+      select till_product_id, code, name, quantity, amount_minor, unmapped_quantity, currency
+        from erp.till_sales_by_product(${actor}::uuid, ${q.branchId}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((row) => withMinor<TillProductSalesRow>('erp.till_sales_by_product', row, ['amount_minor']))),
+    tillSalesUsage: (actor, q) => run(async () => (await sql`
+      select item_id, code, name_en, name_ar, item_kind, base_unit_key, expected_base_quantity, received_base_quantity,
+             difference_base_quantity
+        from erp.till_sales_usage(${actor}::uuid, ${q.branchId}::uuid, ${q.from}::date, ${q.to}::date)`
+    ) as unknown as TillUsageRow[]),
   };
 }
 

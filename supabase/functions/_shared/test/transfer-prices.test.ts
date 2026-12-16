@@ -19,6 +19,7 @@ import type { LotsDb } from '../lots-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import { notUsed } from './not-used.ts';
 import type { FacilitiesDb } from '../facilities-db.ts';
+import type { TillSalesDb } from '../till-sales-db.ts';
 
 const TOKEN = 'cd'.repeat(32);
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
@@ -91,6 +92,10 @@ const lotsNotUsed = notUsed<LotsDb>('lots', {
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
 });
+const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
+  importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
+  tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
+});
 
 /** A transfer-prices database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<TransferPricesDb> = {}): Db & { calls: Call[] } {
@@ -125,6 +130,7 @@ function fakeDb(person: string | null, override: Partial<TransferPricesDb> = {})
     ...productionNotUsed,
     ...lotsNotUsed,
     ...cashPurchasesNotUsed,
+    ...tillSalesNotUsed,
     listTransferPrices: record('listTransferPrices'),
     itemTransferPrices: record('itemTransferPrices'),
     transferPriceHistory: record('transferPriceHistory'),

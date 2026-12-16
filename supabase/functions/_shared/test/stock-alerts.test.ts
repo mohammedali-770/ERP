@@ -19,6 +19,7 @@ import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import { stockAlerts } from '../stock-alerts.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
+import type { TillSalesDb } from '../till-sales-db.ts';
 
 const TOKEN = 'ef'.repeat(32);
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
@@ -90,6 +91,10 @@ const lotsNotUsed = notUsed<LotsDb>('lots', {
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
 });
+const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
+  importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
+  tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
+});
 
 /** A stock-alerts database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<StockAlertsDb> = {}): Db & { calls: Call[] } {
@@ -123,6 +128,7 @@ function fakeDb(person: string | null, override: Partial<StockAlertsDb> = {}): D
     ...productionNotUsed,
     ...lotsNotUsed,
     ...cashPurchasesNotUsed,
+    ...tillSalesNotUsed,
     stockMinimums: record('stockMinimums') as StockAlertsDb['stockMinimums'],
     stockMinimumHistory: record('stockMinimumHistory') as StockAlertsDb['stockMinimumHistory'],
     setStockMinimum: record('setStockMinimum') as StockAlertsDb['setStockMinimum'],

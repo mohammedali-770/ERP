@@ -169,3 +169,66 @@ what is recorded:
 - Lazywait's access for the automatic pull (S1).
 - Turning on branch stock deduction (§7), after Q-06.
 - A branch's business day (Q-06), which decides whether a till's day stays the file's.
+
+## Addendum — 2026-12-16: the data layer (module 18, step 2)
+
+0031's nine routes are served by a sixteenth edge function, `till-sales`:
+
+| Route | Calls |
+|---|---|
+| `GET /till-sales/imports[?before][&limit]` | `erp.till_sales_imports()` |
+| `GET /till-sales/imports/{decision_id}` | `erp.till_sales_imports()`, one; 404 when there is none |
+| `POST /till-sales/imports` | `erp.import_till_sales()` |
+| `GET /till-sales/products[?on][&unmapped_only][&after_code&after_id][&limit]` | `erp.till_products()` |
+| `GET /till-sales/products/{till_product_id}/mappings` | `erp.till_product_mappings()` |
+| `POST /till-sales/products/{till_product_id}/mapping` | `erp.set_till_product_mapping()` |
+| `POST /till-sales/products/{till_product_id}/mapping/clear` | `erp.clear_till_product_mapping()` |
+| `GET /till-sales/branches?from&to` | `erp.till_sales_by_branch()` |
+| `GET /till-sales/branches/{branch_id}/products?from&to` | `erp.till_sales_by_product()` |
+| `GET /till-sales/branches/{branch_id}/usage?from&to` | `erp.till_sales_usage()` |
+
+As every module's function:
+
+- **The actor is the token's person**, through `withSession` (ADR-0025). No body or query
+  field is read as one.
+- **The edge checks shape only.** A row's branch, brand, day and code, a mapping's pack and
+  brand are 0031's rules, and reach the person in their words, naming the file's line.
+- **The decision is the path.** Clearing a mapping is a path; the product mapped and the
+  branch read are named only there, whatever the body says.
+- **A retry is 409 `already_recorded`** on `till_sales_import_decision_pkey` or
+  `till_mapping_decision_pkey`. The console confirms an import by reading
+  `/imports/{decision_id}`, and a mapping by reading its product's mappings.
+
+Three rules are the function's own:
+
+- **Nothing names a facility.** Every route is organisation-wide (§6); a `facility_id`
+  sent in a body or a query is ignored, never passed on.
+- **A file crosses whole**, 1 to 50,000 rows (0031's bound) in a body of up to 16 MiB. A
+  row's `amount_minor` is a whole number no float has rounded — a number past 2^53, which
+  `JSON.parse` has already rounded, is a 400 naming the row, never sent as if the file said
+  it — and its `quantity` is text, a refund's negative included. Anything else a row holds
+  is passed as sent, for 0031 to refuse by its line.
+- **A day is calendar text**, `'YYYY-MM-DD'`: a period is `from` and the day after the
+  last, never defaulted; a mapping's `effective_from` is the first sale day it counts for;
+  a product list's `on` is the day whose mapping is shown, or today in Riyadh. Products
+  page by `next: {after_code, after_id}`, both or neither, and imports by `next_before`, a
+  seq as text.
+
+Verification:
+
+- **Node tests** (`supabase/functions/_shared/test/till-sales.test.ts`, 15) cover the
+  actor on every write and read; no facility passed; no session; each write's arguments;
+  the path, never the body, naming the product; a mapping line's extra fields dropped; a
+  file of 50,000 rows past an ordinary import's limit, 50,001 refused, and 16 MiB a 413; an
+  amount past 2^53 or as text refused (a control that fails when the check is removed);
+  the reads' arguments and cursors; an import that is not there; 404 and 405 paths; fifty
+  malformed fields; each refusal; only a route's own retry answered as one; and an error
+  that says nothing.
+- **The Deno test** (`_deno/test/till-sales.test.ts`) runs as `erp_edge`: a BR-001 cashier
+  reads nothing, not even their branch's; and, in a rolled-back transaction, the accountant
+  imports two days ago at BR-001 with a refund and a branch left out, retries, reads 4600
+  with VAT as 4000 without, imports the day again and finds the earlier file standing for
+  nothing, maps the new product from that day, reads 10 strips expected, clears the mapping
+  from the next day, and is refused a warehouse's row, a period of six years and an amount
+  sent as text. Run locally against a scratch cluster on 2026-12-16, with every other Deno
+  suite: 27 passed.
