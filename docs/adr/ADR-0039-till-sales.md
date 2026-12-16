@@ -287,3 +287,37 @@ byte-order mark, CRLF, headers in the reader's language, riyals written from Big
 quantities as 0031 answered them, and a typed name never read as a formula. Held by
 `apps/console/test/till-sales.test.ts`. The owner also answered B: Lazywait's amounts always
 include 15% VAT, as the upload assumes by default.
+
+## Addendum — 2026-12-16: the staff testing pack (module 18, step 5)
+
+[`docs/lab/uat/till-sales.md`](../lab/uat/till-sales.md), with its Arabic version, is
+run by the accountant, with the warehouse manager for a few minutes. It evidences
+POS-P01 and covers these steps:
+
+- reading November and December by branch;
+- the imports so far, one with only 2 of its 3 days still standing;
+- a file refused before sending, first for an undecided branch and then for an amount with
+  a third decimal place;
+- the file uploaded with a branch left out, and the same file sent again: counted once,
+  with the earlier import kept;
+- a product mapped from a sale day, and the figures after it;
+- a mapping cleared ahead, and cleared twice;
+- where till sales are not read: at a branch, and by the warehouse manager;
+- the other language.
+
+Every figure was first run in a browser, against a scratch database built from the
+repository, with every edge function the console calls served on one port. The run found
+three wording faults, fixed in step 3's branch:
+
+- counts read "1 rows" and "1 days";
+- a mapping's quantity was refused in a count's words;
+- the picker's choice was named "Organisation", but the picker reads "Whole organisation".
+
+The pack puts six questions to the owner:
+
+- A: a real export, with names and amounts replaced;
+- B: whether the amounts always include 15% VAT;
+- C: a CSV download of the report;
+- D: who else reads till sales;
+- E: a second approver for a mapping;
+- F: where till sales are switched on.
