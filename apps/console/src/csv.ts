@@ -1,6 +1,6 @@
 /**
- * Bulk upload: a CSV file into the rows erp.import_items() (0012) or erp.import_suppliers()
- * (0016) takes.
+ * Bulk upload: a CSV file into the rows erp.import_items() (0012), erp.import_suppliers()
+ * (0016) or erp.import_opening_stock() (0030) takes.
  *
  * The warehouse system read .xlsx with a spreadsheet library. Here the file is CSV, read
  * by the forty lines below, because a dependency that parses untrusted spreadsheets in
@@ -173,12 +173,13 @@ type Built = { readonly row: Record<string, string | null> } | { readonly proble
  * same for every upload.
  */
 function prepareRows(records: readonly CsvRecord[], known: readonly string[], required: readonly string[],
-                     build: (value: (column: string) => string | null, line: number) => Built): Prepared {
+                     build: (value: (column: string) => string | null, line: number) => Built,
+                     maxRows: number = MAX_ROWS): Prepared {
   const [header, ...all] = records;
   // Excel writes rows of bare delimiters below the data: nothing in them, nothing to do.
   const body = all.filter((r) => !r.fields.every((f) => f.trim() === ''));
   if (header === undefined || body.length === 0) return { ok: false, problems: [{ kind: 'empty' }] };
-  if (body.length > MAX_ROWS) return { ok: false, problems: [{ kind: 'too_many', rows: body.length }] };
+  if (body.length > maxRows) return { ok: false, problems: [{ kind: 'too_many', rows: body.length }] };
 
   const problems: ImportProblem[] = [];
   const columns = header.fields.map((f) => f.trim().toLowerCase());
@@ -283,4 +284,35 @@ export function brandLookup(brands: readonly { readonly brand_id: string; readon
     map.set(b.brand_id, b.brand_id);
   }
   return map;
+}
+
+/**
+ * The opening stock upload's columns (0030, ADR-0038): an item by its code, the pack it was
+ * counted in by its key, and what was found. All three in every file.
+ */
+export const OPENING_COLUMNS = ['item_code', 'unit_key', 'quantity'] as const;
+/** One upload is one count, and a count holds at most 500 lines (0020). */
+export const MAX_OPENING_ROWS = 500;
+
+/**
+ * The rows erp.import_opening_stock() takes: each cell as the text typed, with its line.
+ * That a code is an item, a pack is in use and a quantity is exact are the database's to
+ * say, for every failing line at once. Nothing here turns a quantity into a number.
+ */
+export function prepareOpening(records: readonly CsvRecord[]): Prepared {
+  return prepareRows(records, OPENING_COLUMNS, OPENING_COLUMNS, (value, line) => {
+    const row: Record<string, string | null> = { line: String(line) };
+    for (const c of OPENING_COLUMNS) row[c] = value(c);
+    return { row };
+  }, MAX_OPENING_ROWS);
+}
+
+/**
+ * A file's SHA-256, as 64 lower-case hex digits: what the database keeps to name the file
+ * (ADR-0011 §2). Of its bytes as read, before any decoding, so the digest of a kept copy
+ * matches whatever program computes it.
+ */
+export async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
 }

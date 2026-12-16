@@ -6,7 +6,9 @@
  * (`refusal_conflict`…), and, under it, the database's own words when a route wrote them
  * (refusal.ts passes a RAISE's message through and withholds PostgreSQL's). Those words
  * are English and name the code or line at fault, which is what a person needs to fix
- * an import; translating each RAISE is for a later step, and is recorded in the UAT pack.
+ * an import. An opening stock file's failing lines are the exception: the owner asked for
+ * them in the reader's language (ADR-0038, answer E), so each of 0030's reasons is read back
+ * from its English into a sentence of the reader's, and the rule's name stays for support.
  *
  * Requirements: PRG-014 · IAM-P02
  */
@@ -18,6 +20,43 @@ export interface Message {
   readonly text: string;
   /** The database's own words, when there are any worth showing. */
   readonly detail: string | null;
+  /** An opening file's failing lines, in the reader's language (0030); absent otherwise. */
+  readonly lines?: readonly string[];
+}
+
+/**
+ * 0030's failing-line reasons, in the order its loop raises them, each read back from the
+ * English the migration writes ('line <n>: <reason>'). A line no pattern reads is shown as
+ * the database wrote it, so a reason added later is never lost, only left untranslated;
+ * test/stock.test.ts counts 0030's reasons against this list, so that fails `npm test`.
+ */
+export const OPENING_LINE_REASONS: ReadonlyArray<{ readonly re: RegExp; readonly key: Key; readonly vars: readonly string[] }> = [
+  { re: /^a row is an object$/, key: 'opening_line_not_object', vars: [] },
+  { re: /^the item code is missing$/, key: 'opening_line_no_code', vars: [] },
+  { re: /^no item (\S+) in (.+)'s brand$/, key: 'opening_line_no_item', vars: ['code', 'facility'] },
+  { re: /^item (\S+) is retired and admits no new work$/, key: 'opening_line_retired', vars: ['code'] },
+  { re: /^(\S+) expires, and opening stock cannot yet state its expiry \(ADR-0038, O1\)$/, key: 'opening_line_expires', vars: ['code'] },
+  { re: /^the pack is missing: write (\S+) for the base unit$/, key: 'opening_line_no_pack', vars: ['base'] },
+  { re: /^(\S+) has no pack (\S+) in use\. In use: (.*)$/, key: 'opening_line_pack_unknown', vars: ['code', 'pack', 'packs'] },
+  { re: /^(\S+) in (\S+) is already on line (.+): add the quantities together$/, key: 'opening_line_repeated', vars: ['code', 'pack', 'first'] },
+  { re: /^a quantity is a number with up to twelve digits and six decimal places, written with a point$/, key: 'opening_line_quantity', vars: [] },
+  { re: /^(\S+) (\S+) is past six decimal places in (\S+): enter it in a larger pack, or in the base unit$/, key: 'opening_line_inexact', vars: ['quantity', 'pack', 'base'] },
+  { re: /^(\S+) (\S+) is more than any store holds$/, key: 'opening_line_too_much', vars: ['quantity', 'pack'] },
+];
+
+/** One of 0030's failing lines in the reader's language, or as written when unknown. */
+export function openingLine(lang: Lang, raw: string): string {
+  const m = /^line (.+?): (.*)$/.exec(raw);
+  if (m === null) return raw;
+  const [, line, reason] = m as unknown as [string, string, string];
+  for (const r of OPENING_LINE_REASONS) {
+    const hit = r.re.exec(reason);
+    if (hit === null) continue;
+    const vars: Record<string, string> = { line };
+    r.vars.forEach((name, i) => { vars[name] = hit[i + 1] ?? ''; });
+    return t(lang, r.key, vars);
+  }
+  return raw;
 }
 
 const REFUSAL_KEY: Readonly<Record<string, Key>> = {
@@ -117,6 +156,8 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   stock_would_go_negative: 'rule_stock_negative',
   stock_backdated_before_count: 'rule_stock_backdated',
   stock_count_moment_taken: 'rule_stock_count_moment',
+  // 0030's: an opening file whose lines failed. Its detail names each line.
+  opening_stock_import_refused: 'rule_opening_refused',
   stock_reversal_counted_since: 'rule_stock_counted_since',
   stock_decision_is_not_reversible: 'rule_stock_not_reversible',
   stock_already_reversed: 'rule_stock_already_reversed',
@@ -291,6 +332,12 @@ export function failureMessage(lang: Lang, f: Failure): Message {
   const key = f.http === 401 && f.status === 'invalid' ? 'session_ended' : REFUSAL_KEY[f.status];
   if (key === undefined || f.http >= 500) return { text: t(lang, 'unexpected_error'), detail: null };
   const rule = f.constraint === null ? undefined : RULE_KEY[f.constraint];
+  // An opening file's failing lines, one per line of the detail, in the reader's language;
+  // the rule's name stays, which is what a person quotes when they ask for help.
+  if (f.constraint === 'opening_stock_import_refused' && rule !== undefined && f.detail !== null && f.detail !== '') {
+    const lines = f.detail.split('\n').filter((l) => l !== '').map((l) => openingLine(lang, l));
+    return { text: t(lang, rule), detail: `[${f.constraint}]`, lines };
+  }
   // The database's words, then the rule's name: what a person quotes when they ask for help.
   const words = [f.message, f.detail, f.constraint === null ? null : `[${f.constraint}]`]
     .filter((s): s is string => s !== null && s !== '').join('\n');

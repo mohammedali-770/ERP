@@ -28,6 +28,7 @@ import { StockList } from './screens/StockList.tsx';
 import { StockItem } from './screens/StockItem.tsx';
 import { StockDecisionPage } from './screens/StockDecision.tsx';
 import { StockAdjust, StockCount } from './screens/StockEntry.tsx';
+import { StockOpening } from './screens/StockOpening.tsx';
 import { StockAlertItem, StockAlertsList } from './screens/StockAlerts.tsx';
 import { PurchaseLimits, PurchaseOrderNew, PurchaseOrderPage, PurchaseOrdersList } from './screens/PurchaseOrders.tsx';
 import { purchaseRights } from './purchase-orders.ts';
@@ -578,6 +579,7 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'stock_decision': return <StockDecisionPage ctx={ctx} decisionId={route.decisionId} />;
       case 'stock_adjust': return <StockAdjust ctx={ctx} />;
       case 'stock_count': return <StockCount ctx={ctx} />;
+      case 'stock_opening': return <StockOpening ctx={ctx} />;
     }
   }
   if (!itemsVisible) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;

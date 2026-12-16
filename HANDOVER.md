@@ -173,7 +173,10 @@ that PR.
   with module 14. Step 1, the database layer (migration `20261216001700_opening_stock_import.sql`,
   pgTAP 250, db:check's `opening-stock-imports-are-counts` and retry probe), is on
   `claude/project-thread-4layb6`, by PR. One import is one count through the seam as it stands;
-  nothing new to switch on. Next: the edge route, the console's import page and the pack.
+  nothing new to switch on. Steps 2 to 4 (the edge routes `POST`/`GET /stock/openings`, the
+  console's Import opening stock page, and the staff testing pack `opening-stock`, which
+  evidences INV-P10) are built on `claude/module-17-opening-stock-edge`, `-screens` and `-uat`.
+  Next: the owner's answers to the pack's questions A to G, and a session with staff.
 - **Module 15, the daily factory sheet, is under way (2026-12-16).** The owner decided D1 to
   D3 that day ([ADR-0041](docs/adr/ADR-0041-cash-purchases-and-the-day.md)): the sheet is
   cash purchases and a day summary, not the warehouse's draft submitted once; a cash buy
@@ -186,7 +189,7 @@ that PR.
   `erp.stock_day()` reads the day from the ledger. Step 2, the `cash-purchases` edge
   function, is by PR from `claude/module-15-daily-sheet-edge`, stacked on step 1. Steps 3
   and 5 come next, each on its own branch stacked on the last.
-- **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
+- **The UAT packs are run by real staff, not by agents.** All 22 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
 

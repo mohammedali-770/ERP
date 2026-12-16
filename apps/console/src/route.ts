@@ -33,6 +33,7 @@ export type Route =
   | { readonly screen: 'stock_decision'; readonly decisionId: string }
   | { readonly screen: 'stock_adjust' }
   | { readonly screen: 'stock_count' }
+  | { readonly screen: 'stock_opening' }
   | { readonly screen: 'notifications' }
   | { readonly screen: 'stock_alerts' }
   | { readonly screen: 'stock_alert_item'; readonly itemId: string }
@@ -105,6 +106,7 @@ export function parseRoute(hash: string): Route {
     if (path.length === 1) return { screen: 'current_stock' };
     if (path.length === 2 && path[1] === 'adjust') return { screen: 'stock_adjust' };
     if (path.length === 2 && path[1] === 'count') return { screen: 'stock_count' };
+    if (path.length === 2 && path[1] === 'opening') return { screen: 'stock_opening' };
     const id = path[2];
     if (path.length !== 3 || id === undefined || !UUID.test(id)) return unknown;
     if (path[1] === 'items') return { screen: 'stock_item', itemId: id.toLowerCase() };
@@ -220,6 +222,7 @@ export function formatRoute(route: Route): string {
     case 'stock_decision': return `#current_stock/decisions/${route.decisionId}`;
     case 'stock_adjust': return '#current_stock/adjust';
     case 'stock_count': return '#current_stock/count';
+    case 'stock_opening': return '#current_stock/opening';
     case 'notifications': return '#notifications';
     case 'stock_alerts': return '#stock_alerts';
     case 'stock_alert_item': return `#stock_alerts/items/${route.itemId}`;

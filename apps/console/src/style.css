@@ -253,6 +253,7 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; 
 .notice-ok { background: var(--ok-bg); border-color: var(--ok-line); }
 .notice-info { background: var(--info-bg); border-color: var(--info-line); }
 .notice-detail { color: var(--muted); }
+.notice-lines { margin: 0.25rem 0 0; padding-inline-start: 1.25rem; }
 .loading { color: var(--muted); }
 
 /* A checkbox with its label beside it: a supply's "preferred". */
