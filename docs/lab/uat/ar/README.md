@@ -40,6 +40,7 @@
 | [طلبات الفروع](./branch-orders.md) | موظف في فرع ومدير المستودع وموظف ثانٍ في الفرع وموظف في فرع آخر والمحاسب | [`branch-orders.md`](../branch-orders.md) |
 | [تقارير طلبات الفروع](./branch-order-reports.md) | المحاسب ومدير المستودع وموظف في فرع | [`branch-order-reports.md`](../branch-order-reports.md) |
 | [الإنتاج](./production.md) | مدير المصنع ومدير المستودع وموظف في فرع | [`production.md`](../production.md) |
+| [التشغيلات وتواريخ الانتهاء](./lots.md) | مدير المستودع والمسؤول ومدير المصنع وموظف في فرع | [`lots.md`](../lots.md) |
 | [الرصيد الافتتاحي](./opening-stock.md) | مدير المستودع ومدير المصنع وموظف في فرع | [`opening-stock.md`](../opening-stock.md) |
 | [مبيعات نقاط البيع](./till-sales.md) | المحاسب ومدير المستودع | [`till-sales.md`](../till-sales.md) |
 | [الرئيسية](./home.md) | مدير المستودع وموظف في فرع ومدير المصنع والمحاسب | [`home.md`](../home.md) |
