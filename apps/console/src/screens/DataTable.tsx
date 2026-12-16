@@ -12,6 +12,8 @@ import {
   sheetFileName,
   shownColumns,
   sortRows,
+  sortChoice,
+  parseSortChoice,
   tableSheet,
   type Column,
   type Sort,
@@ -114,6 +116,16 @@ export function DataTable<R>({ id, lang, title, columns, rows, rowKey, rowClass,
             </fieldset>
           </details>
         ) : null}
+        <label className="field data-table-phone-sort">
+          <span className="field-label">{t(lang, 'table_sort')}</span>
+          <select value={sortChoice(sort)} onChange={(e) => setSort(parseSortChoice(e.target.value, shown))}>
+            <option value="">{t(lang, 'table_sort_none')}</option>
+            {shown.flatMap((c) => [
+              <option key={`${c.key}:asc`} value={`${c.key}:asc`}>{t(lang, 'table_sort_asc', { column: c.label })}</option>,
+              <option key={`${c.key}:desc`} value={`${c.key}:desc`}>{t(lang, 'table_sort_desc', { column: c.label })}</option>,
+            ])}
+          </select>
+        </label>
         <button type="button" onClick={save} disabled={ordered.length === 0}>{t(lang, 'table_download')}</button>
       </div>
       <p id={`${uid}-count`} className="data-table-count" role="status">

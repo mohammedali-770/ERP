@@ -14,6 +14,8 @@ import {
   sheetFileName,
   shownColumns,
   sortRows,
+  sortChoice,
+  parseSortChoice,
   sumDecimal,
   tableSheet,
   type Column,
@@ -193,6 +195,9 @@ test('bars are shares of the largest, worked in BigInt; nothing has no bar, a li
   assert.deepEqual(barShares(['1000000', '1']), [100, 0.5]);
   assert.deepEqual(barShares(['0.1', '0.3']), [33.3, 100]);
   assert.deepEqual(barShares([3n, 4n]), [75, 100]);
+  // Whole numbers beside decimal text share its scale: 100 is twice 50.0, not a fifth of it.
+  assert.deepEqual(barShares([100n, '50.0']), [100, 50]);
+  assert.deepEqual(barShares(['0.5', 1n]), [50, 100]);
   assert.deepEqual(barShares(['0', '0']), [0, 0]);
   assert.deepEqual(barShares([]), []);
 });
@@ -206,4 +211,28 @@ test('the chart keeps its figures in the shared table below it', () => {
   const src = readFileSync(new URL('../src/screens/BarChart.tsx', import.meta.url), 'utf8');
   assert.match(src, /<DataTable /);
   assert.match(src, /chart_figures/);
+});
+
+test('on a phone, the sort list names each shown column both ways, and reads back only what it offered', () => {
+  const shown = [{ key: 'name' }, { key: 'qty:x' }];
+  assert.equal(sortChoice(null), '');
+  assert.equal(sortChoice({ key: 'name', direction: 'desc' }), 'name:desc');
+  assert.deepEqual(parseSortChoice('name:asc', shown), { key: 'name', direction: 'asc' });
+  assert.deepEqual(parseSortChoice('qty:x:desc', shown), { key: 'qty:x', direction: 'desc' });
+  assert.equal(parseSortChoice('', shown), null);
+  assert.equal(parseSortChoice('hidden:asc', shown), null);
+  assert.equal(parseSortChoice('name:sideways', shown), null);
+  assert.equal(parseSortChoice(':asc', shown), null);
+  for (const c of [{ key: 'name', direction: 'asc' as const }, { key: 'qty:x', direction: 'desc' as const }]) {
+    assert.deepEqual(parseSortChoice(sortChoice(c), shown), c);
+  }
+});
+
+test('the phone sort list is shown only where the headings are hidden', () => {
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.match(css, /\n\.data-table-phone-sort \{ display: none; \}/);
+  const phone = css.slice(css.indexOf('/* On a phone, each row is a card'));
+  assert.match(phone.slice(0, phone.indexOf('\n}\n')), /\.data-table-phone-sort \{ display: grid; \}/);
+  const screen = readFileSync(new URL('../src/screens/DataTable.tsx', import.meta.url), 'utf8');
+  assert.match(screen, /className="field data-table-phone-sort"/);
 });

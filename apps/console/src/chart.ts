@@ -11,9 +11,12 @@
  */
 import { compareDecimal } from './table.ts';
 
-/** A figure as an integer at `scale` places, for comparing lengths: "2.5" at 1 is 25n. */
+/**
+ * A figure as an integer at `scale` places, for comparing lengths: "2.5" at 1 is 25n, and
+ * 100n at 1 is 1000n, so whole numbers and decimal text in one chart share a scale.
+ */
 function asScaled(value: string | bigint, scale: number): bigint {
-  if (typeof value === 'bigint') return value;
+  if (typeof value === 'bigint') return value * 10n ** BigInt(scale);
   const v = value.trim();
   if (!/^-?\d+(\.\d+)?$/.test(v)) return 0n;
   const negative = v.startsWith('-');

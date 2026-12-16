@@ -1086,6 +1086,10 @@ const EN = {
   table_empty: 'Nothing to show yet.',
   table_sort_by: 'Sort by {column}',
   chart_figures: 'The same figures as a table',
+  table_sort: 'Sort',
+  table_sort_none: 'As listed',
+  table_sort_asc: '{column}, ascending',
+  table_sort_desc: '{column}, descending',
 } as const;
 
 export type Key = keyof typeof EN;
@@ -2150,6 +2154,10 @@ const AR: Readonly<Record<Key, string>> = {
   table_empty: 'لا يوجد شيء لعرضه بعد.',
   table_sort_by: 'رتّب حسب {column}',
   chart_figures: 'الأرقام نفسها في جدول',
+  table_sort: 'الترتيب',
+  table_sort_none: 'كما هي',
+  table_sort_asc: '{column}، تصاعديًا',
+  table_sort_desc: '{column}، تنازليًا',
 };
 
 export const STRINGS: Readonly<Record<Lang, Readonly<Record<Key, string>>>> = { en: EN, ar: AR };

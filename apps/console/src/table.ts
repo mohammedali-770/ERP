@@ -129,6 +129,24 @@ export function nextSort(current: Sort | null, key: string): Sort | null {
   return current.direction === 'asc' ? { key, direction: 'desc' } : null;
 }
 
+/**
+ * A sort as the value of the phone's sort list, and back: on a phone the headings are hidden,
+ * so the list is how a person sorts there. "" is the rows' own order; a value naming a column
+ * not shown, or no direction, reads as that too.
+ */
+export function sortChoice(sort: Sort | null): string {
+  return sort === null ? '' : `${sort.key}:${sort.direction}`;
+}
+
+export function parseSortChoice(value: string, shown: readonly { key: string }[]): Sort | null {
+  const at = value.lastIndexOf(':');
+  if (at <= 0) return null;
+  const key = value.slice(0, at);
+  const direction = value.slice(at + 1);
+  if (direction !== 'asc' && direction !== 'desc') return null;
+  return shown.some((c) => c.key === key) ? { key, direction } : null;
+}
+
 function compareValues(kind: ColumnKind, a: CellValue, b: CellValue, collator: Intl.Collator): number {
   switch (kind) {
     case 'quantity': return compareDecimal(String(a), String(b));

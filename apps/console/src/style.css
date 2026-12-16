@@ -408,6 +408,8 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; 
   padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
 }
+/* The sort list stands in for the headings on a phone, where the headings are hidden. */
+.data-table-phone-sort { display: none; }
 .data-table-count { color: var(--muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem; }
 .data-table .table th .sort { all: unset; cursor: pointer; display: inline-flex; gap: 0.3rem; align-items: center; }
 .data-table .table th .sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -427,6 +429,7 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; 
   .data-table .table td::before { content: attr(data-label); color: var(--muted); font-size: 0.85rem; text-align: start; }
   .data-table .table td.figure { text-align: end; }
   .data-table .table tfoot td:empty { display: none; }
+  .data-table-tools .data-table-phone-sort { display: grid; }
 }
 
 /* a bar chart with its figures below (BarChart.tsx): one measure, one colour */
