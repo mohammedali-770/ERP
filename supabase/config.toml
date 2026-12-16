@@ -153,6 +153,14 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+[functions.roles]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.people]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.supplier-invoices]
 verify_jwt = false
 import_map = "./functions/deno.json"

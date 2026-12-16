@@ -76,6 +76,7 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         till_mapping_decision_pkey,
  *                         stock_cost_decision_pkey,
  *                         person_preference_decision_pkey,
+ *                         role_decision_pkey, identity_decision_pkey,
  *                         supplier_invoice_decision_pkey,
  *                         payment_request_decision_pkey,
  *                         delivery_photo_pkey — RAISED by that log's
@@ -137,6 +138,7 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'till_sales_import_decision_pkey', 'till_mapping_decision_pkey',
   'stock_cost_decision_pkey',
   'person_preference_decision_pkey',
+  'role_decision_pkey', 'identity_decision_pkey',
   'supplier_invoice_decision_pkey',
   'payment_request_decision_pkey',
   // 0045: a photo is its own record, named by its id, so a retry collides on its key (ADR-0054).

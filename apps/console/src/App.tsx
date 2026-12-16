@@ -52,6 +52,9 @@ import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSa
 import { cashPurchaseRights } from './cash-purchases.ts';
 import { CashPurchaseNew, CashPurchasePage, CashPurchasesList, StockDay } from './screens/CashPurchases.tsx';
 import { ChangeLog } from './screens/ChangeLog.tsx';
+import { RoleNew, RolePage, RolesList } from './screens/Roles.tsx';
+import { PeopleList, PersonPage } from './screens/People.tsx';
+import { rolesRights } from './roles.ts';
 import { changeLogSources, type ChangeLogSource } from './change-log.ts';
 import { SUPPLYING_TYPES } from './ordering-setup.ts';
 import { STOCK_FACILITY_TYPES } from './stock.ts';
@@ -635,6 +638,18 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
   // The menu hides what the database would refuse; a typed URL meets the same answer.
   if (route.screen === 'notifications') {
     return ctx.seesBell ? <Notifications ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+  }
+  // Identity administration (0060, ADR-0070): read and changed organisation-wide, wherever the
+  // person is working, as every route there asks with no facility.
+  if (navIdOf(route) === 'roles' || navIdOf(route) === 'users') {
+    if (!rolesRights(ctx.viewer).sees) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'roles': return <RolesList ctx={ctx} />;
+      case 'role_new': return <RoleNew ctx={ctx} />;
+      case 'role': return <RolePage ctx={ctx} roleKey={route.roleKey} />;
+      case 'users': return <PeopleList ctx={ctx} />;
+      case 'user': return <PersonPage ctx={ctx} personId={route.personId} />;
+    }
   }
   if (navIdOf(route) === 'suppliers') {
     if (!ctx.seesSuppliers) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;

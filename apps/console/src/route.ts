@@ -74,6 +74,11 @@ export type Route =
   | { readonly screen: 'cash_purchase_new' }
   | { readonly screen: 'cash_purchase'; readonly decisionId: string }
   | { readonly screen: 'stock_day' }
+  | { readonly screen: 'roles' }
+  | { readonly screen: 'role_new' }
+  | { readonly screen: 'role'; readonly roleKey: string }
+  | { readonly screen: 'users' }
+  | { readonly screen: 'user'; readonly personId: string }
   | { readonly screen: 'unknown'; readonly id: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -245,6 +250,21 @@ export function parseRoute(hash: string): Route {
     if (path.length === 2 && path[1] === 'products') return { screen: 'till_sales_products' };
     return unknown;
   }
+  // Roles and the people holding them are the organisation's (0060, ADR-0070): a role's page
+  // names its key, a person's page the person.
+  if (path[0] === 'roles') {
+    if (path.length === 1) return { screen: 'roles' };
+    if (path.length === 2 && path[1] === 'new') return { screen: 'role_new' };
+    const key = path[1]!;
+    if (path.length === 2 && /^[a-z][a-z0-9_]{0,63}$/.test(key)) return { screen: 'role', roleKey: key };
+    return unknown;
+  }
+  if (path[0] === 'users') {
+    if (path.length === 1) return { screen: 'users' };
+    const id = path[1]!;
+    if (path.length === 2 && UUID.test(id)) return { screen: 'user', personId: id.toLowerCase() };
+    return unknown;
+  }
   // A facility's approval limit: its own entry, read without orders (0023).
   if (path[0] === 'purchase_limits') return path.length === 1 ? { screen: 'purchase_limits' } : unknown;
   // The bell's page: the person's own, from every facility they may open.
@@ -324,6 +344,11 @@ export function formatRoute(route: Route): string {
     case 'cash_purchase_new': return '#cash_purchases/new';
     case 'cash_purchase': return `#cash_purchases/${route.decisionId}`;
     case 'stock_day': return '#stock_day';
+    case 'roles': return '#roles';
+    case 'role_new': return '#roles/new';
+    case 'role': return `#roles/${route.roleKey}`;
+    case 'users': return '#users';
+    case 'user': return `#users/${route.personId}`;
     case 'unknown': return `#${route.id}`;
   }
 }
@@ -332,6 +357,8 @@ export function formatRoute(route: Route): string {
 export function navIdOf(route: Route): string | null {
   if (route.screen === 'home' || route.screen === 'unknown') return null;
   if (route.screen === 'notifications') return 'notifications';
+  if (route.screen === 'roles' || route.screen === 'role_new' || route.screen === 'role') return 'roles';
+  if (route.screen === 'users' || route.screen === 'user') return 'users';
   if (route.screen === 'costing' || route.screen === 'costing_item') return 'costing';
   if (route.screen === 'invoices' || route.screen === 'invoice_new' || route.screen === 'invoice') return 'supplier_invoices';
   if (route.screen === 'payment_requests' || route.screen === 'payment_request_new' || route.screen === 'payment_request') return 'payment_requests';

@@ -72,6 +72,7 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0041](./ADR-0041-cash-purchases-and-the-day.md) | The daily factory sheet: cash purchases, and the day read from the ledger |
 | [ADR-0042](./ADR-0042-costing-and-valuation.md) | Costing and valuation: what each item's stock is worth, at its moving average |
 | [ADR-0043](./ADR-0043-person-preferences.md) | Person preferences: a person's own language and favourite screens |
+| [ADR-0070](./ADR-0070-role-administration.md) | Role administration: roles an administrator makes, and the permissions they carry |
 | [ADR-0050](./ADR-0050-losses-and-value-on-a-day.md) | Losses at cost, and stock value on a day |
 | [ADR-0051](./ADR-0051-ordering-help.md) | Ordering help: quick fill, suggested purchase orders, the production plan |
 | [ADR-0052](./ADR-0052-returns-to-a-supplier.md) | Returns to a supplier, against the receipt the goods came in on |

@@ -134,7 +134,9 @@ export const NAVIGATION: readonly NavGroup[] = [
     labelKey: 'nav_setup',
     items: [
       { id: 'capabilities', labelKey: 'capabilities', capability: 'platform.capability_admin', action: 'read' },
+      // Identity administration (0060, ADR-0070): who holds which role, and what each role may do.
       { id: 'users', labelKey: 'users', capability: 'platform.identity_admin', action: 'read' },
+      { id: 'roles', labelKey: 'roles', capability: 'platform.identity_admin', action: 'read' },
       { id: 'facilities', labelKey: 'facilities', capability: 'org.facilities', action: 'read' },
       // Read only, and no right of its own (ADR-0045): shown wherever one of the pages whose
       // changes it lists is; its capability is never asked, and 0037 asks each source's own.
