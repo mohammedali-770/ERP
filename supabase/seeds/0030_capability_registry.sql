@@ -135,6 +135,11 @@ insert into erp.capability_decision (
   ('01936f00-0000-7000-8000-00000000c050', 'finance.supplier_invoices', null, 'pilot',
    'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
    '01936f00-0000-7000-8000-000000000900', 'administrator',
+   timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00'),
+  -- finance.payment_requests (0051): the same, and as hidden in a real database (ADR-0061).
+  ('01936f00-0000-7000-8000-00000000c051', 'finance.payment_requests', null, 'pilot',
+   'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
+   '01936f00-0000-7000-8000-000000000900', 'administrator',
    timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00');
 
 -- The projection, stamped with the decision each row was computed through (I-8).
@@ -179,4 +184,6 @@ insert into erp.capability_state (capability_key, facility_id, state, as_of_deci
   ('procurement.cash_purchases', erp.capability_org_scope(), 'pilot',
    '01936f00-0000-7000-8000-00000000c021', timestamptz '2026-09-20 00:00:00+00'),
   ('finance.supplier_invoices', erp.capability_org_scope(), 'pilot',
-   '01936f00-0000-7000-8000-00000000c050', timestamptz '2026-09-20 00:00:00+00');
+   '01936f00-0000-7000-8000-00000000c050', timestamptz '2026-09-20 00:00:00+00'),
+  ('finance.payment_requests',  erp.capability_org_scope(), 'pilot',
+   '01936f00-0000-7000-8000-00000000c051', timestamptz '2026-09-20 00:00:00+00');

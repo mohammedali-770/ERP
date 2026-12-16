@@ -363,11 +363,11 @@ test('CONTROL: no screen rebuilds a request on Retry', () => {
 
 test('CONTROL: every detail page\'s sub-forms share one write lifecycle, and lock while a request is out', () => {
   const pages = ['ItemDetail.tsx', 'SupplierDetail.tsx', 'FacilityDetail.tsx', 'ItemPrices.tsx', 'StockDecision.tsx', 'StockAlerts.tsx',
-    'ReplenishmentSources.tsx', 'OrderCutoffs.tsx', 'ParLevels.tsx', 'BranchOrders.tsx', 'Production.tsx', 'TillSales.tsx', 'CashPurchases.tsx', 'Costing.tsx', 'SupplierInvoices.tsx'];
+    'ReplenishmentSources.tsx', 'OrderCutoffs.tsx', 'ParLevels.tsx', 'BranchOrders.tsx', 'Production.tsx', 'TillSales.tsx', 'CashPurchases.tsx', 'Costing.tsx', 'SupplierInvoices.tsx', 'PaymentRequests.tsx', 'PaymentChanges.tsx'];
   const forms: Record<string, number> = {
     'ItemDetail.tsx': 3, 'SupplierDetail.tsx': 3, 'FacilityDetail.tsx': 2, 'ItemPrices.tsx': 2, 'StockDecision.tsx': 1,
     'StockAlerts.tsx': 2, 'ReplenishmentSources.tsx': 2, 'OrderCutoffs.tsx': 2, 'ParLevels.tsx': 2, 'BranchOrders.tsx': 9,
-    'Production.tsx': 3, 'TillSales.tsx': 2, 'CashPurchases.tsx': 1, 'Costing.tsx': 1, 'SupplierInvoices.tsx': 1,
+    'Production.tsx': 3, 'TillSales.tsx': 2, 'CashPurchases.tsx': 1, 'Costing.tsx': 1, 'SupplierInvoices.tsx': 1, 'PaymentRequests.tsx': 3, 'PaymentChanges.tsx': 1,
   };
   for (const name of screens.filter((f) => f !== 'useWrite.tsx')) {
     assert.doesNotMatch(source(name), /function useWrite\(/, `${name} keeps no copy of its own`);
@@ -397,7 +397,7 @@ test('CONTROL: every detail page\'s sub-forms share one write lifecycle, and loc
 
 test('CONTROL: every full-page form keeps the request it sent, locks while it is out, and Start over unlocks nothing it has not seen', () => {
   const pages: Array<[string, number]> = [['ItemForm.tsx', 2], ['SupplierForm.tsx', 2], ['FacilityForm.tsx', 2], ['StockEntry.tsx', 2],
-    ['Production.tsx', 1], ['StockOpening.tsx', 1], ['CashPurchases.tsx', 1], ['SupplierInvoices.tsx', 1]];
+    ['Production.tsx', 1], ['StockOpening.tsx', 1], ['CashPurchases.tsx', 1], ['SupplierInvoices.tsx', 1], ['PaymentRequests.tsx', 1], ['PaymentChanges.tsx', 1]];
   for (const [page, n] of pages) {
     const src = source(page);
     assert.equal([...src.matchAll(/disabled=\{inDoubt \|\| busy\}/g)].length, n, `${page}: both forms lock while a request is out`);

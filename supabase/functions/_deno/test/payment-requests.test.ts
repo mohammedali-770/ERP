@@ -1,0 +1,253 @@
+/**
+ * The payment-requests function end to end: the real router, the real driver, 0051's routes,
+ * as the accountant asks for an invoice to be paid, the CFO approves, and the accountant marks
+ * it paid by hand.
+ *
+ *   eval "$(supabase status -o env)"
+ *   ERP_TEST_ADMIN_URL="$DB_URL" deno test --config supabase/functions/deno.json --frozen \
+ *     --allow-net --allow-env --allow-read supabase/functions/_deno/test/
+ *
+ * As supplier-invoices.test.ts, two parts, against the synthetic seed: WH-001-PO-20261001-0001
+ * (…5903) is approved, from SUP-PACK, for meal boxes at 400.00 riyals a carton and 15% VAT.
+ *
+ *   1. AS ERP_EDGE, over its own login: a signed-in BR-001 cashier reads no payment request and
+ *      raises none.
+ *
+ *   2. EVERY ROUTE, AS ERP_EDGE, in one transaction on its own login that is ROLLED BACK: ten
+ *      cartons are received and billed, matched; the accountant finds the invoice to pay and
+ *      asks for 3,000.00 of it — retried, then too much refused; the accountant may not approve,
+ *      the CFO does; the accountant marks it paid by hand; the list and the request read whole,
+ *      in halalas; the rest is asked for and cancelled; a discount and the payment taken back are
+ *      asked and approved by the CFO (0052). The rollback is checked afterwards.
+ *
+ * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
+ */
+import postgres from 'postgres';
+import { connect, makeDb } from '../db.ts';
+import { paymentRequests } from '../../_shared/payment-requests.ts';
+
+const ADMIN = '01936f00-0000-7000-8000-000000000900';
+const ACCOUNTANT = '01936f00-0000-7000-8000-000000000907';
+const CFO = '01936f00-0000-7000-8000-000000000950';
+const MANAGER = '01936f00-0000-7000-8000-000000000904';
+const WAREHOUSE = '01936f00-0000-7000-8000-000000000403';
+const ORDER = '01936f00-0000-7000-8000-000000005903';
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function equal(actual: unknown, expected: unknown, message: string): void {
+  assert(JSON.stringify(actual) === JSON.stringify(expected),
+    `${message}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+
+const adminUrl = Deno.env.get('ERP_TEST_ADMIN_URL');
+if (adminUrl === undefined) throw new Error('ERP_TEST_ADMIN_URL is not set: point it at a local stack');
+if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(adminUrl).hostname)) {
+  throw new Error('refusing a database that is not on this machine');
+}
+
+const call = (token: string, method: string, path: string, body?: unknown) =>
+  new Request(`http://edge.test/functions/v1/payment-requests${path}`, {
+    method,
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+/** erp_edge's connection string, with a password set for the run and cleared after it. */
+async function asErpEdge<T>(run: (url: string) => Promise<T>): Promise<T> {
+  const owner = postgres(adminUrl!, { max: 1, onnotice: () => {} });
+  const password = crypto.randomUUID();
+  await owner.unsafe(`alter role erp_edge password '${password}'`);
+  const edgeUrl = new URL(adminUrl!);
+  edgeUrl.username = 'erp_edge';
+  edgeUrl.password = password;
+  try {
+    return await run(edgeUrl.toString());
+  } finally {
+    await owner.unsafe('alter role erp_edge password null');
+    await owner.end();
+  }
+}
+
+// deno-lint-ignore no-explicit-any
+type Row = Record<string, any>;
+
+/** Today in Riyadh, 'YYYY-MM-DD', as the console works it out. */
+function riyadhDay(): string {
+  return new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+Deno.test('as erp_edge, a branch cashier reads no payment request and raises none', () => asErpEdge(async (url) => {
+  const db = connect(url);
+  try {
+    const signedIn = await db.signIn('1001', '100001');
+    assert(signedIn.status === 'ok', 'the seeded cashier signs in');
+    const deps = { db, allowedOrigins: new Set<string>() };
+    const read = await paymentRequests(call(signedIn.token, 'GET', ''), deps);
+    equal([read.status, (await read.json()).status], [403, 'forbidden'], 'a cashier reads no request');
+    const raise = await paymentRequests(call(signedIn.token, 'POST', '', {
+      decision_id: crypto.randomUUID(), payment_request_id: crypto.randomUUID(), supplier_invoice_id: crypto.randomUUID(),
+      amount_minor: 100, pay_by: null, reason: 'Integration test.',
+    }), deps);
+    equal([raise.status, (await raise.json()).status], [403, 'forbidden'], 'and raises none');
+  } finally {
+    await db.end();
+  }
+}));
+
+class Rollback extends Error {}
+
+Deno.test('every payment requests route, as erp_edge, through the router and the driver, rolled back', (t) => asErpEdge(async (url) => {
+  const edge = postgres(url, { max: 1, prepare: false, onnotice: () => {} });
+  const number = `PR-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+  const id = () => crypto.randomUUID();
+  const invoice = id();
+  try {
+    await edge.begin(async (tx) => {
+      await tx`select erp.set_pin(${id()}::uuid, ${CFO}::uuid, '100950', 'Integration test.', ${ADMIN}::uuid, now())`;
+      await tx`select erp.set_pin(${id()}::uuid, ${ACCOUNTANT}::uuid, '100907', 'Integration test.', ${ADMIN}::uuid, now())`;
+      await tx`select erp.receive_purchase_order(${id()}::uuid, ${WAREHOUSE}::uuid, ${ORDER}::uuid, null,
+                 '[{"line_no": 1, "quantity": "10"}]'::jsonb, null, ${MANAGER}::uuid, now())`;
+      await tx`select erp.record_supplier_invoice(${id()}::uuid, ${invoice}::uuid, ${ORDER}::uuid, ${number}::text,
+                 ${riyadhDay()}::date, null, 60000, 460000,
+                 '[{"line_no": 1, "quantity": "10", "price_minor": 40000}]'::jsonb, 'Integration test.',
+                 ${ACCOUNTANT}::uuid, now())`;
+      const db = makeDb(tx);
+      const cfo = await db.signIn('1050', '100950');
+      assert(cfo.status === 'ok', 'the CFO signs in');
+      const accountant = await db.signIn('1007', '100907');
+      assert(accountant.status === 'ok', 'the accountant signs in');
+      const as = (token: string) => async (method: string, path: string, body?: unknown) => {
+        try {
+          return await tx.savepoint(async (sp) => {
+            const response = await paymentRequests(call(token, method, path, body),
+              { db: makeDb(sp), allowedOrigins: new Set<string>() });
+            const answer = { http: response.status, body: await response.json() as Row };
+            if (answer.http >= 400) throw Object.assign(new Error('refused'), { answer });
+            return answer;
+          });
+        } catch (error) {
+          const answer = (error as { answer?: { http: number; body: Row } }).answer;
+          if (answer !== undefined) return answer;
+          throw error;
+        }
+      };
+      const byAccountant = as(accountant.token);
+      const byCfo = as(cfo.token);
+
+      const first = id();
+      const raise = {
+        decision_id: id(), payment_request_id: first, supplier_invoice_id: invoice, amount_minor: 300000, pay_by: null,
+        reason: 'First part, as agreed.',
+      };
+      const rest = id();
+
+      await t.step('the invoice is offered, part of it asked for; a retry is a retry; too much is refused', async () => {
+        const offered = await byAccountant('GET', '/invoices');
+        const mine = (offered.body.invoices as Row[]).find((i) => i.supplier_invoice_id === invoice);
+        equal([mine?.number, mine?.total_minor, mine?.left_minor], [number, 460000, 460000], 'offered whole');
+        const done = await byAccountant('POST', '', raise);
+        equal([done.http, done.body.payment_request_id], [200, first], 'raised');
+        const again = await byAccountant('POST', '', raise);
+        equal([again.http, again.body.status, again.body.constraint], [409, 'already_recorded', 'payment_request_decision_pkey'], 'retry');
+        const much = await byAccountant('POST', '', { ...raise, decision_id: id(), payment_request_id: id(), amount_minor: 160001 });
+        equal([much.http, much.body.constraint], [422, 'payment_request_more_than_left'], 'no more than is left');
+        const text = await byAccountant('POST', '', { ...raise, decision_id: id(), amount_minor: '300000' });
+        equal([text.http, text.body.field], [400, 'amount_minor'], 'an amount as text never reaches the database');
+      });
+
+      await t.step('the accountant may not approve; the CFO does, and the accountant marks it paid by hand', async () => {
+        const own = await byAccountant('POST', `/${first}/approve`, { decision_id: id(), reason: 'Checked.' });
+        equal(own.http, 403, 'the accountant holds no approve');
+        const early = await byAccountant('POST', `/${first}/paid`, {
+          decision_id: id(), paid_on: riyadhDay(), method: 'bank_transfer', reference: 'TRX-1', reason: 'Sent.',
+        });
+        equal([early.http, early.body.constraint], [422, 'payment_request_not_approved'], 'not before the CFO approves');
+        const approved = await byCfo('POST', `/${first}/approve`, { decision_id: id(), reason: 'Within budget.' });
+        equal(approved.http, 200, 'the CFO approves');
+        const paid = await byAccountant('POST', `/${first}/paid`, {
+          decision_id: id(), paid_on: riyadhDay(), method: 'bank_transfer', reference: ' TRX-1 ', reason: 'Sent from the bank.',
+        });
+        equal(paid.http, 200, 'marked paid');
+        const send = await byAccountant('POST', `/${first}/send`, { decision_id: id(), reason: 'No.' });
+        equal(send.http, 404, 'nothing here sends money');
+      });
+
+      await t.step('the list and the request read whole, in halalas', async () => {
+        const list = await byCfo('GET', '?state=paid');
+        const mine = (list.body.requests as Row[]).filter((r) => r.invoice_number === number);
+        equal(mine.map((r) => [r.amount_minor, r.state, r.paid_on]), [[300000, 'paid', riyadhDay()]], 'listed');
+        const one = await byCfo('GET', `/${first}`);
+        const request = one.body.request as Row;
+        equal([request.state, request.amount_minor, request.invoice_total_minor, request.invoice_number],
+          ['paid', 300000, 460000, number], 'its header');
+        equal((request.history as Row[]).map((h) => [h.kind, h.method, h.reference]),
+          [['request_raised', null, null], ['request_approved', null, null], ['request_paid', 'bank_transfer', 'TRX-1']],
+          'its history');
+      });
+
+      await t.step('the rest is asked for, then cancelled; the CFO cancels nothing', async () => {
+        const asked = await byAccountant('POST', '', {
+          ...raise, decision_id: id(), payment_request_id: rest, amount_minor: 160000, pay_by: riyadhDay(),
+        });
+        equal(asked.http, 200, 'the rest asked for');
+        const cfoCancel = await byCfo('POST', `/${rest}/cancel`, { decision_id: id(), reason: 'No.' });
+        equal(cfoCancel.http, 403, 'the CFO holds no write');
+        const cancelled = await byAccountant('POST', `/${rest}/cancel`, { decision_id: id(), reason: 'Asked twice.' });
+        equal(cancelled.http, 200, 'cancelled');
+        const offered = await byAccountant('GET', '/invoices');
+        const mine = (offered.body.invoices as Row[]).find((i) => i.supplier_invoice_id === invoice);
+        equal([mine?.requested_minor, mine?.left_minor], [300000, 160000], 'a cancelled request frees what it asked for');
+      });
+
+      await t.step('a discount and a payment taken back are asked by the accountant and approved by the CFO (0052)', async () => {
+        const discount = id();
+        const ask = { decision_id: id(), payment_change_id: discount, change_kind: 'invoice_adjustment',
+          supplier_invoice_id: invoice, adjustment: 'discount', amount_minor: 10000, reason: 'Agreed on the phone.' };
+        equal((await byAccountant('POST', '/changes', ask)).http, 200, 'a discount asked');
+        const again = await byAccountant('POST', '/changes', ask);
+        equal([again.http, again.body.constraint], [409, 'payment_change_decision_pkey'], 'retry');
+        const own = await byAccountant('POST', `/changes/${discount}/approve`, { decision_id: id(), reason: 'Mine.' });
+        equal(own.http, 403, 'the accountant holds no approve');
+        equal((await byCfo('POST', `/changes/${discount}/approve`, { decision_id: id(), reason: 'Agreed.' })).http, 200,
+          'the CFO approves');
+        const offered = await byAccountant('GET', '/invoices');
+        const mine = (offered.body.invoices as Row[]).find((i) => i.supplier_invoice_id === invoice);
+        equal([mine?.total_minor, mine?.left_minor], [460000, 150000], 'the total stays; what is left comes off');
+        const card = await byCfo('GET', `/changes/${discount}`);
+        equal([card.body.change.state, card.body.change.invoice_payable_minor, card.body.change.amount_minor],
+          ['approved', 450000, 10000], 'the change reads whole, in halalas');
+
+        const back = id();
+        equal((await byAccountant('POST', '/changes', { decision_id: id(), payment_change_id: back,
+          change_kind: 'payment_reversal', payment_request_id: first, reason: 'Marked paid by mistake.' })).http, 200,
+          'taking the payment back asked');
+        equal((await byCfo('POST', `/changes/${back}/approve`, { decision_id: id(), reason: 'The bank returned it.' })).http,
+          200, 'and approved');
+        const request = (await byCfo('GET', `/${first}`)).body.request as Row;
+        equal([request.state, (request.history as Row[]).at(-1)?.kind], ['approved', 'request_unpaid'],
+          'the request is approved again, in its own log');
+        const listed = await byCfo('GET', `/changes?invoice=${invoice}`);
+        equal((listed.body.changes as Row[]).map((c) => c.change_kind), ['payment_reversal', 'invoice_adjustment'],
+          'the invoice\'s changes, newest first');
+      });
+
+      throw new Rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof Rollback)) throw error;
+  } finally {
+    await edge.end();
+  }
+  // The rollback is checked, not assumed.
+  const owner = postgres(adminUrl!, { max: 1, onnotice: () => {} });
+  try {
+    const [left] = await owner`select
+        (select count(*)::int from erp.payment_request where supplier_invoice_id = ${invoice}::uuid) as requests`;
+    equal(left?.['requests'], 0, 'after the rollback');
+  } finally {
+    await owner.end();
+  }
+}));

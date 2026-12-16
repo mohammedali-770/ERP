@@ -24,10 +24,16 @@ import type { CostingDb } from '../costing-db.ts';
 import { production } from '../production.ts';
 import { Refusal } from '../refusal.ts';
 import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
+import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
   supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
   recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
+const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
+  paymentRequests: true, getPaymentRequest: true, supplierInvoicesToPay: true, raisePaymentRequest: true,
+  decidePaymentRequest: true, markPaymentRequestPaid: true, paymentChanges: true, getPaymentChange: true,
+  requestPaymentChange: true, decidePaymentChange: true,
 });
 import type { TillSalesDb } from '../till-sales-db.ts';
 
@@ -184,6 +190,7 @@ function fakeDb(person: string | null, override: Partial<ProductionDb> = {}): Db
     ...rolesNotUsed,
     ...changeLogNotUsed,
     ...supplierInvoicesNotUsed,
+    ...paymentRequestsNotUsed,
     ...cashPurchasesNotUsed,
     ...tillSalesNotUsed,
     ...homeNotUsed,

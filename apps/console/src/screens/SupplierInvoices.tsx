@@ -527,6 +527,12 @@ export function InvoicePage({ ctx, supplierInvoiceId }: { ctx: Ctx; supplierInvo
       </table>
 
       {actions.map((a) => <DecideInvoice key={a} ctx={ctx} invoice={invoice} decision={a} onDone={onDone} />)}
+      {/* An adjustment is asked of the CFO (0052), from the payment pages' own form; only a payable invoice takes one. */}
+      {(invoice.state === 'matched' || invoice.state === 'approved') && ctx.paymentRequests.raises && ctx.paymentRequests.sees ? (
+        <p className="actions">
+          <a className="button" href={`#payment_requests/changes/new/${invoice.supplier_invoice_id}`}>{t(lang, 'pch_adjust')}</a>
+        </p>
+      ) : null}
 
       <h2>{t(lang, 'history')}</h2>
       <table className="table">

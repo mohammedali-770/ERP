@@ -1,0 +1,489 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Db, SessionAnswer } from '../db.ts';
+import type { Deps } from '../http.ts';
+import type { ItemsDb } from '../items-db.ts';
+import type { SuppliersDb } from '../suppliers-db.ts';
+import type { TransferPricesDb } from '../transfer-prices-db.ts';
+import type { FacilitiesDb } from '../facilities-db.ts';
+import type { StockDb } from '../stock-db.ts';
+import type { NotificationsDb } from '../notifications-db.ts';
+import type { StockAlertsDb } from '../stock-alerts-db.ts';
+import type { PurchaseOrdersDb } from '../purchase-orders-db.ts';
+import type { OrderingSetupDb } from '../ordering-setup-db.ts';
+import type { BranchOrdersDb } from '../branch-orders-db.ts';
+import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
+import type { ProductionDb } from '../production-db.ts';
+import type { TillSalesDb } from '../till-sales-db.ts';
+import type { LotsDb } from '../lots-db.ts';
+import type { HomeDb } from '../home-db.ts';
+import type { CostingDb } from '../costing-db.ts';
+import type { PreferencesDb } from '../preferences-db.ts';
+import type { ChangeLogDb } from '../change-log-db.ts';
+import type { CashPurchasesDb } from '../cash-purchases-db.ts';
+import { paymentRequests } from '../payment-requests.ts';
+import { Refusal } from '../refusal.ts';
+import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
+import type { PaymentRequestRow, PaymentRequestsDb } from '../payment-requests-db.ts';
+import type { RolesDb } from '../roles-db.ts';
+import { notUsed } from './not-used.ts';
+
+const TOKEN = 'ef'.repeat(32);
+const ADMIN = '01936f00-0000-7000-8000-000000000900';
+const ACCOUNTANT = '01936f00-0000-7000-8000-000000000907';
+const WAREHOUSE = '01936f00-0000-7000-8000-000000000403';
+const SUPPLIER = '01936f00-0000-7000-8000-000000005102';
+const CFO = '01936f00-0000-7000-8000-000000000950';
+const INVOICE = '01936f00-0000-7000-8000-0000000f5191';
+const REQUEST = '01936f00-0000-7000-8000-0000000f5161';
+const D1 = '01936f00-0000-7000-8000-0000000f5101';
+const D2 = '01936f00-0000-7000-8000-0000000f5102';
+const CHANGE = '01936f00-0000-7000-8000-0000000f5251';
+
+const ROW: PaymentRequestRow = {
+  payment_request_id: REQUEST, seq: '42', supplier_invoice_id: INVOICE, invoice_number: 'INV-001', supplier_id: SUPPLIER,
+  supplier_code: 'SUP-PACK', supplier_name_en: 'Gulf Packaging', supplier_name_ar: 'الخليج للتغليف', currency: 'SAR',
+  amount_minor: 460000, pay_by: '2027-02-14', state: 'requested', requested_by: ACCOUNTANT,
+  requested_at: '2026-12-16T08:00:00+00:00', paid_on: null,
+};
+
+type Call = { method: string; actor: string; args: unknown[] };
+
+const costingNotUsed = notUsed<CostingDb>('costing', {
+  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
+});
+const itemsNotUsed = notUsed<ItemsDb>('items', {
+  listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,
+  changeItemStatus: true, addItemUnit: true, retireItemUnit: true, importItems: true,
+});
+const suppliersNotUsed = notUsed<SuppliersDb>('suppliers', {
+  listSuppliers: true, getSupplier: true, supplierHistory: true, itemSuppliers: true, createSupplier: true,
+  amendSupplier: true, changeSupplierStatus: true, setSupplierContact: true, addSupplierItem: true,
+  amendSupplierItem: true, retireSupplierItem: true, importSuppliers: true,
+});
+const transferPricesNotUsed = notUsed<TransferPricesDb>('transfer prices', {
+  listTransferPrices: true, itemTransferPrices: true, transferPriceHistory: true, setTransferPrice: true,
+  withdrawTransferPrice: true,
+});
+const facilitiesNotUsed = notUsed<FacilitiesDb>('facilities', {
+  listFacilities: true, getFacility: true, facilityHistory: true, createFacility: true, amendFacility: true,
+  setFacilityArea: true, changeFacilityStatus: true,
+});
+const stockNotUsed = notUsed<StockDb>('stock', {
+  stockOnHand: true, stockHistory: true, getStockDecision: true, recordStockAdjustment: true, recordStockCount: true,
+  reverseStockDecision: true, importOpeningStock: true, openingStockImports: true,
+});
+const notificationsNotUsed = notUsed<NotificationsDb>('notifications', {
+  listNotifications: true, countUnreadNotifications: true, markNotificationsRead: true,
+});
+const purchaseOrdersNotUsed = notUsed<PurchaseOrdersDb>('purchase orders', {
+  purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, purchaseSuggestions: true, raisePurchaseOrder: true,
+  decidePurchaseOrder: true, receivePurchaseOrder: true, reversePurchaseReceipt: true, setPurchaseLimit: true,
+  clearPurchaseLimit: true, supplierReturnable: true, supplierReturns: true, returnToSupplier: true,
+});
+const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
+  replenishmentSources: true, replenishmentSourceHistory: true, orderCutoffs: true, orderCutoffHistory: true,
+  parLevels: true, parLevelHistory: true, setReplenishmentSource: true, clearReplenishmentSource: true,
+  setOrderCutoff: true, clearOrderCutoff: true, setParLevel: true, clearParLevel: true,
+});
+const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
+  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, branchOrderQuickFill: true, placeBranchOrder: true, changeBranchOrder: true,
+  approveBranchOrder: true, rejectBranchOrder: true, cancelBranchOrder: true, dispatchBranchOrder: true,
+  receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true,
+  addDeliveryPhoto: true, deliveryPhotos: true, deliveryPhotoContent: true,
+});
+const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
+  branchOrderItemSummary: true, branchOrderBranchTotals: true,
+});
+const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
+  importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
+  tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
+});
+const productionNotUsed = notUsed<ProductionDb>('production', {
+  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,
+  setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
+});
+const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
+  stockMinimums: true, stockMinimumHistory: true, setStockMinimum: true, clearStockMinimum: true,
+});
+
+const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
+const rolesNotUsed = notUsed<RolesDb>('roles', {
+  listRoles: true, roleHistory: true, createRole: true, renameRole: true, changeRolePermissions: true, retireRole: true,
+  listPeople: true, grantRole: true, revokeRole: true,
+});
+const lotsNotUsed = notUsed<LotsDb>('lots', {
+  stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
+});
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true, managementFigures: true });
+const preferencesNotUsed = notUsed<PreferencesDb>('preferences', { myPreferences: true, saveMyPreference: true });
+
+
+const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
+  cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
+});
+
+const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
+  supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
+  recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
+
+/** A payment requests database that records every call, signed in as `person`. */
+function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}): Db & { calls: Call[] } {
+  const calls: Call[] = [];
+  const record = (method: keyof PaymentRequestsDb) => async (actor: string, ...args: unknown[]) => {
+    calls.push({ method, actor, args });
+    if (method in override) return (override as Record<string, (...a: unknown[]) => unknown>)[method]!(actor, ...args);
+    if (method === 'paymentRequests') return [ROW];
+    if (method === 'getPaymentRequest') return { ...ROW, history: [] };
+    if (method === 'supplierInvoicesToPay') return [];
+    if (method === 'paymentChanges') return [];
+    if (method === 'getPaymentChange') return { payment_change_id: CHANGE, history: [] };
+    return undefined;
+  };
+  const session: SessionAnswer = person === null
+    ? { status: 'invalid' }
+    : { status: 'ok', person_id: person, expires_at: '2026-12-16T20:00:00+00:00' };
+  return {
+    calls,
+    signIn: async () => { throw new Error('not used'); },
+    signOut: async () => { throw new Error('not used'); },
+    resolveSession: async () => session,
+    viewer: async () => { throw new Error('not used'); },
+    ...costingNotUsed,
+    ...itemsNotUsed,
+    ...suppliersNotUsed,
+    ...transferPricesNotUsed,
+    ...facilitiesNotUsed,
+    ...stockNotUsed,
+    ...notificationsNotUsed,
+    ...stockAlertsNotUsed,
+    ...purchaseOrdersNotUsed,
+    ...orderingSetupNotUsed,
+    ...branchOrdersNotUsed,
+    ...branchOrderReportsNotUsed,
+    ...productionNotUsed,
+    ...tillSalesNotUsed,
+    ...lotsNotUsed,
+    ...homeNotUsed,
+    ...preferencesNotUsed,
+    ...changeLogNotUsed,
+    ...rolesNotUsed,
+    ...cashPurchasesNotUsed,
+    ...supplierInvoicesNotUsed,
+    paymentRequests: record('paymentRequests') as PaymentRequestsDb['paymentRequests'],
+    getPaymentRequest: record('getPaymentRequest') as PaymentRequestsDb['getPaymentRequest'],
+    supplierInvoicesToPay: record('supplierInvoicesToPay') as PaymentRequestsDb['supplierInvoicesToPay'],
+    raisePaymentRequest: record('raisePaymentRequest') as PaymentRequestsDb['raisePaymentRequest'],
+    decidePaymentRequest: record('decidePaymentRequest') as PaymentRequestsDb['decidePaymentRequest'],
+    markPaymentRequestPaid: record('markPaymentRequestPaid') as PaymentRequestsDb['markPaymentRequestPaid'],
+    paymentChanges: record('paymentChanges') as PaymentRequestsDb['paymentChanges'],
+    getPaymentChange: record('getPaymentChange') as PaymentRequestsDb['getPaymentChange'],
+    requestPaymentChange: record('requestPaymentChange') as PaymentRequestsDb['requestPaymentChange'],
+    decidePaymentChange: record('decidePaymentChange') as PaymentRequestsDb['decidePaymentChange'],
+  };
+}
+
+const deps = (db: Db): Deps => ({ db, allowedOrigins: new Set() });
+// deno-lint-ignore no-explicit-any
+const json = async (r: Response): Promise<Record<string, any>> => (await r.json()) as Record<string, any>;
+const base = 'https://edge.example.test/functions/v1/payment-requests';
+const auth = { authorization: `Bearer ${TOKEN}` };
+
+const get = (path: string, headers: Record<string, string> = auth) =>
+  new Request(`${base}${path}`, { method: 'GET', headers });
+const post = (path: string, body: unknown, headers: Record<string, string> = auth) =>
+  new Request(`${base}${path}`, {
+    method: 'POST', headers: { 'content-type': 'application/json', ...headers },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+
+const RAISE = {
+  decision_id: D1, payment_request_id: REQUEST, supplier_invoice_id: INVOICE, amount_minor: 460000, pay_by: null,
+  reason: 'Due at the end of the month.',
+};
+const DECIDE = { decision_id: D2, reason: 'Within the month\'s budget.' };
+const PAID = {
+  decision_id: D2, paid_on: '2026-12-16', method: 'bank_transfer', reference: 'TRX-1', reason: 'Sent from the bank.',
+};
+
+const ADJUST = {
+  decision_id: D1, payment_change_id: CHANGE, change_kind: 'invoice_adjustment', supplier_invoice_id: INVOICE,
+  adjustment: 'discount', amount_minor: 10000, reason: 'Agreed on the phone.',
+};
+const TAKE_BACK = {
+  decision_id: D1, payment_change_id: CHANGE, change_kind: 'payment_reversal', payment_request_id: REQUEST,
+  reason: 'Marked paid by mistake.',
+};
+
+const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
+  ['raisePaymentRequest', '', RAISE],
+  ['decidePaymentRequest', `/${REQUEST}/approve`, DECIDE],
+  ['decidePaymentRequest', `/${REQUEST}/reject`, DECIDE],
+  ['decidePaymentRequest', `/${REQUEST}/cancel`, DECIDE],
+  ['markPaymentRequestPaid', `/${REQUEST}/paid`, PAID],
+  ['requestPaymentChange', '/changes', ADJUST],
+  ['requestPaymentChange', '/changes', TAKE_BACK],
+  ['decidePaymentChange', `/changes/${CHANGE}/approve`, DECIDE],
+  ['decidePaymentChange', `/changes/${CHANGE}/reject`, DECIDE],
+  ['decidePaymentChange', `/changes/${CHANGE}/cancel`, DECIDE],
+];
+
+const without = (body: Record<string, unknown>, field: string) =>
+  Object.fromEntries(Object.entries(body).filter(([k]) => k !== field));
+
+// --- the actor ---------------------------------------------------------------
+
+test('CONTROL: every payment requests write acts as the signed-in person, whatever the request names', async () => {
+  for (const [method, path, body] of WRITES) {
+    const db = fakeDb(ACCOUNTANT);
+    const forged = { ...body, actor_id: CFO, p_actor_id: CFO, actor: CFO, person_id: CFO, requested_by: CFO };
+    const response = await paymentRequests(post(path, forged, { ...auth, 'x-actor-id': CFO }), deps(db));
+    assert.equal(response.status, 200, `${method} ${path}`);
+    assert.equal(db.calls.length, 1, method);
+    assert.equal(db.calls[0]!.method, method);
+    assert.equal(db.calls[0]!.actor, ACCOUNTANT, `${method} acted as the token's person`);
+    assert.doesNotMatch(JSON.stringify(db.calls[0]!.args), new RegExp(CFO), `${method} passed no forged id`);
+  }
+});
+
+test('every payment requests read asks as the signed-in person, and never at a facility (ADR-0060 F4)', async () => {
+  const reads = [['paymentRequests', '?'], ['supplierInvoicesToPay', '/invoices?'], ['getPaymentRequest', `/${REQUEST}?`],
+                 ['paymentChanges', '/changes?'], ['getPaymentChange', `/changes/${CHANGE}?`]] as const;
+  for (const [method, path] of reads) {
+    const db = fakeDb(CFO);
+    const response = await paymentRequests(get(`${path}&facility_id=${WAREHOUSE}&actor_id=${ADMIN}`), deps(db));
+    assert.equal(response.status, 200, path);
+    assert.equal(db.calls[0]!.method, method);
+    assert.equal(db.calls[0]!.actor, CFO, path);
+    assert.doesNotMatch(JSON.stringify(db.calls[0]!.args), new RegExp(`${ADMIN}|${WAREHOUSE}`), `${path} passed no actor or facility`);
+  }
+});
+
+test('without a session nothing reaches a payment requests route', async () => {
+  for (const request of [get('', {}), get('/invoices', {}), get(`/${REQUEST}`, {}), get('/changes', {}),
+                         ...WRITES.map(([, path, body]) => post(path, body, {}))]) {
+    const db = fakeDb(null);
+    const response = await paymentRequests(request, deps(db));
+    assert.equal(response.status, 401);
+    assert.deepEqual(db.calls, []);
+  }
+});
+
+// --- each route ------------------------------------------------------------------
+
+test('raising passes every field in its place, and nothing else', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const response = await paymentRequests(post('', { ...RAISE, pay_by: '2027-01-31', facility_id: WAREHOUSE,
+    supplier_id: ADMIN, state: 'approved' }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1, payment_request_id: REQUEST });
+  assert.deepEqual(db.calls[0]!.args, [{
+    decisionId: D1, paymentRequestId: REQUEST, supplierInvoiceId: INVOICE, amountMinor: 460000, payBy: '2027-01-31',
+    reason: 'Due at the end of the month.',
+  }]);
+  const due = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(post('', RAISE), deps(due))).status, 200);
+  assert.equal((due.calls[0]!.args[0] as { payBy: unknown }).payBy, null, 'null says the invoice\'s due date');
+});
+
+test('the decision is the path, and the request decided is the one the path names, whatever the body says', async () => {
+  for (const [path, kind] of [['approve', 'request_approved'], ['reject', 'request_rejected'], ['cancel', 'request_cancelled']] as const) {
+    const db = fakeDb(CFO);
+    const response = await paymentRequests(post(`/${REQUEST}/${path}`,
+      { ...DECIDE, kind: 'request_approved', payment_request_id: INVOICE, state: 'paid' }), deps(db));
+    assert.equal(response.status, 200, path);
+    assert.deepEqual(db.calls[0]!.args, [{ decisionId: D2, paymentRequestId: REQUEST, kind, reason: DECIDE.reason }], path);
+  }
+});
+
+test('a payment marked paid carries its day, its way and its reference, and nothing is sent anywhere (F3)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const response = await paymentRequests(post(`/${REQUEST}/paid`, { ...PAID, amount_minor: 1, iban: 'SA00', kind: 'x' }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(db.calls, [{ method: 'markPaymentRequestPaid', actor: ACCOUNTANT, args: [{
+    decisionId: D2, paymentRequestId: REQUEST, paidOn: '2026-12-16', method: 'bank_transfer', reference: 'TRX-1',
+    reason: 'Sent from the bank.',
+  }] }]);
+  const cash = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(post(`/${REQUEST}/paid`, { ...PAID, method: 'cash', reference: null }), deps(cash))).status, 200);
+  assert.equal((cash.calls[0]!.args[0] as { reference: unknown }).reference, null, 'null says there is none');
+});
+
+test('the reads pass their filters and ids; amounts answer as whole halalas and the next page as a seq', async () => {
+  const listed = fakeDb(CFO);
+  const r = await paymentRequests(get('?state=requested&before=99&limit=1'), deps(listed));
+  assert.equal(r.status, 200);
+  assert.deepEqual(listed.calls[0]!.args, [{ state: 'requested', beforeSeq: '99', limit: 1 }]);
+  const body = await json(r);
+  assert.equal(body['next_before'], '42', 'a full page has an older one');
+  assert.equal(body['requests'][0]['amount_minor'], 460000);
+
+  const one = fakeDb(CFO);
+  assert.equal((await paymentRequests(get(`/${REQUEST}`), deps(one))).status, 200);
+  assert.deepEqual(one.calls[0]!.args, [REQUEST]);
+  const invoices = fakeDb(ACCOUNTANT);
+  const answer = await paymentRequests(get('/invoices'), deps(invoices));
+  assert.deepEqual(await json(answer), { status: 'ok', invoices: [] });
+  assert.deepEqual(invoices.calls[0]!.args, []);
+});
+
+test('a change asked passes its own kind\'s fields, and drops the other kind\'s', async () => {
+  const adjusted = fakeDb(ACCOUNTANT);
+  const response = await paymentRequests(post('/changes', { ...ADJUST, payment_request_id: REQUEST, facility_id: WAREHOUSE,
+    state: 'approved' }), deps(adjusted));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1, payment_change_id: CHANGE });
+  assert.deepEqual(adjusted.calls[0]!.args, [{
+    decisionId: D1, paymentChangeId: CHANGE, changeKind: 'invoice_adjustment', supplierInvoiceId: INVOICE,
+    adjustment: 'discount', amountMinor: 10000, reason: 'Agreed on the phone.',
+  }]);
+  const taken = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(post('/changes', { ...TAKE_BACK, supplier_invoice_id: INVOICE, amount_minor: 5,
+    adjustment: 'discount' }), deps(taken))).status, 200);
+  assert.deepEqual(taken.calls[0]!.args, [{
+    decisionId: D1, paymentChangeId: CHANGE, changeKind: 'payment_reversal', paymentRequestId: REQUEST,
+    reason: 'Marked paid by mistake.',
+  }]);
+});
+
+test('a change\'s decision is the path, and the change decided is the one the path names', async () => {
+  for (const [path, kind] of [['approve', 'change_approved'], ['reject', 'change_rejected'], ['cancel', 'change_cancelled']] as const) {
+    const db = fakeDb(CFO);
+    const response = await paymentRequests(post(`/changes/${CHANGE}/${path}`,
+      { ...DECIDE, kind: 'change_approved', payment_change_id: INVOICE }), deps(db));
+    assert.equal(response.status, 200, path);
+    assert.deepEqual(db.calls[0]!.args, [{ decisionId: D2, paymentChangeId: CHANGE, kind, reason: DECIDE.reason }], path);
+  }
+  const listed = fakeDb(CFO);
+  assert.equal((await paymentRequests(get(`/changes?state=requested&invoice=${INVOICE}&before=7&limit=5`), deps(listed))).status, 200);
+  assert.deepEqual(listed.calls[0]!.args, [{ state: 'requested', supplierInvoiceId: INVOICE, beforeSeq: '7', limit: 5 }]);
+});
+
+test('a path that is no route is 404 before any field is read', async () => {
+  for (const request of [
+    post(`/${REQUEST}/send`, DECIDE), post(`/${REQUEST}/refund`, DECIDE), post(`/${REQUEST}`, DECIDE), post('/invoices', RAISE),
+    post(`/invoices/approve`, DECIDE), get(`/${REQUEST}/history`), get('/invoices/x'),
+    post(`/changes/${CHANGE}/paid`, DECIDE), post(`/changes/${CHANGE}`, DECIDE), get(`/changes/${CHANGE}/history`),
+    new Request(`${base}/${REQUEST}`, { method: 'DELETE', headers: auth }),
+  ]) {
+    const db = fakeDb(ADMIN);
+    const response = await paymentRequests(request, deps(db));
+    assert.ok([404, 405].includes(response.status), `${request.method} ${new URL(request.url).pathname}: ${response.status}`);
+    assert.deepEqual(db.calls, []);
+  }
+});
+
+test('a malformed payment requests field is a 400 naming it, and nothing reaches the database', async () => {
+  const cases: Array<[Request, string]> = [
+    [post('', without(RAISE, 'decision_id')), 'decision_id'],
+    [post('', without(RAISE, 'payment_request_id')), 'payment_request_id'],
+    [post('', without(RAISE, 'supplier_invoice_id')), 'supplier_invoice_id'],
+    // An amount is whole halalas as a JSON number, more than nothing: never text, never a fraction.
+    [post('', without(RAISE, 'amount_minor')), 'amount_minor'],
+    [post('', { ...RAISE, amount_minor: '460000' }), 'amount_minor'],
+    [post('', { ...RAISE, amount_minor: 4600.5 }), 'amount_minor'],
+    [post('', { ...RAISE, amount_minor: 0 }), 'amount_minor'],
+    [post('', { ...RAISE, amount_minor: 2 ** 53 }), 'amount_minor'],
+    // The day to pay by is stated: missing is neither a day nor the invoice's due date.
+    [post('', without(RAISE, 'pay_by')), 'pay_by'],
+    [post('', { ...RAISE, pay_by: '' }), 'pay_by'],
+    [post('', { ...RAISE, pay_by: '2027-02-30' }), 'pay_by'],
+    [post('', without(RAISE, 'reason')), 'reason'],
+    [post(`/${REQUEST}/approve`, without(DECIDE, 'reason')), 'reason'],
+    [post(`/${REQUEST}/cancel`, without(DECIDE, 'decision_id')), 'decision_id'],
+    [post('/not-a-uuid/approve', DECIDE), 'payment_request_id'],
+    [post(`/${REQUEST}/paid`, without(PAID, 'paid_on')), 'paid_on'],
+    [post(`/${REQUEST}/paid`, { ...PAID, paid_on: '2026-12-16T10:00:00+03:00' }), 'paid_on'],
+    [post(`/${REQUEST}/paid`, without(PAID, 'method')), 'method'],
+    [post(`/${REQUEST}/paid`, without(PAID, 'reference')), 'reference'],
+    [post(`/${REQUEST}/paid`, { ...PAID, reference: 'x'.repeat(65) }), 'reference'],
+    [post(`/${REQUEST}/paid`, { ...PAID, reference: 12 }), 'reference'],
+    [get('/not-a-uuid'), 'payment_request_id'],
+    [get('?before=0'), 'before'],
+    [get('?limit=501'), 'limit'],
+    [post('', 'not json'), 'body'],
+    // A change names its kind, and each kind its own fields.
+    [post('/changes', without(ADJUST, 'change_kind')), 'change_kind'],
+    [post('/changes', { ...ADJUST, change_kind: 'write_off' }), 'change_kind'],
+    [post('/changes', without(ADJUST, 'payment_change_id')), 'payment_change_id'],
+    [post('/changes', without(ADJUST, 'supplier_invoice_id')), 'supplier_invoice_id'],
+    [post('/changes', without(ADJUST, 'adjustment')), 'adjustment'],
+    [post('/changes', { ...ADJUST, amount_minor: '10000' }), 'amount_minor'],
+    [post('/changes', { ...ADJUST, amount_minor: -100 }), 'amount_minor'],
+    [post('/changes', without(TAKE_BACK, 'payment_request_id')), 'payment_request_id'],
+    [post('/changes', without(TAKE_BACK, 'reason')), 'reason'],
+    [post('/changes/not-a-uuid/approve', DECIDE), 'payment_change_id'],
+    [get('/changes?invoice=x'), 'invoice'],
+    [get('/changes/not-a-uuid'), 'payment_change_id'],
+  ];
+  for (const [request, field] of cases) {
+    const db = fakeDb(ADMIN);
+    const response = await paymentRequests(request, deps(db));
+    assert.equal(response.status, 400, `${field}: ${request.method} ${new URL(request.url).pathname}${new URL(request.url).search}`);
+    assert.deepEqual(await response.json(), { status: 'malformed', field });
+    assert.deepEqual(db.calls, [], field);
+  }
+});
+
+// --- refusals ------------------------------------------------------------------
+
+test('each kind of payment requests refusal is answered as the person can act on it', async () => {
+  const cases: Array<[string, Refusal, number, string]> = [
+    ['raisePaymentRequest', new Refusal('23505', 'decision is already recorded', 'payment_request_decision_pkey', null, null), 409, 'already_recorded'],
+    ['decidePaymentRequest', new Refusal('23505', 'decision is already recorded', 'payment_request_decision_pkey', null, null), 409, 'already_recorded'],
+    ['markPaymentRequestPaid', new Refusal('23505', 'decision is already recorded', 'payment_request_decision_pkey', null, null), 409, 'already_recorded'],
+    ['raisePaymentRequest', new Refusal('23505', `payment request ${REQUEST} is already raised`, 'payment_request_raised_once', null, null), 409, 'conflict'],
+    ['raisePaymentRequest', new Refusal('23001', 'person may not write on capability finance.payment_requests here', null, null, null), 403, 'forbidden'],
+    ['raisePaymentRequest', new Refusal('23001', 'supplier invoice INV-001 has 0 halalas left to request, not 1', 'payment_request_more_than_left', null, null), 422, 'refused'],
+    ['decidePaymentRequest', new Refusal('23001', 'you raised this payment request: someone else approves or rejects it', 'payment_request_self_approval', null, 'To withdraw your own request, cancel it.'), 422, 'refused'],
+    ['markPaymentRequestPaid', new Refusal('23001', 'this payment request is requested: only an approved request is paid', 'payment_request_not_approved', null, null), 422, 'refused'],
+    ['markPaymentRequestPaid', new Refusal('23514', 'a payment is made by bank transfer, cheque or cash', 'payment_request_method_is_known', null, null), 422, 'invalid'],
+    ['raisePaymentRequest', new Refusal('P0002', `no supplier invoice ${INVOICE}`, 'supplier_invoice_exists', null, null), 404, 'not_found'],
+    ['decidePaymentRequest', new Refusal('P0002', `no payment request ${REQUEST}`, 'payment_request_exists', null, null), 404, 'not_found'],
+    ['requestPaymentChange', new Refusal('23505', 'decision is already recorded', 'payment_change_decision_pkey', null, null), 409, 'already_recorded'],
+    ['decidePaymentChange', new Refusal('23505', 'decision is already recorded', 'payment_change_decision_pkey', null, null), 409, 'already_recorded'],
+    ['requestPaymentChange', new Refusal('23001', 'supplier invoice INV-001 has 0 halalas not yet asked for, so 1 cannot come off it', 'payment_change_more_than_left', null, 'Cancel a payment request first, or ask for less.'), 422, 'refused'],
+    ['decidePaymentChange', new Refusal('23001', 'you asked for this payment change: someone else approves or rejects it', 'payment_change_self_approval', null, null), 422, 'refused'],
+    ['decidePaymentChange', new Refusal('P0002', `no payment change ${CHANGE}`, 'payment_change_exists', null, null), 404, 'not_found'],
+  ];
+  for (const [method, refusal, http, status] of cases) {
+    const db = fakeDb(ADMIN, { [method]: async () => { throw refusal; } });
+    const [, path, body] = WRITES.find(([m]) => m === method)!;
+    const response = await paymentRequests(post(path, body), deps(db));
+    assert.equal(response.status, http, `${method}: ${refusal.message}`);
+    const answer = await json(response);
+    assert.equal(answer['status'], status, `${method}: ${refusal.message}`);
+    assert.equal(answer['message'], refusal.message, 'the route\'s words reach the person');
+    if (refusal.constraint !== null) assert.equal(answer['constraint'], refusal.constraint);
+  }
+});
+
+test('CONTROL: only a route\'s own retry check is answered as a retry', async () => {
+  const native = new Refusal('23505', 'duplicate key value violates unique constraint "payment_request_decision_pkey"',
+    'payment_request_decision_pkey', 'Key (decision_id)=(…) already exists.', null, false);
+  for (const [method, path, body] of WRITES) {
+    const db = fakeDb(ADMIN, { [method]: async () => { throw native; } });
+    const response = await paymentRequests(post(path, body), deps(db));
+    assert.equal(response.status, 409, method);
+    assert.equal((await json(response))['status'], 'conflict', `${method}: a native collision is a conflict, not a retry`);
+  }
+});
+
+test('a read refused says so; an error says nothing', async () => {
+  const hidden = new Refusal('23001', 'capability finance.payment_requests is hidden for this scope (CAP-P02)', null, null, null);
+  const r = await paymentRequests(get(''), deps(fakeDb(ADMIN, { paymentRequests: async () => { throw hidden; } })));
+  assert.equal(r.status, 403);
+
+  const original = console.error;
+  console.error = () => {};
+  try {
+    const broken = new Error('relation "erp.payment_request" does not exist');
+    const response = await paymentRequests(get(`/${REQUEST}`),
+      deps(fakeDb(ADMIN, { getPaymentRequest: async () => { throw broken; } })));
+    assert.equal(response.status, 500);
+    assert.doesNotMatch(await response.text(), /relation|erp\./, 'PostgreSQL\'s words never reach the person');
+  } finally {
+    console.error = original;
+  }
+});

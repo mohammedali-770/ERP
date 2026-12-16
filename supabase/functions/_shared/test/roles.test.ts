@@ -25,6 +25,7 @@ import type { HomeDb } from '../home-db.ts';
 import type { CostingDb } from '../costing-db.ts';
 import type { ChangeLogDb } from '../change-log-db.ts';
 import type { RolesDb, RolesAnswer } from '../roles-db.ts';
+import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import { notUsed } from './not-used.ts';
 
@@ -38,6 +39,11 @@ const ROLES: RolesAnswer = { roles: [{ role_key: 'shift_lead', permissions: [] }
 
 type Call = { method: string; person: string; args: unknown[] };
 
+const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
+  paymentRequests: true, getPaymentRequest: true, supplierInvoicesToPay: true, raisePaymentRequest: true,
+  decidePaymentRequest: true, markPaymentRequestPaid: true,
+  paymentChanges: true, getPaymentChange: true, requestPaymentChange: true, decidePaymentChange: true,
+});
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
   supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
   recordSupplierInvoice: true, decideSupplierInvoice: true,
@@ -134,6 +140,7 @@ function fakeDb(person: string | null, override: Partial<RolesDb> = {}): Db & { 
     ...itemsNotUsed,
     ...changeLogNotUsed,
     ...supplierInvoicesNotUsed,
+    ...paymentRequestsNotUsed,
     ...preferencesNotUsed,
     ...costingNotUsed,
     ...homeNotUsed,

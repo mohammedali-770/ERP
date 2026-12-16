@@ -26,6 +26,7 @@ import type { LotsDb } from './lots-db.ts';
 import type { PreferencesDb } from './preferences-db.ts';
 import type { ChangeLogDb } from './change-log-db.ts';
 import type { SupplierInvoicesDb } from './supplier-invoices-db.ts';
+import type { PaymentRequestsDb } from './payment-requests-db.ts';
 import type { CashPurchasesDb } from './cash-purchases-db.ts';
 import type { TillSalesDb } from './till-sales-db.ts';
 import type { HomeDb } from './home-db.ts';
@@ -76,7 +77,7 @@ export interface SessionDb {
 export type Db = SessionDb & ItemsDb & SuppliersDb & TransferPricesDb & FacilitiesDb & StockDb & NotificationsDb
   & StockAlertsDb & PurchaseOrdersDb & OrderingSetupDb & BranchOrdersDb
   & BranchOrderReportsDb & ProductionDb & LotsDb & TillSalesDb & CashPurchasesDb & HomeDb & CostingDb & PreferencesDb & ChangeLogDb & RolesDb
-  & SupplierInvoicesDb;
+  & SupplierInvoicesDb & PaymentRequestsDb;
 
 /** Raised when the database answers something this edge does not understand. */
 export class UnexpectedAnswer extends Error {

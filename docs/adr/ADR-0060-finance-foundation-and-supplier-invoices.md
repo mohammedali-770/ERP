@@ -138,6 +138,9 @@ purchase orders, suppliers and items at the organisation.
 
 1. **Who approves invoice differences and payments: who is the CFO?** Asked on 2026-12-16 as
    a decision card: a new CFO role (recommended), the general manager, or the administrator.
+   **Answered 2026-12-16: a new CFO role**, made by 0051 and approving payment requests
+   (ADR-0061). Invoice differences are still approved as built here until the owner moves
+   them to the CFO.
 2. **Who records invoices?** Built for the test data: the accountant, organisation-wide.
 3. **Is there a tolerance?** Built: none, so any difference waits for approval. The warehouse
    allowed 2% on price and 1.00 riyal on the total.
@@ -145,7 +148,8 @@ purchase orders, suppliers and items at the organisation.
    the order's price.
 5. **May a receipt be reversed once it is invoiced?** Built: yes, as before; the invoice
    keeps its check.
-6. **Above what amount does a payment need a second approval?** For step 2.
+6. **Above what amount does a payment need a second approval?** **Answered 2026-12-16: none.**
+   The CFO alone approves every payment request, at any amount (ADR-0061).
 
 ## Verification
 
