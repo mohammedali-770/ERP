@@ -51,7 +51,7 @@ import type {
 import { HOME_CARDS, MANAGEMENT_FIGURES, type HomeCard, type ManagementFigure } from '../_shared/home-db.ts';
 import type { CostEntryRow, LossRow, ValuationRow, ValueOnRow } from '../_shared/costing-db.ts';
 import type { OrderToInvoiceRow, SupplierInvoiceRow } from '../_shared/supplier-invoices-db.ts';
-import type { InvoiceToPayRow, PaymentRequestRow } from '../_shared/payment-requests-db.ts';
+import type { InvoiceToPayRow, PaymentChangeRow, PaymentRequestRow } from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -928,6 +928,38 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.mark_payment_request_paid(
         ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.paidOn}::date, ${i.method}::text, ${i.reference}::text,
         ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0052. Payment changes, under the same capability and organisation-wide too.
+    paymentChanges: (actor, q) => run(async () => (await sql`
+      select payment_change_id, seq::text as seq, change_kind, supplier_invoice_id, invoice_number, supplier_id,
+             supplier_code, supplier_name_en, supplier_name_ar, currency, adjustment, amount_minor, payment_request_id,
+             state, requested_by, requested_at
+        from erp.payment_changes(${actor}::uuid, ${q.state}::text, ${q.supplierInvoiceId}::uuid, ${q.beforeSeq}::bigint,
+                                 ${q.limit}::integer)`
+    ).map((r) => withMinor<PaymentChangeRow>('erp.payment_changes', r, ['amount_minor']))),
+    getPaymentChange: (actor, paymentChangeId) => run(async () => {
+      const [row] = await sql`
+        select payment_change_id, change_kind, supplier_invoice_id, invoice_number, supplier_id, supplier_code,
+               supplier_name_en, supplier_name_ar, currency, invoice_total_minor, invoice_payable_minor,
+               invoice_requested_minor, adjustment, amount_minor, payment_request_id, payment_request_amount_minor,
+               payment_request_state, state, requested_by, requested_at, as_of_decision_id, history
+          from erp.get_payment_change(${actor}::uuid, ${paymentChangeId}::uuid)`;
+      return withMinor<Record<string, unknown>>('erp.get_payment_change', row ?? {},
+        ['invoice_total_minor', 'invoice_payable_minor', 'invoice_requested_minor', 'amount_minor',
+         'payment_request_amount_minor']);
+    }),
+    requestPaymentChange: (actor, i) => run(async () => {
+      const adjustment = i.changeKind === 'invoice_adjustment' ? i : null;
+      const reversal = i.changeKind === 'payment_reversal' ? i : null;
+      await sql`select erp.request_payment_change(
+        ${i.decisionId}::uuid, ${i.paymentChangeId}::uuid, ${i.changeKind}::text,
+        ${adjustment?.supplierInvoiceId ?? null}::uuid, ${adjustment?.adjustment ?? null}::text,
+        ${adjustment?.amountMinor ?? null}::bigint, ${reversal?.paymentRequestId ?? null}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
+    decidePaymentChange: (actor, i) => run(async () => {
+      await sql`select erp.decide_payment_change(
+        ${i.decisionId}::uuid, ${i.paymentChangeId}::uuid, ${i.kind}::text, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
   };
 }

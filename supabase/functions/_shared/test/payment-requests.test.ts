@@ -37,6 +37,7 @@ const INVOICE = '01936f00-0000-7000-8000-0000000f5191';
 const REQUEST = '01936f00-0000-7000-8000-0000000f5161';
 const D1 = '01936f00-0000-7000-8000-0000000f5101';
 const D2 = '01936f00-0000-7000-8000-0000000f5102';
+const CHANGE = '01936f00-0000-7000-8000-0000000f5251';
 
 const ROW: PaymentRequestRow = {
   payment_request_id: REQUEST, seq: '42', supplier_invoice_id: INVOICE, invoice_number: 'INV-001', supplier_id: SUPPLIER,
@@ -130,6 +131,8 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     if (method === 'paymentRequests') return [ROW];
     if (method === 'getPaymentRequest') return { ...ROW, history: [] };
     if (method === 'supplierInvoicesToPay') return [];
+    if (method === 'paymentChanges') return [];
+    if (method === 'getPaymentChange') return { payment_change_id: CHANGE, history: [] };
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -167,6 +170,10 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     raisePaymentRequest: record('raisePaymentRequest') as PaymentRequestsDb['raisePaymentRequest'],
     decidePaymentRequest: record('decidePaymentRequest') as PaymentRequestsDb['decidePaymentRequest'],
     markPaymentRequestPaid: record('markPaymentRequestPaid') as PaymentRequestsDb['markPaymentRequestPaid'],
+    paymentChanges: record('paymentChanges') as PaymentRequestsDb['paymentChanges'],
+    getPaymentChange: record('getPaymentChange') as PaymentRequestsDb['getPaymentChange'],
+    requestPaymentChange: record('requestPaymentChange') as PaymentRequestsDb['requestPaymentChange'],
+    decidePaymentChange: record('decidePaymentChange') as PaymentRequestsDb['decidePaymentChange'],
   };
 }
 
@@ -193,12 +200,26 @@ const PAID = {
   decision_id: D2, paid_on: '2026-12-16', method: 'bank_transfer', reference: 'TRX-1', reason: 'Sent from the bank.',
 };
 
+const ADJUST = {
+  decision_id: D1, payment_change_id: CHANGE, change_kind: 'invoice_adjustment', supplier_invoice_id: INVOICE,
+  adjustment: 'discount', amount_minor: 10000, reason: 'Agreed on the phone.',
+};
+const TAKE_BACK = {
+  decision_id: D1, payment_change_id: CHANGE, change_kind: 'payment_reversal', payment_request_id: REQUEST,
+  reason: 'Marked paid by mistake.',
+};
+
 const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ['raisePaymentRequest', '', RAISE],
   ['decidePaymentRequest', `/${REQUEST}/approve`, DECIDE],
   ['decidePaymentRequest', `/${REQUEST}/reject`, DECIDE],
   ['decidePaymentRequest', `/${REQUEST}/cancel`, DECIDE],
   ['markPaymentRequestPaid', `/${REQUEST}/paid`, PAID],
+  ['requestPaymentChange', '/changes', ADJUST],
+  ['requestPaymentChange', '/changes', TAKE_BACK],
+  ['decidePaymentChange', `/changes/${CHANGE}/approve`, DECIDE],
+  ['decidePaymentChange', `/changes/${CHANGE}/reject`, DECIDE],
+  ['decidePaymentChange', `/changes/${CHANGE}/cancel`, DECIDE],
 ];
 
 const without = (body: Record<string, unknown>, field: string) =>
@@ -220,7 +241,8 @@ test('CONTROL: every payment requests write acts as the signed-in person, whatev
 });
 
 test('every payment requests read asks as the signed-in person, and never at a facility (ADR-0060 F4)', async () => {
-  const reads = [['paymentRequests', '?'], ['supplierInvoicesToPay', '/invoices?'], ['getPaymentRequest', `/${REQUEST}?`]] as const;
+  const reads = [['paymentRequests', '?'], ['supplierInvoicesToPay', '/invoices?'], ['getPaymentRequest', `/${REQUEST}?`],
+                 ['paymentChanges', '/changes?'], ['getPaymentChange', `/changes/${CHANGE}?`]] as const;
   for (const [method, path] of reads) {
     const db = fakeDb(CFO);
     const response = await paymentRequests(get(`${path}&facility_id=${WAREHOUSE}&actor_id=${ADMIN}`), deps(db));
@@ -232,7 +254,7 @@ test('every payment requests read asks as the signed-in person, and never at a f
 });
 
 test('without a session nothing reaches a payment requests route', async () => {
-  for (const request of [get('', {}), get('/invoices', {}), get(`/${REQUEST}`, {}),
+  for (const request of [get('', {}), get('/invoices', {}), get(`/${REQUEST}`, {}), get('/changes', {}),
                          ...WRITES.map(([, path, body]) => post(path, body, {}))]) {
     const db = fakeDb(null);
     const response = await paymentRequests(request, deps(db));
@@ -299,10 +321,43 @@ test('the reads pass their filters and ids; amounts answer as whole halalas and 
   assert.deepEqual(invoices.calls[0]!.args, []);
 });
 
+test('a change asked passes its own kind\'s fields, and drops the other kind\'s', async () => {
+  const adjusted = fakeDb(ACCOUNTANT);
+  const response = await paymentRequests(post('/changes', { ...ADJUST, payment_request_id: REQUEST, facility_id: WAREHOUSE,
+    state: 'approved' }), deps(adjusted));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1, payment_change_id: CHANGE });
+  assert.deepEqual(adjusted.calls[0]!.args, [{
+    decisionId: D1, paymentChangeId: CHANGE, changeKind: 'invoice_adjustment', supplierInvoiceId: INVOICE,
+    adjustment: 'discount', amountMinor: 10000, reason: 'Agreed on the phone.',
+  }]);
+  const taken = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(post('/changes', { ...TAKE_BACK, supplier_invoice_id: INVOICE, amount_minor: 5,
+    adjustment: 'discount' }), deps(taken))).status, 200);
+  assert.deepEqual(taken.calls[0]!.args, [{
+    decisionId: D1, paymentChangeId: CHANGE, changeKind: 'payment_reversal', paymentRequestId: REQUEST,
+    reason: 'Marked paid by mistake.',
+  }]);
+});
+
+test('a change\'s decision is the path, and the change decided is the one the path names', async () => {
+  for (const [path, kind] of [['approve', 'change_approved'], ['reject', 'change_rejected'], ['cancel', 'change_cancelled']] as const) {
+    const db = fakeDb(CFO);
+    const response = await paymentRequests(post(`/changes/${CHANGE}/${path}`,
+      { ...DECIDE, kind: 'change_approved', payment_change_id: INVOICE }), deps(db));
+    assert.equal(response.status, 200, path);
+    assert.deepEqual(db.calls[0]!.args, [{ decisionId: D2, paymentChangeId: CHANGE, kind, reason: DECIDE.reason }], path);
+  }
+  const listed = fakeDb(CFO);
+  assert.equal((await paymentRequests(get(`/changes?state=requested&invoice=${INVOICE}&before=7&limit=5`), deps(listed))).status, 200);
+  assert.deepEqual(listed.calls[0]!.args, [{ state: 'requested', supplierInvoiceId: INVOICE, beforeSeq: '7', limit: 5 }]);
+});
+
 test('a path that is no route is 404 before any field is read', async () => {
   for (const request of [
     post(`/${REQUEST}/send`, DECIDE), post(`/${REQUEST}/refund`, DECIDE), post(`/${REQUEST}`, DECIDE), post('/invoices', RAISE),
     post(`/invoices/approve`, DECIDE), get(`/${REQUEST}/history`), get('/invoices/x'),
+    post(`/changes/${CHANGE}/paid`, DECIDE), post(`/changes/${CHANGE}`, DECIDE), get(`/changes/${CHANGE}/history`),
     new Request(`${base}/${REQUEST}`, { method: 'DELETE', headers: auth }),
   ]) {
     const db = fakeDb(ADMIN);
@@ -341,6 +396,19 @@ test('a malformed payment requests field is a 400 naming it, and nothing reaches
     [get('?before=0'), 'before'],
     [get('?limit=501'), 'limit'],
     [post('', 'not json'), 'body'],
+    // A change names its kind, and each kind its own fields.
+    [post('/changes', without(ADJUST, 'change_kind')), 'change_kind'],
+    [post('/changes', { ...ADJUST, change_kind: 'write_off' }), 'change_kind'],
+    [post('/changes', without(ADJUST, 'payment_change_id')), 'payment_change_id'],
+    [post('/changes', without(ADJUST, 'supplier_invoice_id')), 'supplier_invoice_id'],
+    [post('/changes', without(ADJUST, 'adjustment')), 'adjustment'],
+    [post('/changes', { ...ADJUST, amount_minor: '10000' }), 'amount_minor'],
+    [post('/changes', { ...ADJUST, amount_minor: -100 }), 'amount_minor'],
+    [post('/changes', without(TAKE_BACK, 'payment_request_id')), 'payment_request_id'],
+    [post('/changes', without(TAKE_BACK, 'reason')), 'reason'],
+    [post('/changes/not-a-uuid/approve', DECIDE), 'payment_change_id'],
+    [get('/changes?invoice=x'), 'invoice'],
+    [get('/changes/not-a-uuid'), 'payment_change_id'],
   ];
   for (const [request, field] of cases) {
     const db = fakeDb(ADMIN);
@@ -366,6 +434,11 @@ test('each kind of payment requests refusal is answered as the person can act on
     ['markPaymentRequestPaid', new Refusal('23514', 'a payment is made by bank transfer, cheque or cash', 'payment_request_method_is_known', null, null), 422, 'invalid'],
     ['raisePaymentRequest', new Refusal('P0002', `no supplier invoice ${INVOICE}`, 'supplier_invoice_exists', null, null), 404, 'not_found'],
     ['decidePaymentRequest', new Refusal('P0002', `no payment request ${REQUEST}`, 'payment_request_exists', null, null), 404, 'not_found'],
+    ['requestPaymentChange', new Refusal('23505', 'decision is already recorded', 'payment_change_decision_pkey', null, null), 409, 'already_recorded'],
+    ['decidePaymentChange', new Refusal('23505', 'decision is already recorded', 'payment_change_decision_pkey', null, null), 409, 'already_recorded'],
+    ['requestPaymentChange', new Refusal('23001', 'supplier invoice INV-001 has 0 halalas not yet asked for, so 1 cannot come off it', 'payment_change_more_than_left', null, 'Cancel a payment request first, or ask for less.'), 422, 'refused'],
+    ['decidePaymentChange', new Refusal('23001', 'you asked for this payment change: someone else approves or rejects it', 'payment_change_self_approval', null, null), 422, 'refused'],
+    ['decidePaymentChange', new Refusal('P0002', `no payment change ${CHANGE}`, 'payment_change_exists', null, null), 404, 'not_found'],
   ];
   for (const [method, refusal, http, status] of cases) {
     const db = fakeDb(ADMIN, { [method]: async () => { throw refusal; } });

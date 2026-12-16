@@ -17,7 +17,8 @@
  *      cartons are received and billed, matched; the accountant finds the invoice to pay and
  *      asks for 3,000.00 of it — retried, then too much refused; the accountant may not approve,
  *      the CFO does; the accountant marks it paid by hand; the list and the request read whole,
- *      in halalas; the rest is asked for and cancelled. The rollback is checked afterwards.
+ *      in halalas; the rest is asked for and cancelled; a discount and the payment taken back are
+ *      asked and approved by the CFO (0052). The rollback is checked afterwards.
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
@@ -199,6 +200,38 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         const offered = await byAccountant('GET', '/invoices');
         const mine = (offered.body.invoices as Row[]).find((i) => i.supplier_invoice_id === invoice);
         equal([mine?.requested_minor, mine?.left_minor], [300000, 160000], 'a cancelled request frees what it asked for');
+      });
+
+      await t.step('a discount and a payment taken back are asked by the accountant and approved by the CFO (0052)', async () => {
+        const discount = id();
+        const ask = { decision_id: id(), payment_change_id: discount, change_kind: 'invoice_adjustment',
+          supplier_invoice_id: invoice, adjustment: 'discount', amount_minor: 10000, reason: 'Agreed on the phone.' };
+        equal((await byAccountant('POST', '/changes', ask)).http, 200, 'a discount asked');
+        const again = await byAccountant('POST', '/changes', ask);
+        equal([again.http, again.body.constraint], [409, 'payment_change_decision_pkey'], 'retry');
+        const own = await byAccountant('POST', `/changes/${discount}/approve`, { decision_id: id(), reason: 'Mine.' });
+        equal(own.http, 403, 'the accountant holds no approve');
+        equal((await byCfo('POST', `/changes/${discount}/approve`, { decision_id: id(), reason: 'Agreed.' })).http, 200,
+          'the CFO approves');
+        const offered = await byAccountant('GET', '/invoices');
+        const mine = (offered.body.invoices as Row[]).find((i) => i.supplier_invoice_id === invoice);
+        equal([mine?.total_minor, mine?.left_minor], [460000, 150000], 'the total stays; what is left comes off');
+        const card = await byCfo('GET', `/changes/${discount}`);
+        equal([card.body.change.state, card.body.change.invoice_payable_minor, card.body.change.amount_minor],
+          ['approved', 450000, 10000], 'the change reads whole, in halalas');
+
+        const back = id();
+        equal((await byAccountant('POST', '/changes', { decision_id: id(), payment_change_id: back,
+          change_kind: 'payment_reversal', payment_request_id: first, reason: 'Marked paid by mistake.' })).http, 200,
+          'taking the payment back asked');
+        equal((await byCfo('POST', `/changes/${back}/approve`, { decision_id: id(), reason: 'The bank returned it.' })).http,
+          200, 'and approved');
+        const request = (await byCfo('GET', `/${first}`)).body.request as Row;
+        equal([request.state, (request.history as Row[]).at(-1)?.kind], ['approved', 'request_unpaid'],
+          'the request is approved again, in its own log');
+        const listed = await byCfo('GET', `/changes?invoice=${invoice}`);
+        equal((listed.body.changes as Row[]).map((c) => c.change_kind), ['payment_reversal', 'invoice_adjustment'],
+          'the invoice\'s changes, newest first');
       });
 
       throw new Rollback();

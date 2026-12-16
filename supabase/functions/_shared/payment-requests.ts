@@ -10,6 +10,15 @@
  *   POST  /payment-requests/{id}/reject                 erp.decide_payment_request(), request_rejected
  *   POST  /payment-requests/{id}/cancel                 erp.decide_payment_request(), request_cancelled
  *   POST  /payment-requests/{id}/paid                   erp.mark_payment_request_paid()
+ *   GET   /payment-requests/changes                     erp.payment_changes()
+ *   GET   /payment-requests/changes/{payment_change_id} erp.get_payment_change()
+ *   POST  /payment-requests/changes                     erp.request_payment_change()
+ *   POST  /payment-requests/changes/{id}/approve        erp.decide_payment_change(), change_approved
+ *   POST  /payment-requests/changes/{id}/reject         erp.decide_payment_change(), change_rejected
+ *   POST  /payment-requests/changes/{id}/cancel         erp.decide_payment_change(), change_cancelled
+ *
+ * The changes are 0052's (ADR-0062): an adjustment to what an invoice costs, or a payment
+ * taken back, asked by the accountant and decided by the CFO, under the same capability.
  *
  * As ./supplier-invoices.ts, line for line where the routes allow:
  *
@@ -26,7 +35,8 @@
  *   FINANCE IS ORGANISATION-WIDE (ADR-0060 F4): no route names a facility, and a facility_id
  *   sent anywhere is never passed on.
  *
- *   A RETRY is 409 already_recorded on payment_request_decision_pkey.
+ *   A RETRY is 409 already_recorded on payment_request_decision_pkey, or
+ *   payment_change_decision_pkey for a change.
  *
  * TWO THINGS OF ITS OWN:
  *
@@ -44,7 +54,13 @@ import {
   form, listLimit, Malformed, noSuchRoute, ok, optionalText, routeOf, shaped, text, uuid, type Source,
 } from './fields.ts';
 import { day } from './branch-order-reports.ts';
-import type { DecidePaymentRequest } from './payment-requests-db.ts';
+import type { DecidePaymentChange, DecidePaymentRequest, RequestPaymentChange } from './payment-requests-db.ts';
+
+const CHANGE_DECISIONS: Readonly<Record<string, DecidePaymentChange['kind']>> = {
+  approve: 'change_approved',
+  reject: 'change_rejected',
+  cancel: 'change_cancelled',
+};
 
 const DECISIONS: Readonly<Record<string, DecidePaymentRequest['kind']>> = {
   approve: 'request_approved',
@@ -81,9 +97,52 @@ function reference(source: Source): string | null {
   return optionalText(source, 'reference', 64);
 }
 
+/**
+ * A change asked. The kind says which fields are read: an adjustment's invoice, kind and
+ * amount, or a payment taken back's request; the other kind's fields are dropped. Whether the
+ * adjustment's kind is one is 0052's to say.
+ */
+function changeAsked(b: Source): RequestPaymentChange {
+  const decisionId = uuid(b, 'decision_id');
+  const paymentChangeId = uuid(b, 'payment_change_id');
+  const changeKind = b['change_kind'];
+  if (changeKind === 'invoice_adjustment') {
+    return {
+      decisionId, paymentChangeId, changeKind, supplierInvoiceId: uuid(b, 'supplier_invoice_id'),
+      adjustment: text(b, 'adjustment', 16), amountMinor: amount(b, 'amount_minor'), reason: text(b, 'reason', 500),
+    };
+  }
+  if (changeKind === 'payment_reversal') {
+    return {
+      decisionId, paymentChangeId, changeKind, paymentRequestId: uuid(b, 'payment_request_id'),
+      reason: text(b, 'reason', 500),
+    };
+  }
+  throw new Malformed('change_kind');
+}
+
+async function readChanges(q: Source, path: string[], actor: string, deps: Deps): Promise<Reply> {
+  if (path.length === 0) {
+    const limit = listLimit(q);
+    const changes = await deps.db.paymentChanges(actor, {
+      state: optionalText(q, 'state', 16),
+      supplierInvoiceId: q['invoice'] === undefined ? null : uuid(q, 'invoice'),
+      beforeSeq: beforeSeq(q), limit,
+    });
+    const last = changes[changes.length - 1];
+    return ok({ changes, next_before: changes.length === limit && last !== undefined ? last.seq : null });
+  }
+  if (path.length === 1) {
+    const paymentChangeId = uuid({ payment_change_id: path[0] }, 'payment_change_id');
+    return ok({ change: await deps.db.getPaymentChange(actor, paymentChangeId) });
+  }
+  return noSuchRoute;
+}
+
 async function read(request: Request, path: string[], actor: string, deps: Deps): Promise<Reply> {
   const q = Object.fromEntries(new URL(request.url).searchParams);
   const db = deps.db;
+  if (path[0] === 'changes') return readChanges(q, path.slice(1), actor, deps);
   if (path.length === 0) {
     const limit = listLimit(q);
     const requests = await db.paymentRequests(actor, {
@@ -109,6 +168,20 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
 
   // POST. The route is resolved before any field is read, so an unknown path is 404, not 400.
   const db = deps.db;
+  if (path[0] === 'changes') {
+    if (path.length === 1) {
+      const asked = changeAsked(await form(request));
+      await db.requestPaymentChange(actor, asked);
+      return ok({ decision_id: asked.decisionId, payment_change_id: asked.paymentChangeId });
+    }
+    const changeKind = path.length === 3 ? CHANGE_DECISIONS[path[2]!] : undefined;
+    if (changeKind === undefined) return noSuchRoute;
+    const paymentChangeId = uuid({ payment_change_id: path[1] }, 'payment_change_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await db.decidePaymentChange(actor, { decisionId, paymentChangeId, kind: changeKind, reason: text(b, 'reason', 500) });
+    return ok({ decision_id: decisionId });
+  }
   if (path.length === 0) {
     const b = await form(request);
     const decisionId = uuid(b, 'decision_id');

@@ -119,7 +119,8 @@ const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
 
 const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   paymentRequests: true, getPaymentRequest: true, supplierInvoicesToPay: true, raisePaymentRequest: true,
-  decidePaymentRequest: true, markPaymentRequestPaid: true,
+  decidePaymentRequest: true, markPaymentRequestPaid: true, paymentChanges: true, getPaymentChange: true,
+  requestPaymentChange: true, decidePaymentChange: true,
 });
 
 /** A supplier invoices database that records every call, signed in as `person`. */

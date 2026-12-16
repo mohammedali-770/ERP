@@ -29,7 +29,8 @@ const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices',
 });
 const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   paymentRequests: true, getPaymentRequest: true, supplierInvoicesToPay: true, raisePaymentRequest: true,
-  decidePaymentRequest: true, markPaymentRequestPaid: true,
+  decidePaymentRequest: true, markPaymentRequestPaid: true, paymentChanges: true, getPaymentChange: true,
+  requestPaymentChange: true, decidePaymentChange: true,
 });
 import { asRefusal, Refusal, refusalReply } from '../refusal.ts';
 import type { FacilitiesDb } from '../facilities-db.ts';

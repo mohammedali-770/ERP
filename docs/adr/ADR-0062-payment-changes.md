@@ -82,3 +82,21 @@ are one after the other. An increase is never held back by what is requested.
   the widened `payment-requests-match-their-decisions` (asked of the seed and again after the
   probes), the log under `every-decision-log-is-append-only`, the two routes' overlapping
   retries for both kinds, and the race of §3.
+
+## Addendum, 2026-12-16: step 2, the changes on the payment-requests edge function
+
+The changes travel on the payment-requests function (ADR-0061's step 2), under `/changes`, since
+they share its capability and its people: `GET /changes` (filtered by `state` and `invoice`,
+paged by `before`), `GET /changes/{id}`, `POST /changes`, and `POST /changes/{id}/approve`,
+`/reject` and `/cancel`.
+
+- **The kind says which fields are read.** `change_kind` is `invoice_adjustment` — with
+  `supplier_invoice_id`, `adjustment` and `amount_minor`, a whole JSON number of halalas more
+  than nothing — or `payment_reversal`, with `payment_request_id`. Any other kind is a 400
+  naming `change_kind`; the other kind's fields are dropped, never passed. Whether an
+  adjustment's kind is one is 0052's to say.
+- **The decision is the path**, as for a request: no body names a kind, a state or another change.
+- **A retry** is 409 `already_recorded` on `payment_change_decision_pkey`.
+- Verified by the Node tests (`supabase/functions/_shared/test/payment-requests.test.ts`) and the
+  Deno test, which asks a discount and a payment taken back as the accountant and approves both as
+  the CFO, end to end, rolled back.

@@ -77,7 +77,8 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         stock_cost_decision_pkey,
  *                         person_preference_decision_pkey,
  *                         supplier_invoice_decision_pkey,
- *                         payment_request_decision_pkey — RAISED by that log's
+ *                         payment_request_decision_pkey,
+ *                         payment_change_decision_pkey — RAISED by that log's
  *                         assert_*_decision_is_new(), or re-raised whole by its import:
  *                         a retry of a write that already succeeded. The console reads the
  *                         record's history to confirm. The same constraint raised natively
@@ -138,6 +139,7 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'person_preference_decision_pkey',
   'supplier_invoice_decision_pkey',
   'payment_request_decision_pkey',
+  'payment_change_decision_pkey',
 ]);
 
 /** The stamps an edit form sends back, whose 23001 means someone changed the record since. */

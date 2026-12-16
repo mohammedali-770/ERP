@@ -1,6 +1,7 @@
 /**
  * What the payment-requests function asks the database: 0051's three write routes and three
- * reads, one method each (module 21, ADR-0061).
+ * reads, and 0052's two write routes and two reads over payment changes, one method each
+ * (module 21, ADR-0061, ADR-0062).
  *
  * As ./supplier-invoices-db.ts: every method takes the actor FIRST and as its own argument,
  * never inside an input object. The only caller is ./payment-requests.ts, which passes
@@ -93,6 +94,59 @@ export interface MarkPaymentRequestPaid {
   readonly reason: string;
 }
 
+export type PaymentChangeState = 'requested' | 'approved' | 'rejected' | 'cancelled';
+
+/** One change as erp.payment_changes() lists it, newest first. */
+export interface PaymentChangeRow {
+  readonly payment_change_id: string;
+  /** Decimal text: the page cursor. */
+  readonly seq: string;
+  readonly change_kind: 'invoice_adjustment' | 'payment_reversal';
+  readonly supplier_invoice_id: string;
+  readonly invoice_number: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly currency: string;
+  /** An adjustment's kind, or null for a payment taken back. */
+  readonly adjustment: string | null;
+  /** An adjustment's halalas, or null for a payment taken back. */
+  readonly amount_minor: number | null;
+  /** The request a payment taken back names, or null for an adjustment. */
+  readonly payment_request_id: string | null;
+  readonly state: PaymentChangeState;
+  readonly requested_by: string;
+  readonly requested_at: string;
+}
+
+export interface PaymentChangeQuery {
+  readonly state: string | null;
+  /** One invoice's changes, or null for every one. */
+  readonly supplierInvoiceId: string | null;
+  readonly beforeSeq: string | null;
+  readonly limit: number;
+}
+
+/** A change asked: an adjustment names its invoice, kind and amount; a payment taken back, its request. */
+export type RequestPaymentChange = {
+  readonly decisionId: string;
+  readonly paymentChangeId: string;
+  readonly reason: string;
+} & (
+  | { readonly changeKind: 'invoice_adjustment'; readonly supplierInvoiceId: string; readonly adjustment: string;
+      readonly amountMinor: number }
+  | { readonly changeKind: 'payment_reversal'; readonly paymentRequestId: string }
+);
+
+export interface DecidePaymentChange {
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly paymentChangeId: string;
+  readonly kind: 'change_approved' | 'change_rejected' | 'change_cancelled';
+  readonly reason: string;
+}
+
 export interface PaymentRequestsDb {
   paymentRequests(actor: string, query: PaymentRequestQuery): Promise<readonly PaymentRequestRow[]>;
   getPaymentRequest(actor: string, paymentRequestId: string): Promise<Record<string, unknown>>;
@@ -100,4 +154,8 @@ export interface PaymentRequestsDb {
   raisePaymentRequest(actor: string, input: RaisePaymentRequest): Promise<void>;
   decidePaymentRequest(actor: string, input: DecidePaymentRequest): Promise<void>;
   markPaymentRequestPaid(actor: string, input: MarkPaymentRequestPaid): Promise<void>;
+  paymentChanges(actor: string, query: PaymentChangeQuery): Promise<readonly PaymentChangeRow[]>;
+  getPaymentChange(actor: string, paymentChangeId: string): Promise<Record<string, unknown>>;
+  requestPaymentChange(actor: string, input: RequestPaymentChange): Promise<void>;
+  decidePaymentChange(actor: string, input: DecidePaymentChange): Promise<void>;
 }
