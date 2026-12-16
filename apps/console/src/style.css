@@ -392,6 +392,38 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; 
 .home-card h2 { font-size: 0.95rem; margin: 0; color: var(--muted); font-weight: 600; }
 .home-card .home-count { font-size: 2rem; font-weight: 700; line-height: 1.1; color: var(--accent); }
 .home-card .home-value { font-weight: 600; }
+/*
+ * Batch labels (gap 18, screens/BatchLabel.tsx). Each label is its own 60 × 40 mm page, a
+ * named page so the A4 documents above keep theirs. Black on white only: a thermal printer
+ * has no grey, and the bars must not be dithered.
+ */
+@page label { size: 60mm 40mm; margin: 0; }
+.label {
+  page: label;
+  box-sizing: border-box;
+  width: 60mm;
+  height: 40mm;
+  padding: 2mm 2.5mm;
+  display: grid;
+  grid-template-rows: auto auto auto 1fr auto;
+  overflow: hidden;
+  color: #000000;
+  background: #ffffff;
+  font-size: 7.5pt;
+  line-height: 1.2;
+  break-after: page;
+}
+.label:last-child { break-after: auto; }
+.label-name { font-size: 10pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.label-other { font-size: 7pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.label-dates { display: flex; justify-content: space-between; gap: 2mm; margin: 0.8mm 0; }
+.label-dates div { display: flex; gap: 1mm; white-space: nowrap; }
+.label-dates dt::after { content: ":"; }
+.label-dates dd { margin: 0; font-weight: 600; }
+.label-use-by dd { font-weight: 800; font-size: 9pt; }
+.label-barcode { width: 100%; height: 100%; min-height: 9mm; }
+.label-code { text-align: center; font-size: 8pt; letter-spacing: 0.04em; margin-block-start: 0.5mm; }
+
 /* screen search (Ctrl K) */
 .topbar .screen-search-open { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--muted); }
 .topbar .screen-search-open kbd { font: inherit; font-size: 0.75rem; padding: 0 0.3rem; border: 1px solid var(--line); border-radius: 4px; }

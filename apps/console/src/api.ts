@@ -1744,6 +1744,31 @@ export interface BatchDecision {
   readonly recorded_at: string;
 }
 
+/** One lot at a facility, as erp.stock_lots() lists it (the lots function, GET /lots). */
+export interface LotRow {
+  readonly lot_id: string;
+  /** <item code>-<yymmdd>-<n>. */
+  readonly code: string;
+  readonly item_id: string;
+  readonly item_code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  /** 'YYYY-MM-DD': the business day it began. */
+  readonly begun_on: string;
+  /** 'YYYY-MM-DD', or null where unknown. */
+  readonly expires_on: string | null;
+  /** Decimal text, in the item's base unit. */
+  readonly on_hand: string;
+  readonly expiry_state: string;
+  readonly days_left: number | null;
+  readonly warning_days: number | null;
+  /** The stock decision kind that began it, or 'opening'. */
+  readonly begun_kind: string;
+  readonly begun_decision_id: string | null;
+  readonly as_of_decision_id: string;
+}
+
 /** One batch whole (erp.get_production_batch()). */
 export interface ProductionBatch {
   readonly batch_id: string;
@@ -2310,6 +2335,8 @@ export interface Api {
   /** One item's cost card at one facility: 0033 reads it nowhere else. */
   stockCostHistory(facilityId: string, itemId: string, before?: string | null, limit?: number): Promise<Answer<readonly CostEntry[]>>;
   setStockCost(input: SetCostInput): Promise<Answer<{ decision_id: string }>>;
+  /** The lots of one item at a warehouse or factory, emptied ones too where `heldOnly` is false. */
+  stockLots(facilityId: string, itemId: string, heldOnly: boolean): Promise<Answer<readonly LotRow[]>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -2664,5 +2691,8 @@ export function createApi(config: ApiConfig): Api {
       call('GET', `/costing/items/${encodeURIComponent(itemId)}${query({ facility_id: facilityId, before, limit })}`, undefined,
         (b) => b['entries'] as CostEntry[]),
     setStockCost: (input) => call('POST', '/costing/costs', input, decision),
+    stockLots: (facilityId, itemId, heldOnly) =>
+      call('GET', `/lots${query({ facility_id: facilityId, item_id: itemId, held: heldOnly ? 'true' : 'false' })}`, undefined,
+        (b) => b['lots'] as LotRow[]),
   };
 }
