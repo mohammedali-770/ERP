@@ -538,6 +538,10 @@ try {
     // sets WH-001's rice at 40.00 a bag, where it never had a cost.
     ['set_stock_cost', (d) => `select erp.set_stock_cost(${d}, ${id('000000000403')}, ${id('000000004226')}, 4000, null,
        'db-check retry probe', ${id('000000000907')}, now())`, 'stock_cost_decision_pkey'],
+    // 0035's route, as the seed's administrator: their language set to English. It asks no
+    // permission (ADR-0043), so the retry's answer comes from the same lock as everyone's.
+    ['save_my_preference', (d) => `select erp.save_my_preference(${d}, ${admin}, 'language_set', 'en', null, now())`,
+     'person_preference_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {

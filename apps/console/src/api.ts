@@ -109,6 +109,15 @@ export interface ViewerData {
   readonly units: readonly ViewerUnit[];
 }
 
+/** A person's own preferences, as GET /preferences answers them (0035, ADR-0043). */
+export interface Preferences {
+  /** 'ar' or 'en'; null where the person never chose one. */
+  readonly language: 'ar' | 'en' | null;
+  /** Menu ids, in the order starred. */
+  readonly favourites: readonly string[];
+  readonly as_of_decision_id: string | null;
+}
+
 export interface SessionData {
   readonly person_id: string;
   readonly expires_at: string;
@@ -2210,6 +2219,11 @@ export interface Api {
   /** The bell is asked where the person works; it lists their notifications from every facility they may open. */
   listNotifications(facilityId: string | null, before?: string | null): Promise<Answer<NotificationPage>>;
   unreadNotifications(facilityId: string | null): Promise<Answer<number>>;
+  /** The signed-in person's own language and favourite screens: the token names them, never a request. */
+  myPreferences(): Promise<Answer<Preferences>>;
+  saveLanguage(decisionId: string, language: 'ar' | 'en'): Promise<Answer<{ decision_id: string }>>;
+  /** A screen starred or unstarred: the screen is named in the path. */
+  starScreen(screenId: string, decisionId: string, starred: boolean): Promise<Answer<{ decision_id: string }>>;
   /** Answers how many were marked: none, for ones already read, which is no error. */
   markNotificationsRead(facilityId: string | null, mark: MarkRead): Promise<Answer<number>>;
   stockMinimums(query: MinimumQuery): Promise<Answer<MinimumList>>;
@@ -2483,6 +2497,10 @@ export function createApi(config: ApiConfig): Api {
         (b) => ({ notifications: b['notifications'] as Notification[], next_before: text(b['next_before']) })),
     unreadNotifications: (facilityId) =>
       call('GET', `/notifications/unread${query({ facility_id: facilityId })}`, undefined, (b) => Number(b['unread'])),
+    myPreferences: () => call('GET', '/preferences', undefined, (b) => b['preferences'] as Preferences),
+    saveLanguage: (decisionId, language) => call('POST', '/preferences/language', { decision_id: decisionId, language }, decision),
+    starScreen: (screenId, decisionId, starred) =>
+      call('POST', `/preferences/favourites/${encodeURIComponent(screenId)}`, { decision_id: decisionId, starred }, decision),
     markNotificationsRead: (facilityId, mark) =>
       call('POST', '/notifications/read', {
         facility_id: facilityId,

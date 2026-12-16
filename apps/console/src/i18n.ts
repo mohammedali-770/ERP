@@ -1382,6 +1382,13 @@ const EN = {
   table_sort_none: 'As listed',
   table_sort_asc: '{column}, ascending',
   table_sort_desc: '{column}, descending',
+  // favourite screens, kept on the person
+  nav_favourites: 'Favourites',
+  favourite_add: 'Add to favourites',
+  favourite_remove: 'Remove from favourites',
+  favourite_full: 'You have 24 favourites, the most there can be. Remove one to add this screen.',
+  finder_favourites: 'Favourite screens',
+  preference_not_saved: 'That change was not saved. Try again.',
 } as const;
 
 export type Key = keyof typeof EN;
@@ -2740,6 +2747,13 @@ const AR: Readonly<Record<Key, string>> = {
   table_sort_none: 'كما هي',
   table_sort_asc: '{column}، تصاعديًا',
   table_sort_desc: '{column}، تنازليًا',
+  // favourite screens, kept on the person
+  nav_favourites: 'المفضلة',
+  favourite_add: 'أضف إلى المفضلة',
+  favourite_remove: 'أزل من المفضلة',
+  favourite_full: 'لديك ٢٤ شاشة في المفضلة، وهو الحد الأقصى. أزل واحدة لإضافة هذه الشاشة.',
+  finder_favourites: 'الشاشات المفضلة',
+  preference_not_saved: 'لم يُحفظ هذا التغيير. حاول مرة أخرى.',
 };
 
 export const STRINGS: Readonly<Record<Lang, Readonly<Record<Key, string>>>> = { en: EN, ar: AR };

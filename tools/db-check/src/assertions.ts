@@ -847,7 +847,10 @@ export const ASSERTIONS: readonly Assertion[] = [
       'that, route by route. The exceptions are the session routes, which are how a person ' +
       'comes to be named at all, so there is nobody yet to ask (ADR-0025): erp.sign_in(), ' +
       'erp.resolve_session() and erp.sign_out(), which ends only the session its own token ' +
-      'proves. erp.verify_pin() is no longer one: since 0014 the runtime cannot call it, ' +
+      'proves. The fourth, since 0035, is erp.save_my_preference(), a person\'s own language ' +
+      'and favourite screens, which the owner chose on 2026-12-16 to leave ungated: it changes ' +
+      'nothing but the preferences of the person the edge resolved from the token (ADR-0043). ' +
+      'erp.verify_pin() is no longer one: since 0014 the runtime cannot call it, ' +
       'and granting it back would be a way round the sign-in log, so this would report it. ' +
       'The exceptions are named by signature, not by name: an overload such as ' +
       'erp.sign_out(uuid) is reported like any other route (found in review). A mention is ' +
@@ -872,7 +875,8 @@ export const ASSERTIONS: readonly Assertion[] = [
             and p.prosecdef
             and has_function_privilege('erp_app', p.oid, 'EXECUTE')
             and p.oid::regprocedure::text not in
-                ('erp.sign_in(text,text)', 'erp.resolve_session(text)', 'erp.sign_out(text)')
+                ('erp.sign_in(text,text)', 'erp.resolve_session(text)', 'erp.sign_out(text)',
+                 'erp.save_my_preference(uuid,uuid,text,text,text,timestamp with time zone)')
             and (exists (select 1 from unnest(p.proconfig) c where c ilike 'standard_conforming_strings=%')
                  or regexp_replace(p.prosrc,
                       $re$/\\*([^*]|\\*+[^*/])*\\*+/|--[^\\n\\r]*|'([^']|'')*'|"([^"]|"")*"$re$, ' ', 'g')
@@ -2245,6 +2249,69 @@ export const SEED_ASSERTIONS: readonly Assertion[] = [
           from erp.stock_minimum_decision d
           where not exists (select 1 from erp.stock_minimum m
                              where m.facility_id = d.facility_id and m.item_id = d.item_id)`,
+  },
+  {
+    id: 'person-preferences-match-their-decisions',
+    title: 'every person\'s preferences equal the latest decision about them, and each decision follows from the one before',
+    because:
+      'I-8, as stock-minimums-match-their-decisions holds it: each person\'s language and ' +
+      'favourite screens must EQUAL the latest decision about them, and every decision must be ' +
+      'about preferences that exist. Each decision holds the preferences as they stand after ' +
+      'it, so it is also asked to follow from the one before: a language set changes the ' +
+      'language and nothing else, a favourite added appends its screen and a favourite removed ' +
+      'takes it out, with no screen twice (ADR-0043). A decision that did not follow would mean ' +
+      'a write that read a stale list, which the row lock exists to prevent.',
+    sql: `select 'preferences of ' || p.person_id as violation
+          from erp.person_preference p
+          left join erp.person_preference_decision d on d.decision_id = p.as_of_decision_id
+          where d.decision_id is null
+             or (d.person_id, d.language, d.favourites) is distinct from (p.person_id, p.language, p.favourites)
+             or exists (select 1 from erp.person_preference_decision l
+                         where l.person_id = p.person_id and l.seq > d.seq)
+          union all
+          select 'decision ' || d.decision_id || ' names no preferences'
+          from erp.person_preference_decision d
+          where not exists (select 1 from erp.person_preference p where p.person_id = d.person_id)
+          union all
+          select 'decision ' || d.decision_id || ' does not follow from the one before it'
+          from erp.person_preference_decision d
+          left join lateral (select b.language, b.favourites from erp.person_preference_decision b
+                             where b.person_id = d.person_id and b.seq < d.seq
+                             order by b.seq desc limit 1) prev on true
+          where (select count(*) from unnest(d.favourites) f) <> (select count(distinct f) from unnest(d.favourites) f)
+             or case d.kind
+                  when 'language_set' then
+                    d.language is not distinct from prev.language
+                    or d.favourites is distinct from coalesce(prev.favourites, array[]::text[])
+                  when 'favourite_added' then
+                    d.language is distinct from prev.language
+                    or d.favourites is distinct from coalesce(prev.favourites, array[]::text[]) || d.screen_id
+                    or d.screen_id = any (coalesce(prev.favourites, array[]::text[]))
+                  else
+                    d.language is distinct from prev.language
+                    or d.favourites is distinct from array_remove(prev.favourites, d.screen_id)
+                    or not (d.screen_id = any (coalesce(prev.favourites, array[]::text[])))
+                end`,
+  },
+  {
+    id: 'person-preference-guard-triggers-exist',
+    title: 'erp.person_preference carries its enabled guard triggers, TRUNCATE included',
+    because:
+      'A person\'s preferences are changed by a decision, never deleted, and stay their ' +
+      'person\'s (ADR-0043). The log is covered by every-decision-log-is-append-only; the ' +
+      'projection is held here, as stock-minimum-guard-triggers-exist holds 0022\'s.',
+    sql: `select x.what || ' on ' || x.rel::text as violation
+          from (values
+                  ('erp.person_preference'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.person_preference_is_fixed()'::regprocedure),
+                  ('erp.person_preference'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.person_preference_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
     id: 'transfer-prices-match-their-decisions',

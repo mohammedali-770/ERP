@@ -144,3 +144,7 @@ import_map = "./functions/deno.json"
 [functions.costing]
 verify_jwt = false
 import_map = "./functions/deno.json"
+
+[functions.preferences]
+verify_jwt = false
+import_map = "./functions/deno.json"

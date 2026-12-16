@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createApi, sessionEnded, type Api, type Failure, type SessionData } from './api.ts';
+import { createApi, sessionEnded, type Answer, type Api, type Failure, type SessionData } from './api.ts';
 import type { Ctx } from './context.ts';
 import { dir, label, localName, t, type Lang } from './i18n.ts';
 import { leaveGuard } from './leave.ts';
@@ -52,7 +52,9 @@ import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
 import { Home } from './screens/Home.tsx';
 import { ScreenSearch } from './screens/ScreenSearch.tsx';
-import { opensScreenSearch, recentStore, screenEntries, visit } from './screen-search.ts';
+import { entriesFor, opensScreenSearch, recentStore, screenEntries, visit } from './screen-search.ts';
+import { alreadySo, canStarMore, preferenceWrites, signedInLanguage, withStar } from './preferences.ts';
+import { uuidv7 } from './ids.ts';
 import { FailureNotice, Loading, Notice } from './screens/ui.tsx';
 import mark from './assets/brand/mark.svg';
 import markDark from './assets/brand/mark-dark.svg';
@@ -129,6 +131,13 @@ export function App() {
   /** The screen search (Ctrl K) and the person's recent screens in this browser (screen-search.ts). */
   const [searchOpen, setSearchOpen] = useState(false);
   const [recent, setRecent] = useState<readonly string[]>([]);
+  /** The person's favourite screens, kept on them (preferences.ts); and a counter that reads them again. */
+  const [favourites, setFavourites] = useState<readonly string[]>([]);
+  const [prefsAsk, setPrefsAsk] = useState(0);
+  const [starring, setStarring] = useState<string | null>(null);
+  /** Changes still out, so a slower read cannot undo them; and whether the last one failed. */
+  const prefWrites = useMemo(() => preferenceWrites(), []);
+  const [prefFailed, setPrefFailed] = useState(false);
   /** Whether the browser has a connection, for the notice every screen shows without one (offline.ts). */
   const link = useMemo(() => connectivity(window), []);
   const [online, setOnline] = useState(() => link.online());
@@ -280,7 +289,61 @@ export function App() {
     setRecent(next);
   }, [recents, visitedId, visitedVisible]);
 
-  const toggleLang = () => setLang((l) => (l === 'ar' ? 'en' : 'ar'));
+  // The person's own language and favourites, read once they are signed in, and again after a
+  // star that did not land. Their saved language wins over this browser's (ADR-0043).
+  useEffect(() => {
+    if (token === null) {
+      setFavourites([]);
+      return;
+    }
+    let live = true;
+    const mark = prefWrites.mark();
+    void api.myPreferences().then((answer) => {
+      if (!live || !prefWrites.applies(mark)) return;
+      if (!answer.ok) {
+        onFailure(answer);
+        return;
+      }
+      setFavourites(answer.value.favourites);
+      setLang((l) => signedInLanguage(answer.value.language, l));
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, token, prefsAsk, onFailure, prefWrites]);
+
+  /**
+   * A preference change answered. A refusal saying it was already so is nothing wrong; any
+   * other failure is said, and the saved preferences are read again once nothing is out.
+   */
+  const preferenceAnswered = (answer: Answer<unknown>) => {
+    if (!answer.ok && !onFailure(answer) && !alreadySo(answer)) setPrefFailed(true);
+    if (prefWrites.end()) setPrefsAsk((n) => n + 1);
+  };
+
+  /** Signed in, a change of language is saved on the person; on the sign-in page, in this browser only. */
+  const toggleLang = () => {
+    const next: Lang = langRef.current === 'ar' ? 'en' : 'ar';
+    setLang(next);
+    if (token === null) return;
+    setPrefFailed(false);
+    prefWrites.begin();
+    void api.saveLanguage(uuidv7(), next).then(preferenceAnswered);
+  };
+
+  /** A screen starred or unstarred on the person, shown at once and read again if it did not land. */
+  const toggleStar = (id: string) => {
+    const starred = !favourites.includes(id);
+    if (starred && !canStarMore(favourites)) return;
+    setStarring(id);
+    setPrefFailed(false);
+    setFavourites((f) => withStar(f, id, starred));
+    prefWrites.begin();
+    void api.starScreen(id, uuidv7(), starred).then((answer) => {
+      setStarring(null);
+      preferenceAnswered(answer);
+    });
+  };
   const offlineNotice = online ? null : <Notice tone="info" text={t(lang, 'offline_notice')} />;
 
   /**
@@ -408,6 +471,9 @@ export function App() {
   };
   const groups = visibleNavigation(NAVIGATION, viewer);
   const current = navIdOf(route);
+  const screens = screenEntries(groups, seesBell);
+  const starredScreens = entriesFor(favourites, screens);
+  const currentScreen = screens.find((e) => e.id === current);
   const person = localName(lang, { name_en: data.person.full_name_en, name_ar: data.person.full_name_ar })
     || data.person.employee_number;
 
@@ -465,6 +531,18 @@ export function App() {
               <a href="#" aria-current={route.screen === 'home' ? 'page' : undefined}>{t(lang, 'home')}</a>
             </li>
           </ul>
+          {starredScreens.length > 0 ? (
+            <section className="favourites">
+              <h2>{t(lang, 'nav_favourites')}</h2>
+              <ul>
+                {starredScreens.map((e) => (
+                  <li key={e.id}>
+                    <a href={`#${e.id}`} aria-current={current === e.id ? 'page' : undefined}>{label(lang, e.labelKey)}</a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {groups.map((group) => (
             <section key={group.labelKey}>
               <h2>{label(lang, group.labelKey)}</h2>
@@ -481,11 +559,21 @@ export function App() {
         <main className="content">
           {offlineNotice}
           {viewer.preview ? <p role="status">{t(lang, 'preview_read_only')}</p> : null}
+          {currentScreen !== undefined ? (
+            <button type="button" className="favourite-toggle link" aria-pressed={favourites.includes(currentScreen.id)}
+                    disabled={starring === currentScreen.id || (!favourites.includes(currentScreen.id) && !canStarMore(favourites))}
+                    title={!favourites.includes(currentScreen.id) && !canStarMore(favourites) ? t(lang, 'favourite_full') : undefined}
+                    onClick={() => toggleStar(currentScreen.id)}>
+              <span className="star" aria-hidden="true">{favourites.includes(currentScreen.id) ? '★' : '☆'}</span>
+              {t(lang, favourites.includes(currentScreen.id) ? 'favourite_remove' : 'favourite_add')}
+            </button>
+          ) : null}
+          {prefFailed ? <Notice tone="error" text={t(lang, 'preference_not_saved')} /> : null}
           {arrival !== null && arrival.hash === formatRoute(route) ? <Notice tone="info" text={arrival.text} /> : null}
           <Screen ctx={ctx} route={route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />
         </main>
       </div>
-      <ScreenSearch lang={lang} open={searchOpen} entries={screenEntries(groups, seesBell)} recent={recent}
+      <ScreenSearch lang={lang} open={searchOpen} entries={screens} favourites={favourites} recent={recent}
               onClose={() => setSearchOpen(false)} />
     </div>
   );

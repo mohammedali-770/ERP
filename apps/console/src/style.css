@@ -401,7 +401,7 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; 
 }
 .screen-search::backdrop { background: rgb(0 0 0 / 0.35); }
 .screen-search h2 { margin-block-start: 0; }
-.screen-search h3 { font-size: 0.8rem; color: var(--muted); margin: 0.75rem 0 0.25rem; }
+.screen-search .screen-search-heading { font-size: 0.8rem; font-weight: 600; color: var(--muted); padding: 0.75rem 0.6rem 0.25rem; cursor: default; }
 .screen-search ul { list-style: none; margin: 0.5rem 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
 .screen-search li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0.6rem; border-radius: 6px; cursor: pointer; }
 .screen-search li[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
@@ -458,3 +458,9 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; 
   .bars li { grid-template-columns: 1fr auto; }
   .bars .bar-track { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* a screen starred, kept on the person (preferences.ts) */
+.favourite-toggle { float: inline-end; margin-inline-start: 1rem; display: inline-flex; gap: 0.35rem; align-items: center; }
+.favourite-toggle[aria-pressed="true"] .star { color: var(--accent); }
+.menu .favourites a { display: flex; gap: 0.4rem; align-items: center; }
+.menu .favourites a::before { content: "★"; color: var(--accent); font-size: 0.8rem; }

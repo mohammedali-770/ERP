@@ -17,6 +17,7 @@ import type { ProductionDb } from '../production-db.ts';
 import type { TillSalesDb } from '../till-sales-db.ts';
 import type { HomeDb } from '../home-db.ts';
 import type { LotRow, LotsDb } from '../lots-db.ts';
+import type { PreferencesDb } from '../preferences-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import type { CostingDb } from '../costing-db.ts';
 import { lots } from '../lots.ts';
@@ -95,6 +96,7 @@ const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
 const costingNotUsed = notUsed<CostingDb>('costing', {
   stockValuation: true, stockCostHistory: true, setStockCost: true,
 });
+const preferencesNotUsed = notUsed<PreferencesDb>('preferences', { myPreferences: true, saveMyPreference: true });
 const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
   stockMinimums: true, stockMinimumHistory: true, setStockMinimum: true, clearStockMinimum: true,
 });
@@ -135,6 +137,7 @@ function fakeDb(person: string | null, override: Partial<LotsDb> = {}): Db & { c
     ...branchOrdersNotUsed,
     ...branchOrderReportsNotUsed,
     ...productionNotUsed,
+    ...preferencesNotUsed,
     ...cashPurchasesNotUsed,
     ...tillSalesNotUsed,
     ...homeNotUsed,
