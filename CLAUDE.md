@@ -51,7 +51,7 @@ Approval for one action is never blanket approval for the next.
 - Applying a migration, or writing migration history
 - Deploying or deleting an edge function
 - Authentication or permission configuration changes
-- Any payment, refund or provider work while the freeze is active
+- Any payment-provider, refund or live bank work while the freeze is active
 - Sending a push notification or changing its targeting
 - Production deployments, store builds, releases and tags
 - Destructive repository operations — branch deletion, force push, history rewriting
@@ -74,9 +74,18 @@ one action at a time.**
 
 ## 6. The payment freeze
 
-**No provider has been selected.** A freeze covers payment initiation,
-verification, webhooks, provider configuration, refund logic and financial
-reconciliation.
+**No provider has been selected.** The freeze covers everything that moves money or
+talks to something that does: payment initiation, verification, webhooks, provider
+configuration and credentials, refund logic and its execution, and any live
+connection to a bank.
+
+**Narrowed by the owner on 2026-12-16** (`docs/program/feature-gap-plan.md`,
+decision 1). The ERP's own finance records are **not** frozen, so they may be built
+through the ordinary module workflow. That covers supplier invoices and their checks,
+payment requests and their approvals, a payment marked paid by hand, recurring and due
+payments, petty cash, budgets, the general ledger, month close, and reconciliation
+against a bank statement imported as a file. Every capability still starts `hidden`,
+and none is switched on for real data before Q-20 is settled.
 
 Simulator-based work is fine and encouraged — `spikes/payment-reconciliation/`
 exists precisely so design can proceed. Touching a real provider, credential or
@@ -146,6 +155,7 @@ npm run db:test       # pgTAP suites against the local stack
 | **The console sends a quantity as the text typed, checked by 0020's rule, and stock screens read and write only at the facility worked at** | Node tests (`apps/console/test/stock.test.ts`) — no stock screen does arithmetic on a quantity; a repeated pack is named by its line before sending; no stock screen reads `ctx.facilityId` past the check that it holds stock (ADR-0029's step 3 addendum) |
 | **The console's bell asks only on the person's doing, never on a timer, and opens a notification only at the facility it happened at** | Node tests (`apps/console/test/notifications.test.ts`) — read `App.tsx`, the bell's page and its logic, and fail on any timer: every request moves the session's idle clock, so a polling bell would keep an unattended console signed in (0014); a notification from another facility switches the facility worked at, asking first, and is marked read only once it has opened; "Mark all read" marks the ones listed, by id, so one that arrived after the page was loaded stays unread; nothing to mark sends nothing (ADR-0030's step 3 addendum) |
 | **The console offers recipes at a factory or organisation-wide and batches only at a factory, starts a batch from the recipe in force at its moment, and never sends what the recipe expected** | Node tests (`apps/console/test/production.test.ts`) — a quantity is checked by 0028's own pattern, read from the migration; what a recipe line expects is shown in its pack only when the division is exact in BigInt; a recipe item may be stated as `0` and is never removed, any other line is more than nothing, one line per item and never the item made; only a version set ahead is offered for withdrawal; a lost version, withdrawal or reversal is known by its own id; every 0028 refusal is worded in both languages (ADR-0036's step 3 addendum) |
+| **The console queues nothing without a connection, asks nothing when it returns, and its service worker keeps only its own page and files** | Node tests (`apps/console/test/offline.test.ts`) — load `public/sw.js` and drive its events: a write, another origin (the edge's) and any path but the page and `/assets/` pass by untouched and are never kept; the page is asked of the network first; a new build replaces the old only once every file has arrived; the connection coming back moves no effect, since every request moves the idle clock (ADR-0021's addendum of 2026-12-16) |
 | **The console sends a coordinate as the text typed, checked by the edge's own pattern** | Node tests (`apps/console/test/facilities.test.ts`) — no coordinate passes through a JavaScript number; a pasted point is split only where each half has a decimal point, so a decimal comma never becomes a point across the world |
 | **The console sends a minimum as the text typed, against the stamp its history marks, and offers minimums only where stock is** | Node tests (`apps/console/test/stock-alerts.test.ts`) — a minimum is checked by 0022's own pattern, read from the migration, and is more than nothing; a set always states `expected_decision_id`, the decision in force a clearing included, or `null` for an item that never had one, and never the list's stamp; a clear names its item only in the path; the entry needs read on stock alerts, stock and items, and changes are offered only at a warehouse or factory (ADR-0031's step 3 addendum) |
 | **The console shows an order's figures as 0023 will record them, and never offers approval of an order to the person who raised it** | Node tests (`apps/console/test/purchase-orders.test.ts`) — a line's amount and the VAT are worked out in BigInt from the text typed, rounded half up as 0023's `round()`, read from the migration; a receipt past what is still to come is compared as decimal text, never as floats; approve and reject are offered only on a pending order someone else raised (PRC-004), cancel only before anything has arrived, close only after part has; a receipt is reversed from its order only; a limit is set against the history's stamp (ADR-0032's step 3 addendum) |
