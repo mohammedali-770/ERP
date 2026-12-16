@@ -29,6 +29,7 @@ import { StockItem } from './screens/StockItem.tsx';
 import { StockDecisionPage } from './screens/StockDecision.tsx';
 import { StockAdjust, StockCount } from './screens/StockEntry.tsx';
 import { StockAlertItem, StockAlertsList } from './screens/StockAlerts.tsx';
+import { CostingItem, CostingList } from './screens/Costing.tsx';
 import { PurchaseLimits, PurchaseOrderNew, PurchaseOrderPage, PurchaseOrdersList } from './screens/PurchaseOrders.tsx';
 import { purchaseRights } from './purchase-orders.ts';
 import { orderingRights } from './ordering-setup.ts';
@@ -65,6 +66,7 @@ const TRANSFER_PRICES: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => 
 const FACILITIES: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'facilities')!;
 const STOCK: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'current_stock')!;
 const STOCK_ALERTS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'stock_alerts')!;
+const COSTING: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'costing')!;
 const PURCHASE_ORDERS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'purchase_orders')!;
 const PURCHASE_LIMITS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'purchase_limits')!;
 const ORDERING = {
@@ -344,6 +346,11 @@ export function App() {
     stockAlertsWritable: itemIsVisible(STOCK_ALERTS, viewer)
       && stockWritable(workingFacility(data.facilities, facilityId), viewer, (v) => itemIsWritable(STOCK_ALERTS, v)),
     seesStockAlerts: itemIsVisible(STOCK_ALERTS, viewer),
+    // A value is read at a warehouse or factory, or organisation-wide (reportPlace); a cost is
+    // set only AT a warehouse or factory, as stock moves, by one who may read the values (0033).
+    seesCosting: itemIsVisible(COSTING, viewer),
+    costingWritable: itemIsVisible(COSTING, viewer)
+      && stockWritable(workingFacility(data.facilities, facilityId), viewer, (v) => itemIsWritable(COSTING, v)),
     // As stock: orders are read and changed only AT a warehouse or a factory, where 0023 asks.
     seesPurchaseOrders: itemIsVisible(PURCHASE_ORDERS, viewer),
     seesPurchaseLimits: itemIsVisible(PURCHASE_LIMITS, viewer),
@@ -512,6 +519,13 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
     switch (route.screen) {
       case 'stock_alerts': return <StockAlertsList ctx={ctx} />;
       case 'stock_alert_item': return <StockAlertItem ctx={ctx} itemId={route.itemId} />;
+    }
+  }
+  if (navIdOf(route) === 'costing') {
+    if (!ctx.seesCosting) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'costing': return <CostingList ctx={ctx} />;
+      case 'costing_item': return <CostingItem ctx={ctx} itemId={route.itemId} />;
     }
   }
   if (navIdOf(route) === 'purchase_limits') {

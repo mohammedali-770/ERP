@@ -2,8 +2,8 @@
 
 - **Status:** Proposed. The owner decided C1 to C3 (§1) on 2026-12-16, and module 16's
   database layer was built under them the same day (step 1 addendum). C4, who reads and sets
-  costs, was put to the owner the same day; it is built as recommended and changes only the
-  seed's grants. The questions below are decided before the module is switched on
+  costs, was answered the same day as built: the accountant corrects, the general manager
+  reads. The questions below are decided before the module is switched on
 - **Date:** 2026-12-16
 - **Requirements:** INV-019 · INV-006 · INV-007 · MFG-006 · IAM-006 · IAM-008 · CAP-P02 ·
   CAP-P04 · PRG-014 · INV-P11 (proposed)
@@ -39,7 +39,7 @@ nothing is migrated, so no stock here has a price history.
 - **C3 — Stock with no price is flagged until the accountant sets a cost.** Opening stock, or a
   count gain of an item never costed, counts at nothing and is listed as having no cost. The
   accountant sets a cost per pack, with a reason, which revalues what is on hand.
-- **C4 — Who** (asked; built as recommended): the accountant reads and sets costs, the general
+- **C4 — Who** (owner, 2026-12-16: as built): the accountant reads and sets costs, the general
   manager reads them, as in the warehouse. Warehouse and factory managers see quantities only.
   It is a capability of its own, `inventory.costing`, so the answer is a grant, not code.
 
@@ -129,7 +129,8 @@ or a watermark can be added without changing what is recorded.
 
 ## Questions before switch-on
 
-1. **C4**, who reads and sets costs (asked 2026-12-16).
+1. **C4**, who reads and sets costs: answered 2026-12-16, the accountant corrects and the
+   general manager reads (as built).
 2. Does the "no cost" list need a bulk entry (a file), or one at a time?
 3. Should a cost set be refused while stock is below zero, or allowed (it is allowed now and
    only sets the average)?
@@ -191,3 +192,43 @@ Four rules are the function's own:
 - Deno: `supabase/functions/_deno/test/costing.test.ts`, against a scratch database: a cashier
   is refused both; the accountant sets a cost, a retry and a stale stamp are 409, a waste
   through the `stock` function is costed at the average on the card.
+
+## Step 3 addendum (2026-12-16): the screens
+
+One menu entry, **Stock value**, under Finance: 0033's right with read on items (C4).
+
+- **The list** reads the valuation where the person works: a warehouse or factory, or
+  organisation-wide (one column more, the facility), as reports are read; nothing at a branch
+  or an office. Each item's balance, its cost per base unit in riyals, and its value; an item
+  with no cost is marked "No cost" (C3), counted, and listable alone; the total is summed in
+  BigInt. Organisation-wide it links no cost card, which 0033 reads only at a facility.
+- **The cost card** shows what is held and worth there, and every cost entry newest first:
+  in or out and its stock kind, where its value came from (its basis), the quantity, the value,
+  any revaluation, and what was held and worth after. Older entries page back from the last
+  entry's id.
+- **Set cost** is offered at a warehouse or factory that is open, to one who may write costs,
+  for an active item, in any current pack. The cost per pack is typed in riyals and sent as
+  whole halalas (as transfer prices are), with a reason, against the last cost set there as
+  the valuation names it, `null` where none was. A retry resends what was sent (ADR-0024's
+  addendum); a stale stamp reads the item again.
+
+**Verification.** `apps/console/test/costing.test.ts`, and `write.test.ts` holds the form to the
+shared write lifecycle.
+
+## Addendum — step 5, the staff testing pack (2026-12-16)
+
+[`docs/lab/uat/costing.md`](../lab/uat/costing.md), with an Arabic copy, is run by the
+accountant with the warehouse manager. It evidences INV-P11 on what a session can show: a
+first cost set per pack and what is held revalued, stock going out at the average, a purchase
+at its order's price before VAT, a cost set meanwhile refused as stale, a lost answer retried,
+and the page never offered to a manager. A batch, a returned shortage and a reversal are left
+to pgTAP 290. Every figure in it was run in a browser before it was written. It asks the owner
+five questions: who reads and sets (C4), before VAT, revaluing on a set, valuing module 15's
+cash buys at what was paid, and the menu's name.
+
+**The owner's answers to the pack (2026-12-16).** A (C4): the accountant corrects costs and
+the general manager reads them, as built. B: every cost is before VAT, as built. C: a cost set
+revalues what is held at once, as built. D: a cash buy recorded on module 15's daily sheet is
+valued at its amount paid before VAT; to be built once module 15's and this module's database
+layers are both merged, whichever merges second. E: the page stays "Stock value" under
+Finance, as built.
