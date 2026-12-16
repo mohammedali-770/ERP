@@ -63,7 +63,7 @@ before it is switched on.
 
 | # | Question | Today | Answer |
 |---|---|---|---|
-| A | Who reads stock values, and who sets a cost? (C4) | In the test data: the accountant reads and sets; a general manager reads; warehouse and factory managers neither. A real database has one role, the administrator, until values are switched on; giving them to others is a permission change, approved on its own | |
+| A | Who reads stock values, and who sets a cost? (C4) | In the test data: the accountant reads and sets; a general manager reads; warehouse and factory managers neither. A real database has one role, the administrator, until values are switched on; giving them to others is a permission change, approved on its own | **Owner, 2026-12-16:** as today: the accountant corrects, the general manager reads |
 | B | Is every cost before VAT? | Yes: a purchase is valued at its order's price before VAT, and a cost is typed before VAT | |
 | C | When a cost is set, should what is already held be revalued at it? | Yes: everything held there takes the new cost at once, and the cost page records the difference as a revaluation (2.4, 4.2) | |
 | D | The daily factory sheet records cash buys with the amount paid. Should a cash buy be valued at that amount? | Not yet: today a cash buy comes in at the item's average, or with no cost. Joining them is the next step once both modules are merged | |
