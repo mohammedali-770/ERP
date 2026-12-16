@@ -14,6 +14,7 @@ import type { OrderingSetupDb } from '../ordering-setup-db.ts';
 import type { BranchOrderRow, BranchOrdersDb, CatalogueRow } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
+import type { LotsDb } from '../lots-db.ts';
 import { branchOrders } from '../branch-orders.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
@@ -88,6 +89,9 @@ const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
 });
+const lotsNotUsed = notUsed<LotsDb>('lots', {
+  stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
+});
 const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
   importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
   tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
@@ -132,6 +136,7 @@ function fakeDb(person: string | null, override: Partial<BranchOrdersDb> = {}): 
     ...branchOrderReportsNotUsed,
     ...tillSalesNotUsed,
     ...productionNotUsed,
+    ...lotsNotUsed,
   };
 }
 
