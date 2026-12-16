@@ -653,3 +653,11 @@ recorded here:
 - **db-check's `stock-ledger-matches-its-decisions`** lets a reversal undo a receipt. The
   console's stock screens name each kind from 0020's list, so until module 8's screens add
   a label they show a receipt by its kind.
+
+## Addendum — 2026-12-16: branches admitted (ADR-0080)
+
+Q-06 is answered: a branch's business day ends at its closing time. Migration 0070 replaces the
+refusal of §8 (`stock_branch_business_day_undecided`) inside the seam: a branch with a closing
+time in force at the moment records counts, adjustments, write-offs and their reversals, dated
+by `erp.branch_day_for()`, under `inventory.branch_stock`. D3 is unchanged for warehouses and
+factories, and an office still holds no stock. Stock minimums keep their own branch refusal.

@@ -45,6 +45,7 @@ import type { BatchRow, PlanIngredientRow, PlanRow, RecipeRow, RecipeVersion, Re
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
 import type { ChangeLogRow } from '../_shared/change-log-db.ts';
+import type { BranchClosing } from '../_shared/branch-stock-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
 import type {
   TillBranchRow, TillMappingRow, TillProductRow, TillProductSalesRow, TillSalesImportRow, TillSalesImportSummary,
@@ -468,6 +469,17 @@ export function makeDb(sql: Sql): Db {
     clearReplenishmentSource: (actor, i) => run(async () => {
       await sql`select erp.clear_replenishment_source(
         ${i.decisionId}::uuid, ${i.itemId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0070 (ADR-0080). A business day is cast to text, as every date this edge answers.
+    branchClosings: (actor, facilityId) => run(async () => (await sql`
+      select facility_id, code, name_en, name_ar, status, tz_name, closing, as_of_decision_id, effective_at,
+             business_day::text as business_day
+        from erp.branch_closings(${actor}::uuid, ${facilityId}::uuid)`
+    ) as unknown as BranchClosing[]),
+    setBranchClosing: (actor, i) => run(async () => {
+      await sql`select erp.set_branch_closing(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.closing}::text, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
     }),
     setOrderCutoff: (actor, i) => run(async () => {
       await sql`select erp.set_order_cutoff(

@@ -186,10 +186,10 @@ select throws_ok(
   'and hides its reads'
 );
 select throws_like(
-  $$ select erp.record_stock_count('01936f00-0000-7000-8000-0000000e1907'::uuid, '01936f00-0000-7000-8000-000000000401'::uuid, null,
+  $$ select erp.record_stock_count('01936f00-0000-7000-8000-0000000e1907'::uuid, '01936f00-0000-7000-8000-000000000403'::uuid, null,
        '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "1"}]'::jsonb, 'testing', '01936f00-0000-7000-8000-000000000901'::uuid, now()) $$,
   '%may not write on capability inventory.stock%',
-  'CONTROL: a branch worker reads stock and may not write it, at their own branch (IAM-003)'
+  'CONTROL: a branch worker reads stock and may not write it at a warehouse (IAM-003); their own branch''s is 0070''s right, in 700'
 );
 select throws_like(
   $$ select erp.record_stock_count('01936f00-0000-7000-8000-0000000e1908'::uuid, '01936f00-0000-7000-8000-000000000403'::uuid, null,
@@ -205,7 +205,7 @@ select throws_like(
   'a branch worker reads stock at their own branch only'
 );
 select is((select count(*)::int from erp.stock_on_hand('01936f00-0000-7000-8000-000000000901'::uuid, '01936f00-0000-7000-8000-000000000401'::uuid)),
-  0, 'where there is none to read: no branch holds stock yet');
+  0, 'where the seed records none: branch stock is 0070''s, proved in 700');
 
 -- ---------------------------------------------------------------------------
 -- The facility (D3, D4, ADR-0028)
@@ -221,14 +221,11 @@ select is(pg_temp.refusal($$select pg_temp.reverse('e19a2', '5703', '900', null)
   '22023 stock_facility_required', 'nor a reversal');
 select is(pg_temp.refusal($$select pg_temp.count('e1912', jsonb_build_array(pg_temp.l('4225', '1')), null, '900', 'e1999')$$),
   'P0002 facility_exists', 'a facility that does not exist is answered as missing');
-select throws_ok(
-  $$ select erp.record_stock_count('01936f00-0000-7000-8000-0000000e1913'::uuid, '01936f00-0000-7000-8000-000000000401'::uuid, null,
-       '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "1"}]'::jsonb, 'testing', '01936f00-0000-7000-8000-000000000900'::uuid, now()) $$,
-  '23001', 'branch BR-001 holds no stock record yet: a branch''s business day opens with its shift, and is still to be decided (Q-06)',
-  'CONTROL: no branch holds stock until its business day is decided — D3 covers warehouses and factories only'
-);
+select is(pg_temp.refusal($$select pg_temp.count('e1913', jsonb_build_array(pg_temp.l('4225', '1')), null, '900', '402')$$),
+  '23001 branch_closing_time_unset',
+  'CONTROL: a branch holds stock only once its business day has an end — BR-002 has no closing time (Q-06, 0070)');
 select is(pg_temp.refusal($$select pg_temp.adjust('e1914', 'waste', jsonb_build_array(pg_temp.l('4225', '1')), null, '904', '401')$$),
-  '23001 stock_branch_business_day_undecided', 'not even a write-off by the organisation-wide warehouse manager');
+  '23001 -', 'and branch stock is its own right: the organisation-wide warehouse manager, writing every warehouse''s, writes no branch''s');
 select is(pg_temp.refusal(
   $$select erp.create_facility(pg_temp.u('e1915'), pg_temp.u('e1916'), pg_temp.u('301'), 'office', 'OF-T01', 'Test office', 'مكتب تجريبي', null, null, 'testing', pg_temp.u('900'), now())$$,
   $$select pg_temp.count('e1917', jsonb_build_array(pg_temp.l('4225', '1')), null, '900', 'e1916')$$),

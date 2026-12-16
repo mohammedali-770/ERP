@@ -1,0 +1,132 @@
+# ADR-0080 — Branch stock: a branch's business day ends at its closing time
+
+- **Status:** Proposed. The owner decided the business-day rule on 2026-12-16 (Q-06, feature-gap
+  plan decision 2); step 1's database layer was built under it the same day
+- **Date:** 2026-12-16
+- **Requirements:** INV-003 · INV-006 · INV-007 · INV-008 · INV-009 · CAP-P02 · CAP-P04
+- **Related:** ADR-0029 (§8, question 6) · ADR-0039 §7 · ADR-0034 §9 · Q-06 ·
+  [`feature-gap-plan.md`](../program/feature-gap-plan.md) Wave 3 ·
+  `supabase/migrations/20261216007000_branch_closing_and_stock.sql` ·
+  `supabase/tests/700_branch_stock_test.sql`
+
+## Context
+
+The stock ledger (ADR-0029) dates every movement with a business day, stamped on an append-only
+record that can never be re-dated. For a warehouse or a factory that day is the calendar date
+of the moment, in the facility's time zone (D3). A branch was refused by name
+(`stock_branch_business_day_undecided`): a branch open past midnight does not close its day at
+midnight, and the rule was undecided (Q-06). The warehouse's Phase 7 counted, wasted and
+transferred stock at branches, and the feature-gap plan's Wave 3 brings that back.
+
+The owner answered Q-06 on 2026-12-16: **a branch's business day ends at the branch's closing
+time.**
+
+## Decision
+
+### 1. A closing time per branch
+
+`erp.branch_closing_decision` (append-only) and its projection `erp.branch_closing`, as 0024's
+order cut-offs are. A closing time is `'HH:MM'`, 00:00 to 23:59, in the branch's own time zone.
+It is set by whoever holds write on `inventory.branch_stock` organisation-wide, against the
+decision last read (`branch_closing_stale`), and it is never cleared: once a branch may hold
+stock, every moment there needs a day.
+
+Each decision is in force from `effective_at`, the clock when it was recorded. A moment is dated
+by the closing time in force **at that moment** (`erp.branch_closing_at()`), never by today's,
+so a count stated late is dated as it would have been on the day.
+
+### 2. The rule
+
+`erp.branch_day_for(moment, zone, closing)`:
+
+- **A closing time before noon is after midnight.** Business day D runs to D+1 at the closing
+  time: a moment up to and including the closing time belongs to the day before.
+- **From noon, the branch closes the same evening.** A moment after the closing time belongs to
+  the next day.
+- **The closing moment belongs to the day it closes.** A count stated at it closes that day; a
+  movement a minute later opens the next. `erp.branch_day_closes_at(day, zone, closing)` is
+  that moment.
+- Midnight is the calendar, with midnight itself closing the day before.
+
+### 3. A change never moves today
+
+A closing time is refused if, at the moment it is set, the old and the new time give different
+business days (`branch_closing_moves_the_day`). Both rules then agree at the switch, and since
+each runs forward with time, the day the ledger stamps never runs backwards across a change.
+`db:check` (`branch-closings-match-their-decisions`) finds one that got past.
+
+### 4. Stock at a branch
+
+`erp.post_stock()` admits a branch, for **counts, adjustments, waste, damage, expiry and their
+reversals** only (`stock_kind_not_at_branch` otherwise; receipts, dispatches, returns and
+production stay a warehouse's or a factory's). A branch with no closing time in force at the
+moment is refused (`branch_closing_time_unset`). The seam takes the closing time's lock shared
+before it reads the clock, and a closing decision takes it exclusively, so a movement in flight
+is dated before or after a change, never between (a `db:check` probe, with its control).
+
+### 5. A right of its own
+
+Branch stock is `inventory.branch_stock`, registered **hidden**. The three stock routes ask it
+at a branch, and `inventory.stock` everywhere else (`erp.stock_right_at()`); an override of
+negative stock at a branch asks its approve. So a branch worker writes their own branch's stock
+without holding the warehouse's write, IAM-003's control in suite 070 stands, and branch stock
+is switched on apart from the warehouse's. The migration grants the administrator read, write
+and approve; the synthetic seed gives the branch worker read and write at their branch and the
+general manager read.
+
+No `capability_depends_on` edge on `inventory.stock` is declared: hiding warehouse stock would
+then need branch stock withdrawn first, and the stock reads a branch uses already ask
+`inventory.stock` read, so a hidden warehouse capability hides them anyway.
+
+### 6. Branches see quantities, never costs
+
+The stock reads carry no cost; 0033's valuation is read under `inventory.costing`, which no
+branch role holds (gap 74). `erp.cost_stock()` costs a branch's movements as it does any
+facility's, at no basis where none applies, so the valuation's own checks hold.
+
+## Kept out, until the steps that follow
+
+- **The closing count** — how a count after closing names the day it closes. The owner's answer
+  is asked on its own (Wave 3, step 2).
+- **Transfers between branches**, confirmed by the receiver; **waste with a photo**; and a
+  branch order's **receipt putting stock into the branch** (today it records what arrived and
+  moves nothing there, ADR-0034 §9).
+- **Usage between two counts** (step 3), **till-sales deduction** (step 4, ADR-0039 §7) and the
+  **branch scorecard** (step 5).
+- Purchase orders, cash purchases, the opening import and stock minimums keep refusing a branch
+  by their own checks.
+
+## Consequences
+
+- Every stock movement at a branch carries a day that stays right after the branch changes its
+  hours: the day is read from the closing time of the moment, not of the write.
+- A branch is refused until it has a closing time, so switching branch stock on is two steps:
+  set each branch's closing time, then open the capability.
+
+## Verification
+
+- **pgTAP 700** — the rule at each edge (02:00, 23:00, midnight, the zone), setting a closing
+  time and every refusal, the right (a branch worker at their own branch only; the warehouse
+  manager at none; the hidden capability, CAP-P04), D1 at a branch, a late count dated by the
+  closing time then, a moment before the first closing time, the guards.
+- **db:check** — `branch-closing-guard-triggers-exist`; `branch-closings-match-their-decisions`,
+  asked of the seed and again after the probes; `stock-ledger-matches-its-decisions` dates a
+  branch's decisions by its closing time and refuses other kinds there; a retry overlapping its
+  original on `set_branch_closing` and on a branch adjustment; and a branch movement made while
+  its first closing time is set, which waits and is dated by it (refused without the lock).
+
+## Addendum — 2026-12-16: the data layer (step 1)
+
+0070's closing time route and read are served by a new edge function, `branch-stock`:
+
+- `GET /branch-stock/closings` → `erp.branch_closings()`, at the query's `facility_id` (a branch
+  reads only itself) or organisation-wide.
+- `POST /branch-stock/closings/{facility_id}` → `erp.set_branch_closing()`. The branch is the
+  path; `closing` is `'HH:MM'` text in shape only, so `'24:00'` reaches 0070 and is refused by
+  name; `expected_decision_id` is stated, `null` for a branch that never had one, and absent or
+  empty is a 400. A retry answers 409 `already_recorded` on `branch_closing_decision_pkey`, a
+  stale stamp 409 `stale`.
+
+A branch's counts, adjustments, write-offs and reversals need no new route: the stock function
+already names its facility, and 0070 answers at a branch as at a warehouse. The Deno stock test
+now expects `branch_closing_time_unset` at BR-002, which has no closing time.
