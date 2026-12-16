@@ -24,7 +24,7 @@ import type {
   ViewerFacility,
 } from './api.ts';
 import { latinDigits } from './format.ts';
-import { holds, type Viewer } from './navigation.ts';
+import { holds, stateOf, type Viewer } from './navigation.ts';
 import { momentInput } from './transfer-prices.ts';
 
 /** What an adjustment form records, write-offs first: the commonest entry is a waste. 0020's kinds, less count and reversal. */
@@ -65,8 +65,19 @@ export const BRANCH_STOCK = 'inventory.branch_stock';
  * in a preview. 0070 refuses a branch with no closing time, and that refusal is worded.
  */
 export function stockMovesHere(facility: ViewerFacility | undefined, viewer: Viewer, writable: (v: Viewer) => boolean): boolean {
-  if (facility?.facility_type === 'branch') return !viewer.preview && holds(viewer, BRANCH_STOCK, 'write');
+  if (facility?.facility_type === 'branch') return branchStockAdmits(viewer, 'write');
   return stockWritable(facility, viewer, writable);
+}
+
+/**
+ * Whether branch stock takes new work from this person: the capability pilot or enabled, as
+ * erp.capability_admits_new_work() asks, the right held, and not a preview. Permissions are
+ * collected apart from a capability's state (0010's viewer), so holding write alone would
+ * offer forms that a hidden, read-only or withdrawn capability refuses (found in review).
+ */
+export function branchStockAdmits(viewer: Viewer, action: 'write' | 'approve'): boolean {
+  const state = stateOf(viewer, BRANCH_STOCK);
+  return !viewer.preview && (state === 'pilot' || state === 'enabled') && holds(viewer, BRANCH_STOCK, action);
 }
 
 /** 0020's line limit (stock_lines_are_stated). */
@@ -169,7 +180,8 @@ export async function findBalance(
  */
 export function holdsOverride(viewer: Viewer, facility?: ViewerFacility): boolean {
   // 0070: at a branch the override is branch stock's approve.
-  return !viewer.preview && holds(viewer, facility?.facility_type === 'branch' ? BRANCH_STOCK : 'inventory.stock', 'approve');
+  if (facility?.facility_type === 'branch') return branchStockAdmits(viewer, 'approve');
+  return !viewer.preview && holds(viewer, 'inventory.stock', 'approve');
 }
 
 /** Whether a decision is offered for reversal: a movement, not a count or a reversal, not reversed yet. */

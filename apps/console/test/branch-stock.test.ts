@@ -27,11 +27,11 @@ const BRANCH = '01936f00-0000-7000-8000-000000000401';
 const D = '01936f00-0000-7000-8000-0000000f7001';
 const STAMP = '01936f00-0000-7000-8000-0000000e7900';
 
-const viewerWith = (permissions: string[], preview = false) => ({
+const viewerWith = (permissions: string[], preview = false, state = 'pilot') => ({
   ...toViewer({
     person: { person_id: 'p', employee_number: '1', full_name_en: null, full_name_ar: null, primary_facility_id: null, status: 'active' },
     facility_id: null, org_wide: true, facilities: [], brands: [], units: [], permissions,
-    states: { 'inventory.branch_stock': 'pilot' },
+    states: { 'inventory.branch_stock': state },
   }),
   preview,
 });
@@ -111,6 +111,14 @@ test('the page is read with branch stock\'s read, and closing times set only org
   assert.equal(setsClosings(writer, BRANCH), false, 'at a branch: 0070 asks write with no facility');
   assert.equal(setsClosings(reader, null), false);
   assert.equal(setsClosings({ ...writer, preview: true }, null), false);
+  // Permissions are collected apart from the capability's state: hidden shows nothing, and only
+  // pilot or enabled takes a closing time.
+  const both = ['inventory.branch_stock:read', 'inventory.branch_stock:write'];
+  assert.equal(seesClosings(viewerWith(both, false, 'hidden')), false, 'a hidden capability shows nothing');
+  assert.equal(itemIsVisible(entry, viewerWith(both, false, 'hidden')), false);
+  for (const state of ['hidden', 'read_only', 'withdrawn']) assert.equal(setsClosings(viewerWith(both, false, state), null), false, state);
+  assert.equal(seesClosings(viewerWith(both, false, 'read_only')), true);
+  assert.equal(setsClosings(viewerWith(both, false, 'enabled'), null), true);
   assert.equal(closingEditable(true, row()), true);
   assert.equal(closingEditable(true, row({ status: 'closed' })), false, 'a closed branch admits no new work');
   assert.equal(closingEditable(false, row()), false);

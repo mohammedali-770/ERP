@@ -19,8 +19,7 @@
  */
 import type { BranchClosingRow, SetBranchClosingInput, ViewerFacility } from './api.ts';
 import { latinDigits } from './format.ts';
-import { holds, type Viewer } from './navigation.ts';
-import { BRANCH_STOCK } from './stock.ts';
+import { NAVIGATION, itemIsVisible, itemIsWritable, type NavItem, type Viewer } from './navigation.ts';
 
 /** 0070's rule for a closing time (set_branch_closing: branch_closing_is_valid): 00:00 to 23:59. */
 export const CLOSING_PATTERN = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
@@ -45,14 +44,16 @@ export function setClosingBody(ids: { decision_id: string }, f: {
   return { decision_id: ids.decision_id, closing: f.closing, expected_decision_id: f.expectedDecisionId, reason: f.reason.trim() };
 }
 
-/** Whether the page is shown: read on branch stock where the person works, as 0070's read asks. */
+const ENTRY: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_closings')!;
+
+/** Whether the page is shown: as its menu entry, read on branch stock and the capability not hidden. */
 export function seesClosings(viewer: Viewer): boolean {
-  return holds(viewer, BRANCH_STOCK, 'read');
+  return itemIsVisible(ENTRY, viewer);
 }
 
-/** Whether closing times are set here: write on branch stock, organisation-wide, never in a preview. */
+/** Whether closing times are set here: write on branch stock while it admits new work, organisation-wide, never in a preview. */
 export function setsClosings(viewer: Viewer, facilityId: string | null): boolean {
-  return facilityId === null && !viewer.preview && holds(viewer, BRANCH_STOCK, 'write');
+  return facilityId === null && itemIsWritable(ENTRY, viewer);
 }
 
 /** Whether a row offers its form: the person sets closing times, and the branch is open. */

@@ -184,7 +184,7 @@ const viewerWith = (permissions: string[], preview = false) => ({
   ...toViewer({
     person: { person_id: 'p', employee_number: '1', full_name_en: null, full_name_ar: null, primary_facility_id: null, status: 'active' },
     facility_id: WAREHOUSE, org_wide: false, facilities: [], brands: [], units: [], permissions,
-    states: { 'inventory.stock': 'pilot', 'inventory.items': 'pilot' },
+    states: { 'inventory.stock': 'pilot', 'inventory.items': 'pilot', 'inventory.branch_stock': 'pilot' },
   }),
   preview,
 });
@@ -223,6 +223,11 @@ test('at a branch the stock screens move stock under branch stock\'s own right, 
   const warehouseWriter = viewerWith(['inventory.stock:read', 'inventory.stock:write', 'inventory.items:read']);
   assert.equal(stockMovesHere(workingFacility(facilities, BRANCH), warehouseWriter, writes), false, 'the warehouse\'s right is not a branch\'s');
   assert.equal(stockMovesHere(workingFacility(facilities, WAREHOUSE), warehouseWriter, writes), true);
+  // Only while branch stock takes new work: permissions are collected apart from its state.
+  for (const state of ['hidden', 'read_only', 'withdrawn']) {
+    const v = { ...branchWorker, states: new Map([...branchWorker.states, ['inventory.branch_stock', state]]) } as typeof branchWorker;
+    assert.equal(stockMovesHere(workingFacility(facilities, BRANCH), v, writes), false, state);
+  }
   assert.equal(holdsOverride(viewerWith(['inventory.branch_stock:approve']), workingFacility(facilities, BRANCH)), true);
   assert.equal(holdsOverride(viewerWith(['inventory.stock:approve']), workingFacility(facilities, BRANCH)), false);
   assert.equal(holdsOverride(viewerWith(['inventory.branch_stock:approve']), workingFacility(facilities, WAREHOUSE)), false);
