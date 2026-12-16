@@ -170,7 +170,7 @@ that PR.
   list's own rights, so it adds no capability and switches nothing on. Step 2, the `home`
   edge function (the seventeenth), is on `claude/module-19-home-dashboards-edge`; step 3, the console's
   home page, on `-screens`; the staff testing pack (`docs/lab/uat/home.md` and its Arabic
-  copy), on `-uat`; each stacked on the one before. The pack asks the owner A to E.
+  copy), on `-uat`; each stacked on the one before. The owner answered all five of the pack's questions on 2026-12-16 (A to E), and asked for two more cards, which are built.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
