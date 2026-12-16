@@ -123,7 +123,8 @@ console signed in, as the bell would (ADR-0030's step 3 addendum).
 1. **H1 — cards by permission, or five fixed role homes?** **Decided 2026-12-16 by the
    owner: cards by permission, on one home**, as recommended and built.
 2. **Short lists.** Should a card also show its oldest few, as the warehouse did, or only
-   the count with a link, as built?
+   the count with a link, as built? **Decided 2026-12-16 by the owner: count and link
+   only**, as built (H2).
 3. **More cards.** Orders placed today across all branches (the general manager's), and
    items with no supplying facility at all: wanted?
 
