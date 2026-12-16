@@ -321,3 +321,18 @@ The pack puts six questions to the owner:
 - D: who else reads till sales;
 - E: a second approver for a mapping;
 - F: where till sales are switched on.
+
+## Addendum — 2026-12-16: the owner's answers to the testing pack
+
+The owner answered the pack's questions B to F on 2026-12-16, one at a time:
+
+- **B.** Lazywait's amounts always include 15% VAT, which is the upload's default.
+- **C.** The report downloads as CSV, built the same day (the step 3 addendum). Step 2.6 of the pack now checks it.
+- **D.** Only the accountant and the general manager read till sales, as 0035's seed grants.
+- **E.** A mapping's history is enough, and no second person approves a mapping. The
+  accountant sets one alone, and every decision is kept with its actor and reason.
+- **F.** Till sales is switched on as a pilot for the whole organisation when real data
+  arrives. Like every capability, it starts hidden on a real database, so switching it on
+  is that capability decision.
+
+A, a real Lazywait export, is still awaited. It is the first item under Open.
