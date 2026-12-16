@@ -16,7 +16,7 @@
 -- Who: the warehouse manager (…0904, organisation-wide) writes stock; the factory manager
 -- (…0908) only at FA-001; the accountant (…0907) holds no stock; a cashier (…0901) reads none.
 --
--- Fixture ids are …0e30NN, a range no seed row and no other suite uses.
+-- Fixture ids are …0e32NN, a range no seed row and no other suite uses (0e30NN is 240's, 0e31NN 260's).
 
 begin;
 select plan(33);
@@ -107,64 +107,64 @@ select ok(not has_function_privilege('anon', 'erp.import_opening_stock(uuid, uui
 -- An opening is a count
 -- ---------------------------------------------------------------------------
 
-select is(pg_temp.after($$select pg_temp.import('e3001', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'bag', '4'),
+select is(pg_temp.after($$select pg_temp.import('e3201', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'bag', '4'),
                                                                      pg_temp.row(3, 'rm-rice', 'KG', '2.5')))::text$$,
                         $$select 1$$),
-  jsonb_build_object('decision_id', pg_temp.u('e3001'), 'lines', 2, 'items', 1)::text,
+  jsonb_build_object('decision_id', pg_temp.u('e3201'), 'lines', 2, 'items', 1)::text,
   'a file of two lines of one item, its code and pack in any case, is one count of one item');
 
 select is(pg_temp.after($$select trim_scale(on_hand)::text from erp.stock_balance
                            where facility_id = pg_temp.u('403') and item_id = pg_temp.u('4111')$$,
-                        $$select pg_temp.import('e3002', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'bag', '4'), pg_temp.row(3, 'RM-RICE', 'kg', '2.5')))$$),
+                        $$select pg_temp.import('e3202', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'bag', '4'), pg_temp.row(3, 'RM-RICE', 'kg', '2.5')))$$),
   '22.5', 'the balance is what the file says was found, its packs added in the base unit');
 
 select is(pg_temp.after($$select d.kind || ' ' || d.reason || ' ' || o.row_count || ' ' || o.file_name || ' ' || left(o.file_sha256, 4)
                            from erp.stock_decision d join erp.opening_stock_import_log o using (decision_id)
-                          where d.decision_id = pg_temp.u('e3003')$$,
-                        $$select pg_temp.import('e3003', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'bag', '4')))$$),
+                          where d.decision_id = pg_temp.u('e3203')$$,
+                        $$select pg_temp.import('e3203', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'bag', '4')))$$),
   'count opening stock, day one 1 opening WH-001.csv 0f0f',
   'the count states its reason, and the log the file it came from');
 
 select is(pg_temp.after($$select string_agg(c.line_no || ':' || c.unit_key || ':' || trim_scale(c.quantity), ',' order by c.line_no)
-                           from erp.stock_count_log c where c.decision_id = pg_temp.u('e3004')$$,
-                        $$select pg_temp.import('e3004', jsonb_build_array(pg_temp.row(7, 'RM-RICE', 'bag', '4'), pg_temp.row(9, 'RM-RICE', 'kg', '0')))$$),
+                           from erp.stock_count_log c where c.decision_id = pg_temp.u('e3204')$$,
+                        $$select pg_temp.import('e3204', jsonb_build_array(pg_temp.row(7, 'RM-RICE', 'bag', '4'), pg_temp.row(9, 'RM-RICE', 'kg', '0')))$$),
   '1:bag:4,2:kg:0', 'what was found is kept in the packs it was counted in, a nothing found included');
 
 select is(pg_temp.after($$select (select count(*) from erp.stock_balance b
                                    where b.facility_id = pg_temp.u('403') and b.item_id = pg_temp.u('4101')
                                      and b.on_hand = 121.5)::text$$,
-                        $$select pg_temp.import('e3005', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'bag', '4')))$$),
+                        $$select pg_temp.import('e3205', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'bag', '4')))$$),
   '1', 'an item not in the file is left as it is');
 
 select is(pg_temp.after($$select string_agg(file_name || ':' || row_count, ',' order by seq desc)
                            from erp.opening_stock_imports(pg_temp.u('904'), pg_temp.u('403'))$$,
-                        $$select pg_temp.import('e3006', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'bag', '4')))$$),
+                        $$select pg_temp.import('e3206', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'bag', '4')))$$),
   'opening WH-001.csv:1', 'the imports made at a facility are read there');
 
 -- ---------------------------------------------------------------------------
 -- A retry
 -- ---------------------------------------------------------------------------
 
-select is(pg_temp.refusal($$select pg_temp.import('e3007', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'bag', '4')))$$,
-                          $$select pg_temp.import('e3007', jsonb_build_array(pg_temp.row(2, 'NOT-AN-ITEM', 'bag', '4')))$$),
+select is(pg_temp.refusal($$select pg_temp.import('e3207', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'bag', '4')))$$,
+                          $$select pg_temp.import('e3207', jsonb_build_array(pg_temp.row(2, 'NOT-AN-ITEM', 'bag', '4')))$$),
   '23505 stock_decision_pkey', 'the same file sent again is answered as a retry, before any line is read');
 
 -- ---------------------------------------------------------------------------
 -- Every failing line at once, and nothing saved
 -- ---------------------------------------------------------------------------
 
-select is(pg_temp.refusal($$select pg_temp.import('e3010', jsonb_build_array(
+select is(pg_temp.refusal($$select pg_temp.import('e3210', jsonb_build_array(
             pg_temp.row(2, 'RM-RICE', 'bag', '4'), pg_temp.row(3, 'NOT-AN-ITEM', 'kg', '1')))$$),
   '22023 opening_stock_import_refused', 'a file with one bad line is refused');
-select is(pg_temp.after($$select (select count(*) from erp.stock_decision where decision_id = pg_temp.u('e3010'))
-                                 + (select count(*) from erp.opening_stock_import_log where decision_id = pg_temp.u('e3010'))
+select is(pg_temp.after($$select (select count(*) from erp.stock_decision where decision_id = pg_temp.u('e3210'))
+                                 + (select count(*) from erp.opening_stock_import_log where decision_id = pg_temp.u('e3210'))
                                  || ' ' || (select trim_scale(on_hand) from erp.stock_balance
                                              where facility_id = pg_temp.u('403') and item_id = pg_temp.u('4111'))$$,
-                        $$select pg_temp.detail($q$select pg_temp.import('e3010', jsonb_build_array(
+                        $$select pg_temp.detail($q$select pg_temp.import('e3210', jsonb_build_array(
                             pg_temp.row(2, 'RM-RICE', 'bag', '4'), pg_temp.row(3, 'NOT-AN-ITEM', 'kg', '1')))$q$)$$),
   '0 100', 'CONTROL: and its good lines are not saved either');
 
-select is(pg_temp.detail($$select pg_temp.import('e3011', jsonb_build_array(
+select is(pg_temp.detail($$select pg_temp.import('e3211', jsonb_build_array(
             pg_temp.row(2, 'NOT-AN-ITEM', 'kg', '1'),
             pg_temp.row(3, 'RM-FRYING-OIL-OLD', 'l', '1'),
             pg_temp.row(4, 'SF-CHK-STRIPS', 'piece', '10'),
@@ -188,30 +188,30 @@ select is(pg_temp.detail($$select pg_temp.import('e3011', jsonb_build_array(
   'line 12: the item code is missing',
   'every failing line is named at once, by the file''s own line: an unknown code, a retired item, an item that expires, a missing pack, a pack it has none of, a repeated pack, a decimal comma, an inexact quantity, a number sent as a number and an empty code');
 
-select is(pg_temp.detail($$select pg_temp.import('e3012', jsonb_build_array(pg_temp.row(2, 'B2-PKG-MEAL-BOX-M', 'piece', '1')))$$),
+select is(pg_temp.detail($$select pg_temp.import('e3212', jsonb_build_array(pg_temp.row(2, 'B2-PKG-MEAL-BOX-M', 'piece', '1')))$$),
   'line 2: no item B2-PKG-MEAL-BOX-M in WH-001''s brand', 'an item of another brand is no item here');
 
 -- CONTROL: the strips refused only for their rule. Cleared, they are counted.
 select is(pg_temp.after($$select trim_scale(on_hand)::text from erp.stock_balance
                            where facility_id = pg_temp.u('404') and item_id = pg_temp.u('4102')$$,
-                        $$select erp.clear_lot_rule(pg_temp.u('e3013'), pg_temp.u('4102'), pg_temp.u('6701'), 'testing', pg_temp.u('900'), now())$$,
-                        $$select pg_temp.import('e3014', jsonb_build_array(pg_temp.row(2, 'SF-CHK-STRIPS', 'tray', '2')), '908', '404')$$),
+                        $$select erp.clear_lot_rule(pg_temp.u('e3213'), pg_temp.u('4102'), pg_temp.u('6701'), 'testing', pg_temp.u('900'), now())$$,
+                        $$select pg_temp.import('e3214', jsonb_build_array(pg_temp.row(2, 'SF-CHK-STRIPS', 'tray', '2')), '908', '404')$$),
   '80', 'CONTROL: an item whose lot rule is cleared is counted');
 
 -- ---------------------------------------------------------------------------
 -- Where, and who
 -- ---------------------------------------------------------------------------
 
-select is(pg_temp.refusal($$select pg_temp.import('e3020', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '904', '401')$$),
+select is(pg_temp.refusal($$select pg_temp.import('e3220', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '904', '401')$$),
   '23001 stock_branch_business_day_undecided', 'a branch holds no stock record, and is told so before any line is read');
-select is(pg_temp.refusal($$select erp.import_opening_stock(pg_temp.u('e3021'), null, null, null, repeat('0f', 32),
+select is(pg_temp.refusal($$select erp.import_opening_stock(pg_temp.u('e3221'), null, null, null, repeat('0f', 32),
                               jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), 'testing', pg_temp.u('904'), now())$$),
   '22023 stock_facility_required', 'an import names its facility');
-select is(pg_temp.refusal($$select pg_temp.import('e3022', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '907')$$),
+select is(pg_temp.refusal($$select pg_temp.import('e3222', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '907')$$),
   '23001 -', 'the accountant holds no stock, and imports none');
-select is(pg_temp.refusal($$select pg_temp.import('e3023', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '908', '403')$$),
+select is(pg_temp.refusal($$select pg_temp.import('e3223', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '908', '403')$$),
   '23001 -', 'the factory manager imports nothing at the warehouse');
-select is(pg_temp.refusal($$select pg_temp.import('e3024', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '901')$$),
+select is(pg_temp.refusal($$select pg_temp.import('e3224', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '901')$$),
   '23001 -', 'nor does a cashier');
 select is(pg_temp.refusal($$select * from erp.opening_stock_imports(pg_temp.u('907'), pg_temp.u('403'))$$),
   '23001 -', 'and the accountant reads no imports');
@@ -220,36 +220,36 @@ select is(pg_temp.refusal($$select * from erp.opening_stock_imports(pg_temp.u('9
 -- The file and its rows
 -- ---------------------------------------------------------------------------
 
-select is(pg_temp.refusal($$select pg_temp.import('e3030', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '904', '403', null, 'ABC')$$),
+select is(pg_temp.refusal($$select pg_temp.import('e3230', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '904', '403', null, 'ABC')$$),
   '22023 opening_stock_import_file_sha256_is_valid', 'a file is named by its SHA-256');
-select is(pg_temp.refusal($$select pg_temp.import('e3031', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '904', '403', null, repeat('0F', 32))$$),
+select is(pg_temp.refusal($$select pg_temp.import('e3231', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '904', '403', null, repeat('0F', 32))$$),
   '22023 opening_stock_import_file_sha256_is_valid', 'written in lower case, as the console writes it');
-select is(pg_temp.refusal($$select pg_temp.import('e3032', '[]'::jsonb)$$),
+select is(pg_temp.refusal($$select pg_temp.import('e3232', '[]'::jsonb)$$),
   '22023 opening_stock_import_shape', 'a file holds a row');
-select is(pg_temp.refusal($$select pg_temp.import('e3033', (select jsonb_agg(pg_temp.row(g, 'RM-RICE', 'kg', '1')) from generate_series(1, 501) g))$$),
+select is(pg_temp.refusal($$select pg_temp.import('e3233', (select jsonb_agg(pg_temp.row(g, 'RM-RICE', 'kg', '1')) from generate_series(1, 501) g))$$),
   '22023 opening_stock_import_shape', 'and at most 500, a count''s limit');
 
 -- ---------------------------------------------------------------------------
 -- 0020's count rules hold, in its words
 -- ---------------------------------------------------------------------------
 
-select is(pg_temp.refusal($$select pg_temp.import('e3040', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '904', '403', now() + interval '1 day')$$),
+select is(pg_temp.refusal($$select pg_temp.import('e3240', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '904', '403', now() + interval '1 day')$$),
   '23514 stock_not_in_future', 'an opening is not dated ahead');
-select is(pg_temp.refusal($$select pg_temp.import('e3041', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '904', '403', timestamptz '2020-01-01 00:00:00+00')$$),
+select is(pg_temp.refusal($$select pg_temp.import('e3241', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')), '904', '403', timestamptz '2020-01-01 00:00:00+00')$$),
   '23514 stock_moment_before_facility', 'nor before the facility''s record begins');
 select is(pg_temp.after($$select string_agg(direction || ':' || trim_scale(base_quantity), ',') from erp.stock_ledger
-                           where decision_id = pg_temp.u('e3042')$$,
-                        $$select pg_temp.import('e3042', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'bag', '22')))$$),
+                           where decision_id = pg_temp.u('e3242')$$,
+                        $$select pg_temp.import('e3242', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'bag', '22')))$$),
   'in:10', 'the ledger posts the difference from the book, as any count does');
 
 -- ---------------------------------------------------------------------------
 -- The log is append-only
 -- ---------------------------------------------------------------------------
 
-select is(pg_temp.refusal($$select pg_temp.import('e3050', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')))$$,
+select is(pg_temp.refusal($$select pg_temp.import('e3250', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')))$$,
                           $$update erp.opening_stock_import_log set file_name = 'other.csv'$$),
   '23001 -', 'the log is append-only: no update, for the owner too');
-select is(pg_temp.refusal($$select pg_temp.import('e3051', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')))$$,
+select is(pg_temp.refusal($$select pg_temp.import('e3251', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'kg', '1')))$$,
                           $$delete from erp.opening_stock_import_log$$),
   '23001 -', 'no delete');
 select is(pg_temp.refusal($$truncate erp.opening_stock_import_log$$),
