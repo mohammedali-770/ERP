@@ -190,3 +190,25 @@ nothing; the accountant bills a received order (matched), retries, repeats a num
 spelling (refused), bills two more cartons (pending), may not approve; the administrator
 approves; the list and the invoice read in halalas; the first invoice is voided once; the
 transaction is rolled back and the rollback checked.
+
+## Addendum, 2026-12-16: step 3, the console's supplier invoice screens
+
+Under Finance, **Supplier invoices** (`#supplier_invoices`): the list, newest first and
+filtered by state; **Record an invoice**, which offers the orders with something left to bill,
+then each open line with what it received, what standing invoices already bill and the order's
+price; and one invoice, with what each line was checked against and every decision.
+
+- **Organisation-wide only.** The entry needs read on supplier invoices, purchase orders,
+  suppliers and items, as 0050's reads ask; working at a facility, the page says to choose the
+  organisation, as till sales' does. No request names a facility.
+- **Money is never a float.** A price, the VAT and the total are typed in riyals and read into
+  whole halalas by their digits; the subtotal, the VAT expected and the total expected are
+  worked out in BigInt as 0050 will, half up. The page says before sending whether the invoice
+  matches or will wait for approval; 0050 decides, under the order's lock.
+- **A due day left empty is sent as `null`**, the supplier's terms, which the field's hint names.
+- **Approve and reject are offered only on a pending invoice someone else recorded**, to one who
+  holds approve (F5); void on any standing invoice to one who holds write. The decision is the
+  path; a lost one is known by its own id in the invoice's history, a lost invoice by its own id.
+- Every 0050 refusal a person can meet is worded in both languages.
+
+Verified by `apps/console/test/supplier-invoices.test.ts` and `write.test.ts`.
