@@ -542,6 +542,19 @@ try {
     // permission (ADR-0043), so the retry's answer comes from the same lock as everyone's.
     ['save_my_preference', (d) => `select erp.save_my_preference(${d}, ${admin}, 'language_set', 'en', null, now())`,
      'person_preference_decision_pkey'],
+    // 0050's two write routes, against the order the purchase-order probes raised at WH-001
+    // (…d0801), approved by its limit, whose 4 kg were received and reversed above. 3 kg more
+    // arrive first, through 0023's route again; the accountant bills them at the order's price,
+    // matched, and then voids the invoice, as recorded by mistake.
+    ['receive_purchase_order (to invoice)', (d) => `select erp.receive_purchase_order(${d}, ${id('000000000403')},
+       ${id('0000000d0801')}, null, '[{"line_no": 1, "quantity": "3"}]'::jsonb, 'DN-INVOICE', ${id('000000000904')}, now())`,
+     'stock_decision_pkey'],
+    ['record_supplier_invoice', (d) => `select erp.record_supplier_invoice(${d}, ${id('0000000d5001')}, ${id('0000000d0801')},
+       'INV-RETRY', (now() at time zone 'Asia/Riyadh')::date, null, 585, 4485,
+       '[{"line_no": 1, "quantity": "3", "price_minor": 1300}]'::jsonb, 'db-check retry probe', ${id('000000000907')}, now())`,
+     'supplier_invoice_decision_pkey'],
+    ['decide_supplier_invoice', (d) => `select erp.decide_supplier_invoice(${d}, ${id('0000000d5001')}, 'invoice_voided',
+       'db-check retry probe', ${id('000000000907')}, now())`, 'supplier_invoice_decision_pkey'],
     // 0042's route, against the 10 kg order above: the warehouse manager receives 2 kg of it,
     // which the administrator sends 1 kg of back to the supplier. Both are stock decisions.
     ['receive_purchase_order (to send back)', (d) => `select erp.receive_purchase_order(${d}, ${id('000000000403')},
@@ -882,13 +895,13 @@ try {
   // PURCHASING (0023). Each race is two real sessions, as above.
   {
     // Two receipts against one order line, each within what is still to come, together beyond
-    // it: the 10 kg order the retry probes raised, whose 4 kg receipt was reversed and 2 kg kept
-    // (1 kg of it sent back, which leaves it received), so 8 are to come. Each takes the
-    // order's row lock before it reads what has arrived, so the second waits, sees the first,
-    // and is refused; read before the first committed, both took 6 kg and the line received
-    // 12 of 10.
+    // it: the 10 kg order the retry probes raised, whose 4 kg receipt was reversed, then 3 kg
+    // kept to invoice and 2 kg kept to send back (1 kg of it sent back, which leaves it
+    // received), so 5 are to come. Each takes the order's row lock before it reads what has
+    // arrived, so the second waits, sees the first, and is refused; read before the first
+    // committed, both took 3 kg and the line received 11 of 10.
     const receive = (d: string) => `select erp.receive_purchase_order(${id(d)}, ${warehouse}, ${id('0000000d0801')}, null,
-      '[{"line_no": 1, "quantity": "6"}]'::jsonb, null, ${manager}, now())`;
+      '[{"line_no": 1, "quantity": "3"}]'::jsonb, null, ${manager}, now())`;
     const [first, second] = await overlap(receive('0000000d0802'), receive('0000000d0803'), 'purchase_receipt');
     report(first.status === 0 && raisedAs(second.stderr, '23001', 'purchase_receipt_exceeds_order'),
       'receive_purchase_order: two receipts that together exceed an order line — the second waits, and is refused',
@@ -1268,6 +1281,68 @@ try {
       `set_stock_cost: a cost set during a waste was answered "${errorOf(costed)}"` +
         (holds ? '' : ', and priced a quantity the rice never held') +
         (wasted.status === 0 ? '' : `; the waste failed too: ${errorOf(wasted)}`));
+  }
+
+  // SUPPLIER INVOICES (0050). Two invoices recorded at once against one order line must see
+  // each other: erp.record_supplier_invoice() checks what is left to bill under the order's row
+  // lock, so the second waits, finds the first's 3 kg billed, and records a difference. Two
+  // recorded at once under one number must be one after the other: the second waits on the
+  // supplier-and-number lock and is refused. Without the locks both were matched, and both
+  // numbered alike, each reading before the other wrote (ADR-0060 §4). The order the retry
+  // probes received against and billed, freed again by voiding.
+  for (const [what, second, expect] of [
+    ['two invoices billing one line', `'INV-RACE-2'`, 'pending'],
+    ['two invoices of one number', `'INV-RACE-1'`, 'refused'],
+  ] as const) {
+    const n = what.startsWith('two invoices billing') ? '1' : '3';
+    // All the line has received and not been billed for, whatever the probes above received:
+    // each bills it whole, at the order's price, its VAT at the order's 15%.
+    const left = cluster.sql(`select trim_scale(r.received - v.invoiced)::text
+                                from erp.purchase_order_received(${id('0000000d0801')}) r
+                                join erp.purchase_order_invoiced(${id('0000000d0801')}) v using (line_no)
+                               where line_no = 1`).trim();
+    const sub = `round(${left}::numeric * 1300)`;
+    const amounts = `round(${sub} * 15 / 100.0)::bigint, (${sub} + round(${sub} * 15 / 100.0))::bigint,
+        jsonb_build_array(jsonb_build_object('line_no', 1, 'quantity', '${left}', 'price_minor', 1300))`;
+    const first = cluster.sqlConcurrently(`begin;
+      select erp.record_supplier_invoice(${id(`0000000d50${n}1`)}, ${id(`0000000d50${n}2`)}, ${id('0000000d0801')},
+        'INV-RACE-1', (now() at time zone 'Asia/Riyadh')::date, null, ${amounts}, 'db-check invoice probe', ${id('000000000907')}, now());
+      do $wait$ begin
+        for i in 1..400 loop
+          perform pg_stat_clear_snapshot();
+          exit when exists (select 1 from pg_stat_activity
+                            where application_name = 'erp_invoice_second' and wait_event_type = 'Lock');
+          perform pg_sleep(0.025);
+        end loop;
+      end $wait$;
+      commit;`, 'erp_invoice_first');
+    for (let i = 0; i < 400; i++) {
+      const written = cluster.sql(`select exists (select 1 from pg_stat_activity a join pg_locks l on l.pid = a.pid
+                                    where a.application_name = 'erp_invoice_first'
+                                      and l.locktype = 'transactionid' and l.granted)`).trim() === 't';
+      if (written) break;
+      await pause(25);
+    }
+    const next = cluster.sqlConcurrently(`select erp.record_supplier_invoice(${id(`0000000d50${n}3`)}, ${id(`0000000d50${n}4`)},
+      ${id('0000000d0801')}, ${second}, (now() at time zone 'Asia/Riyadh')::date, null, ${amounts}, 'db-check invoice probe',
+      ${id('000000000907')}, now())`,
+      'erp_invoice_second');
+    const [one, two] = await Promise.all([first, next]);
+    const got = two.status === 0
+      ? cluster.sql(`select state from erp.supplier_invoice where supplier_invoice_id = ${id(`0000000d50${n}4`)}`).trim()
+      : (/ERROR:\s+23505:/.test(two.stderr) && /CONSTRAINT NAME:\s+supplier_invoice_number_once(\s|$)/m.test(two.stderr)
+          ? 'refused' : errorOf(two));
+    report(one.status === 0 && got === expect,
+      `record_supplier_invoice: ${what} at once are one after the other`,
+      `record_supplier_invoice: ${what} at once left the second "${got}", not "${expect}"` +
+        (one.status === 0 ? '' : `; the first failed too: ${errorOf(one)}`));
+    // Free the line and the number for the next, as a mistake is: voided, by the accountant.
+    cluster.sql(`select erp.decide_supplier_invoice(${id(`0000000d50${n}5`)}, ${id(`0000000d50${n}2`)}, 'invoice_voided',
+                   'db-check invoice probe', ${id('000000000907')}, now())`);
+    if (two.status === 0) {
+      cluster.sql(`select erp.decide_supplier_invoice(${id(`0000000d50${n}6`)}, ${id(`0000000d50${n}4`)}, 'invoice_voided',
+                     'db-check invoice probe', ${id('000000000907')}, now())`);
+    }
   }
 
   // And the ledger's rules again, over everything the probes above posted through the

@@ -44,6 +44,8 @@ import { reportPlace } from './branch-order-reports.ts';
 import { productionPlace, productionRights } from './production.ts';
 import { BatchNew, BatchPage, BatchesList, ProductionPlan, RecipeItem, RecipesList } from './screens/Production.tsx';
 import { tillSalesRights } from './till-sales.ts';
+import { supplierInvoiceRights } from './supplier-invoices.ts';
+import { InvoiceNew, InvoicePage, InvoicesList } from './screens/SupplierInvoices.tsx';
 import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
 import { cashPurchaseRights } from './cash-purchases.ts';
 import { CashPurchaseNew, CashPurchasePage, CashPurchasesList, StockDay } from './screens/CashPurchases.tsx';
@@ -94,6 +96,7 @@ const CASH = {
   purchases: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'cash_purchases')!,
   day: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'stock_day')!,
 };
+const SUPPLIER_INVOICES: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'supplier_invoices')!;
 const CHANGE_LOG: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'change_log')!;
 
 function storage(kind: 'sessionStorage' | 'localStorage'): StorageLike | null {
@@ -451,6 +454,8 @@ export function App() {
       itemIsVisible(ITEMS, viewer), itemIsVisible(BRANCH_ORDER_REPORTS, viewer)),
     // As stock: cash purchases and the day's sheet only AT a warehouse or a factory, where 0034 asks.
     cashPurchases: cashPurchaseRights(workingFacility(data.facilities, facilityId), viewer, CASH, itemIsVisible),
+    // Organisation-wide only: every 0050 route asks its rights with no facility (ADR-0060 F4).
+    supplierInvoices: supplierInvoiceRights(facilityId, viewer, SUPPLIER_INVOICES, itemIsVisible),
     navigate: (r, notice) => {
       setArrival(notice === undefined ? null : { hash: formatRoute(r), text: notice });
       // A form's own way out after a save asks nothing; only a real change of hash uses the pass.
@@ -730,6 +735,16 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'till_sales': return <TillSalesReport ctx={ctx} />;
       case 'till_sales_import': return <TillSalesImport ctx={ctx} />;
       case 'till_sales_products': return <TillProducts ctx={ctx} />;
+    }
+  }
+  if (navIdOf(route) === 'supplier_invoices') {
+    // Refused without the right; with it, at a facility the page says finance is the organisation's.
+    if (!ctx.supplierInvoices.holds) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    if (!ctx.supplierInvoices.sees) return <Notice tone="info" text={t(lang, 'si_choose_org')} />;
+    switch (route.screen) {
+      case 'invoices': return <InvoicesList ctx={ctx} />;
+      case 'invoice_new': return <InvoiceNew ctx={ctx} />;
+      case 'invoice': return <InvoicePage ctx={ctx} supplierInvoiceId={route.supplierInvoiceId} />;
     }
   }
   if (navIdOf(route) === 'cash_purchases') {

@@ -18,6 +18,8 @@ export interface CashPurchaseLine {
   readonly quantity: string;
   /** Whole halalas, VAT included where the slip had any. */
   readonly amount_minor: number;
+  /** Whether the slip showed VAT on this line; costing takes 15% out where it did (0039). */
+  readonly vat_included: boolean;
   /** 'YYYY-MM-DD', the label's, only where the item has a lot rule (0029's rule). */
   readonly expiry_date?: string;
 }

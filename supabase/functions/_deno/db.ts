@@ -50,6 +50,7 @@ import type {
 } from '../_shared/till-sales-db.ts';
 import { HOME_CARDS, MANAGEMENT_FIGURES, type HomeCard, type ManagementFigure } from '../_shared/home-db.ts';
 import type { CostEntryRow, LossRow, ValuationRow, ValueOnRow } from '../_shared/costing-db.ts';
+import type { OrderToInvoiceRow, SupplierInvoiceRow } from '../_shared/supplier-invoices-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -844,6 +845,50 @@ export function makeDb(sql: Sql): Db {
              value_minor, has_cost
         from erp.stock_value_on(${actor}::uuid, ${facilityId}::uuid, ${day}::date)`
     ).map((r) => withMinor<ValueOnRow>('erp.stock_value_on', r, ['value_minor']))),
+    // 0050. Organisation-wide: no route takes a facility (ADR-0060 F4). Amounts are bigints,
+    // which postgres.js answers as text: each becomes a number through withMinor, and the seq
+    // goes out as text, the page cursor.
+    supplierInvoices: (actor, q) => run(async () => (await sql`
+      select supplier_invoice_id, seq::text as seq, number, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
+             purchase_order_id, purchase_order_number, facility_id, invoice_date::text as invoice_date,
+             due_date::text as due_date, currency, subtotal_minor, vat_minor, total_minor, differs, state, recorded_by,
+             recorded_at
+        from erp.supplier_invoices(${actor}::uuid, ${q.state}::text, ${q.supplierId}::uuid, ${q.beforeSeq}::bigint,
+                                   ${q.limit}::integer)`
+    ).map((r) => withMinor<SupplierInvoiceRow>('erp.supplier_invoices', r, ['subtotal_minor', 'vat_minor', 'total_minor']))),
+    getSupplierInvoice: (actor, supplierInvoiceId) => run(async () => {
+      const [row] = await sql`
+        select supplier_invoice_id, number, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
+               purchase_order_id, purchase_order_number, facility_id, invoice_date::text as invoice_date,
+               due_date::text as due_date, currency, vat_rate_bp, subtotal_minor, vat_minor, total_minor,
+               expected_vat_minor, vat_differs, total_differs, state, recorded_by, recorded_at, as_of_decision_id,
+               lines, history
+          from erp.get_supplier_invoice(${actor}::uuid, ${supplierInvoiceId}::uuid)`;
+      return withMinor<Record<string, unknown>>('erp.get_supplier_invoice', row ?? {},
+        ['subtotal_minor', 'vat_minor', 'total_minor', 'expected_vat_minor']);
+    }),
+    purchaseOrdersToInvoice: (actor, supplierId) => run(async () => (await sql`
+      select purchase_order_id, number, facility_id, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
+             state, business_date::text as business_date, vat_rate_bp, total_minor, lines_to_bill
+        from erp.purchase_orders_to_invoice(${actor}::uuid, ${supplierId}::uuid)`
+    ).map((r) => withMinor<OrderToInvoiceRow>('erp.purchase_orders_to_invoice', r, ['total_minor']))),
+    purchaseOrderForInvoice: (actor, purchaseOrderId) => run(async () => {
+      const [row] = await sql`
+        select purchase_order_id, number, facility_id, state, supplier_id, supplier_code, supplier_name_en,
+               supplier_name_ar, payment_terms_days, currency, vat_rate_bp, lines
+          from erp.purchase_order_for_invoice(${actor}::uuid, ${purchaseOrderId}::uuid)`;
+      return (row ?? {}) as Record<string, unknown>;
+    }),
+    recordSupplierInvoice: (actor, i) => run(async () => {
+      await sql`select erp.record_supplier_invoice(
+        ${i.decisionId}::uuid, ${i.supplierInvoiceId}::uuid, ${i.purchaseOrderId}::uuid, ${i.number}::text,
+        ${i.invoiceDate}::date, ${i.dueDate}::date, ${i.vatMinor}::bigint, ${i.totalMinor}::bigint,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    decideSupplierInvoice: (actor, i) => run(async () => {
+      await sql`select erp.decide_supplier_invoice(
+        ${i.decisionId}::uuid, ${i.supplierInvoiceId}::uuid, ${i.kind}::text, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
   };
 }
 

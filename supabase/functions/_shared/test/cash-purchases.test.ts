@@ -23,7 +23,12 @@ import type { ChangeLogDb } from '../change-log-db.ts';
 import type { CashPurchaseRow, CashPurchasesDb } from '../cash-purchases-db.ts';
 import { cashPurchases } from '../cash-purchases.ts';
 import { Refusal } from '../refusal.ts';
+import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import { notUsed } from './not-used.ts';
+const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
+  supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
+  recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
 
 const TOKEN = 'ef'.repeat(32);
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
@@ -153,6 +158,7 @@ function fakeDb(person: string | null, override: Partial<CashPurchasesDb> = {}):
     ...homeNotUsed,
     ...preferencesNotUsed,
     ...changeLogNotUsed,
+    ...supplierInvoicesNotUsed,
     cashPurchases: record('cashPurchases') as CashPurchasesDb['cashPurchases'],
     getCashPurchase: record('getCashPurchase') as CashPurchasesDb['getCashPurchase'],
     stockDay: record('stockDay') as CashPurchasesDb['stockDay'],
@@ -177,7 +183,7 @@ const post = (path: string, body: unknown, headers: Record<string, string> = aut
 
 const BUY = {
   decision_id: D1, facility_id: WAREHOUSE, supplier_id: SUPPLIER, bought_at: null, slip_number: '77',
-  lines: [{ item_unit_id: KG, quantity: '5', amount_minor: 2250 }, { item_unit_id: BAG, quantity: '2', amount_minor: 4400, expiry_date: '2027-01-05' }],
+  lines: [{ item_unit_id: KG, quantity: '5', amount_minor: 2250, vat_included: false }, { item_unit_id: BAG, quantity: '2', amount_minor: 4400, vat_included: true, expiry_date: '2027-01-05' }],
 };
 const UNDO = { decision_id: D2, facility_id: WAREHOUSE, reason: 'Entered twice.', override_reason: null };
 
@@ -236,7 +242,7 @@ test('each write calls its database route with the request\'s fields, each in it
   const expected: Record<string, unknown> = {
     recordCashPurchase: {
       decisionId: D1, facilityId: WAREHOUSE, supplierId: SUPPLIER, boughtAt: null, slipNumber: '77',
-      lines: [{ item_unit_id: KG, quantity: '5', amount_minor: 2250 }, { item_unit_id: BAG, quantity: '2', amount_minor: 4400, expiry_date: '2027-01-05' }],
+      lines: [{ item_unit_id: KG, quantity: '5', amount_minor: 2250, vat_included: false }, { item_unit_id: BAG, quantity: '2', amount_minor: 4400, vat_included: true, expiry_date: '2027-01-05' }],
     },
     reverseCashPurchase: { decisionId: D2, facilityId: WAREHOUSE, purchaseDecisionId: D1, reason: 'Entered twice.', overrideReason: null },
   };
@@ -248,13 +254,13 @@ test('each write calls its database route with the request\'s fields, each in it
   }
 });
 
-test('a line carries on only its pack, its quantity, what was paid and its expiry: anything else is dropped', async () => {
+test('a line carries on only its pack, its quantity, what was paid, whether the slip showed VAT and its expiry: anything else is dropped', async () => {
   const db = fakeDb(ADMIN);
   const response = await cashPurchases(post('', withLine({
-    item_unit_id: KG, quantity: '1.5', amount_minor: 675, price_minor: 450, direction: 'out', lot_id: D2, supplier_id: ADMIN,
+    item_unit_id: KG, quantity: '1.5', amount_minor: 675, vat_included: true, price_minor: 450, direction: 'out', lot_id: D2, supplier_id: ADMIN,
   })), deps(db));
   assert.equal(response.status, 200);
-  assert.deepEqual((db.calls[0]!.args[0] as { lines: unknown }).lines, [{ item_unit_id: KG, quantity: '1.5', amount_minor: 675 }]);
+  assert.deepEqual((db.calls[0]!.args[0] as { lines: unknown }).lines, [{ item_unit_id: KG, quantity: '1.5', amount_minor: 675, vat_included: true }]);
 });
 
 test('a moment travels with its offset, and an empty slip number is sent as the person typed it', async () => {
@@ -333,8 +339,12 @@ test('a malformed cash purchases field is a 400 naming it, and nothing reaches t
     [post('', withLine({ item_unit_id: KG, quantity: '1', amount_minor: '450' })), 'lines[0].amount_minor'],
     [post('', withLine({ item_unit_id: KG, quantity: '1', amount_minor: 4.5 })), 'lines[0].amount_minor'],
     [post('', withLine({ item_unit_id: KG, quantity: '1' })), 'lines[0].amount_minor'],
-    [post('', withLine({ item_unit_id: KG, quantity: '1', amount_minor: 1, expiry_date: '2027-02-30' })), 'lines[0].expiry_date'],
-    [post('', withLine({ item_unit_id: KG, quantity: '1', amount_minor: 1, expiry_date: '2027-01-05T00:00:00Z' })), 'lines[0].expiry_date'],
+    // Whether the slip showed VAT is a JSON boolean on every line, never missing, never text (0039).
+    [post('', withLine({ item_unit_id: KG, quantity: '1', amount_minor: 1 })), 'lines[0].vat_included'],
+    [post('', withLine({ item_unit_id: KG, quantity: '1', amount_minor: 1, vat_included: 'yes' })), 'lines[0].vat_included'],
+    [post('', withLine({ item_unit_id: KG, quantity: '1', amount_minor: 1, vat_included: null })), 'lines[0].vat_included'],
+    [post('', withLine({ item_unit_id: KG, quantity: '1', amount_minor: 1, vat_included: false, expiry_date: '2027-02-30' })), 'lines[0].expiry_date'],
+    [post('', withLine({ item_unit_id: KG, quantity: '1', amount_minor: 1, vat_included: false, expiry_date: '2027-01-05T00:00:00Z' })), 'lines[0].expiry_date'],
     [post('', { ...BUY, slip_number: 'x'.repeat(65) }), 'slip_number'],
     [post(`/${D1}/reverse`, without(UNDO, 'reason')), 'reason'],
     [post(`/${D1}/reverse`, { ...UNDO, facility_id: null }), 'facility_id'],
@@ -351,7 +361,7 @@ test('a malformed cash purchases field is a 400 naming it, and nothing reaches t
 });
 
 test('a cash purchase is a document up to 64 KiB, and a reversal a form up to 8 KiB', async () => {
-  const many = Array.from({ length: 200 }, () => ({ item_unit_id: KG, quantity: '123456.123456', amount_minor: 123456789 }));
+  const many = Array.from({ length: 200 }, () => ({ item_unit_id: KG, quantity: '123456.123456', amount_minor: 123456789, vat_included: false }));
   const big = fakeDb(ADMIN);
   assert.equal((await cashPurchases(post('', { ...BUY, lines: many }), deps(big))).status, 200, '200 lines fit');
   const tooBig = fakeDb(ADMIN);

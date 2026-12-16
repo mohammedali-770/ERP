@@ -2193,6 +2193,8 @@ export interface CashPurchaseLineInput {
   readonly item_unit_id: string;
   readonly quantity: string;
   readonly amount_minor: number;
+  /** Whether the slip showed VAT on this line: costing takes 15% out where it did (0039). Always stated. */
+  readonly vat_included: boolean;
   /** 'YYYY-MM-DD', sent only when typed: 0020's seam asks it of an item with a lot rule, and refuses it of any other. */
   readonly expiry_date?: string;
 }
@@ -2230,6 +2232,8 @@ export interface CashPurchaseLine {
   readonly base_quantity: string;
   /** Whole halalas. */
   readonly amount_minor: number;
+  /** Whether the slip showed VAT on this line (0039); false for a line recorded before it. */
+  readonly vat_included: boolean;
   /** The lot it began, 'YYYY-MM-DD', or null for an item with no lot rule. */
   readonly expires_on: string | null;
 }
@@ -2497,6 +2501,170 @@ export interface ProductionPlan {
   readonly ingredients: readonly PlanIngredientRow[];
 }
 
+// --- supplier invoices (module 21; 0050) ---------------------------------------------
+
+/** One line of an invoice as sent: the order line it bills, a quantity as decimal text in that line's pack, a price per pack in whole halalas. */
+export interface SupplierInvoiceLineInput {
+  readonly line_no: number;
+  readonly quantity: string;
+  readonly price_minor: number;
+}
+
+/** An invoice against one order. No facility: finance is organisation-wide, and 0050 takes the order's. */
+export interface RecordSupplierInvoiceInput {
+  readonly decision_id: string;
+  readonly supplier_invoice_id: string;
+  readonly purchase_order_id: string;
+  readonly number: string;
+  readonly invoice_date: string;
+  /** Stated: null asks for the supplier's payment terms. */
+  readonly due_date: string | null;
+  readonly vat_minor: number;
+  readonly total_minor: number;
+  readonly lines: readonly SupplierInvoiceLineInput[];
+  readonly reason: string;
+}
+
+export interface DecideSupplierInvoiceInput {
+  readonly decision_id: string;
+  readonly reason: string;
+}
+
+/** An order that may be billed, as erp.purchase_orders_to_invoice() lists it. */
+export interface InvoiceOrderRow {
+  readonly purchase_order_id: string;
+  readonly number: string;
+  readonly facility_id: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly state: string;
+  readonly business_date: string;
+  readonly vat_rate_bp: number;
+  readonly total_minor: number;
+  readonly lines_to_bill: number;
+}
+
+/** One order line as erp.purchase_order_for_invoice() answers it: quantities as decimal text in its pack. */
+export interface InvoiceOrderLine {
+  readonly line_no: number;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  readonly ordered: string;
+  readonly received: string;
+  readonly invoiced: string;
+  readonly price_minor: number;
+}
+
+/** An order whole, for billing it. */
+export interface InvoiceOrder {
+  readonly purchase_order_id: string;
+  readonly number: string;
+  readonly facility_id: string;
+  readonly state: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly payment_terms_days: number;
+  readonly currency: string;
+  readonly vat_rate_bp: number;
+  readonly lines: readonly InvoiceOrderLine[];
+}
+
+/** One invoice as erp.supplier_invoices() lists it, newest first. */
+export interface SupplierInvoiceRow {
+  /** Decimal text of an int8: an older page starts before it. */
+  readonly seq: string;
+  readonly supplier_invoice_id: string;
+  readonly number: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly purchase_order_id: string;
+  readonly purchase_order_number: string;
+  readonly facility_id: string;
+  readonly invoice_date: string;
+  readonly due_date: string;
+  readonly currency: string;
+  readonly subtotal_minor: number;
+  readonly vat_minor: number;
+  readonly total_minor: number;
+  readonly differs: boolean;
+  readonly state: string;
+  readonly recorded_by: string;
+  readonly recorded_at: string;
+}
+
+export interface SupplierInvoiceLine {
+  readonly line_no: number;
+  readonly order_line_no: number;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly unit_key: string;
+  readonly quantity: string;
+  readonly price_minor: number;
+  readonly amount_minor: number;
+  readonly order_price_minor: number;
+  readonly available_quantity: string;
+  readonly price_differs: boolean;
+  readonly quantity_differs: boolean;
+}
+
+export interface SupplierInvoiceDecision {
+  readonly decision_id: string;
+  readonly kind: string;
+  readonly state: string;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly decided_at: string;
+}
+
+/** One invoice whole (erp.get_supplier_invoice()): what was billed, what it was checked against, and every decision. */
+export interface SupplierInvoice {
+  readonly supplier_invoice_id: string;
+  readonly number: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly purchase_order_id: string;
+  readonly purchase_order_number: string;
+  readonly facility_id: string;
+  readonly invoice_date: string;
+  readonly due_date: string;
+  readonly currency: string;
+  readonly vat_rate_bp: number;
+  readonly subtotal_minor: number;
+  readonly vat_minor: number;
+  readonly total_minor: number;
+  readonly expected_vat_minor: number;
+  readonly vat_differs: boolean;
+  readonly total_differs: boolean;
+  readonly state: string;
+  readonly recorded_by: string;
+  readonly recorded_at: string;
+  readonly as_of_decision_id: string;
+  readonly lines: readonly SupplierInvoiceLine[];
+  readonly history: readonly SupplierInvoiceDecision[];
+}
+
+export interface SupplierInvoiceQuery {
+  readonly state: string | null;
+  readonly supplierId: string | null;
+  readonly before: string | null;
+  readonly limit: number;
+}
+
 export interface Api {
   signIn(employeeNumber: string, pin: string): Promise<Answer<SignInResult>>;
   session(facilityId: string | null): Promise<Answer<SessionData>>;
@@ -2668,6 +2836,15 @@ export interface Api {
   setLotRule(itemId: string, input: SetLotRuleInput): Promise<Answer<{ decision_id: string }>>;
   clearLotRule(itemId: string, input: ClearLotRuleInput): Promise<Answer<{ decision_id: string }>>;
   changeLog(query: ChangeLogQuery): Promise<Answer<readonly ChangeLogRow[]>>;
+  supplierInvoices(query: SupplierInvoiceQuery): Promise<Answer<{ invoices: readonly SupplierInvoiceRow[]; next_before: string | null }>>;
+  getSupplierInvoice(supplierInvoiceId: string): Promise<Answer<SupplierInvoice>>;
+  ordersToInvoice(supplierId: string | null): Promise<Answer<readonly InvoiceOrderRow[]>>;
+  orderForInvoice(purchaseOrderId: string): Promise<Answer<InvoiceOrder>>;
+  recordSupplierInvoice(input: RecordSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
+  /** Approve, reject and void are three paths: no body names a decision. */
+  approveSupplierInvoice(supplierInvoiceId: string, input: DecideSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
+  rejectSupplierInvoice(supplierInvoiceId: string, input: DecideSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
+  voidSupplierInvoice(supplierInvoiceId: string, input: DecideSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -3065,5 +3242,20 @@ export function createApi(config: ApiConfig): Api {
         facility_id: q.facilityId, source: q.source, from: q.from, to: q.to, search: q.search,
         mine: q.mineOnly ? 'true' : null, before_at: q.before?.at, before_id: q.before?.id, limit: q.limit,
       })}`, undefined, (b) => b['changes'] as ChangeLogRow[]),
+
+    // Finance is organisation-wide (ADR-0060 F4): no call names a facility.
+    supplierInvoices: (q) =>
+      call('GET', `/supplier-invoices${query({ state: q.state, supplier_id: q.supplierId, before: q.before, limit: q.limit })}`, undefined,
+        (b) => ({ invoices: b['invoices'] as SupplierInvoiceRow[], next_before: text(b['next_before']) })),
+    getSupplierInvoice: (id) =>
+      call('GET', `/supplier-invoices/${encodeURIComponent(id)}`, undefined, (b) => b['invoice'] as SupplierInvoice),
+    ordersToInvoice: (supplierId) =>
+      call('GET', `/supplier-invoices/orders${query({ supplier_id: supplierId })}`, undefined, (b) => b['orders'] as InvoiceOrderRow[]),
+    orderForInvoice: (id) =>
+      call('GET', `/supplier-invoices/orders/${encodeURIComponent(id)}`, undefined, (b) => b['order'] as InvoiceOrder),
+    recordSupplierInvoice: (input) => call('POST', '/supplier-invoices', input, decision),
+    approveSupplierInvoice: (id, input) => call('POST', `/supplier-invoices/${encodeURIComponent(id)}/approve`, input, decision),
+    rejectSupplierInvoice: (id, input) => call('POST', `/supplier-invoices/${encodeURIComponent(id)}/reject`, input, decision),
+    voidSupplierInvoice: (id, input) => call('POST', `/supplier-invoices/${encodeURIComponent(id)}/void`, input, decision),
   };
 }

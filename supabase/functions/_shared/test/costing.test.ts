@@ -23,7 +23,12 @@ import type { TillSalesDb } from '../till-sales-db.ts';
 import type { HomeDb } from '../home-db.ts';
 import type { PreferencesDb } from '../preferences-db.ts';
 import type { ChangeLogDb } from '../change-log-db.ts';
+import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import { notUsed } from './not-used.ts';
+const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
+  supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
+  recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
 
 const TOKEN = 'ef'.repeat(32);
 const ACCOUNTANT = '01936f00-0000-7000-8000-000000000907';
@@ -141,6 +146,7 @@ function fakeDb(person: string | null, override: Partial<CostingDb> = {}): Db & 
     ...cashPurchasesNotUsed,
     ...itemsNotUsed,
     ...changeLogNotUsed,
+    ...supplierInvoicesNotUsed,
     ...preferencesNotUsed,
     ...suppliersNotUsed,
     ...transferPricesNotUsed,
