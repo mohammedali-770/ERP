@@ -107,7 +107,7 @@ export function setCostBody(ids: { decision_id: string }, f: {
 }
 
 /** Where a cost entry's value came from (0033, stock_cost_ledger.basis), for labels. */
-export const COST_BASES = ['purchase', 'production', 'dispatch', 'reversal', 'average', 'last_cost', 'none', 'cost_set'] as const;
+export const COST_BASES = ['purchase', 'cash', 'production', 'dispatch', 'reversal', 'average', 'last_cost', 'none', 'cost_set'] as const;
 
 /** The size of a cost card's page: an older page is asked when one came back full. */
 export const COST_PAGE = 50;

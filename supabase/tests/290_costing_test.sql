@@ -21,7 +21,7 @@
 -- Fixture ids are …0e34NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(41);
+select plan(42);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -158,6 +158,13 @@ select is(pg_temp.after($$select pg_temp.v('4111')$$,
   $$select pg_temp.receive('e3401', '4')$$,
   $$select pg_temp.adjust('e3403', 'waste', jsonb_build_array(pg_temp.l('4225', '30')))$$),
   '90 73500 816.666667', 'stock going out takes the average and leaves it as it was');
+select is(pg_temp.after($$select pg_temp.v('4111') || ' ' || (select string_agg(c.basis || ':' || c.value_minor, ',')
+                                  from erp.stock_cost_ledger c where c.stock_decision_id = pg_temp.u('e3413'))$$,
+  $$select pg_temp.cost('e3402', '4226', 4000)$$,
+  $$select erp.record_cash_purchase(pg_temp.u('e3413'), pg_temp.u('403'), pg_temp.u('5101'), null,
+      jsonb_build_array(pg_temp.l('4226', '2') || jsonb_build_object('amount_minor', 9500)), 'SLIP-1', pg_temp.u('904'), now())$$,
+  $$select erp.cost_stock()$$),
+  '110 89500 813.636364 cash:9500', 'a cash purchase, bought with no order, comes in at what was paid (the owner''s D): 2 bags for 95.00');
 select is(pg_temp.after($$select pg_temp.v('4111')$$,
   $$select pg_temp.cost('e3402', '4226', 4000)$$,
   $$select erp.record_stock_count(pg_temp.u('e3403'), pg_temp.u('403'), null, jsonb_build_array(pg_temp.l('4225', '110')), 'testing', pg_temp.u('904'), now())$$),
