@@ -67,7 +67,7 @@ and F are ones the session's staff will meet.
 | B | Recording what was paid pays nothing and moves no money. Does this stay outside the payment freeze? | It records an amount only; no payment, provider or reconciliation is touched | **Answered 2026-12-16:** yes, outside the freeze, as built |
 | C | Should a cash purchase over some amount need someone else's approval, as a purchase order does? | Any amount is recorded by whoever may buy; no approval is asked | **Answered 2026-12-16:** no approval, any amount, as built |
 | D | Who buys for cash: the factory manager at the factory, the warehouse manager at a warehouse, the administrator anywhere? Who reads: the general manager and the accountant? | As listed; the general manager and the accountant read, and buy nothing | **Answered 2026-12-16:** as listed, as built |
-| E | The expiry field is on every line, and the database says by name when an item needs one or takes none (Part 4). Is that acceptable, or should the form know which items expire? | On every line; refused by name when wrong | |
+| E | The expiry field is on every line, and the database says by name when an item needs one or takes none (Part 4). Is that acceptable, or should the form know which items expire? | On every line; refused by name when wrong | **Answered 2026-12-16:** keep it on every line for now; revisit with module 14's lots screens |
 | F | Where, and for which roles, are cash purchases switched on? | The test data opens them everywhere. A real database shows no Cash purchases until they are switched on | |
 
 ## Setup — the team, before the participant arrives

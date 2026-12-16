@@ -194,3 +194,6 @@ Tests: `apps/console/test/cash-purchases.test.ts`, and the shared write-lifecycl
 - **Question 4, who (pack question D):** the factory manager at the factory, the warehouse
   manager at a warehouse and the administrator anywhere record; the general manager and the
   accountant read only. As the test data; a real database is switched on the same way.
+- **The expiry field (pack question E):** it stays on every line for now, and 0029's seam
+  answers by name when an item needs one or takes none. Showing it only for items with a lot
+  rule is revisited when module 14's lots screens exist.
