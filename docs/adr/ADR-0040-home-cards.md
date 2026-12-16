@@ -58,6 +58,7 @@ reasons. The home holds no name, no code and no reason.
 | `branch_orders_pending` | orders waiting for their supplier's approval, oldest placed, value | `ordering.branch_orders`, `inventory.items` | a branch, its supplier, or the organisation |
 | `branch_orders_approved` | approved, not yet sent | same | same |
 | `branch_orders_dispatched` | sent, not yet received | same | same |
+| `branch_orders_placed_today` | placed on the supplier's today, in any state since, and their value | same | same |
 | `purchase_orders_pending` | raised, waiting for approval, oldest raised, subtotal before VAT | `procurement.purchase_orders`, `procurement.suppliers`, `inventory.items` | a warehouse or factory |
 | `purchase_orders_approved` | approved, still receiving | same | same |
 | `stock_low` | items at or below their minimum | `inventory.stock_alerts`, `inventory.stock`, `inventory.items` | same |
@@ -66,6 +67,7 @@ reasons. The home holds no name, no code and no reason.
 | `production_today` | batches recorded on the factory's today, not reversed | `factory.production`, `inventory.items` | a factory |
 | `branch_orders_received` | orders received in the month stated, and their value | `ordering.branch_order_reports` | a warehouse or factory, or the organisation |
 | `items_unorderable` | items with a source and no pack priced now | `ordering.setup`, `inventory.transfer_prices`, `inventory.items` | same |
+| `items_unsupplied` | active items no warehouse or factory supplies | `ordering.setup`, `inventory.items` | the organisation only |
 
 - **Branch orders** are read at a branch, at its supplier, or organisation-wide, as module
   10 reads them. At a branch the cards are that branch's own orders.
@@ -81,6 +83,15 @@ reasons. The home holds no name, no code and no reason.
   active pack priced now: 0026 refuses a pack with no price (ADR-0027 §8). The warehouse's
   administrator home had its setup checks for the same reason. A cleared source is not
   counted.
+- **Orders placed today** count every order placed on its supplier's calendar day, whatever
+  has happened to it since, as the branch orders list shows them; the general manager's
+  home in the warehouse had the same count. It is not work waiting, so it is never marked.
+- **An item no one supplies** is an active item with no source, or one whose source was
+  cleared: no branch can order it from anyone. Sources are set for the organisation
+  (ADR-0033), so the card is read there only, and counts what the item sources page lists
+  with no facility.
+
+The last two cards were added on the owner's answer to question 3, on 2026-12-16.
 
 ### 4. The month is the caller's
 
@@ -126,7 +137,8 @@ console signed in, as the bell would (ADR-0030's step 3 addendum).
    the count with a link, as built? **Decided 2026-12-16 by the owner: count and link
    only**, as built (H2).
 3. **More cards.** Orders placed today across all branches (the general manager's), and
-   items with no supplying facility at all: wanted?
+   items with no supplying facility at all: wanted? **Decided 2026-12-16 by the owner: both
+   cards**, built as `branch_orders_placed_today` and `items_unsupplied` (§3).
 
 ## Verification
 

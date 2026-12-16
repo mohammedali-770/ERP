@@ -11,7 +11,8 @@
 -- approved order …6403; WH-001 holds one pending and two approved purchase orders, FA-001
 -- (…0404) one pending; one item is low at WH-001 and two at FA-001; every lot is of unknown
 -- expiry; and of the items with a source, three of WH-001's and one of FA-001's have no pack
--- priced, while OP-GLOVES's source was cleared.
+-- priced, while OP-GLOVES's source was cleared; five active items have no source at all, OP-GLOVES
+-- among them; and no order was placed today.
 --
 -- Who: the administrator (…0900) and the warehouse manager (…0904), organisation-wide; the
 -- accountant (…0907), organisation-wide, who reads the reports and no order; the factory manager
@@ -19,7 +20,7 @@
 -- a range no seed row and no other suite uses.
 
 begin;
-select plan(30);
+select plan(34);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -125,27 +126,28 @@ select ok((select p.prosecdef and p.provolatile = 's' from pg_proc p
 -- ---------------------------------------------------------------------------
 
 select is(pg_temp.cards('904', '403'),
-  'branch_orders_pending branch_orders_approved branch_orders_dispatched purchase_orders_pending '
+  'branch_orders_pending branch_orders_approved branch_orders_dispatched branch_orders_placed_today purchase_orders_pending '
   'purchase_orders_approved stock_low lots_due lots_expired branch_orders_received items_unorderable',
   'the warehouse manager, at WH-001, is shown every card a warehouse has');
 select is(pg_temp.cards('908', '404'),
-  'branch_orders_pending branch_orders_approved branch_orders_dispatched purchase_orders_pending '
+  'branch_orders_pending branch_orders_approved branch_orders_dispatched branch_orders_placed_today purchase_orders_pending '
   'purchase_orders_approved stock_low lots_due lots_expired production_today branch_orders_received items_unorderable',
   'the factory manager, at FA-001, is shown a factory''s, today''s batches among them');
 select is(pg_temp.cards('904', null),
-  'branch_orders_pending branch_orders_approved branch_orders_dispatched branch_orders_received items_unorderable',
+  'branch_orders_pending branch_orders_approved branch_orders_dispatched branch_orders_placed_today '
+  'branch_orders_received items_unorderable items_unsupplied',
   'CONTROL: organisation-wide, nothing held at one facility is shown: stock, lots and purchase orders are read at one (ADR-0029 §8)');
 select is(pg_temp.cards('907', null), 'branch_orders_received',
   'the accountant, who reads the reports and no order, is shown the month''s receipts alone');
-select is(pg_temp.cards('901', '401'), 'branch_orders_pending branch_orders_approved branch_orders_dispatched',
+select is(pg_temp.cards('901', '401'), 'branch_orders_pending branch_orders_approved branch_orders_dispatched branch_orders_placed_today',
   'the branch worker, at BR-001, is shown its orders, and never a report (ADR-0035 R3)');
 select is(pg_temp.cards('908', '403'), '',
   'CONTROL: the factory manager is not assigned at WH-001, and is shown nothing there — not refused, not told nought');
 select is(pg_temp.cards('901', null), '', 'nor is the branch worker organisation-wide');
-select is(pg_temp.cards('904', '401'), 'branch_orders_pending branch_orders_approved branch_orders_dispatched',
+select is(pg_temp.cards('904', '401'), 'branch_orders_pending branch_orders_approved branch_orders_dispatched branch_orders_placed_today',
   'the warehouse manager acting at a branch is shown what the branch is');
 select is(pg_temp.cards('904', '403', null),
-  'branch_orders_pending branch_orders_approved branch_orders_dispatched purchase_orders_pending '
+  'branch_orders_pending branch_orders_approved branch_orders_dispatched branch_orders_placed_today purchase_orders_pending '
   'purchase_orders_approved stock_low lots_due lots_expired items_unorderable',
   'with no month stated, the month''s receipts are left out, not read from a UTC clock');
 
@@ -181,6 +183,38 @@ select is(pg_temp.card('904', '403', 'items_unorderable') || '; ' || pg_temp.car
           || '; ' || pg_temp.card('904', null, 'items_unorderable'),
   '3 -; 1 -; 4 -',
   'CONTROL: an item with a source and no pack priced cannot be ordered; one whose source was cleared is not counted');
+select is(pg_temp.card('904', null, 'items_unsupplied'),
+  (select count(*) || ' -' from erp.replenishment_sources(pg_temp.u('904'), null, null, null, 500) r
+    where r.facility_id is null and r.item_status = 'active'),
+  'CONTROL: an item no warehouse or factory supplies is what item sources lists with none, a cleared source among them');
+
+-- ---------------------------------------------------------------------------
+-- Orders placed today (ADR-0040 question 3): on the supplier's calendar
+-- ---------------------------------------------------------------------------
+
+-- BR-002 orders a carton of chicken (…4203, SAR 190.00) from WH-001, placed for it by the
+-- warehouse manager organisation-wide, where no position is asked.
+create function pg_temp.place_today() returns void language sql as $f$
+  select erp.place_branch_order(pg_temp.u('e3306'), pg_temp.u('e3307'), null, pg_temp.u('402'), pg_temp.u('403'),
+           jsonb_build_array(jsonb_build_object('item_unit_id', pg_temp.u('4203'), 'quantity', '1')),
+           'testing', null, null, null, pg_temp.u('904'), now())
+$f$;
+
+select is(pg_temp.card('904', null, 'branch_orders_placed_today'), '0 0',
+  'CONTROL: the seed''s orders were placed on another day, and are not today''s');
+select is(pg_temp.after($$select pg_temp.card('904', null, 'branch_orders_placed_today') || '; '
+                               || pg_temp.card('904', '403', 'branch_orders_placed_today') || '; '
+                               || pg_temp.card('904', '402', 'branch_orders_placed_today') || '; '
+                               || pg_temp.card('901', '401', 'branch_orders_placed_today')$$,
+                        $$select pg_temp.place_today()$$),
+  '1 19000; 1 19000; 1 19000; 0 0',
+  'an order placed now is today''s for the organisation, its supplier and its branch, at its price, and not another branch''s');
+select is(pg_temp.after($$select pg_temp.card('904', null, 'branch_orders_placed_today') || ' = '
+                               || (select count(*) || ' ' || coalesce(sum(o.total_minor), 0)
+                                     from erp.branch_orders(pg_temp.u('904'), null, null) o
+                                    where (o.placed_at at time zone 'Asia/Riyadh')::date = (now() at time zone 'Asia/Riyadh')::date)$$,
+                        $$select pg_temp.place_today()$$),
+  '1 19000 = 1 19000', 'and it is what the branch orders list holds as placed today');
 
 -- ---------------------------------------------------------------------------
 -- Lots (ADR-0037): held, with an expiry
