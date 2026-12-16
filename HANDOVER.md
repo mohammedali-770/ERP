@@ -296,6 +296,13 @@ by calling the functions.
   purpose, from `main`, after a big change, such as a module's screens merging, and
   promoted on the owner's word. To undo it, clear the Ignored Build Step in the project's
   Git settings.
+- **No deployment on a push either, since 2026-12-16.** A push skipped by the Ignored Build
+  Step still creates a (cancelled) deployment, and the Hobby plan allows 100 a day: on
+  2026-12-16 the day's PR pushes used them all, the dashboard showed no builds, and the
+  owner's build of `main` was refused with `402 api-deployments-free-per-day`.
+  `apps/console/vercel.json` now sets `git.deploymentEnabled` to `false`, so a push
+  creates nothing. A build of `main` is made on purpose through the API or the dashboard,
+  clearing the Ignored Build Step for that one build and setting `exit 0` back after it.
 - **The database:** `first-taste-erp-staging`, Pro plan (no pausing), built by
   `Deploy to staging` run #3 on 2026-10-25 from `ea90509`: 25 migrations, the synthetic
   seed, twelve functions. Runs #1 and #2 stopped on token permissions (PR #76).
