@@ -22,6 +22,10 @@ export interface NotificationItem {
   readonly on_hand: string;
   /** Decimal text: on a stock_low notification only, the minimum it crossed (0022). */
   readonly minimum?: string;
+  /** On a lot_due or lot_expired notification only (0030): the lot, its code read now, and its expiry as 'YYYY-MM-DD'. */
+  readonly lot_id?: string;
+  readonly lot_code?: string;
+  readonly expires_on?: string;
 }
 
 /** One notification, as erp.list_notifications() returns it. */
@@ -29,11 +33,11 @@ export interface Notification {
   readonly notification_id: string;
   /** The page cursor, as decimal text of an int8: a whole number no client can round. */
   readonly seq: string;
-  /** 'stock_below_zero' or 'stock_low' (0022); each later module adds its own. */
+  /** 'stock_below_zero', 'stock_low' (0022), 'lot_due' or 'lot_expired' (0030); each later module adds its own. */
   readonly kind: string;
   readonly facility_id: string;
   readonly facility_code: string;
-  /** What it is about, for a stock notification. */
+  /** What it is about, for a stock notification; null for a lot one, whose lot is on its item. */
   readonly stock_decision_id: string | null;
   readonly created_at: string;
   readonly read_at: string | null;
