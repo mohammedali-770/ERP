@@ -942,6 +942,32 @@ requirements:
       - INV-P09
 
   # ---------------------------------------------------------------------------
+  # Till sales: what each branch sold, imported from its tills
+  #
+  # Built on the recommendations of 2026-12-16 (ADR-0039 S1 to S8), whose answers the owner
+  # has been asked for. INV-010 asks for theoretical consumption from sales without saying
+  # where the sales come from while Lazywait's tills sell, what a file sent twice does, or how
+  # a till's product names our items over time. The warehouse deleted a day's sales when a
+  # file was sent again, skipped rows of branches it did not know, and mapped each product once,
+  # in place. pgTAP 260 exercises it, and the staff testing pack (module 18's step 5,
+  # docs/lab/uat/till-sales.md) evidences it. The owner answered all eight on 2026-12-16.
+  # ---------------------------------------------------------------------------
+
+  - id: "POS-P01"
+    module: "POS"
+    proposed_phase: "F1"
+    proposed_priority: "P1"
+    origin: "Owner recommendation put for decision, 2026-12-16"
+    status: "proposed"
+    text_en: "A permitted person shall be able to import the sales exported by the branches' tills, one file at a time, with every row matched to one of the brand's branches or the branch deliberately left out and recorded; each import shall be kept, with who made it, when, the file and the VAT its amounts include, and a branch's day imported again shall count the later file while the earlier stays on record; and each till product shall be mapped, from a sale day, to what one sale uses of the organisation's items, so that what each branch's sales should have used can be read beside what it received."
+    text_ar: "يجب أن يتمكن الشخص المخوَّل من استيراد المبيعات التي تصدّرها أجهزة نقاط البيع في الفروع، ملفاً واحداً في كل مرة، مع مطابقة كل سطر بأحد فروع العلامة التجارية أو استبعاد الفرع عمداً وتسجيل ذلك؛ ويُحفظ كل استيراد مع من قام به ومتى والملف وضريبة القيمة المضافة المشمولة في مبالغه، وإذا استُورد يوم الفرع مرة أخرى يُحتسب الملف الأحدث ويبقى الأقدم مسجلاً؛ ويُربط كل منتج من منتجات نقاط البيع، ابتداءً من يوم بيع، بما يستهلكه البيع الواحد من أصناف المؤسسة، بحيث يمكن قراءة ما كان ينبغي أن تستهلكه مبيعات كل فرع إلى جانب ما استلمه."
+    test_refs:
+      - UAT-till-sales
+    relates_to:
+      - INV-010
+      - RPT-010
+      - OMS-002
+
   # Cash purchases: what the factory buys for cash, received at once
   #
   # Owner decisions, 2026-12-16 (ADR-0041 D1 to D3). PRC-006 asks for partial deliveries and

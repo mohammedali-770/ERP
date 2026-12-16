@@ -511,6 +511,21 @@ try {
        repeat('ab', 32), '[{"line": "2", "item_code": "op-gloves", "unit_key": "carton", "quantity": "4"},
          {"line": "3", "item_code": "OP-GLOVES", "unit_key": "box", "quantity": "3"}]'::jsonb,
        'db-check retry probe', ${id('000000000904')}, now())`, 'stock_decision_pkey'],
+    // 0031's three write routes, against 0086's seed: the same lock, under their own logs. The
+    // accountant imports a day of BR-002's wraps, yesterday in Riyadh; maps the fries, never
+    // mapped, to a meal box from today; and clears the wrap's mapping from today.
+    ['import_till_sales', (d) => `select erp.import_till_sales(${d}, 'db-check-retry.csv', 1500,
+       jsonb_build_array(jsonb_build_object('line', 2, 'branch_id', ${id('000000000402')},
+         'day', ((now() at time zone 'Asia/Riyadh')::date - 1)::text, 'code', 'SW-01', 'name', 'Spicy wrap',
+         'quantity', '5', 'amount_minor', 11500)),
+       '[]'::jsonb, null, ${id('000000000907')}, now())`, 'till_sales_import_decision_pkey'],
+    ['set_till_product_mapping', (d) => `select erp.set_till_product_mapping(${d},
+       erp.till_product_id(${id('000000000201')}, 'FRIES'), (now() at time zone 'Asia/Riyadh')::date,
+       '[{"item_unit_id": "01936f00-0000-7000-8000-000000004211", "quantity": "1"}]'::jsonb,
+       'db-check retry probe', ${id('000000000907')}, now())`, 'till_mapping_decision_pkey'],
+    ['clear_till_product_mapping', (d) => `select erp.clear_till_product_mapping(${d},
+       erp.till_product_id(${id('000000000201')}, 'SW-01'), (now() at time zone 'Asia/Riyadh')::date,
+       'db-check retry probe', ${id('000000000907')}, now())`, 'till_mapping_decision_pkey'],
     // 0034's two write routes, against 0070's seed: the same lock, under the stock log. The
     // administrator buys 5 kg of rice for cash at WH-001 from the seeded supplier, then reverses
     // it. Both are stock decisions, so they answer on stock_decision_pkey.
@@ -1067,6 +1082,24 @@ try {
         'change_branch_order: an order changed while its item\'s source moves away waits, and is refused',
         `change_branch_order: an order changed while its item's source moved away was answered "${errorOf(changed)}"` +
           (moved.status === 0 ? '' : `; the source change failed too: ${errorOf(moved)}`));
+    }
+    {
+      // Two files imported at once, each naming a product nobody has imported and the same
+      // branch's day. The second must wait for the first, then find the product made and take
+      // the day over: one import of a brand at a time. Without the brand's lock, both created
+      // the product and the second collided on till_product_pkey, losing its whole file.
+      const imported = (d: string) => `select erp.import_till_sales(${id(d)}, 'db-check-race.csv', 0,
+        jsonb_build_array(jsonb_build_object('branch_id', ${id('000000000401')},
+          'day', ((now() at time zone 'Asia/Riyadh')::date - 2)::text, 'code', 'RACE-1', 'name', 'Race probe',
+          'quantity', '1', 'amount_minor', 100)),
+        '[]'::jsonb, null, ${id('000000000907')}, now())`;
+      const [first, second] = await overlap(imported('0000000d1801'), imported('0000000d1802'), 'till_import');
+      const state = cluster.sql(`select (select count(*) from erp.till_product where code = 'RACE-1') || ',' ||
+        (select as_of_decision_id from erp.till_sales_day
+          where branch_id = ${id('000000000401')} and sale_day = (now() at time zone 'Asia/Riyadh')::date - 2)`).trim();
+      report(first.status === 0 && second.status === 0 && state === `1,${'01936f00-0000-7000-8000-0000000d1802'}`,
+        'import_till_sales: two imports at once of a new product and one day — the second waits, makes no second product, and stands',
+        `import_till_sales: two imports at once were answered "${errorOf(first)}" and "${errorOf(second)}", leaving ${state}`);
     }
   }
 

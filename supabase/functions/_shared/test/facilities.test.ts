@@ -19,6 +19,7 @@ import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import { notUsed } from './not-used.ts';
+import type { TillSalesDb } from '../till-sales-db.ts';
 
 const TOKEN = 'ef'.repeat(32);
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
@@ -92,6 +93,10 @@ const lotsNotUsed = notUsed<LotsDb>('lots', {
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
 });
+const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
+  importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
+  tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
+});
 
 /** A facilities database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<FacilitiesDb> = {}): Db & { calls: Call[] } {
@@ -126,6 +131,7 @@ function fakeDb(person: string | null, override: Partial<FacilitiesDb> = {}): Db
     ...productionNotUsed,
     ...lotsNotUsed,
     ...cashPurchasesNotUsed,
+    ...tillSalesNotUsed,
     listFacilities: record('listFacilities'),
     getFacility: record('getFacility'),
     facilityHistory: record('facilityHistory'),

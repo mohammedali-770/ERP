@@ -776,6 +776,44 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'till-sales-guard-triggers-exist',
+    title: 'erp.till_sales_day carries its guards, and a till product, an import\'s days and lines, and a mapping\'s lines refuse every change',
+    because:
+      'I-7, I-8, B-11, ADR-0039 S3 and S5: a branch\'s day stands on an import and moves only to a later ' +
+      'one, never deleted; what an import said, the products it named and what a mapping uses are written ' +
+      'once — only because 0031\'s triggers say so, binding the owner too. The two logs are covered by ' +
+      'every-decision-log-is-append-only; these five tables are not logs by name, so they are named here. ' +
+      'A consistent seed passes with any of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.till_sales_day'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.till_sales_day_is_fixed()'::regprocedure),
+                  ('erp.till_sales_day'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.till_sales_day_is_fixed()'::regprocedure),
+                  ('erp.till_product'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure),
+                  ('erp.till_product'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure),
+                  ('erp.till_sales_import_day'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure),
+                  ('erp.till_sales_import_day'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure),
+                  ('erp.till_sale_line'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure),
+                  ('erp.till_sale_line'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure),
+                  ('erp.till_mapping_line'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure),
+                  ('erp.till_mapping_line'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'every-runtime-definer-route-is-gated',
     title: 'every SECURITY DEFINER function the runtime may call contains a call to erp.assert_permitted()',
     because:
@@ -892,7 +930,7 @@ export const ASSERTIONS: readonly Assertion[] = [
 
 /**
  * The stock ledger's invariants (0020, ADR-0029), and those of the modules whose routes the
- * probes race: purchasing (0023) and ordering setup (0024). Seed assertions, because they
+ * probes race: purchasing (0023), ordering setup (0024) and, since 0031, till sales. Seed assertions, because they
  * hold rows to rules, and exported apart because cli.ts asks them again after its
  * two-session probes have posted through the routes: a race the routes lost would show here.
  */
@@ -1772,6 +1810,100 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           left join erp.stock_count_log c on c.decision_id = o.decision_id
           group by o.decision_id, o.row_count
           having count(c.line_no) <> o.row_count`,
+  },
+  {
+    id: 'till-sales-match-their-imports',
+    title: 'every branch\'s day stands on the latest import of it, and every import says what its lines add up to',
+    because:
+      'ADR-0039 S2, S3 and S6, I-8: the reads count a day\'s sales from the import its projection ' +
+      'names, so a stamp left on an earlier file would report figures somebody replaced, and a day ' +
+      'an import covered with no projection row would never be counted. Each import\'s period is ' +
+      'its days\', its left-out count its list\'s, and each line\'s amount without VAT is the one ' +
+      'the route works out from what the file stated — rounded half away from zero, once a line. ' +
+      'Every day is a branch of the import\'s brand. A till product\'s id is its brand and code\'s ' +
+      '(so a retry mints no second one), and its first import is the first that names it.',
+    sql: `select 'sales of ' || s.branch_id || ' on ' || s.sale_day || ' stand on ' || s.as_of_decision_id
+                 || ', not the latest import of the day' as violation
+          from erp.till_sales_day s
+          join erp.till_sales_import_decision d on d.decision_id = s.as_of_decision_id
+          where exists (select 1 from erp.till_sales_import_day x
+                          join erp.till_sales_import_decision e on e.decision_id = x.decision_id
+                         where x.branch_id = s.branch_id and x.sale_day = s.sale_day and e.seq > d.seq)
+          union all
+          select 'import ' || x.decision_id || ' covers ' || x.branch_id || ' on ' || x.sale_day || ', which stands on nothing'
+          from erp.till_sales_import_day x
+          where not exists (select 1 from erp.till_sales_day s where s.branch_id = x.branch_id and s.sale_day = x.sale_day)
+          union all
+          select 'import ' || x.decision_id || ' covers ' || x.branch_id || ' on ' || x.sale_day || ' with no line'
+          from erp.till_sales_import_day x
+          where not exists (select 1 from erp.till_sale_line l
+                             where l.decision_id = x.decision_id and l.branch_id = x.branch_id and l.sale_day = x.sale_day)
+          union all
+          select 'import ' || d.decision_id || ' runs ' || d.first_day || ' to ' || d.last_day || ', its days '
+                 || coalesce(k.first_day || ' to ' || k.last_day, 'none')
+          from erp.till_sales_import_decision d
+          cross join lateral (select min(x.sale_day) as first_day, max(x.sale_day) as last_day
+                                from erp.till_sales_import_day x where x.decision_id = d.decision_id) k
+          where (k.first_day, k.last_day) is distinct from (d.first_day, d.last_day)
+          union all
+          select 'import ' || d.decision_id || ' counts ' || d.left_out_row_count || ' rows left out, and lists '
+                 || coalesce((select sum((e.value ->> 'rows')::integer) from jsonb_array_elements(d.left_out) e), 0)
+          from erp.till_sales_import_decision d
+          where d.left_out_row_count
+                <> coalesce((select sum((e.value ->> 'rows')::integer) from jsonb_array_elements(d.left_out) e), 0)
+          union all
+          select 'import ' || k.decision_id || ' has ' || k.n || ' lines, numbered to ' || k.m || ', from ' || d.row_count || ' rows'
+          from (select l.decision_id, count(*) as n, max(l.line_no) as m from erp.till_sale_line l group by l.decision_id) k
+          join erp.till_sales_import_decision d on d.decision_id = k.decision_id
+          where k.n <> k.m or k.n > d.row_count
+          union all
+          select 'line ' || l.decision_id || ' ' || l.line_no || ' comes to ' || l.amount_minor || ' without VAT, from '
+                 || l.stated_amount_minor || ' at ' || d.amounts_vat_bp || ' bp'
+          from erp.till_sale_line l
+          join erp.till_sales_import_decision d on d.decision_id = l.decision_id
+          where l.amount_minor <> case when d.amounts_vat_bp = 0 then l.stated_amount_minor
+                                       else round(l.stated_amount_minor::numeric * 10000 / (10000 + d.amounts_vat_bp))::bigint end
+          union all
+          select 'import ' || x.decision_id || ' covers ' || f.code || ', not a branch of its brand'
+          from erp.till_sales_import_day x
+          join erp.facility f on f.facility_id = x.branch_id
+          join erp.operating_unit ou on ou.operating_unit_id = f.operating_unit_id
+          where f.facility_type <> 'branch' or ou.brand_id <> x.brand_id
+          union all
+          select 'till product ' || p.code || ' is not its code''s, or not first named by its first import'
+          from erp.till_product p
+          join erp.till_sales_import_decision f on f.decision_id = p.first_decision_id
+          where p.till_product_id <> erp.till_product_id(p.brand_id, p.code)
+             or not exists (select 1 from erp.till_sale_line l
+                             where l.decision_id = p.first_decision_id and l.till_product_id = p.till_product_id)
+             or exists (select 1 from erp.till_sale_line l
+                          join erp.till_sales_import_decision e on e.decision_id = l.decision_id
+                         where l.till_product_id = p.till_product_id and e.seq < f.seq)`,
+  },
+  {
+    id: 'till-mappings-match-their-decisions',
+    title: 'every till mapping has the lines it states, each an item of its product\'s brand that a sale can use',
+    because:
+      'ADR-0039 S5, I-7: the reads count a sale through the mapping in force on its day, line by ' +
+      'line, so a mapping missing a line would under-count what sales should have used, and a ' +
+      'clearing with lines would count what nobody mapped. A line is a raw ingredient, a ' +
+      'semi-finished item, a finished product or packaging of the product\'s own brand, as the ' +
+      'route asks.',
+    sql: `select 'mapping ' || d.decision_id || ' states ' || d.line_count || ' lines, and has ' || k.n
+                 || ' numbered to ' || coalesce(k.m, 0) as violation
+          from erp.till_mapping_decision d
+          cross join lateral (select count(*) as n, max(l.line_no) as m
+                                from erp.till_mapping_line l where l.decision_id = d.decision_id) k
+          where d.line_count <> k.n or k.n <> coalesce(k.m, 0)
+          union all
+          select 'mapping ' || l.decision_id || ' line ' || l.line_no || ' uses ' || i.code || ', a ' || i.item_kind
+                 || case when i.brand_id <> p.brand_id then ' of another brand' else '' end
+          from erp.till_mapping_line l
+          join erp.till_mapping_decision d on d.decision_id = l.decision_id
+          join erp.till_product p on p.till_product_id = d.till_product_id
+          join erp.item i on i.item_id = l.item_id
+          where i.brand_id <> p.brand_id
+             or i.item_kind not in ('raw_ingredient', 'semi_finished', 'finished_product', 'packaging')`,
   },
   {
     id: 'lot-alerts-match-their-lots',

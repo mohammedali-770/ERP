@@ -9,6 +9,7 @@ import type { BranchOrderRights, OrderPlace } from './branch-orders.ts';
 import type { ReportPlace } from './branch-order-reports.ts';
 import type { OrderingRights } from './ordering-setup.ts';
 import type { ProductionPlace, ProductionRights } from './production.ts';
+import type { TillSalesRights } from './till-sales.ts';
 import type { PurchaseRights } from './purchase-orders.ts';
 import type { Route } from './route.ts';
 
@@ -67,6 +68,8 @@ export interface Ctx {
   readonly productionPlace: ProductionPlace;
   /** What the person may do with recipes and batches there, by 0028's gates (production.ts, productionRights). */
   readonly production: ProductionRights;
+  /** What the person may do with till sales, organisation-wide only, by 0031's gates (till-sales.ts, tillSalesRights). */
+  readonly tillSales: TillSalesRights;
   /** Whether the person has a bell here (notifications.ts, bellVisible). */
   readonly seesBell: boolean;
   /** Reads the bell's unread count again, after the person has marked something read. */
@@ -82,6 +85,11 @@ export interface Ctx {
   readonly workAt: (facilityId: string, route: Route) => boolean;
   /** A form with unsaved work registers what makes it dirty; every way out then asks first (leave.ts). Null clears it. */
   readonly setLeaveGuard: (dirty: (() => boolean) | null) => void;
+  /**
+   * True when a way out that is not a change of hash may go ahead: nothing typed, or the
+   * person confirms leaving it. A panel opened inside a screen asks this before closing.
+   */
+  readonly mayLeave: () => boolean;
   /** Goes to `route`, with a notice shown once on arrival (an `already_recorded` success). */
   readonly navigate: (route: Route, notice?: string) => void;
   /**

@@ -322,6 +322,32 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   // 0027's, for branch order reports.
   branch_order_report_period: 'rule_bor_period',
   branch_order_report_scope: 'rule_bor_scope',
+  // 0031's, for till sales. The retry keys are not here: a route's is already_recorded.
+  till_sales_one_brand: 'rule_ts_one_brand',
+  till_sales_at_a_branch: 'rule_ts_at_a_branch',
+  till_sales_not_in_future: 'rule_ts_not_in_future',
+  till_sale_day_is_a_date: 'rule_ts_day',
+  till_sales_import_days_are_a_period: 'rule_ts_period',
+  till_sales_period: 'rule_ts_period',
+  till_sales_import_row_count_is_bounded: 'rule_ts_rows',
+  till_sale_row_is_stated: 'rule_ts_row',
+  till_product_code_is_canonical: 'rule_ts_code',
+  till_sale_line_quantity_is_exact: 'rule_ts_quantity',
+  till_sale_line_amount_is_bounded: 'rule_ts_amount',
+  till_sales_import_file_name_is_canonical: 'rule_ts_file_name',
+  till_sales_import_vat_is_known: 'rule_ts_vat',
+  till_sales_import_note_is_canonical: 'rule_ts_note',
+  till_sales_import_left_out_is_a_list: 'rule_ts_left_out',
+  till_sales_day_moves_forward: 'rule_ts_day_replaced',
+  till_mapping_lines_are_stated: 'rule_ts_map_lines',
+  till_mapping_line_item_once: 'rule_ts_map_item_once',
+  till_mapping_conversion_is_active: 'rule_ts_map_pack_retired',
+  till_mapping_effective_from_is_a_day: 'rule_ts_map_day',
+  till_mapping_none_to_clear: 'rule_ts_map_none_to_clear',
+  till_mapping_line_quantity_is_exact: 'rule_ts_map_quantity',
+  till_mapping_line_base_is_exact: 'rule_ts_map_quantity',
+  till_mapping_decision_reason_is_stated: 'rule_reason_required',
+  till_product_exists: 'rule_ts_product_missing',
 };
 
 export function failureMessage(lang: Lang, f: Failure): Message {
