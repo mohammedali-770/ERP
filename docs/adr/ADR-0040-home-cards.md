@@ -156,12 +156,13 @@ The `home` edge function, the sixteenth, serves `erp.home_cards()` as one read:
   defaults it: its clock is UTC, and for three hours each month UTC is still in the month
   before Riyadh's.
 - **The cards pass as 0032 answered them**, in its order. A card the edge does not know is
-  an error, not a card: the list it knows is read from the migration by the Node tests, so a
-  card added to one and not the other fails `npm test`.
+  an error, not a card: the Deno test reads the whole list over the seed, so a card added
+  to 0032 and not to `HOME_CARDS` fails there. (An edge source may import nothing but
+  relative paths, so its Node tests cannot read the migration themselves.)
 - Amounts are whole halalas or null; the oldest moment is a moment with its offset.
 
-Verified by `supabase/functions/_shared/test/home.test.ts` (10 cases, the actor, the month
-and the card list CONTROLs among them) and `_deno/test/home.test.ts`, end to end as
+Verified by `supabase/functions/_shared/test/home.test.ts` (9 cases, the actor and the
+month CONTROLs among them) and `_deno/test/home.test.ts`, end to end as
 `erp_edge` over the seed: a BR-001 cashier is shown BR-001's orders and nothing at the
 warehouse or organisation-wide; the warehouse manager is shown WH-001's ten cards with their
 amounts, and the refusals come back by name.

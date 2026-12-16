@@ -14,7 +14,7 @@ import type { OrderingSetupDb } from '../ordering-setup-db.ts';
 import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
-import { HOME_CARDS, type HomeCard, type HomeDb } from '../home-db.ts';
+import type { HomeCard, HomeDb } from '../home-db.ts';
 import { home } from '../home.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
@@ -192,21 +192,6 @@ test('CONTROL: a month sent is a real calendar day, and a malformed one never re
     assert.deepEqual(await json(response), { status: 'malformed', field }, query);
     assert.deepEqual(db.calls, [], `${query} reached the database`);
   }
-});
-
-test('the cards the edge knows are 0032\'s, in its order, read from the migration', async () => {
-  const { readFile } = await import('node:fs/promises');
-  const sql = await readFile(new URL('../../../migrations/20261216001900_home_cards.sql', import.meta.url), 'utf8');
-  const body = sql.slice(sql.indexOf('create or replace function erp.home_cards'));
-  const answered = [...body.matchAll(/'((?:branch_orders|purchase_orders|lots)_)' \|\| s\.state|\((\d), '([a-z]+)'\)|select '([a-z_]+)'::text/g)];
-  const cards: string[] = [];
-  let prefix = '';
-  for (const m of answered) {
-    if (m[1] !== undefined) { prefix = m[1]; continue; }
-    if (m[3] !== undefined) { cards.push(prefix + m[3]); continue; }
-    cards.push(m[4]!);
-  }
-  assert.deepEqual(cards, [...HOME_CARDS]);
 });
 
 // --- refusals ------------------------------------------------------------------
