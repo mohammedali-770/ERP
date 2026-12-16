@@ -1055,6 +1055,67 @@ try {
     }
   }
 
+  // LOT EXPIRY ALERTS (0030). The bell sweeps when it is read, under an advisory lock taken with
+  // pg_try_advisory_xact_lock(), so a bell read while another's sweep is in flight is never held
+  // by it, and a lot is still told once. The strips are given a warning of three days, and a tray
+  // is made at FA-001 — by the factory manager's override, as the retry probe's was — so its lot,
+  // three days from expiry, is due. The factory manager's bell holds its sweep open; the
+  // administrator's, read meanwhile, must finish first, and the lot is recorded once. With a
+  // blocking lock, or none, the second read waited on the first (checked by hand, 2026-12-16).
+  {
+    const factory = id('000000000404');
+    const factoryManager = id('000000000908');
+    cluster.sql(`select erp.set_lot_rule(${id('0000000d1401')}, ${id('000000004102')}, 3, 3, ${id('000000006701')},
+      'db-check lot alert probe', ${admin}, now())`);
+    cluster.sql(`select erp.record_production_batch(${id('0000000d1402')}, ${factory}, ${id('0000000d1403')},
+      ${id('000000004207')}, '1', '[{"item_unit_id": "01936f00-0000-7000-8000-000000004201", "quantity": "4.4"},
+      {"item_unit_id": "01936f00-0000-7000-8000-000000004223", "quantity": "0.5"}]'::jsonb, null, 'db-check lot alert probe',
+      'db-check lot alert probe', ${factoryManager}, now())`);
+    const reader = 'erp_lot_sweep_reader';
+    const finished: string[] = [];
+    const sweeping = cluster.sqlConcurrently(`begin;
+      select erp.count_unread_notifications(${factoryManager}, ${factory});
+      do $wait$ declare seen boolean := false; begin
+        for i in 1..400 loop
+          perform pg_stat_clear_snapshot();
+          if exists (select 1 from pg_stat_activity where application_name = '${reader}') then
+            seen := true;
+            exit when exists (select 1 from pg_stat_activity
+                              where application_name = '${reader}' and wait_event_type = 'Lock');
+          elsif seen then
+            exit;
+          end if;
+          perform pg_sleep(0.025);
+        end loop;
+      end $wait$;
+      commit;`, 'erp_lot_sweep_held').then((r) => { finished.push('held'); return r; });
+    for (let i = 0; i < 400; i++) {
+      const written = cluster.sql(`select exists (select 1 from pg_stat_activity a join pg_locks l on l.pid = a.pid
+                                    where a.application_name = 'erp_lot_sweep_held'
+                                      and l.locktype = 'transactionid' and l.granted)`).trim() === 't';
+      if (written) break;
+      await pause(25);
+    }
+    const reading = cluster.sqlConcurrently(`select erp.count_unread_notifications(${admin}, null)`, reader)
+      .then((r) => { finished.push('reader'); return r; });
+    const [held, read] = await Promise.all([sweeping, reading]);
+    cluster.sql(`select erp.count_unread_notifications(${admin}, null)`);
+    const told = cluster.sql(`select (select string_agg(a.kind, ',') from erp.lot_alert_log a
+                                       join erp.stock_lot l on l.lot_id = a.lot_id
+                                       join erp.stock_ledger e on e.entry_id = l.begun_by_entry_id
+                                      where e.decision_id = ${id('0000000d1402')})
+                                || ' ' || (select count(*) = count(distinct n.recipient_id) and count(*) > 0
+                                             from erp.notification n
+                                             join erp.lot_alert_log a on a.alert_id = n.lot_alert_id
+                                             join erp.stock_lot l on l.lot_id = a.lot_id
+                                             join erp.stock_ledger e on e.entry_id = l.begun_by_entry_id
+                                            where e.decision_id = ${id('0000000d1402')})`).trim();
+    report(held.status === 0 && read.status === 0 && finished[0] === 'reader' && told === 'lot_due true',
+      'sweep_lot_alerts: a bell read while another\'s sweep is in flight is not held by it, and the lot is told once',
+      `sweep_lot_alerts: the second read was answered "${errorOf(read)}", finished ${finished[0] === 'reader' ? 'first' : 'after the held sweep'}, ` +
+        `and the lot was told "${told}"` + (held.status === 0 ? '' : `; the held sweep failed too: ${errorOf(held)}`));
+  }
+
   // And the ledger's rules again, over everything the probes above posted through the
   // routes, races included.
   check(cluster, 'Stock assertions, after the probes', STOCK_ASSERTIONS);

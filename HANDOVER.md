@@ -152,12 +152,14 @@ that PR.
   - automatic first expiry first out, nothing expired dispatched or used;
   - the bell at the warning period and at expiry.
 
-  Step 1, the database layer, is on `claude/module-14-lots`, by PR. It includes migration
+  Step 1, the database layer, merged as PR #91. It includes migration
   `20261216000100_lots_and_expiry.sql`, seed `0089_lots.sql` and pgTAP 230. Every movement
   is allocated to lots inside `erp.post_stock()`, which is replaced whole a third time.
   Lots are read with stock, and rules set with the item master, so nothing new is switched
-  on. Next come step 1b, the bell's expiry alerts (§7 proposes a sweep when the bell is
-  read; the owner answers question 4), then steps 2, 3 and 5.
+  on. Step 1b, the bell's expiry alerts, is by PR from `claude/project-thread-y6nsd6`:
+  migration `20261216000200_lot_expiry_alerts.sql` and pgTAP 240. The bell sweeps when it
+  is read (§7's first means). Question 4, whether a set hour is needed, stays the owner's.
+  Steps 2, 3 and 5 come next.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
@@ -485,7 +487,7 @@ This is what the owner has accepted and expects.
    after a big change.
 5. Then, one feature at a time and only as the owner directs. Ask first which branch the
    next step goes on (§0, rule 6). Then:
-   - module 14's steps 1b, 2, 3 and 5, after its step 1 merges;
+   - module 14's steps 2, 3 and 5, after its step 1b merges;
    - module 13's switch-on, once its pack is signed;
    - module 12's switch-on, once its pack is signed;
    - module 10's bell producers, once the owner words them (ADR-0034, question 4);
