@@ -151,4 +151,10 @@ insert into erp.role_permission (role_key, capability_key, action) values
   ('accountant',        'ordering.branch_order_reports', 'read'),
   ('general_manager',   'ordering.branch_order_reports', 'read'),
   ('warehouse_manager', 'ordering.branch_order_reports', 'read'),
-  ('factory_manager',   'ordering.branch_order_reports', 'read');
+  ('factory_manager',   'ordering.branch_order_reports', 'read'),
+  -- sales.till_sales (0031). As in the warehouse (ADR-0039 S8): the accountant imports the
+  -- tills' files and maps their products; the general manager reads. Neither manager, and no
+  -- branch worker, holds anything here: the S8 control in 260.
+  ('accountant',        'sales.till_sales', 'read'),
+  ('accountant',        'sales.till_sales', 'write'),
+  ('general_manager',   'sales.till_sales', 'read');
