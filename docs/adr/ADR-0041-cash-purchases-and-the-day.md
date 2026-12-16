@@ -197,3 +197,7 @@ Tests: `apps/console/test/cash-purchases.test.ts`, and the shared write-lifecycl
 - **The expiry field (pack question E):** it stays on every line for now, and 0029's seam
   answers by name when an item needs one or takes none. Showing it only for items with a lot
   rule is revisited when module 14's lots screens exist.
+- **Where it is switched on (pack question F):** nowhere yet. After the staff session,
+  `procurement.cash_purchases` stays hidden in every real database until the owner names
+  where and for whom; the test data alone opens it. No code changes: the capability is
+  hidden until a decision opens it.
