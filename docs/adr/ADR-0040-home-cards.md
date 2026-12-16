@@ -1,8 +1,8 @@
 # ADR-0040 — Home cards: what is waiting for each person, where they work
 
 - **Status:** Proposed. Built as module 19's database layer on 2026-12-16, on the
-  recommendation put to the owner as question H1 that day (§1); the questions below are
-  decided before the module is switched on
+  recommendation put to the owner as question H1 that day (§1), which the owner chose the
+  same day; the other questions below are decided before the module is switched on
 - **Date:** 2026-12-16
 - **Requirements:** IAM-004 · RPT-006 · IAM-003 · IAM-006 · CAP-P02 · CAP-P06 · RPT-P02
 - **Related:** ADR-0027 · ADR-0029 · ADR-0032 · ADR-0034 · ADR-0035 · ADR-0036 · ADR-0037 ·
@@ -120,8 +120,8 @@ console signed in, as the bell would (ADR-0030's step 3 addendum).
 
 ## Questions for the owner
 
-1. **H1 — cards by permission, or five fixed role homes?** Asked 2026-12-16; cards by
-   permission recommended and built.
+1. **H1 — cards by permission, or five fixed role homes?** **Decided 2026-12-16 by the
+   owner: cards by permission, on one home**, as recommended and built.
 2. **Short lists.** Should a card also show its oldest few, as the warehouse did, or only
    the count with a link, as built?
 3. **More cards.** Orders placed today across all branches (the general manager's), and
