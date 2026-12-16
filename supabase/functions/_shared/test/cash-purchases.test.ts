@@ -106,7 +106,7 @@ const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true })
 const lotsNotUsed = notUsed<LotsDb>('lots', {
   stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
 });
-const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true, managementFigures: true });
 const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
   myPreferences: true, saveMyPreference: true,
 });

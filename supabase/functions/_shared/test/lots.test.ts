@@ -94,7 +94,7 @@ const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
 });
-const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true, managementFigures: true });
 const costingNotUsed = notUsed<CostingDb>('costing', {
   stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
 });
