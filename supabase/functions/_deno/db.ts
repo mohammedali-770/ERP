@@ -51,6 +51,7 @@ import type {
 import { HOME_CARDS, type HomeCard } from '../_shared/home-db.ts';
 import type { CostEntryRow, LossRow, ValuationRow, ValueOnRow } from '../_shared/costing-db.ts';
 import type { OrderToInvoiceRow, SupplierInvoiceRow } from '../_shared/supplier-invoices-db.ts';
+import type { InvoiceToPayRow, PaymentRequestRow } from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -859,6 +860,45 @@ export function makeDb(sql: Sql): Db {
     decideSupplierInvoice: (actor, i) => run(async () => {
       await sql`select erp.decide_supplier_invoice(
         ${i.decisionId}::uuid, ${i.supplierInvoiceId}::uuid, ${i.kind}::text, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0051. Organisation-wide, as 0050: no route takes a facility (ADR-0060 F4). Amounts are
+    // bigints, answered as numbers through withMinor; days go out as text; the seq as text.
+    paymentRequests: (actor, q) => run(async () => (await sql`
+      select payment_request_id, seq::text as seq, supplier_invoice_id, invoice_number, supplier_id, supplier_code,
+             supplier_name_en, supplier_name_ar, currency, amount_minor, pay_by::text as pay_by, state, requested_by,
+             requested_at, paid_on::text as paid_on
+        from erp.payment_requests(${actor}::uuid, ${q.state}::text, ${q.beforeSeq}::bigint, ${q.limit}::integer)`
+    ).map((r) => withMinor<PaymentRequestRow>('erp.payment_requests', r, ['amount_minor']))),
+    getPaymentRequest: (actor, paymentRequestId) => run(async () => {
+      const [row] = await sql`
+        select payment_request_id, supplier_invoice_id, invoice_number, invoice_total_minor,
+               invoice_due_date::text as invoice_due_date, supplier_id, supplier_code, supplier_name_en,
+               supplier_name_ar, currency, amount_minor, pay_by::text as pay_by, state, requested_by, requested_at,
+               as_of_decision_id, history
+          from erp.get_payment_request(${actor}::uuid, ${paymentRequestId}::uuid)`;
+      return withMinor<Record<string, unknown>>('erp.get_payment_request', row ?? {},
+        ['invoice_total_minor', 'amount_minor']);
+    }),
+    supplierInvoicesToPay: (actor) => run(async () => (await sql`
+      select supplier_invoice_id, number, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
+             invoice_date::text as invoice_date, due_date::text as due_date, currency, total_minor, requested_minor,
+             left_minor, state
+        from erp.supplier_invoices_to_pay(${actor}::uuid)`
+    ).map((r) => withMinor<InvoiceToPayRow>('erp.supplier_invoices_to_pay', r,
+      ['total_minor', 'requested_minor', 'left_minor']))),
+    raisePaymentRequest: (actor, i) => run(async () => {
+      await sql`select erp.raise_payment_request(
+        ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.supplierInvoiceId}::uuid, ${i.amountMinor}::bigint,
+        ${i.payBy}::date, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    decidePaymentRequest: (actor, i) => run(async () => {
+      await sql`select erp.decide_payment_request(
+        ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.kind}::text, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    markPaymentRequestPaid: (actor, i) => run(async () => {
+      await sql`select erp.mark_payment_request_paid(
+        ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.paidOn}::date, ${i.method}::text, ${i.reference}::text,
+        ${i.reason}::text, ${actor}::uuid, now())`;
     }),
   };
 }

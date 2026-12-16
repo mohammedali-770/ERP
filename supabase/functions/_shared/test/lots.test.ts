@@ -24,10 +24,15 @@ import type { CostingDb } from '../costing-db.ts';
 import { lots } from '../lots.ts';
 import { Refusal } from '../refusal.ts';
 import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
+import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
   supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
   recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
+const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
+  paymentRequests: true, getPaymentRequest: true, supplierInvoicesToPay: true, raisePaymentRequest: true,
+  decidePaymentRequest: true, markPaymentRequestPaid: true,
 });
 
 const TOKEN = 'ef'.repeat(32);
@@ -141,6 +146,7 @@ function fakeDb(person: string | null, override: Partial<LotsDb> = {}): Db & { c
     ...stockAlertsNotUsed,
     ...changeLogNotUsed,
     ...supplierInvoicesNotUsed,
+    ...paymentRequestsNotUsed,
     ...purchaseOrdersNotUsed,
     ...orderingSetupNotUsed,
     ...branchOrdersNotUsed,

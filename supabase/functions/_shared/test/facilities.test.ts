@@ -23,10 +23,15 @@ import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import type { HomeDb } from '../home-db.ts';
 import type { CostingDb } from '../costing-db.ts';
 import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
+import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
   supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
   recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
+const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
+  paymentRequests: true, getPaymentRequest: true, supplierInvoicesToPay: true, raisePaymentRequest: true,
+  decidePaymentRequest: true, markPaymentRequestPaid: true,
 });
 import type { TillSalesDb } from '../till-sales-db.ts';
 
@@ -150,6 +155,7 @@ function fakeDb(person: string | null, override: Partial<FacilitiesDb> = {}): Db
     ...preferencesNotUsed,
     ...changeLogNotUsed,
     ...supplierInvoicesNotUsed,
+    ...paymentRequestsNotUsed,
     ...cashPurchasesNotUsed,
     ...tillSalesNotUsed,
     ...homeNotUsed,

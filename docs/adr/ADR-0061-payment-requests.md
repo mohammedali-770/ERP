@@ -102,3 +102,36 @@ general manager read, and seeds one CFO (…0950, employee 1050) organisation-wi
   (asked of the seed and again after the probes), the log under
   `every-decision-log-is-append-only`, the three routes' overlapping retries, and the race of
   §3.
+
+## Addendum, 2026-12-16: step 2, the payment-requests edge function
+
+The nineteenth edge function, `payment-requests`, puts 0051's three write routes and three reads
+over HTTP, as `supplier-invoices` does 0050's:
+
+| Route | Calls |
+|---|---|
+| `GET /payment-requests?state=&before=&limit=` | `erp.payment_requests()` |
+| `GET /payment-requests/invoices` | `erp.supplier_invoices_to_pay()` |
+| `GET /payment-requests/{id}` | `erp.get_payment_request()` |
+| `POST /payment-requests` | `erp.raise_payment_request()` |
+| `POST /payment-requests/{id}/approve`, `/reject`, `/cancel` | `erp.decide_payment_request()` |
+| `POST /payment-requests/{id}/paid` | `erp.mark_payment_request_paid()` |
+
+- **The actor is the token's person** (ADR-0025); no body or query names one.
+- **The decision is the path.** Four paths, so no body names a kind or a state, and the request
+  decided is named only in the path. No path sends money: `/paid` records a payment made by
+  hand, and there is no route to a bank or a provider (F3).
+- **An amount is a whole JSON number of halalas, more than nothing** (F1). Text, a fraction, 0
+  or more than a safe integer is a 400 naming the field.
+- **What is stated is stated.** `pay_by` is a calendar day or `null` for the invoice's due day,
+  and `reference` is text of up to 64 characters or `null` where there is none. Either one
+  missing is a 400, never read as the other.
+- **Organisation-wide** (F4): a `facility_id` sent anywhere is never passed on.
+- **A retry** is 409 `already_recorded` on `payment_request_decision_pkey`. A request id raised
+  again under another decision is 409 `conflict` on `payment_request_raised_once`.
+
+Verified by the Node tests (`_shared/test/payment-requests.test.ts`) and the Deno test, end to
+end, against a local database. The Deno test raises part of a matched invoice and refuses more
+than is left. It shows that the accountant cannot approve, then the CFO approves and the
+accountant marks the request paid. It reads the list and history in halalas, then asks for the
+rest and cancels it.

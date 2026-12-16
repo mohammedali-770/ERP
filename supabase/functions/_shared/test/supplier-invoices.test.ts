@@ -24,6 +24,7 @@ import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import { supplierInvoices } from '../supplier-invoices.ts';
 import { Refusal } from '../refusal.ts';
 import type { SupplierInvoiceRow, SupplierInvoicesDb } from '../supplier-invoices-db.ts';
+import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 
 const TOKEN = 'ef'.repeat(32);
@@ -115,6 +116,11 @@ const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
 });
 
+const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
+  paymentRequests: true, getPaymentRequest: true, supplierInvoicesToPay: true, raisePaymentRequest: true,
+  decidePaymentRequest: true, markPaymentRequestPaid: true,
+});
+
 /** A supplier invoices database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<SupplierInvoicesDb> = {}): Db & { calls: Call[] } {
   const calls: Call[] = [];
@@ -155,6 +161,7 @@ function fakeDb(person: string | null, override: Partial<SupplierInvoicesDb> = {
     ...preferencesNotUsed,
     ...changeLogNotUsed,
     ...cashPurchasesNotUsed,
+    ...paymentRequestsNotUsed,
     supplierInvoices: record('supplierInvoices') as SupplierInvoicesDb['supplierInvoices'],
     getSupplierInvoice: record('getSupplierInvoice') as SupplierInvoicesDb['getSupplierInvoice'],
     purchaseOrdersToInvoice: record('purchaseOrdersToInvoice') as SupplierInvoicesDb['purchaseOrdersToInvoice'],
