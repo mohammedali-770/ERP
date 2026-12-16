@@ -72,7 +72,8 @@ Deno.test('as erp_edge, a branch cashier is shown their branch\'s orders, and no
     const atBranch = await home(call(signedIn.token, `?facility_id=${BRANCH_ONE}`), deps);
     equal(atBranch.status, 200, 'at BR-001');
     equal(((await atBranch.json()).cards as Row[]).map((c) => [c.card, c.total, c.value_minor]),
-      [['branch_orders_pending', 1, 42000], ['branch_orders_approved', 0, 0], ['branch_orders_dispatched', 0, 0]],
+      [['branch_orders_pending', 1, 42000], ['branch_orders_approved', 0, 0], ['branch_orders_dispatched', 0, 0],
+        ['branch_orders_placed_today', 0, 0]],
       'BR-001\'s own orders, the amount a whole number of halalas');
     for (const where of [`?facility_id=${WAREHOUSE}`, '']) {
       const elsewhere = await home(call(signedIn.token, where), deps);
@@ -116,7 +117,7 @@ Deno.test('the warehouse manager\'s home, as erp_edge, through the router and th
         equal(answer.http, 200, 'the home');
         equal((answer.body.cards as Row[]).map((c) => [c.card, c.total, c.value_minor]), [
           ['branch_orders_pending', 1, 42000], ['branch_orders_approved', 1, 38000], ['branch_orders_dispatched', 0, 0],
-          ['purchase_orders_pending', 1, 750000], ['purchase_orders_approved', 2, 726000], ['stock_low', 1, null],
+          ['branch_orders_placed_today', 0, 0], ['purchase_orders_pending', 1, 750000], ['purchase_orders_approved', 2, 726000], ['stock_low', 1, null],
           ['lots_due', 0, null], ['lots_expired', 0, null], ['branch_orders_received', 0, 0], ['items_unorderable', 3, null],
         ], 'counts as the lists hold them, amounts as halalas or null');
         const oldest = (answer.body.cards as Row[])[0]!.oldest_at as string;
@@ -126,7 +127,8 @@ Deno.test('the warehouse manager\'s home, as erp_edge, through the router and th
       await t.step('organisation-wide, no month: what is read there, and no receipts', async () => {
         const answer = await ask('');
         equal((answer.body.cards as Row[]).map((c) => c.card),
-          ['branch_orders_pending', 'branch_orders_approved', 'branch_orders_dispatched', 'items_unorderable'],
+          ['branch_orders_pending', 'branch_orders_approved', 'branch_orders_dispatched', 'branch_orders_placed_today',
+            'items_unorderable', 'items_unsupplied'],
           'nothing held at one facility, and the month left out');
       });
 

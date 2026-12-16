@@ -29,7 +29,7 @@
 --   branch_orders_pending      orders waiting for their supplier's approval   ordering.branch_orders
 --   branch_orders_approved     approved, not yet sent                         + inventory.items
 --   branch_orders_dispatched   sent, not yet received                         (read at a branch, its
---                                                                             supplier, or the organisation)
+--   branch_orders_placed_today placed on its supplier's today, any state      supplier, or the organisation)
 --   purchase_orders_pending    raised, waiting for approval                   procurement.purchase_orders
 --   purchase_orders_approved   approved, still receiving                      + suppliers + items
 --                                                                             (at a warehouse or factory)
@@ -46,6 +46,11 @@
 --                                                                             + inventory.transfer_prices
 --                                                                             + items (at a warehouse or
 --                                                                             factory, or the organisation)
+--   items_unsupplied           active items no warehouse or factory supplies  ordering.setup + items
+--                                                                             (organisation-wide only)
+--
+-- The last two were asked for by the owner on 2026-12-16 (ADR-0040 question 3): orders placed
+-- today across the branches, for the general manager, and items no branch can order from anyone.
 --
 -- THE MONTH IS THE CALLER'S. "This month" is a calendar month in Riyadh, and the database has
 -- no business choosing it from a UTC clock (ADR-0035's step 3 addendum): the console states its
@@ -115,6 +120,17 @@ begin
           on o.state = s.state and (v_at is null or v_at in (o.branch_id, o.supplier_id))
        group by s.n, s.state
        order by s.n;
+
+      -- Orders placed today, whatever has happened to them since, as the list shows them. Each
+      -- order's today is its supplier's calendar, where its number and its day are kept, so an
+      -- order placed at 00:30 in Riyadh counts on Riyadh's day, not UTC's.
+      return query
+      select 'branch_orders_placed_today'::text, count(o.branch_order_id)::integer, null::timestamptz,
+             coalesce(sum(erp.branch_order_total(o.lines_decision_id)), 0)::bigint, 'SAR'::text
+        from erp.branch_order o
+        join erp.facility sf on sf.facility_id = o.supplier_id
+       where (v_at is null or v_at in (o.branch_id, o.supplier_id))
+         and (o.placed_at at time zone sf.tz_name)::date = (now() at time zone sf.tz_name)::date;
     end if;
   end if;
 
@@ -248,6 +264,29 @@ begin
            select 1 from erp.item_unit u
             where u.item_id = i.item_id and u.status = 'active'
               and (erp.transfer_price_in_force(u.item_unit_id, now())).price_minor is not null);
+    end if;
+  end if;
+
+  -- An active item no warehouse or factory supplies: no branch can order it from anyone. Where
+  -- an item comes from is set for the organisation (ADR-0033), so this card is read there only,
+  -- as erp.replenishment_sources() lists such an item with no facility.
+  if v_at is null then
+    begin
+      perform erp.assert_permitted(p_actor_id, 'ordering.setup', 'read', null);
+      perform erp.assert_permitted(p_actor_id, 'inventory.items', 'read', null);
+      v_may := true;
+    exception when restrict_violation then
+      v_may := false;
+    end;
+    if v_may then
+      return query
+      select 'items_unsupplied'::text, count(*)::integer, null::timestamptz, null::bigint, null::text
+        from erp.item i
+       where i.status = 'active'
+         -- A cleared source is kept as a row with no facility (ADR-0033).
+         and not exists (
+           select 1 from erp.replenishment_source r
+            where r.item_id = i.item_id and r.facility_id is not null);
     end if;
   end if;
 end;
