@@ -246,7 +246,7 @@ open it. So, before module 10:
 | | Steps | Done |
 |---|---|---|
 | Phases 1–3 — foundations | 3 | 3 |
-| Phase 3 residuals — the API layer and sign-in; the console's layout, Arabic/RTL, print and offline support | 2 | 1 — the API layer and sign-in, 2026-10-03. The console's layout and Arabic/RTL came with module 1's screens on 2026-10-04; print and offline support remain |
+| Phase 3 residuals — the API layer and sign-in; the console's layout, Arabic/RTL, print and offline support | 2 | 1 — the API layer and sign-in, 2026-10-03. The console's layout and Arabic/RTL came with module 1's screens on 2026-10-04; print came on 2026-12-16 (a purchase order, its goods received notes, a branch order and its delivery note, in either language, from `apps/console/src/print.ts`); offline support remains |
 | Phase 4 — modules | 22 | 0 — module 1 has 4 of its 6 sub-steps, module 2 has 4 (its database layer, tests, data layer and screens), module 3 has 4 (its database layer, tests, data layer and screens), module 4 has 4 (its database layer, tests, data layer and screens), module 5 has 4 (its database layer, tests, data layer and screens), module 6 has 4 (its database layer, tests, data layer and screens), module 7 has 4 (its database layer, tests, data layer and screens), module 8 has 4 (its database layer, tests, data layer and screens), module 9 has 4 (its database layer, tests, data layer and screens) |
 | Phase 5 — decommission | 1 | 0 |
 | **Total** | **28** | **4 — about 14%** |
