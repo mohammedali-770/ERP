@@ -1,5 +1,5 @@
 /**
- * The home function: 0032's cards over HTTP (module 19, step 2).
+ * The home function: 0037's cards over HTTP (module 19, step 2).
  *
  *   GET  /home   erp.home_cards()
  *
@@ -8,7 +8,7 @@
  *   THE ACTOR is the person the caller's token resolves to, through withSession, passed
  *   as its own argument (ADR-0025). No field of the query is read as an actor.
  *
- *   SHAPE ONLY is checked here (./fields.ts). Which cards a person is shown is 0032's
+ *   SHAPE ONLY is checked here (./fields.ts). Which cards a person is shown is 0037's
  *   (ADR-0040 H1); a facility that does not exist comes back as 404, and a month that is
  *   not a first day as 422 home_month, through ./refusal.ts.
  *
