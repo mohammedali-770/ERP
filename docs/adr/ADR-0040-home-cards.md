@@ -185,7 +185,7 @@ amounts, and the refusals come back by name.
 The console's `#` route, where every signed-in person lands, is now the home
 (`apps/console/src/screens/Home.tsx`, logic in `src/home.ts`), in place of a welcome line.
 
-- **It shows what 0032 answers, and decides nothing about who sees what.** Each card is
+- **It shows what 0037 answers, and decides nothing about who sees what.** Each card is
   worded, links to the list it counts, and shows its count, its value in riyals from
   halalas where there is one, and the oldest waiting in Riyadh's time. A card counting work
   is marked when something is waiting; the month's receipts and today's batches are not
@@ -213,4 +213,4 @@ The console's `#` route, where every signed-in person lands, is now the home
 
 Verified by `apps/console/test/home.test.ts` (8 cases), and by eye in both languages
 against a local stack: the seed's warehouse manager at WH-001 is shown the ten cards
-0032 answers there, with the amounts the lists hold.
+0037 answers there, with the amounts the lists hold.

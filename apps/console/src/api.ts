@@ -1512,7 +1512,7 @@ export interface BranchOrderSummaryRow {
   readonly currency: string;
 }
 
-/** 0032's cards (ADR-0040), in its order. */
+/** 0037's cards (ADR-0040), in its order. */
 export type HomeCardKey =
   | 'branch_orders_pending' | 'branch_orders_approved' | 'branch_orders_dispatched' | 'branch_orders_placed_today'
   | 'purchase_orders_pending' | 'purchase_orders_approved' | 'stock_low' | 'lots_due' | 'lots_expired'

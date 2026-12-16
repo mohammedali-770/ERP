@@ -29,12 +29,12 @@ const api = (f: ReturnType<typeof fake>) => createApi({ base: 'https://edge.test
 const card = (key: HomeCard['card'], total: number, value: number | null = null): HomeCard =>
   ({ card: key, total, oldest_at: null, value_minor: value, currency: value === null ? null : 'SAR' });
 
-test('the console knows the cards the edge knows, in the same order, which the edge reads from 0032', () => {
+test('the console knows the cards the edge knows, in the same order, which the edge reads from 0037', () => {
   assert.deepEqual([...HOME_CARD_KEYS], [...EDGE_CARDS]);
   assert.deepEqual(Object.keys(CARD_VIEWS).sort(), [...HOME_CARD_KEYS].sort(), 'every card is worded and linked');
 });
 
-test('CONTROL: the cards the edge knows are 0032\'s, in its order, read from the migration', () => {
+test('CONTROL: the cards the edge knows are 0037\'s, in its order, read from the migration', () => {
   const body = MIGRATION.slice(MIGRATION.indexOf('create or replace function erp.home_cards'));
   const answered = [...body.matchAll(/'((?:branch_orders|purchase_orders|lots)_)' \|\| s\.state|\((\d), '([a-z]+)'\)|select '([a-z_]+)'::text/g)];
   const cards: string[] = [];
@@ -92,7 +92,7 @@ test('the menu leads back to the home from every page', () => {
     'the first entry of the menu is Home, marked while it is shown');
 });
 
-test('cards keep 0032\'s order, and one the console does not know is dropped, never drawn blank', () => {
+test('cards keep 0037\'s order, and one the console does not know is dropped, never drawn blank', () => {
   const unknown = { card: 'payroll_due', total: 9, oldest_at: null, value_minor: null, currency: null } as unknown as HomeCard;
   assert.deepEqual(cardsInOrder([card('items_unorderable', 1), unknown, card('branch_orders_pending', 0)]).map((c) => c.card),
     ['branch_orders_pending', 'items_unorderable']);
