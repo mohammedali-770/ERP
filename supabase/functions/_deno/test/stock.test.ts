@@ -270,10 +270,11 @@ Deno.test('every stock route, as erp_edge, through the router and the driver, ro
 
       await t.step('a branch, a facility left out, another brand\'s pack and a quantity sent as a number are refused', async () => {
         const branch = await send('POST', '/adjustments', {
-          decision_id: id(), facility_id: BRANCH_ONE, kind: 'waste', lines: [{ item_unit_id: KG, quantity: '1' }], reason,
+          decision_id: id(), facility_id: '01936f00-0000-7000-8000-000000000402', kind: 'waste',
+          lines: [{ item_unit_id: KG, quantity: '1' }], reason,
         }, admin.token);
-        equal([branch.http, branch.body.status, branch.body.constraint], [422, 'refused', 'stock_branch_business_day_undecided'],
-          'a branch holds no stock yet (Q-06)');
+        equal([branch.http, branch.body.status, branch.body.constraint], [422, 'refused', 'branch_closing_time_unset'],
+          'a branch with no closing time holds no stock yet (Q-06, ADR-0080)');
         const unnamed = await send('GET', '', undefined, admin.token);
         equal([unnamed.http, unnamed.body.constraint], [422, 'stock_facility_required'], 'a read names its facility');
         const other = await send('POST', '/adjustments', {

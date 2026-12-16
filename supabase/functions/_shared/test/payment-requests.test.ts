@@ -27,6 +27,8 @@ import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import type { PaymentRequestRow, PaymentRequestsDb } from '../payment-requests-db.ts';
 import type { RolesDb } from '../roles-db.ts';
 import { notUsed } from './not-used.ts';
+import type { BranchStockDb } from '../branch-stock-db.ts';
+const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', { branchClosings: true, setBranchClosing: true });
 
 const TOKEN = 'ef'.repeat(32);
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
@@ -168,6 +170,7 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     ...homeNotUsed,
     ...preferencesNotUsed,
     ...changeLogNotUsed,
+    ...branchStockNotUsed,
     ...rolesNotUsed,
     ...cashPurchasesNotUsed,
     ...supplierInvoicesNotUsed,

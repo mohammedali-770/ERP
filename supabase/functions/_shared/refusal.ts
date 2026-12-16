@@ -80,7 +80,7 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         supplier_invoice_decision_pkey,
  *                         payment_request_decision_pkey,
  *                         payment_change_decision_pkey,
- *                         delivery_photo_pkey — RAISED by that log's
+ *                         delivery_photo_pkey, branch_closing_decision_pkey — RAISED by that log's
  *                         assert_*_decision_is_new(), or re-raised whole by its import:
  *                         a retry of a write that already succeeded. The console reads the
  *                         record's history to confirm. The same constraint raised natively
@@ -93,7 +93,7 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         (item_stale, supplier_stale, supplier_item_stale, facility_stale,
  *                         stock_minimum_stale, purchase_limit_stale, replenishment_source_stale,
  *                         order_cutoff_stale, par_level_stale, branch_order_stale, lot_rule_stale,
- *                         stock_cost_stale).
+ *                         stock_cost_stale, branch_closing_stale).
  *   403 forbidden         23001 with no constraint: erp.assert_permitted() refused — the
  *                         capability is hidden or closed, or the person may not act here.
  *                         Every other 23001 a route reachable here raises names a
@@ -145,13 +145,15 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'payment_change_decision_pkey',
   // 0045: a photo is its own record, named by its id, so a retry collides on its key (ADR-0054).
   'delivery_photo_pkey',
+  // 0070: a branch's closing time (ADR-0080).
+  'branch_closing_decision_pkey',
 ]);
 
 /** The stamps an edit form sends back, whose 23001 means someone changed the record since. */
 const STALE: ReadonlySet<string> = new Set([
   'item_stale', 'supplier_stale', 'supplier_item_stale', 'facility_stale', 'stock_minimum_stale', 'purchase_limit_stale',
   'replenishment_source_stale', 'order_cutoff_stale', 'par_level_stale', 'branch_order_stale', 'lot_rule_stale',
-  'stock_cost_stale',
+  'stock_cost_stale', 'branch_closing_stale',
 ]);
 
 export function refusalReply(r: Refusal): Reply {

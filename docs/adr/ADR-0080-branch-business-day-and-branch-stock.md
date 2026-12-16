@@ -114,3 +114,19 @@ facility's, at no basis where none applies, so the valuation's own checks hold.
   branch's decisions by its closing time and refuses other kinds there; a retry overlapping its
   original on `set_branch_closing` and on a branch adjustment; and a branch movement made while
   its first closing time is set, which waits and is dated by it (refused without the lock).
+
+## Addendum — 2026-12-16: the data layer (step 1)
+
+0070's closing time route and read are served by a new edge function, `branch-stock`:
+
+- `GET /branch-stock/closings` → `erp.branch_closings()`, at the query's `facility_id` (a branch
+  reads only itself) or organisation-wide.
+- `POST /branch-stock/closings/{facility_id}` → `erp.set_branch_closing()`. The branch is the
+  path; `closing` is `'HH:MM'` text in shape only, so `'24:00'` reaches 0070 and is refused by
+  name; `expected_decision_id` is stated, `null` for a branch that never had one, and absent or
+  empty is a 400. A retry answers 409 `already_recorded` on `branch_closing_decision_pkey`, a
+  stale stamp 409 `stale`.
+
+A branch's counts, adjustments, write-offs and reversals need no new route: the stock function
+already names its facility, and 0070 answers at a branch as at a warehouse. The Deno stock test
+now expects `branch_closing_time_unset` at BR-002, which has no closing time.

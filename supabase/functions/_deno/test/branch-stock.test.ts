@@ -1,0 +1,171 @@
+/**
+ * The branch-stock function end to end: the real router, the real driver, 0070's closing time
+ * route and read, and a branch's stock through the stock function once it has a closing time.
+ *
+ *   eval "$(supabase status -o env)"
+ *   ERP_TEST_ADMIN_URL="$DB_URL" deno test --config supabase/functions/deno.json --frozen \
+ *     --allow-net --allow-env --allow-read supabase/functions/_deno/test/
+ *
+ * As change-log.test.ts, two parts, against the synthetic seed (0076):
+ *
+ *   1. AS ERP_EDGE, over its own login: a signed-in BR-001 cashier reads their own branch's
+ *      closing time and the day it is in, and may not set one.
+ *
+ *   2. AS ERP_EDGE, in one transaction on its own login that is ROLLED BACK: the administrator
+ *      gives BR-002 its first closing time, is answered a retry as one, a stale stamp as stale and
+ *      '24:00' by 0070's own refusal, then takes stock in at BR-002 through the stock function.
+ *      The rollback is checked afterwards.
+ *
+ * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
+ */
+import postgres from 'postgres';
+import { connect, makeDb } from '../db.ts';
+import { branchStock } from '../../_shared/branch-stock.ts';
+import { stock } from '../../_shared/stock.ts';
+
+const ADMIN = '01936f00-0000-7000-8000-000000000900';
+const BRANCH_ONE = '01936f00-0000-7000-8000-000000000401';
+const BRANCH_TWO = '01936f00-0000-7000-8000-000000000402';
+/** BR-001's closing time, as 0076 seeds it. */
+const SEEDED = '01936f00-0000-7000-8000-0000000e7900';
+/** RM-RICE by the kilogram (0040). */
+const KG = '01936f00-0000-7000-8000-000000004225';
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function equal(actual: unknown, expected: unknown, message: string): void {
+  assert(JSON.stringify(actual) === JSON.stringify(expected),
+    `${message}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+
+const adminUrl = Deno.env.get('ERP_TEST_ADMIN_URL');
+if (adminUrl === undefined) throw new Error('ERP_TEST_ADMIN_URL is not set: point it at a local stack');
+if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(adminUrl).hostname)) {
+  throw new Error('refusing a database that is not on this machine');
+}
+
+const call = (fn: string, token: string, method: string, path: string, body?: unknown) =>
+  new Request(`http://edge.test/functions/v1/${fn}${path}`, {
+    method,
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+/** erp_edge's connection string, with a password set for the run and cleared after it. */
+async function asErpEdge<T>(run: (url: string) => Promise<T>): Promise<T> {
+  const owner = postgres(adminUrl!, { max: 1, onnotice: () => {} });
+  const password = crypto.randomUUID();
+  await owner.unsafe(`alter role erp_edge password '${password}'`);
+  const edgeUrl = new URL(adminUrl!);
+  edgeUrl.username = 'erp_edge';
+  edgeUrl.password = password;
+  try {
+    return await run(edgeUrl.toString());
+  } finally {
+    await owner.unsafe('alter role erp_edge password null');
+    await owner.end();
+  }
+}
+
+// deno-lint-ignore no-explicit-any
+type Row = Record<string, any>;
+
+Deno.test('as erp_edge, a branch cashier reads their branch\'s closing time and sets none', () => asErpEdge(async (url) => {
+  const db = connect(url);
+  try {
+    const signedIn = await db.signIn('1001', '100001');
+    assert(signedIn.status === 'ok', 'the seeded cashier signs in');
+    const deps = { db, allowedOrigins: new Set<string>() };
+    const read = await branchStock(call('branch-stock', signedIn.token, 'GET', `/closings?facility_id=${BRANCH_ONE}`), deps);
+    const body = await read.json() as Row;
+    equal(read.status, 200, 'read');
+    equal((body.closings as Row[]).map((c) => [c.code, c.closing, c.as_of_decision_id]), [['BR-001', '02:00', SEEDED]],
+      'their own branch, and only it');
+    assert(/^\d{4}-\d{2}-\d{2}$/.test((body.closings as Row[])[0]!.business_day), 'the day it is in, as calendar text');
+    const set = await branchStock(call('branch-stock', signedIn.token, 'POST', `/closings/${BRANCH_TWO}`, {
+      decision_id: crypto.randomUUID(), closing: '23:00', expected_decision_id: null, reason: 'Integration test.',
+    }), deps);
+    equal([set.status, (await set.json()).status], [403, 'forbidden'], 'a cashier sets no closing time');
+  } finally {
+    await db.end();
+  }
+}));
+
+class Rollback extends Error {}
+
+Deno.test('closing times and branch stock, as erp_edge, through the routers and the driver, rolled back', (t) => asErpEdge(async (url) => {
+  const edge = postgres(url, { max: 1, prepare: false, onnotice: () => {} });
+  const note = `Integration test ${crypto.randomUUID().slice(0, 8)}.`;
+  const id = () => crypto.randomUUID();
+  try {
+    await edge.begin(async (tx) => {
+      await tx`select erp.set_pin(${id()}::uuid, ${ADMIN}::uuid, '100900', 'Integration test.', ${ADMIN}::uuid, now())`;
+      const db = makeDb(tx);
+      const deps = { db, allowedOrigins: new Set<string>() };
+      const admin = await db.signIn('1000', '100900');
+      assert(admin.status === 'ok', 'the administrator signs in');
+      const through = async (fn: typeof stock, name: string, method: string, path: string, body?: unknown) => {
+        try {
+          return await tx.savepoint(async (sp) => {
+            const response = await fn(call(name, admin.token, method, path, body), { ...deps, db: makeDb(sp) });
+            const answer = { http: response.status, body: await response.json() as Row };
+            if (answer.http >= 400) throw Object.assign(new Error('refused'), { answer });
+            return answer;
+          });
+        } catch (error) {
+          const answer = (error as { answer?: { http: number; body: Row } }).answer;
+          if (answer !== undefined) return answer;
+          throw error;
+        }
+      };
+      const first = id();
+      const set = (decision: string, closing: string, expected: string | null) =>
+        through(branchStock, 'branch-stock', 'POST', `/closings/${BRANCH_TWO}`,
+          { decision_id: decision, closing, expected_decision_id: expected, reason: note });
+
+      await t.step('BR-002 is given its first closing time, and a retry is answered as one', async () => {
+        equal((await set(first, '23:00', null)).http, 200, 'set');
+        const again = await set(first, '23:00', null);
+        equal([again.http, again.body.status], [409, 'already_recorded'], 'the retry');
+        const list = await through(branchStock, 'branch-stock', 'GET', '/closings');
+        const two = (list.body.closings as Row[]).find((c) => c.facility_id === BRANCH_TWO);
+        equal([two?.closing, two?.as_of_decision_id], ['23:00', first], 'the list holds it');
+      });
+
+      await t.step('a stale stamp is stale, and 24:00 is 0070\'s refusal', async () => {
+        const stale = await set(id(), '22:00', SEEDED);
+        equal([stale.http, stale.body.status, stale.body.constraint], [409, 'stale', 'branch_closing_stale'], 'stale');
+        const late = await set(id(), '24:00', first);
+        equal([late.http, late.body.constraint], [422, 'branch_closing_is_valid'], '24:00');
+      });
+
+      await t.step('stock is then taken in at BR-002 through the stock function', async () => {
+        const decision = id();
+        const taken = await through(stock, 'stock', 'POST', '/adjustments', {
+          decision_id: decision, facility_id: BRANCH_TWO, kind: 'adjustment',
+          lines: [{ item_unit_id: KG, quantity: '2', direction: 'in' }], reason: note,
+        });
+        equal(taken.http, 200, 'taken in');
+        const read = await through(stock, 'stock', 'GET', `/decisions/${decision}?facility_id=${BRANCH_TWO}`);
+        const list = await through(branchStock, 'branch-stock', 'GET', `/closings?facility_id=${BRANCH_TWO}`);
+        equal(read.body.decision.business_date, (list.body.closings as Row[])[0]!.business_day,
+          'dated the business day BR-002 is in, by its closing time');
+      });
+
+      throw new Rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof Rollback)) throw error;
+  } finally {
+    await edge.end();
+  }
+  const owner = postgres(adminUrl!, { max: 1, onnotice: () => {} });
+  try {
+    const [left] = await owner`select count(*)::int as n from erp.branch_closing_decision where reason = ${note}`;
+    equal(left?.['n'], 0, 'after the rollback');
+  } finally {
+    await owner.end();
+  }
+}));

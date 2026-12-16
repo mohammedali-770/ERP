@@ -28,6 +28,8 @@ import type { RolesDb, RolesAnswer } from '../roles-db.ts';
 import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import { notUsed } from './not-used.ts';
+import type { BranchStockDb } from '../branch-stock-db.ts';
+const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', { branchClosings: true, setBranchClosing: true });
 
 const TOKEN = 'ab'.repeat(32);
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
@@ -139,6 +141,7 @@ function fakeDb(person: string | null, override: Partial<RolesDb> = {}): Db & { 
     viewer: async () => { throw new Error('not used'); },
     ...itemsNotUsed,
     ...changeLogNotUsed,
+    ...branchStockNotUsed,
     ...supplierInvoicesNotUsed,
     ...paymentRequestsNotUsed,
     ...preferencesNotUsed,

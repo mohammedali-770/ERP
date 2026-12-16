@@ -1,0 +1,277 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Db, SessionAnswer } from '../db.ts';
+import type { Deps } from '../http.ts';
+import type { ItemsDb } from '../items-db.ts';
+import type { SuppliersDb } from '../suppliers-db.ts';
+import type { TransferPricesDb } from '../transfer-prices-db.ts';
+import type { FacilitiesDb } from '../facilities-db.ts';
+import type { StockDb } from '../stock-db.ts';
+import type { NotificationsDb } from '../notifications-db.ts';
+import type { StockAlertsDb } from '../stock-alerts-db.ts';
+import type { ChangeLogDb } from '../change-log-db.ts';
+import type { PurchaseOrdersDb } from '../purchase-orders-db.ts';
+import type { OrderingSetupDb } from '../ordering-setup-db.ts';
+import type { BranchOrdersDb } from '../branch-orders-db.ts';
+import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
+import type { ProductionDb } from '../production-db.ts';
+import type { LotsDb } from '../lots-db.ts';
+import type { CashPurchasesDb } from '../cash-purchases-db.ts';
+import { branchStock } from '../branch-stock.ts';
+import { Refusal } from '../refusal.ts';
+import type { TillSalesDb } from '../till-sales-db.ts';
+import type { HomeDb } from '../home-db.ts';
+import type { CostingDb } from '../costing-db.ts';
+import type { PreferencesDb } from '../preferences-db.ts';
+import type { RolesDb } from '../roles-db.ts';
+import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
+import type { PaymentRequestsDb } from '../payment-requests-db.ts';
+import { notUsed } from './not-used.ts';
+import type { BranchClosing, BranchStockDb } from '../branch-stock-db.ts';
+const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
+const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
+  supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
+  recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
+const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
+  paymentRequests: true, getPaymentRequest: true, supplierInvoicesToPay: true, raisePaymentRequest: true,
+  decidePaymentRequest: true, markPaymentRequestPaid: true, paymentChanges: true, getPaymentChange: true,
+  requestPaymentChange: true, decidePaymentChange: true,
+});
+
+const TOKEN = 'ef'.repeat(32);
+const ADMIN = '01936f00-0000-7000-8000-000000000900';
+const MANAGER = '01936f00-0000-7000-8000-000000000904';
+const BRANCH = '01936f00-0000-7000-8000-000000000401';
+const WORKER = '01936f00-0000-7000-8000-000000000901';
+type Call = { method: string; actor: string; args: unknown[] };
+
+const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
+  importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
+  tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
+});
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true, managementFigures: true });
+const costingNotUsed = notUsed<CostingDb>('costing', {
+  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
+});
+const preferencesNotUsed = notUsed<PreferencesDb>('preferences', { myPreferences: true, saveMyPreference: true });
+const rolesNotUsed = notUsed<RolesDb>('roles', {
+  listRoles: true, roleHistory: true, createRole: true, renameRole: true, changeRolePermissions: true,
+  retireRole: true, listPeople: true, grantRole: true, revokeRole: true,
+});
+const itemsNotUsed = notUsed<ItemsDb>('items', {
+  listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,
+  changeItemStatus: true, addItemUnit: true, retireItemUnit: true, importItems: true,
+});
+const suppliersNotUsed = notUsed<SuppliersDb>('suppliers', {
+  listSuppliers: true, getSupplier: true, supplierHistory: true, itemSuppliers: true, createSupplier: true,
+  amendSupplier: true, changeSupplierStatus: true, setSupplierContact: true, addSupplierItem: true,
+  amendSupplierItem: true, retireSupplierItem: true, importSuppliers: true,
+});
+const transferPricesNotUsed = notUsed<TransferPricesDb>('transfer prices', {
+  listTransferPrices: true, itemTransferPrices: true, transferPriceHistory: true, setTransferPrice: true,
+  withdrawTransferPrice: true,
+});
+const facilitiesNotUsed = notUsed<FacilitiesDb>('facilities', {
+  listFacilities: true, getFacility: true, facilityHistory: true, createFacility: true, amendFacility: true,
+  setFacilityArea: true, changeFacilityStatus: true,
+});
+const stockNotUsed = notUsed<StockDb>('stock', {
+  stockOnHand: true, stockHistory: true, getStockDecision: true, recordStockAdjustment: true, recordStockCount: true,
+  reverseStockDecision: true, importOpeningStock: true, openingStockImports: true,
+});
+const notificationsNotUsed = notUsed<NotificationsDb>('notifications', {
+  listNotifications: true, countUnreadNotifications: true, markNotificationsRead: true,
+});
+const purchaseOrdersNotUsed = notUsed<PurchaseOrdersDb>('purchase orders', {
+  purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, purchaseSuggestions: true, raisePurchaseOrder: true,
+  decidePurchaseOrder: true, receivePurchaseOrder: true, reversePurchaseReceipt: true,
+  supplierReturnable: true, supplierReturns: true, returnToSupplier: true, setPurchaseLimit: true,
+  clearPurchaseLimit: true,
+});
+const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
+  replenishmentSources: true, replenishmentSourceHistory: true, orderCutoffs: true, orderCutoffHistory: true,
+  parLevels: true, parLevelHistory: true, setReplenishmentSource: true, clearReplenishmentSource: true,
+  setOrderCutoff: true, clearOrderCutoff: true, setParLevel: true, clearParLevel: true,
+});
+const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
+  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, branchOrderQuickFill: true, placeBranchOrder: true, changeBranchOrder: true,
+  approveBranchOrder: true, rejectBranchOrder: true, cancelBranchOrder: true, dispatchBranchOrder: true,
+  receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true, addDeliveryPhoto: true, deliveryPhotos: true, deliveryPhotoContent: true,
+});
+const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
+  branchOrderItemSummary: true, branchOrderBranchTotals: true,
+});
+const productionNotUsed = notUsed<ProductionDb>('production', {
+  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,
+  setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
+});
+const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
+  stockMinimums: true, stockMinimumHistory: true, setStockMinimum: true, clearStockMinimum: true,
+});
+const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
+  cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
+});
+const lotsNotUsed = notUsed<LotsDb>('lots', {
+  stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
+});
+
+const D1 = '01936f00-0000-7000-8000-0000000f7001';
+const STAMP = '01936f00-0000-7000-8000-0000000e7900';
+
+const ROW: BranchClosing = {
+  facility_id: BRANCH, code: 'BR-001', name_en: 'Test Branch One', name_ar: 'الفرع التجريبي الأول', status: 'open',
+  tz_name: 'Asia/Riyadh', closing: '02:00', as_of_decision_id: STAMP, effective_at: '2026-10-01T00:00:00.000Z',
+  business_day: '2026-12-16',
+};
+
+/** A branch-stock database that records every call, signed in as `person`. */
+function fakeDb(person: string | null, fail: Error | null = null): Db & { calls: Call[] } {
+  const calls: Call[] = [];
+  const session: SessionAnswer = person === null
+    ? { status: 'invalid' }
+    : { status: 'ok', person_id: person, expires_at: '2026-12-16T20:00:00+00:00' };
+  const bs: BranchStockDb = {
+    branchClosings: async (actor, facilityId) => { calls.push({ method: 'branchClosings', actor, args: [facilityId] }); return [ROW]; },
+    setBranchClosing: async (actor, input) => {
+      calls.push({ method: 'setBranchClosing', actor, args: [input] });
+      if (fail !== null) throw fail;
+    },
+  };
+  return {
+    calls,
+    signIn: async () => { throw new Error('not used'); },
+    signOut: async () => { throw new Error('not used'); },
+    resolveSession: async () => session,
+    viewer: async () => { throw new Error('not used'); },
+    ...itemsNotUsed,
+    ...preferencesNotUsed,
+    ...rolesNotUsed,
+    ...supplierInvoicesNotUsed,
+    ...paymentRequestsNotUsed,
+    ...changeLogNotUsed,
+    ...costingNotUsed,
+    ...homeNotUsed,
+    ...tillSalesNotUsed,
+    ...suppliersNotUsed,
+    ...transferPricesNotUsed,
+    ...facilitiesNotUsed,
+    ...stockNotUsed,
+    ...notificationsNotUsed,
+    ...stockAlertsNotUsed,
+    ...purchaseOrdersNotUsed,
+    ...orderingSetupNotUsed,
+    ...branchOrdersNotUsed,
+    ...branchOrderReportsNotUsed,
+    ...productionNotUsed,
+    ...lotsNotUsed,
+    ...cashPurchasesNotUsed,
+    ...bs,
+  };
+}
+
+const deps = (db: Db): Deps => ({ db, allowedOrigins: new Set() });
+// deno-lint-ignore no-explicit-any
+const json = async (r: Response): Promise<Record<string, any>> => (await r.json()) as Record<string, any>;
+const base = 'https://edge.example.test/functions/v1/branch-stock';
+const auth = { authorization: `Bearer ${TOKEN}` };
+const get = (path: string, query = '', headers: Record<string, string> = auth) =>
+  new Request(`${base}${path}${query === '' ? '' : `?${query}`}`, { method: 'GET', headers });
+const post = (path: string, body: unknown, headers: Record<string, string> = auth) =>
+  new Request(`${base}${path}`, {
+    method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+const SET = { decision_id: D1, closing: '23:00', expected_decision_id: STAMP, reason: 'Closes earlier in winter.' };
+
+// --- the actor ---------------------------------------------------------------
+
+test('CONTROL: a closing time is set as the signed-in person, whatever the request names', async () => {
+  const db = fakeDb(ADMIN);
+  const response = await branchStock(post(`/closings/${BRANCH}`, { ...SET, actor_id: WORKER, person_id: WORKER },
+    { ...auth, 'x-actor-id': WORKER }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1 });
+  assert.equal(db.calls.length, 1);
+  assert.equal(db.calls[0]!.actor, ADMIN);
+  assert.doesNotMatch(JSON.stringify(db.calls[0]!.args), new RegExp(WORKER));
+});
+
+test('without a session nothing reaches the database', async () => {
+  const db = fakeDb(null);
+  assert.equal((await branchStock(get('/closings', '', {}), deps(db))).status, 401);
+  assert.equal((await branchStock(post(`/closings/${BRANCH}`, SET, {}), deps(db))).status, 401);
+  assert.deepEqual(db.calls, []);
+});
+
+// --- the read --------------------------------------------------------------------
+
+test('the list is read at the facility asked, or organisation-wide', async () => {
+  const db = fakeDb(WORKER);
+  const response = await branchStock(get('/closings', `facility_id=${BRANCH}`), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', closings: [ROW] });
+  await branchStock(get('/closings'), deps(db));
+  assert.deepEqual(db.calls.map((c) => c.args[0]), [BRANCH, null]);
+});
+
+test('an unknown path is 404, and nothing is asked', async () => {
+  const db = fakeDb(ADMIN);
+  assert.equal((await branchStock(get(''), deps(db))).status, 404);
+  assert.equal((await branchStock(get(`/closings/${BRANCH}`), deps(db))).status, 404);
+  assert.equal((await branchStock(post('/closings', SET), deps(db))).status, 404);
+  assert.equal((await branchStock(post(`/closings/${BRANCH}/clear`, SET), deps(db))).status, 404);
+  assert.deepEqual(db.calls, []);
+});
+
+// --- the write ---------------------------------------------------------------------
+
+test('the branch is the path, whatever the body says', async () => {
+  const db = fakeDb(ADMIN);
+  await branchStock(post(`/closings/${BRANCH}`, { ...SET, facility_id: STAMP }), deps(db));
+  assert.deepEqual(db.calls[0]!.args[0], {
+    decisionId: D1, facilityId: BRANCH, closing: '23:00', expectedDecisionId: STAMP, reason: 'Closes earlier in winter.',
+  });
+});
+
+test('a closing time is HH:MM text: a number, a moment or one digit is a 400; 24:00 reaches the database', async () => {
+  for (const closing of [2300, '23:00:00', '2:00', '', null, '2026-12-16T23:00:00+03:00']) {
+    const db = fakeDb(ADMIN);
+    const response = await branchStock(post(`/closings/${BRANCH}`, { ...SET, closing }), deps(db));
+    assert.equal(response.status, 400, String(closing));
+    assert.equal((await json(response))['field'], 'closing');
+    assert.deepEqual(db.calls, []);
+  }
+  const db = fakeDb(ADMIN);
+  assert.equal((await branchStock(post(`/closings/${BRANCH}`, { ...SET, closing: '24:00' }), deps(db))).status, 200);
+  assert.equal(db.calls.length, 1);
+});
+
+test('the stamp is stated: null says "none", and absent or empty is a 400, never read as none', async () => {
+  const db = fakeDb(ADMIN);
+  await branchStock(post(`/closings/${BRANCH}`, { ...SET, expected_decision_id: null }), deps(db));
+  assert.equal((db.calls[0]!.args[0] as { expectedDecisionId: unknown }).expectedDecisionId, null);
+  for (const body of [{ ...SET, expected_decision_id: '' }, { decision_id: D1, closing: '23:00', reason: 'r' }]) {
+    const d = fakeDb(ADMIN);
+    const response = await branchStock(post(`/closings/${BRANCH}`, body), deps(d));
+    assert.equal(response.status, 400);
+    assert.equal((await json(response))['field'], 'expected_decision_id');
+    assert.deepEqual(d.calls, []);
+  }
+});
+
+test('a database refusal is an answer, in the route\'s own words', async () => {
+  const db = fakeDb(ADMIN, new Refusal('23001', 'the closing time at BR-001 has changed since it was read', 'branch_closing_stale',
+    null, 'Reload it and apply the change again.'));
+  const response = await branchStock(post(`/closings/${BRANCH}`, SET), deps(db));
+  const body = await json(response);
+  assert.equal(response.status, 409);
+  assert.equal(body['constraint'], 'branch_closing_stale');
+  assert.equal(body['message'], 'the closing time at BR-001 has changed since it was read');
+});
+
+test('a retry is answered as one: already recorded, 409', async () => {
+  const db = fakeDb(ADMIN, new Refusal('23505', 'decision is already recorded', 'branch_closing_decision_pkey', null, null));
+  const response = await branchStock(post(`/closings/${BRANCH}`, SET), deps(db));
+  assert.equal(response.status, 409);
+  assert.equal((await json(response))['status'], 'already_recorded');
+});
