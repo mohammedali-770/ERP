@@ -213,7 +213,6 @@ The console's `#` route, where every signed-in person lands, is now the home
 
 Verified by `apps/console/test/home.test.ts` (8 cases), and by eye in both languages
 against a local stack: the seed's warehouse manager at WH-001 is shown the ten cards
-<<<<<<< HEAD
 0037 answers there, with the amounts the lists hold.
 
 ## Addendum, 2026-12-16 — step 5, the staff testing pack
@@ -229,6 +228,3 @@ lot pages exist (E).
 
 Writing it found that nothing led back to the home once another page was opened. Home is
 now the menu's first entry (step 3's addendum), held by `apps/console/test/home.test.ts`.
-=======
-0037 answers there, with the amounts the lists hold.
->>>>>>> claude/module-19-home-dashboards-screens
