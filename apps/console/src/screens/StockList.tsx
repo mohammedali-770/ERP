@@ -3,6 +3,7 @@ import type { Failure, StockBalance, ViewerFacility } from '../api.ts';
 import type { Ctx } from '../context.ts';
 import { localName, t } from '../i18n.ts';
 import { unitName } from '../items.ts';
+import { COUNT_LIST_MAX_PAGES, COUNT_LIST_PAGE, COUNT_LIST_SIZES, countList, daysSinceCount, type CountListSize } from '../count-list.ts';
 import { formatQuantity, isNegative, STOCK_FACILITY_TYPES, workingFacility, writableHere } from '../stock.ts';
 import { formatRiyadh } from '../transfer-prices.ts';
 import { FailureNotice, Loading, Notice } from './ui.tsx';
@@ -61,6 +62,7 @@ export function StockList({ ctx }: { ctx: Ctx }) {
   const [search, setSearch] = useState('');
   const [applied, setApplied] = useState('');
   const [negative, setNegative] = useState(false);
+  const [view, setView] = useState<'all' | 'count'>('all');
   const [rows, setRows] = useState<readonly StockBalance[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -116,6 +118,16 @@ export function StockList({ ctx }: { ctx: Ctx }) {
     );
   }
 
+  // As production's recipes and batches: the view shown in bold, the other offered.
+  const views = (
+    <p className="actions">
+      {view === 'all' ? <strong>{t(lang, 'stock_view_all')}</strong>
+        : <button type="button" className="small" onClick={() => setView('all')}>{t(lang, 'stock_view_all')}</button>}
+      {view === 'count' ? <strong>{t(lang, 'count_list')}</strong>
+        : <button type="button" className="small" onClick={() => setView('count')}>{t(lang, 'count_list')}</button>}
+    </p>
+  );
+
   return (
     <section>
       <header className="page-header">
@@ -132,6 +144,8 @@ export function StockList({ ctx }: { ctx: Ctx }) {
       {status === 'closed' ? <Notice tone="info" text={t(lang, 'rule_facility_no_new_work')} />
         : !writable ? <Notice tone="info" text={t(lang, 'read_only_stock')} /> : null}
 
+      {views}
+      {view === 'count' ? <CountList ctx={ctx} facilityId={place.facility.facility_id} /> : <>
       <form className="filters" onSubmit={(e) => { e.preventDefault(); setApplied(search.trim()); }}>
         <input
           type="search"
@@ -181,6 +195,100 @@ export function StockList({ ctx }: { ctx: Ctx }) {
           {loadingMore ? t(lang, 'loading') : t(lang, 'more')}
         </button>
       ) : null}
+      </>}
     </section>
+  );
+}
+
+/**
+ * Today's count list (count-list.ts): every balance here read, page after page, as the list
+ * above reads them, and the items longest without a count shown first. Read when opened and
+ * when asked again, never on a timer.
+ */
+function CountList({ ctx, facilityId }: { ctx: Ctx; facilityId: string }) {
+  const { api, lang, data } = ctx;
+  const [size, setSize] = useState<CountListSize>(COUNT_LIST_SIZES[0]);
+  const [all, setAll] = useState<readonly StockBalance[] | null>(null);
+  const [read, setRead] = useState(0);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const seq = useRef(0);
+
+  useEffect(() => {
+    const mine = ++seq.current;
+    setAll(null);
+    setFailure(null);
+    void (async () => {
+      const found: StockBalance[] = [];
+      let after: string | null = null;
+      for (let page = 0; page < COUNT_LIST_MAX_PAGES; page++) {
+        const answer = await api.stockOnHand({ facilityId, search: null, after, limit: COUNT_LIST_PAGE, negativeOnly: false });
+        if (mine !== seq.current) return;
+        if (!answer.ok) {
+          if (!ctx.onFailure(answer)) setFailure(answer);
+          return;
+        }
+        found.push(...answer.value.balances);
+        after = answer.value.next_after;
+        if (after === null) break;
+      }
+      setNow(Date.now());
+      setAll(found);
+    })();
+    return () => {
+      seq.current++;
+    };
+  }, [api, facilityId, read]);
+
+  const rows = all === null ? null : countList(all, size);
+  return (
+    <>
+      <p className="muted">{t(lang, 'count_list_hint')}</p>
+      <form className="filters" onSubmit={(e) => e.preventDefault()}>
+        <label className="check">
+          {t(lang, 'count_list_size')}{' '}
+          <select value={size} onChange={(e) => setSize(COUNT_LIST_SIZES.find((k) => String(k) === e.target.value) ?? COUNT_LIST_SIZES[0])}>
+            {COUNT_LIST_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+        <button type="button" className="small" onClick={() => setRead((n) => n + 1)} disabled={all === null && failure === null}>
+          {t(lang, 'count_list_refresh')}
+        </button>
+      </form>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {rows === null && failure === null ? <Loading lang={lang} /> : null}
+      {rows !== null && rows.length === 0 ? <p className="muted">{t(lang, 'no_stock')}</p> : null}
+      {rows !== null && rows.length > 0 ? (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>{t(lang, 'item_code')}</th>
+              <th>{lang === 'ar' ? t(lang, 'name_ar') : t(lang, 'name_en')}</th>
+              <th>{t(lang, 'on_hand')}</th>
+              <th>{t(lang, 'last_counted')}</th>
+              <th>{t(lang, 'count_list_days')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => {
+              const days = daysSinceCount(r.last_counted_at, now);
+              return (
+                <tr key={r.item_id} className={r.item_status === 'retired' ? 'retired' : undefined}>
+                  <td>{i + 1}</td>
+                  <td className="code"><a href={`#current_stock/items/${r.item_id}`} dir="ltr">{r.code}</a></td>
+                  <td>{localName(lang, r)}{r.item_status === 'retired' ? <> · <em>{t(lang, 'status_retired')}</em></> : null}</td>
+                  <td className={isNegative(r.on_hand) ? 'negative' : undefined}>
+                    <bdi dir="ltr">{formatQuantity(r.on_hand)}</bdi> {unitName(lang, data.units, r.base_unit_key)}
+                  </td>
+                  <td>{r.last_counted_at === null ? <em>{t(lang, 'never_counted')}</em> : formatRiyadh(lang, r.last_counted_at)}</td>
+                  <td>{days === null ? '—' : <bdi dir="ltr">{days}</bdi>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : null}
+    </>
   );
 }
