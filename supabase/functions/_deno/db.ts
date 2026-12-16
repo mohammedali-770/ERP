@@ -992,6 +992,44 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.mark_conversation_read(${actor}::uuid, ${i.facilityId}::uuid, ${i.conversationId}::uuid,
         ${i.messageId}::uuid)`;
     }),
+    // 0091 (ADR-0101). Days pass as calendar text; the request is the path's.
+    myRequests: (actor, q) => run(async () => {
+      const [row] = await sql`select erp.my_requests(${actor}::uuid, ${q.facilityId}::uuid, ${q.closed}::boolean) as r`;
+      return (row as { r: Record<string, unknown> }).r;
+    }),
+    getRequest: (actor, q) => run(async () => {
+      const [row] = await sql`select erp.get_request(${actor}::uuid, ${q.facilityId}::uuid, ${q.requestId}::uuid) as r`;
+      return (row as { r: Record<string, unknown> }).r;
+    }),
+    requestOwners: (actor, facilityId) => run(async () => {
+      const [row] = await sql`select erp.request_owners(${actor}::uuid, ${facilityId}::uuid) as p`;
+      return (row as { p: Record<string, unknown>[] }).p;
+    }),
+    raiseRequest: (actor, i) => run(async () => {
+      await sql`select erp.raise_request(${i.decisionId}::uuid, ${i.requestId}::uuid, ${i.title}, ${i.body}, ${i.ownerId}::uuid,
+        ${i.dueOn}::date, ${i.aboutScreen}, ${i.aboutPath}, ${actor}::uuid, ${i.facilityId}::uuid, now())`;
+    }),
+    reassignRequest: (actor, i) => run(async () => {
+      await sql`select erp.reassign_request(${i.decisionId}::uuid, ${i.requestId}::uuid, ${i.ownerId}::uuid, ${i.reason},
+        ${actor}::uuid, ${i.facilityId}::uuid, now())`;
+    }),
+    changeRequestDue: (actor, i) => run(async () => {
+      await sql`select erp.change_request_due(${i.decisionId}::uuid, ${i.requestId}::uuid, ${i.dueOn}::date,
+        ${actor}::uuid, ${i.facilityId}::uuid, now())`;
+    }),
+    finishRequest: (actor, i) => run(async () => {
+      await sql`select erp.finish_request(${i.decisionId}::uuid, ${i.requestId}::uuid, ${i.note},
+        ${actor}::uuid, ${i.facilityId}::uuid, now())`;
+    }),
+    closeOrReopenRequest: (actor, i) => run(async () => {
+      if (i.step === 'reopen') {
+        await sql`select erp.reopen_request(${i.decisionId}::uuid, ${i.requestId}::uuid, ${i.reason},
+          ${actor}::uuid, ${i.facilityId}::uuid, now())`;
+      } else {
+        await sql`select erp.cancel_request(${i.decisionId}::uuid, ${i.requestId}::uuid, ${i.reason},
+          ${actor}::uuid, ${i.facilityId}::uuid, now())`;
+      }
+    }),
     // 0040. Days pass as calendar text; quantities leave as text, halalas through withMinor.
     stockLosses: (actor, q) => run(async () => (await sql`
       select facility_id, facility_code, item_id, code, name_en, name_ar, base_unit_key, reason, entries,

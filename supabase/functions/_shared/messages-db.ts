@@ -71,6 +71,51 @@ export interface ConversationQuery extends ConversationsQuery {
   readonly conversationId: string;
 }
 
+
+/** 0091 (ADR-0101): requests. Kept on this module's Db, as Wave 7's people work is one module. */
+export interface RequestsQuery {
+  readonly facilityId: string | null;
+  readonly closed: boolean;
+}
+
+export interface RequestQuery {
+  readonly facilityId: string | null;
+  readonly requestId: string;
+}
+
+interface RequestStep {
+  readonly facilityId: string | null;
+  readonly decisionId: string;
+  readonly requestId: string;
+}
+
+export interface RaiseRequestInput extends RequestStep {
+  readonly title: string;
+  readonly body: string | null;
+  readonly ownerId: string;
+  readonly dueOn: string;
+  readonly aboutScreen: string | null;
+  readonly aboutPath: string | null;
+}
+
+export interface ReassignRequestInput extends RequestStep {
+  readonly ownerId: string;
+  readonly reason: string | null;
+}
+
+export interface ChangeRequestDueInput extends RequestStep {
+  readonly dueOn: string;
+}
+
+export interface FinishRequestInput extends RequestStep {
+  readonly note: string | null;
+}
+
+export interface CloseOrReopenRequestInput extends RequestStep {
+  readonly step: 'reopen' | 'cancel';
+  readonly reason: string;
+}
+
 export interface MessagesDb {
   teams(actor: string): Promise<readonly Json[]>;
   getTeam(actor: string, teamId: string): Promise<Json>;
@@ -85,4 +130,12 @@ export interface MessagesDb {
   startConversation(actor: string, input: StartConversationInput): Promise<void>;
   sendMessage(actor: string, input: SendMessageInput): Promise<void>;
   markConversationRead(actor: string, input: MarkConversationReadInput): Promise<void>;
+  myRequests(actor: string, query: RequestsQuery): Promise<Json>;
+  getRequest(actor: string, query: RequestQuery): Promise<Json>;
+  requestOwners(actor: string, facilityId: string | null): Promise<readonly Json[]>;
+  raiseRequest(actor: string, input: RaiseRequestInput): Promise<void>;
+  reassignRequest(actor: string, input: ReassignRequestInput): Promise<void>;
+  changeRequestDue(actor: string, input: ChangeRequestDueInput): Promise<void>;
+  finishRequest(actor: string, input: FinishRequestInput): Promise<void>;
+  closeOrReopenRequest(actor: string, input: CloseOrReopenRequestInput): Promise<void>;
 }

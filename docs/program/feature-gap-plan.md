@@ -127,7 +127,7 @@ In all, about 36 modules and 20 small steps. The modules built so far took one t
 ### Wave 7: messages and requests
 
 1. Teams (8) and messages to people, teams or a job (20). **Database layer built 2026-12-16** under [ADR-0100](../adr/ADR-0100-teams-and-messages.md): the owner chose a Teams permission of its own (T1); anyone with write on messages writes to any person or team (T2).
-2. Requests with a due date and one owner, including driver tasks and "Ask someone about this screen" (11, 21).
+2. Requests with a due date and one owner, including driver tasks and "Ask someone about this screen" (11, 21). **Database layer built 2026-12-16** under [ADR-0101](../adr/ADR-0101-requests.md): the owner marks a request done, its asker reopens or cancels it (R1 as recommended, answer pending).
 3. The bell for messages, requests, approvals waiting and answers, with each person's notification choices (10, 15). References only, never amounts.
 4. Calendar with private and shared entries and invitations (32).
 

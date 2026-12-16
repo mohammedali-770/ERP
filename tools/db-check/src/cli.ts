@@ -660,6 +660,20 @@ try {
     ['send_message', (d) => `select erp.send_message(${d}, ${decisionOf('start_conversation')},
        'Synthetic: db-check retry probe, answered.', ${id('000000000901')}, ${id('000000000401')}, now())`, 'message_pkey'],
     ['retire_team', (d) => `select erp.retire_team(${d}, ${id('0000000d9001')}, ${admin}, now())`, 'team_decision_pkey'],
+    // 0091's routes. The warehouse manager asks Cashier One for something due in two days; it is
+    // handed back to the manager, moved a day, done by the manager, reopened, then cancelled.
+    ['raise_request', (d) => `select erp.raise_request(${d}, ${id('0000000d9101')}, 'Retry probe (synthetic)', null,
+       ${id('000000000901')}, erp.request_day(now()) + 2, null, null, ${id('000000000904')}, null, now())`, 'request_decision_pkey'],
+    ['reassign_request', (d) => `select erp.reassign_request(${d}, ${id('0000000d9101')}, ${id('000000000904')}, null,
+       ${id('000000000901')}, ${id('000000000401')}, now())`, 'request_decision_pkey'],
+    ['change_request_due', (d) => `select erp.change_request_due(${d}, ${id('0000000d9101')}, erp.request_day(now()) + 3,
+       ${id('000000000904')}, null, now())`, 'request_decision_pkey'],
+    ['finish_request', (d) => `select erp.finish_request(${d}, ${id('0000000d9101')}, null, ${id('000000000904')}, null, now())`,
+     'request_decision_pkey'],
+    ['reopen_request', (d) => `select erp.reopen_request(${d}, ${id('0000000d9101')}, 'db-check retry probe',
+       ${id('000000000904')}, null, now())`, 'request_decision_pkey'],
+    ['cancel_request', (d) => `select erp.cancel_request(${d}, ${id('0000000d9101')}, 'db-check retry probe',
+       ${id('000000000904')}, null, now())`, 'request_decision_pkey'],
     // 0100's four write routes. A cashier reports a broken freezer at BR-001 (…da001); the seed's
     // maintenance supervisor gives it to the first technician, due today; the technician starts
     // it and marks it done; the supervisor closes it.

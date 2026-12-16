@@ -19,6 +19,7 @@ import type { LotsDb } from '../lots-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import { messages } from '../messages.ts';
 import { teams } from '../teams.ts';
+import { requests } from '../requests.ts';
 import { Refusal } from '../refusal.ts';
 import type { TillSalesDb } from '../till-sales-db.ts';
 import type { HomeDb } from '../home-db.ts';
@@ -161,6 +162,14 @@ function fakeDb(person: string | null, fail: Error | null = null): Db & { calls:
     startConversation: record('startConversation'),
     sendMessage: record('sendMessage'),
     markConversationRead: record('markConversationRead'),
+    myRequests: async (actor, q) => { calls.push({ method: 'myRequests', actor, args: [q] }); return { mine: [], asked: [] }; },
+    getRequest: async (actor, q) => { calls.push({ method: 'getRequest', actor, args: [q] }); return { request_id: q.requestId }; },
+    requestOwners: async (actor, facilityId) => { calls.push({ method: 'requestOwners', actor, args: [facilityId] }); return []; },
+    raiseRequest: record('raiseRequest'),
+    reassignRequest: record('reassignRequest'),
+    changeRequestDue: record('changeRequestDue'),
+    finishRequest: record('finishRequest'),
+    closeOrReopenRequest: record('closeOrReopenRequest'),
   };
   return {
     calls,
@@ -402,4 +411,103 @@ test('a retry is answered already_recorded on its own key; a refusal reaches the
   assert.deepEqual(await json(response), { status: 'refused', message: 'team Kitchen is retired', constraint: 'team_is_retired' });
   const missing = fakeDb(WORKER, new Refusal('P0002', 'no conversation', 'conversation_exists', null, null, true));
   assert.equal((await messages(post('messages', `/${CONV}/read`, { facility_id: null, message_id: MSG }), deps(missing))).status, 404);
+});
+
+
+// --- requests (0091, ADR-0101) -----------------------------------------------------
+
+const REQ = '01936f00-0000-7000-8000-0000000f9010';
+const RAISE = {
+  facility_id: BRANCH, decision_id: D1, request_id: REQ, title: 'Count the freezer', body: null,
+  owner_id: OTHER, due_on: '2026-12-20', about_screen: 'stock', about_path: '#stock',
+};
+
+test('CONTROL: a request is raised as the signed-in person, whatever the request names', async () => {
+  const db = fakeDb(WORKER);
+  const response = await requests(post('requests', '', { ...RAISE, actor_id: ADMIN, raised_by: ADMIN, status: 'done' }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1, request_id: REQ });
+  assert.equal(db.calls[0]!.actor, WORKER);
+  assert.deepEqual(db.calls[0]!.args[0], {
+    facilityId: BRANCH, decisionId: D1, requestId: REQ, title: 'Count the freezer', body: null, ownerId: OTHER,
+    dueOn: '2026-12-20', aboutScreen: 'stock', aboutPath: '#stock',
+  });
+});
+
+test('a request\'s day is calendar text and its facility is stated; a wrong shape is a 400 naming its field', async () => {
+  const cases: [Record<string, unknown>, string][] = [
+    [{ ...RAISE, due_on: '2026-02-30' }, 'due_on'],
+    [{ ...RAISE, due_on: '2026-12-20T00:00:00+03:00' }, 'due_on'],
+    [{ ...RAISE, due_on: undefined }, 'due_on'],
+    [{ ...RAISE, facility_id: undefined }, 'facility_id'],
+    [{ ...RAISE, owner_id: 'someone' }, 'owner_id'],
+    [{ ...RAISE, title: 7 }, 'title'],
+    [{ ...RAISE, request_id: undefined }, 'request_id'],
+  ];
+  for (const [body, field] of cases) {
+    const db = fakeDb(WORKER);
+    const response = await requests(post('requests', '', body), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, [], field);
+  }
+});
+
+test('the request and its step are the path; a reason or note is stated, null for none', async () => {
+  const db = fakeDb(WORKER);
+  for (const [step, body] of [
+    ['reassign', { facility_id: null, decision_id: D1, owner_id: ADMIN, reason: null, request_id: CONV }],
+    ['due', { facility_id: null, decision_id: D1, due_on: '2026-12-21', kind: 'done' }],
+    ['done', { facility_id: null, decision_id: D1, note: 'Counted' }],
+    ['reopen', { facility_id: null, decision_id: D1, reason: 'Top shelf too' }],
+    ['cancel', { facility_id: null, decision_id: D1, reason: 'Not needed' }],
+  ] as const) {
+    assert.equal((await requests(post('requests', `/${REQ}/${step}`, body), deps(db))).status, 200, step);
+  }
+  const common = { facilityId: null, decisionId: D1, requestId: REQ };
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]), [
+    ['reassignRequest', { ...common, ownerId: ADMIN, reason: null }],
+    ['changeRequestDue', { ...common, dueOn: '2026-12-21' }],
+    ['finishRequest', { ...common, note: 'Counted' }],
+    ['closeOrReopenRequest', { ...common, step: 'reopen', reason: 'Top shelf too' }],
+    ['closeOrReopenRequest', { ...common, step: 'cancel', reason: 'Not needed' }],
+  ]);
+  for (const [step, body, field] of [
+    ['reassign', { facility_id: null, decision_id: D1, owner_id: ADMIN }, 'reason'],
+    ['done', { facility_id: null, decision_id: D1 }, 'note'],
+    ['cancel', { facility_id: null, decision_id: D1, reason: null }, 'reason'],
+  ] as const) {
+    const d = fakeDb(WORKER);
+    const response = await requests(post('requests', `/${REQ}/${step}`, body), deps(d));
+    assert.equal(response.status, 400, step);
+    assert.equal((await json(response))['field'], field, step);
+    assert.deepEqual(d.calls, []);
+  }
+  const d = fakeDb(WORKER);
+  assert.equal((await requests(post('requests', `/${REQ}/delete`, { decision_id: D1 }), deps(d))).status, 404);
+  assert.deepEqual(d.calls, []);
+});
+
+test('requests are read where the person works; closed ones only when asked', async () => {
+  const db = fakeDb(WORKER);
+  await requests(get('requests', '', `facility_id=${BRANCH}`), deps(db));
+  await requests(get('requests', '', 'closed=true'), deps(db));
+  await requests(get('requests', `/${REQ}`), deps(db));
+  await requests(get('requests', '/owners'), deps(db));
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]), [
+    ['myRequests', { facilityId: BRANCH, closed: false }],
+    ['myRequests', { facilityId: null, closed: true }],
+    ['getRequest', { facilityId: null, requestId: REQ }],
+    ['requestOwners', null],
+  ]);
+  const d = fakeDb(WORKER);
+  assert.equal((await requests(get('requests', '', 'closed=yes'), deps(d))).status, 400);
+  assert.deepEqual(d.calls, []);
+});
+
+test('a request retried is answered as already recorded, on its log\'s key', async () => {
+  const db = fakeDb(WORKER, new Refusal('23505', 'decision is already recorded', 'request_decision_pkey', null, null, true));
+  const response = await requests(post('requests', '', RAISE), deps(db));
+  assert.equal(response.status, 409);
+  assert.equal((await json(response))['status'], 'already_recorded');
 });
