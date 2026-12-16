@@ -110,6 +110,36 @@ export interface BatchRow {
   readonly as_of_decision_id: string;
 }
 
+/**
+ * One batch of a period with how far its use strayed from its recipe, as 0036's
+ * erp.production_yield() answers it (ADR-0044). Percentages are decimal text to one place.
+ */
+export interface YieldRow {
+  readonly batch_id: string;
+  readonly business_date: string;
+  readonly produced_at: string;
+  readonly state: 'recorded' | 'reversed';
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  /** Decimal text, in the item's base unit. */
+  readonly base_quantity: string;
+  readonly line_count: number;
+  /** Lines past the tolerance either way, or naming an item the recipe does not. */
+  readonly lines_off: number;
+  readonly unplanned_lines: number;
+  /** The line that strayed furthest, or null where no line said anything. */
+  readonly worst_line_no: number | null;
+  readonly worst_item_code: string | null;
+  /** Signed decimal text such as '6.7' or '-10.0'; null for an item the recipe does not name. */
+  readonly worst_percent: string | null;
+  /** The tolerance the database checked against, in percent, as text. */
+  readonly tolerance_percent: string;
+  readonly flagged: boolean;
+}
+
 export interface RequirementsQuery {
   readonly facilityId: string | null;
   readonly itemUnitId: string;
@@ -178,6 +208,7 @@ export interface ProductionDb {
   itemRecipes(actor: string, facilityId: string | null, itemId: string): Promise<readonly RecipeVersion[]>;
   productionRequirements(actor: string, query: RequirementsQuery): Promise<readonly RequirementRow[]>;
   productionBatches(actor: string, query: BatchesQuery): Promise<readonly BatchRow[]>;
+  productionYield(actor: string, query: BatchesQuery): Promise<readonly YieldRow[]>;
   getProductionBatch(actor: string, facilityId: string | null, batchId: string): Promise<Record<string, unknown>>;
   setRecipe(actor: string, input: SetRecipe): Promise<void>;
   withdrawRecipe(actor: string, input: WithdrawRecipe): Promise<void>;

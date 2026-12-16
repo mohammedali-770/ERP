@@ -9,13 +9,18 @@ import type { FacilitiesDb } from '../facilities-db.ts';
 import type { StockDb } from '../stock-db.ts';
 import type { NotificationsDb } from '../notifications-db.ts';
 import type { StockAlertsDb } from '../stock-alerts-db.ts';
+import type { ChangeLogDb } from '../change-log-db.ts';
 import type { PurchaseOrdersDb } from '../purchase-orders-db.ts';
 import type { OrderingSetupDb } from '../ordering-setup-db.ts';
 import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
+import type { TillSalesDb } from '../till-sales-db.ts';
+import type { HomeDb } from '../home-db.ts';
 import type { LotRow, LotsDb } from '../lots-db.ts';
+import type { PreferencesDb } from '../preferences-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
+import type { CostingDb } from '../costing-db.ts';
 import { lots } from '../lots.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
@@ -57,7 +62,7 @@ const facilitiesNotUsed = notUsed<FacilitiesDb>('facilities', {
 });
 const stockNotUsed = notUsed<StockDb>('stock', {
   stockOnHand: true, stockHistory: true, getStockDecision: true, recordStockAdjustment: true, recordStockCount: true,
-  reverseStockDecision: true,
+  reverseStockDecision: true, importOpeningStock: true, openingStockImports: true,
 });
 const notificationsNotUsed = notUsed<NotificationsDb>('notifications', {
   listNotifications: true, countUnreadNotifications: true, markNotificationsRead: true,
@@ -80,13 +85,23 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
   branchOrderItemSummary: true, branchOrderBranchTotals: true,
 });
+const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
+  importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
+  tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
+});
 const productionNotUsed = notUsed<ProductionDb>('production', {
-  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, getProductionBatch: true,
+  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
 });
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
+const costingNotUsed = notUsed<CostingDb>('costing', {
+  stockValuation: true, stockCostHistory: true, setStockCost: true,
+});
+const preferencesNotUsed = notUsed<PreferencesDb>('preferences', { myPreferences: true, saveMyPreference: true });
 const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
   stockMinimums: true, stockMinimumHistory: true, setStockMinimum: true, clearStockMinimum: true,
 });
+const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
@@ -119,12 +134,17 @@ function fakeDb(person: string | null, override: Partial<LotsDb> = {}): Db & { c
     ...stockNotUsed,
     ...notificationsNotUsed,
     ...stockAlertsNotUsed,
+    ...changeLogNotUsed,
     ...purchaseOrdersNotUsed,
     ...orderingSetupNotUsed,
     ...branchOrdersNotUsed,
     ...branchOrderReportsNotUsed,
     ...productionNotUsed,
+    ...preferencesNotUsed,
     ...cashPurchasesNotUsed,
+    ...tillSalesNotUsed,
+    ...homeNotUsed,
+    ...costingNotUsed,
     stockLots: record('stockLots') as LotsDb['stockLots'],
     lotTrace: record('lotTrace') as LotsDb['lotTrace'],
     lotRules: record('lotRules') as LotsDb['lotRules'],

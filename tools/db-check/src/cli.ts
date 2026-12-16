@@ -322,7 +322,7 @@ try {
   // Checked by SQLSTATE, constraint and the server routine that raised it, which is what
   // the edge matches, not by wording.
   // Two sessions, one decision id, for every write route from items (0012) to ordering setup
-  // (0024) and both imports. The original commits only
+  // (0024) and all three imports. The original commits only
   // once the retry is seen waiting on a lock, so the overlap is arranged rather than
   // hoped for. Without erp.assert_item_decision_is_new()'s
   // lock, both passed its check before either committed, and the retry came back "has
@@ -504,6 +504,28 @@ try {
        'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
     ['clear_lot_rule', (d) => `select erp.clear_lot_rule(${d}, ${id('000000004110')}, ${decisionOf('set_lot_rule')},
        'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
+    // 0030's import, against 0070's seed: the warehouse manager imports WH-001's gloves, which
+    // no other probe moves, as 4 cartons and 3 loose boxes. An import is a count, so it answers
+    // on stock_decision_pkey, before any line is read.
+    ['import_opening_stock', (d) => `select erp.import_opening_stock(${d}, ${id('000000000403')}, null, 'opening.csv',
+       repeat('ab', 32), '[{"line": "2", "item_code": "op-gloves", "unit_key": "carton", "quantity": "4"},
+         {"line": "3", "item_code": "OP-GLOVES", "unit_key": "box", "quantity": "3"}]'::jsonb,
+       'db-check retry probe', ${id('000000000904')}, now())`, 'stock_decision_pkey'],
+    // 0031's three write routes, against 0086's seed: the same lock, under their own logs. The
+    // accountant imports a day of BR-002's wraps, yesterday in Riyadh; maps the fries, never
+    // mapped, to a meal box from today; and clears the wrap's mapping from today.
+    ['import_till_sales', (d) => `select erp.import_till_sales(${d}, 'db-check-retry.csv', 1500,
+       jsonb_build_array(jsonb_build_object('line', 2, 'branch_id', ${id('000000000402')},
+         'day', ((now() at time zone 'Asia/Riyadh')::date - 1)::text, 'code', 'SW-01', 'name', 'Spicy wrap',
+         'quantity', '5', 'amount_minor', 11500)),
+       '[]'::jsonb, null, ${id('000000000907')}, now())`, 'till_sales_import_decision_pkey'],
+    ['set_till_product_mapping', (d) => `select erp.set_till_product_mapping(${d},
+       erp.till_product_id(${id('000000000201')}, 'FRIES'), (now() at time zone 'Asia/Riyadh')::date,
+       '[{"item_unit_id": "01936f00-0000-7000-8000-000000004211", "quantity": "1"}]'::jsonb,
+       'db-check retry probe', ${id('000000000907')}, now())`, 'till_mapping_decision_pkey'],
+    ['clear_till_product_mapping', (d) => `select erp.clear_till_product_mapping(${d},
+       erp.till_product_id(${id('000000000201')}, 'SW-01'), (now() at time zone 'Asia/Riyadh')::date,
+       'db-check retry probe', ${id('000000000907')}, now())`, 'till_mapping_decision_pkey'],
     // 0034's two write routes, against 0070's seed: the same lock, under the stock log. The
     // administrator buys 5 kg of rice for cash at WH-001 from the seeded supplier, then reverses
     // it. Both are stock decisions, so they answer on stock_decision_pkey.
@@ -512,6 +534,14 @@ try {
        'SLIP-RETRY', ${admin}, now())`, 'stock_decision_pkey'],
     ['reverse_cash_purchase', (d) => `select erp.reverse_cash_purchase(${d}, ${id('000000000403')}, ${decisionOf('record_cash_purchase')},
        'db-check retry probe', null, ${admin}, now())`, 'stock_decision_pkey'],
+    // 0033's one write route, against the seed: the same lock, under its own log. The accountant
+    // sets WH-001's rice at 40.00 a bag, where it never had a cost.
+    ['set_stock_cost', (d) => `select erp.set_stock_cost(${d}, ${id('000000000403')}, ${id('000000004226')}, 4000, null,
+       'db-check retry probe', ${id('000000000907')}, now())`, 'stock_cost_decision_pkey'],
+    // 0035's route, as the seed's administrator: their language set to English. It asks no
+    // permission (ADR-0043), so the retry's answer comes from the same lock as everyone's.
+    ['save_my_preference', (d) => `select erp.save_my_preference(${d}, ${admin}, 'language_set', 'en', null, now())`,
+     'person_preference_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {
@@ -1061,6 +1091,48 @@ try {
         `change_branch_order: an order changed while its item's source moved away was answered "${errorOf(changed)}"` +
           (moved.status === 0 ? '' : `; the source change failed too: ${errorOf(moved)}`));
     }
+    {
+      // Two files imported at once, each naming a product nobody has imported and the same
+      // branch's day. The second must wait for the first, then find the product made and take
+      // the day over: one import of a brand at a time. Without the brand's lock, both created
+      // the product and the second collided on till_product_pkey, losing its whole file.
+      const imported = (d: string) => `select erp.import_till_sales(${id(d)}, 'db-check-race.csv', 0,
+        jsonb_build_array(jsonb_build_object('branch_id', ${id('000000000401')},
+          'day', ((now() at time zone 'Asia/Riyadh')::date - 2)::text, 'code', 'RACE-1', 'name', 'Race probe',
+          'quantity', '1', 'amount_minor', 100)),
+        '[]'::jsonb, null, ${id('000000000907')}, now())`;
+      const [first, second] = await overlap(imported('0000000d1801'), imported('0000000d1802'), 'till_import');
+      const state = cluster.sql(`select (select count(*) from erp.till_product where code = 'RACE-1') || ',' ||
+        (select as_of_decision_id from erp.till_sales_day
+          where branch_id = ${id('000000000401')} and sale_day = (now() at time zone 'Asia/Riyadh')::date - 2)`).trim();
+      report(first.status === 0 && second.status === 0 && state === `1,${'01936f00-0000-7000-8000-0000000d1802'}`,
+        'import_till_sales: two imports at once of a new product and one day — the second waits, makes no second product, and stands',
+        `import_till_sales: two imports at once were answered "${errorOf(first)}" and "${errorOf(second)}", leaving ${state}`);
+    }
+  }
+
+  // OPENING STOCK (0030). An import of an item whose lot rule is being set must wait for the
+  // rule and then refuse the item by name (O1): the import reads each rule under its key,
+  // shared, which every rule decision takes exclusively. Read without it, the import saw no
+  // rule, counted the item, and began a lot of unknown expiry for an item that expires (found
+  // in review). The fryer basket at WH-001, which nothing here counts or gives a rule.
+  {
+    const [ruled, imported] = await overlap(
+      `select erp.set_lot_rule(${id('0000000d1701')}, ${id('000000004107')}, 3, null, null,
+        'db-check opening probe', ${admin}, now())`,
+      `select erp.import_opening_stock(${id('0000000d1702')}, ${id('000000000403')}, null, 'db-check-probe.csv',
+        repeat('cd', 32), '[{"line": "2", "item_code": "EQ-FRYER-BASKET", "unit_key": "piece", "quantity": "2"}]'::jsonb,
+        'db-check opening probe', ${id('000000000904')}, now())`, 'opening_rule');
+    const ok = ruled.status === 0 && /ERROR:\s+22023:/.test(imported.stderr)
+      && /CONSTRAINT NAME:\s+opening_stock_import_refused(\s|$)/m.test(imported.stderr)
+      && imported.stderr.includes('EQ-FRYER-BASKET expires');
+    if (ok) {
+      console.log('  pass  import_opening_stock: an import while its item\'s lot rule is set waits, and refuses the item');
+    } else {
+      failures++;
+      console.log(`  FAIL  import_opening_stock: an import while its item's lot rule was set was answered "${errorOf(imported)}"` +
+        (ruled.status === 0 ? '' : `; the rule failed too: ${errorOf(ruled)}`));
+    }
   }
 
   // LOT EXPIRY ALERTS (0030). The bell sweeps when it is read, under an advisory lock taken with
@@ -1124,8 +1196,51 @@ try {
         `and the lot was told "${told}"` + (held.status === 0 ? '' : `; the held sweep failed too: ${errorOf(held)}`));
   }
 
+  // COSTING (0033). A cost set while a movement of its item is in flight must wait for it, and
+  // price the stock that movement left: erp.set_stock_cost() takes the item's stock key before
+  // it sweeps. Without it, the cost read the quantity before the waste, the waste was costed
+  // after it at the new average, and the cost entry named a quantity the item never held
+  // (checked by hand, 2026-12-16). Half a kilo of WH-001's rice is wasted and held open until the
+  // accountant's cost, against the retry probe's, is seen waiting.
+  {
+    const waste = cluster.sqlConcurrently(`begin;
+      select erp.record_stock_adjustment(${id('0000000d1601')}, ${id('000000000403')}, 'waste', null,
+        '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "0.5"}]'::jsonb,
+        'db-check costing probe', null, ${id('000000000904')}, now());
+      do $wait$ begin
+        for i in 1..400 loop
+          perform pg_stat_clear_snapshot();
+          exit when exists (select 1 from pg_stat_activity
+                            where application_name = 'erp_cost_set' and wait_event_type = 'Lock');
+          perform pg_sleep(0.025);
+        end loop;
+      end $wait$;
+      commit;`, 'erp_cost_waste');
+    for (let i = 0; i < 400; i++) {
+      const written = cluster.sql(`select exists (select 1 from pg_stat_activity a join pg_locks l on l.pid = a.pid
+                                    where a.application_name = 'erp_cost_waste'
+                                      and l.locktype = 'transactionid' and l.granted)`).trim() === 't';
+      if (written) break;
+      await pause(25);
+    }
+    const set = cluster.sqlConcurrently(`select erp.set_stock_cost(${id('0000000d1602')}, ${id('000000000403')},
+      ${id('000000004226')}, 4200, ${decisionOf('set_stock_cost')}, 'db-check costing probe', ${id('000000000907')}, now())`,
+      'erp_cost_set');
+    const [wasted, costed] = await Promise.all([waste, set]);
+    const holds = cluster.sql(`select coalesce((select c.on_hand_after = b.on_hand
+                                 from erp.stock_cost_ledger c
+                                 join erp.stock_balance b on b.facility_id = c.facility_id and b.item_id = c.item_id
+                                where c.cost_decision_id = ${id('0000000d1602')}), false)`).trim() === 't';
+    report(wasted.status === 0 && costed.status === 0 && holds,
+      'set_stock_cost: a cost set while a movement of its item is in flight waits, and prices what it left',
+      `set_stock_cost: a cost set during a waste was answered "${errorOf(costed)}"` +
+        (holds ? '' : ', and priced a quantity the rice never held') +
+        (wasted.status === 0 ? '' : `; the waste failed too: ${errorOf(wasted)}`));
+  }
+
   // And the ledger's rules again, over everything the probes above posted through the
-  // routes, races included.
+  // routes, races included — costed first, as a costing read would.
+  cluster.sql('select erp.cost_stock()');
   check(cluster, 'Stock assertions, after the probes', STOCK_ASSERTIONS);
 } finally {
   cluster?.stop();

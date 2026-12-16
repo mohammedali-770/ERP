@@ -49,6 +49,12 @@ export interface NavItem<P = unknown> {
    * is shown only to them: shown on one alone, it led to "forbidden" (found in review).
    */
   readonly alsoReads?: readonly string[];
+  /**
+   * Entries this one follows: it is shown when any of them is, and its own capability is not
+   * asked. The change log has no right of its own (the owner, 2026-12-16): each source it
+   * lists is asked with its own page's rights, so it is a door exactly where one of those is.
+   */
+  readonly followsAny?: readonly string[];
   /** Whatever the rendering side needs — an icon, a screen. Never inspected here. */
   readonly payload?: P;
 }
@@ -88,6 +94,10 @@ export function holds(viewer: Viewer, capability: string, action: Action): boole
  * second job it must not do.
  */
 export function itemIsVisible(item: NavItem, viewer: Viewer): boolean {
+  if (item.followsAny !== undefined) {
+    const followed = item.followsAny;
+    return NAVIGATION.some((g) => g.items.some((i) => followed.includes(i.id) && i.followsAny === undefined && itemIsVisible(i, viewer)));
+  }
   return stateOf(viewer, item.capability) !== 'hidden' && holds(viewer, item.capability, item.action)
     && (item.alsoReads ?? []).every((c) => stateOf(viewer, c) !== 'hidden' && holds(viewer, c, 'read'));
 }
@@ -98,7 +108,7 @@ export function itemIsVisible(item: NavItem, viewer: Viewer): boolean {
  * not a preview.
  */
 export function itemIsWritable(item: NavItem, viewer: Viewer): boolean {
-  if (viewer.preview) return false;
+  if (viewer.preview || item.followsAny !== undefined) return false;
   const state = stateOf(viewer, item.capability);
   return (state === 'enabled' || state === 'pilot') && holds(viewer, item.capability, 'write');
 }
@@ -112,10 +122,11 @@ export function visibleNavigation<P>(groups: readonly NavGroup<P>[], viewer: Vie
 
 /**
  * The capabilities the console knows about, as registered by 0010, 0011, 0012, 0016, 0018,
- * 0019, 0020, 0022, 0023, 0024, 0026 and 0027. The screens arrive in Phase 4, module by module, each
+ * 0019, 0020, 0022, 0023, 0024, 0026, 0027, 0028, 0031 and 0034. The screens arrive in Phase 4, module by module, each
  * behind its capability: items (module 1), suppliers (module 2), transfer prices (module 3),
  * facilities (module 4), stock (module 5), stock alerts (module 7), purchase orders
- * (module 8), ordering setup (module 9), branch orders (module 10) and branch order reports (module 12) have screens; the rest are entries with nothing
+ * (module 8), ordering setup (module 9), branch orders (module 10), branch order reports (module 12), production (module 13), till sales (module 18) and cash purchases and the
+ * day's sheet (module 15) have screens; the rest are entries with nothing
  * behind them yet, and stay hidden until their capability is recorded open.
  */
 export const NAVIGATION: readonly NavGroup[] = [
@@ -125,6 +136,13 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'capabilities', labelKey: 'capabilities', capability: 'platform.capability_admin', action: 'read' },
       { id: 'users', labelKey: 'users', capability: 'platform.identity_admin', action: 'read' },
       { id: 'facilities', labelKey: 'facilities', capability: 'org.facilities', action: 'read' },
+      // Read only, and no right of its own (ADR-0045): shown wherever one of the pages whose
+      // changes it lists is; its capability is never asked, and 0037 asks each source's own.
+      {
+        id: 'change_log', labelKey: 'change_log', capability: 'inventory.items', action: 'read',
+        followsAny: ['items', 'transfer_prices', 'current_stock', 'stock_alerts', 'suppliers', 'purchase_orders',
+          'purchase_limits', 'replenishment_sources', 'order_cutoffs', 'production', 'facilities'],
+      },
     ],
   },
   {
@@ -135,6 +153,8 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'transfer_prices', labelKey: 'transfer_prices', capability: 'inventory.transfer_prices', action: 'read', alsoReads: ['inventory.items'] },
       // Every 0020 read asks for read on items too: a balance names an item.
       { id: 'current_stock', labelKey: 'current_stock', capability: 'inventory.stock', action: 'read', alsoReads: ['inventory.items'] },
+      // 0034's erp.stock_day() asks for read on stock and items: the day's sheet is the ledger's, never a supplier's.
+      { id: 'stock_day', labelKey: 'stock_day', capability: 'inventory.stock', action: 'read', alsoReads: ['inventory.items'] },
       // Every 0022 read asks for read on stock and items too: a minimum stands beside stock on hand.
       { id: 'stock_alerts', labelKey: 'stock_alerts', capability: 'inventory.stock_alerts', action: 'read', alsoReads: ['inventory.stock', 'inventory.items'] },
     ],
@@ -145,6 +165,8 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'suppliers', labelKey: 'suppliers', capability: 'procurement.suppliers', action: 'read' },
       // Every 0023 order read asks for read on suppliers and items too: an order names both.
       { id: 'purchase_orders', labelKey: 'purchase_orders', capability: 'procurement.purchase_orders', action: 'read', alsoReads: ['procurement.suppliers', 'inventory.items'] },
+      // Every 0034 purchase read asks for read on suppliers and items too: a cash purchase names both.
+      { id: 'cash_purchases', labelKey: 'cash_purchases', capability: 'procurement.cash_purchases', action: 'read', alsoReads: ['procurement.suppliers', 'inventory.items'] },
       // Its own entry: 0023's limit read asks for limits alone, and a limit-setter need not read orders.
       { id: 'purchase_limits', labelKey: 'purchase_limits', capability: 'procurement.purchase_limits', action: 'read' },
     ],
@@ -171,8 +193,17 @@ export const NAVIGATION: readonly NavGroup[] = [
     items: [{ id: 'production', labelKey: 'production', capability: 'factory.production', action: 'read', alsoReads: ['inventory.items'] }],
   },
   {
+    labelKey: 'nav_sales',
+    // 0031: read organisation-wide by the accountant and the general manager, written by the
+    // accountant (ADR-0039 S8). Its reads ask for nothing besides; a product's mappings ask
+    // read on items too, and a branch's usage reports and items, which the page asks apart.
+    items: [{ id: 'till_sales', labelKey: 'till_sales', capability: 'sales.till_sales', action: 'read' }],
+  },
+  {
     labelKey: 'nav_finance',
     items: [
+      // Every 0033 read asks for read on items too: a value names an item (ADR-0042, C4).
+      { id: 'costing', labelKey: 'costing', capability: 'inventory.costing', action: 'read', alsoReads: ['inventory.items'] },
       { id: 'month_end', labelKey: 'month_end', capability: 'finance.month_close', action: 'read' },
       { id: 'payroll', labelKey: 'payroll', capability: 'hr.payroll', action: 'read' },
     ],

@@ -203,7 +203,7 @@ function field(v: string): string {
 }
 
 /** Text a person typed somewhere, such as a name: never read by a spreadsheet as a formula. */
-function textField(v: string): string {
+export function textField(v: string): string {
   return field(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
 }
 

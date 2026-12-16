@@ -23,7 +23,12 @@ import type { BranchOrdersDb } from './branch-orders-db.ts';
 import type { BranchOrderReportsDb } from './branch-order-reports-db.ts';
 import type { ProductionDb } from './production-db.ts';
 import type { LotsDb } from './lots-db.ts';
+import type { PreferencesDb } from './preferences-db.ts';
+import type { ChangeLogDb } from './change-log-db.ts';
 import type { CashPurchasesDb } from './cash-purchases-db.ts';
+import type { TillSalesDb } from './till-sales-db.ts';
+import type { HomeDb } from './home-db.ts';
+import type { CostingDb } from './costing-db.ts';
 
 /** `erp.sign_in()`: `erp.verify_pin()`'s answer, plus a token on `ok` (0014). */
 export type SignInAnswer =
@@ -68,7 +73,7 @@ export interface SessionDb {
 /** Every route the edge may call: the session routes, and each module's. */
 export type Db = SessionDb & ItemsDb & SuppliersDb & TransferPricesDb & FacilitiesDb & StockDb & NotificationsDb
   & StockAlertsDb & PurchaseOrdersDb & OrderingSetupDb & BranchOrdersDb
-  & BranchOrderReportsDb & ProductionDb & LotsDb & CashPurchasesDb;
+  & BranchOrderReportsDb & ProductionDb & LotsDb & TillSalesDb & CashPurchasesDb & HomeDb & CostingDb & PreferencesDb & ChangeLogDb;
 
 /** Raised when the database answers something this edge does not understand. */
 export class UnexpectedAnswer extends Error {

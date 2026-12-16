@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createApi, sessionEnded, type Api, type Failure, type SessionData } from './api.ts';
+import { createApi, sessionEnded, type Answer, type Api, type Failure, type SessionData } from './api.ts';
 import type { Ctx } from './context.ts';
 import { dir, label, localName, t, type Lang } from './i18n.ts';
 import { leaveGuard } from './leave.ts';
@@ -28,7 +28,9 @@ import { StockList } from './screens/StockList.tsx';
 import { StockItem } from './screens/StockItem.tsx';
 import { StockDecisionPage } from './screens/StockDecision.tsx';
 import { StockAdjust, StockCount } from './screens/StockEntry.tsx';
+import { StockOpening } from './screens/StockOpening.tsx';
 import { StockAlertItem, StockAlertsList } from './screens/StockAlerts.tsx';
+import { CostingItem, CostingList } from './screens/Costing.tsx';
 import { PurchaseLimits, PurchaseOrderNew, PurchaseOrderPage, PurchaseOrdersList } from './screens/PurchaseOrders.tsx';
 import { purchaseRights } from './purchase-orders.ts';
 import { orderingRights } from './ordering-setup.ts';
@@ -41,11 +43,22 @@ import { BranchOrderReports } from './screens/BranchOrderReports.tsx';
 import { reportPlace } from './branch-order-reports.ts';
 import { productionPlace, productionRights } from './production.ts';
 import { BatchNew, BatchPage, BatchesList, RecipeItem, RecipesList } from './screens/Production.tsx';
+import { tillSalesRights } from './till-sales.ts';
+import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
+import { cashPurchaseRights } from './cash-purchases.ts';
+import { CashPurchaseNew, CashPurchasePage, CashPurchasesList, StockDay } from './screens/CashPurchases.tsx';
+import { ChangeLog } from './screens/ChangeLog.tsx';
+import { changeLogSources, type ChangeLogSource } from './change-log.ts';
+import { SUPPLYING_TYPES } from './ordering-setup.ts';
+import { STOCK_FACILITY_TYPES } from './stock.ts';
 import { holdsOverride, stockWritable, workingFacility } from './stock.ts';
 import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
+import { Home } from './screens/Home.tsx';
 import { ScreenSearch } from './screens/ScreenSearch.tsx';
-import { opensScreenSearch, recentStore, screenEntries, visit } from './screen-search.ts';
+import { entriesFor, opensScreenSearch, recentStore, screenEntries, visit } from './screen-search.ts';
+import { alreadySo, canStarMore, preferenceWrites, signedInLanguage, withStar } from './preferences.ts';
+import { uuidv7 } from './ids.ts';
 import { FailureNotice, Loading, Notice } from './screens/ui.tsx';
 import mark from './assets/brand/mark.svg';
 import markDark from './assets/brand/mark-dark.svg';
@@ -65,6 +78,7 @@ const TRANSFER_PRICES: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => 
 const FACILITIES: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'facilities')!;
 const STOCK: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'current_stock')!;
 const STOCK_ALERTS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'stock_alerts')!;
+const COSTING: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'costing')!;
 const PURCHASE_ORDERS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'purchase_orders')!;
 const PURCHASE_LIMITS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'purchase_limits')!;
 const ORDERING = {
@@ -75,6 +89,12 @@ const ORDERING = {
 const BRANCH_ORDERS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_orders')!;
 const BRANCH_ORDER_REPORTS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_order_reports')!;
 const PRODUCTION: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'production')!;
+const TILL_SALES: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'till_sales')!;
+const CASH = {
+  purchases: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'cash_purchases')!,
+  day: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'stock_day')!,
+};
+const CHANGE_LOG: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'change_log')!;
 
 function storage(kind: 'sessionStorage' | 'localStorage'): StorageLike | null {
   try {
@@ -116,6 +136,13 @@ export function App() {
   /** The screen search (Ctrl K) and the person's recent screens in this browser (screen-search.ts). */
   const [searchOpen, setSearchOpen] = useState(false);
   const [recent, setRecent] = useState<readonly string[]>([]);
+  /** The person's favourite screens, kept on them (preferences.ts); and a counter that reads them again. */
+  const [favourites, setFavourites] = useState<readonly string[]>([]);
+  const [prefsAsk, setPrefsAsk] = useState(0);
+  const [starring, setStarring] = useState<string | null>(null);
+  /** Changes still out, so a slower read cannot undo them; and whether the last one failed. */
+  const prefWrites = useMemo(() => preferenceWrites(), []);
+  const [prefFailed, setPrefFailed] = useState(false);
   /** Whether the browser has a connection, for the notice every screen shows without one (offline.ts). */
   const link = useMemo(() => connectivity(window), []);
   const [online, setOnline] = useState(() => link.online());
@@ -267,7 +294,61 @@ export function App() {
     setRecent(next);
   }, [recents, visitedId, visitedVisible]);
 
-  const toggleLang = () => setLang((l) => (l === 'ar' ? 'en' : 'ar'));
+  // The person's own language and favourites, read once they are signed in, and again after a
+  // star that did not land. Their saved language wins over this browser's (ADR-0043).
+  useEffect(() => {
+    if (token === null) {
+      setFavourites([]);
+      return;
+    }
+    let live = true;
+    const mark = prefWrites.mark();
+    void api.myPreferences().then((answer) => {
+      if (!live || !prefWrites.applies(mark)) return;
+      if (!answer.ok) {
+        onFailure(answer);
+        return;
+      }
+      setFavourites(answer.value.favourites);
+      setLang((l) => signedInLanguage(answer.value.language, l));
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, token, prefsAsk, onFailure, prefWrites]);
+
+  /**
+   * A preference change answered. A refusal saying it was already so is nothing wrong; any
+   * other failure is said, and the saved preferences are read again once nothing is out.
+   */
+  const preferenceAnswered = (answer: Answer<unknown>) => {
+    if (!answer.ok && !onFailure(answer) && !alreadySo(answer)) setPrefFailed(true);
+    if (prefWrites.end()) setPrefsAsk((n) => n + 1);
+  };
+
+  /** Signed in, a change of language is saved on the person; on the sign-in page, in this browser only. */
+  const toggleLang = () => {
+    const next: Lang = langRef.current === 'ar' ? 'en' : 'ar';
+    setLang(next);
+    if (token === null) return;
+    setPrefFailed(false);
+    prefWrites.begin();
+    void api.saveLanguage(uuidv7(), next).then(preferenceAnswered);
+  };
+
+  /** A screen starred or unstarred on the person, shown at once and read again if it did not land. */
+  const toggleStar = (id: string) => {
+    const starred = !favourites.includes(id);
+    if (starred && !canStarMore(favourites)) return;
+    setStarring(id);
+    setPrefFailed(false);
+    setFavourites((f) => withStar(f, id, starred));
+    prefWrites.begin();
+    void api.starScreen(id, uuidv7(), starred).then((answer) => {
+      setStarring(null);
+      preferenceAnswered(answer);
+    });
+  };
   const offlineNotice = online ? null : <Notice tone="info" text={t(lang, 'offline_notice')} />;
 
   /**
@@ -344,6 +425,11 @@ export function App() {
     stockAlertsWritable: itemIsVisible(STOCK_ALERTS, viewer)
       && stockWritable(workingFacility(data.facilities, facilityId), viewer, (v) => itemIsWritable(STOCK_ALERTS, v)),
     seesStockAlerts: itemIsVisible(STOCK_ALERTS, viewer),
+    // A value is read at a warehouse or factory, or organisation-wide (reportPlace); a cost is
+    // set only AT a warehouse or factory, as stock moves, by one who may read the values (0033).
+    seesCosting: itemIsVisible(COSTING, viewer),
+    costingWritable: itemIsVisible(COSTING, viewer)
+      && stockWritable(workingFacility(data.facilities, facilityId), viewer, (v) => itemIsWritable(COSTING, v)),
     // As stock: orders are read and changed only AT a warehouse or a factory, where 0023 asks.
     seesPurchaseOrders: itemIsVisible(PURCHASE_ORDERS, viewer),
     seesPurchaseLimits: itemIsVisible(PURCHASE_LIMITS, viewer),
@@ -360,6 +446,11 @@ export function App() {
     // Recipes at a factory or organisation-wide; batches only at a factory (0028, ADR-0036 §6).
     productionPlace: producesAt,
     production: productionRights(producesAt, viewer, PRODUCTION, itemIsVisible),
+    // Organisation-wide only: every 0031 route asks with no facility (ADR-0039 §6).
+    tillSales: tillSalesRights(facilityId, viewer, TILL_SALES, itemIsVisible, itemIsWritable,
+      itemIsVisible(ITEMS, viewer), itemIsVisible(BRANCH_ORDER_REPORTS, viewer)),
+    // As stock: cash purchases and the day's sheet only AT a warehouse or a factory, where 0034 asks.
+    cashPurchases: cashPurchaseRights(workingFacility(data.facilities, facilityId), viewer, CASH, itemIsVisible),
     navigate: (r, notice) => {
       setArrival(notice === undefined ? null : { hash: formatRoute(r), text: notice });
       // A form's own way out after a save asks nothing; only a real change of hash uses the pass.
@@ -380,10 +471,14 @@ export function App() {
       return true;
     },
     setLeaveGuard: guard.set,
+    mayLeave: () => guard.allows(),
     onFailure,
   };
   const groups = visibleNavigation(NAVIGATION, viewer);
   const current = navIdOf(route);
+  const screens = screenEntries(groups, seesBell);
+  const starredScreens = entriesFor(favourites, screens);
+  const currentScreen = screens.find((e) => e.id === current);
   const person = localName(lang, { name_en: data.person.full_name_en, name_ar: data.person.full_name_ar })
     || data.person.employee_number;
 
@@ -436,6 +531,23 @@ export function App() {
       </header>
       <div className="body">
         <nav className="menu" aria-label="menu">
+          <ul>
+            <li>
+              <a href="#" aria-current={route.screen === 'home' ? 'page' : undefined}>{t(lang, 'home')}</a>
+            </li>
+          </ul>
+          {starredScreens.length > 0 ? (
+            <section className="favourites">
+              <h2>{t(lang, 'nav_favourites')}</h2>
+              <ul>
+                {starredScreens.map((e) => (
+                  <li key={e.id}>
+                    <a href={`#${e.id}`} aria-current={current === e.id ? 'page' : undefined}>{label(lang, e.labelKey)}</a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {groups.map((group) => (
             <section key={group.labelKey}>
               <h2>{label(lang, group.labelKey)}</h2>
@@ -452,11 +564,21 @@ export function App() {
         <main className="content">
           {offlineNotice}
           {viewer.preview ? <p role="status">{t(lang, 'preview_read_only')}</p> : null}
+          {currentScreen !== undefined ? (
+            <button type="button" className="favourite-toggle link" aria-pressed={favourites.includes(currentScreen.id)}
+                    disabled={starring === currentScreen.id || (!favourites.includes(currentScreen.id) && !canStarMore(favourites))}
+                    title={!favourites.includes(currentScreen.id) && !canStarMore(favourites) ? t(lang, 'favourite_full') : undefined}
+                    onClick={() => toggleStar(currentScreen.id)}>
+              <span className="star" aria-hidden="true">{favourites.includes(currentScreen.id) ? '★' : '☆'}</span>
+              {t(lang, favourites.includes(currentScreen.id) ? 'favourite_remove' : 'favourite_add')}
+            </button>
+          ) : null}
+          {prefFailed ? <Notice tone="error" text={t(lang, 'preference_not_saved')} /> : null}
           {arrival !== null && arrival.hash === formatRoute(route) ? <Notice tone="info" text={arrival.text} /> : null}
           <Screen ctx={ctx} route={route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />
         </main>
       </div>
-      <ScreenSearch lang={lang} open={searchOpen} entries={screenEntries(groups, seesBell)} recent={recent}
+      <ScreenSearch lang={lang} open={searchOpen} entries={screens} favourites={favourites} recent={recent}
               onClose={() => setSearchOpen(false)} />
     </div>
   );
@@ -467,6 +589,30 @@ function itemIsVisibleHere(ctx: Ctx): boolean {
   return itemIsVisible(PRODUCTION, ctx.viewer);
 }
 
+/**
+ * The change log's sources here: each one whose own page this person is shown at the facility
+ * worked at (change-log.ts). 0037 asks each with that page's gates, whatever this says.
+ */
+function changeLogHere(ctx: Ctx, itemsVisible: boolean): ChangeLogSource[] {
+  const here = workingFacility(ctx.data.facilities, ctx.facilityId);
+  const holdsStock = here !== undefined && STOCK_FACILITY_TYPES.has(here.facility_type);
+  const supplies = here !== undefined && SUPPLYING_TYPES.has(here.facility_type);
+  return changeLogSources({
+    items: itemsVisible,
+    suppliers: ctx.seesSuppliers,
+    transferPrices: ctx.seesTransferPrices,
+    facilities: ctx.seesFacilities,
+    stock: ctx.seesStock && holdsStock,
+    stockAlerts: ctx.seesStockAlerts && holdsStock,
+    purchaseOrders: ctx.purchase.sees,
+    purchaseLimits: ctx.purchase.seesLimits,
+    batches: ctx.production.seesBatches,
+    recipes: ctx.production.seesRecipes,
+    replenishmentSources: ctx.ordering.seesSources,
+    cutoffs: ctx.ordering.seesCutoffs && supplies,
+  });
+}
+
 function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Route; itemsVisible: boolean; anyVisible: boolean }) {
   const { lang } = ctx;
   if (route.screen === 'unknown' && NAVIGATION.some((g) => g.items.some((i) => i.id === route.id))) {
@@ -474,7 +620,8 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
     return <Notice tone="info" text={t(lang, 'not_built_yet')} />;
   }
   if (route.screen === 'home' || route.screen === 'unknown') {
-    return anyVisible ? <h1>{t(lang, 'signin_welcome')}</h1> : <Notice tone="info" text={t(lang, 'nothing_enabled')} />;
+    // The home asks erp.home_cards(), which shows each card only where its page would open (ADR-0040).
+    return anyVisible ? <Home ctx={ctx} /> : <Notice tone="info" text={t(lang, 'nothing_enabled')} />;
   }
   // The menu hides what the database would refuse; a typed URL meets the same answer.
   if (route.screen === 'notifications') {
@@ -514,6 +661,13 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'stock_alert_item': return <StockAlertItem ctx={ctx} itemId={route.itemId} />;
     }
   }
+  if (navIdOf(route) === 'costing') {
+    if (!ctx.seesCosting) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'costing': return <CostingList ctx={ctx} />;
+      case 'costing_item': return <CostingItem ctx={ctx} itemId={route.itemId} />;
+    }
+  }
   if (navIdOf(route) === 'purchase_limits') {
     return ctx.seesPurchaseLimits ? <PurchaseLimits ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
   }
@@ -547,6 +701,11 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'par_item': return <ParItem ctx={ctx} branchId={route.branchId} itemId={route.itemId} />;
     }
   }
+  if (navIdOf(route) === 'change_log') {
+    return itemIsVisible(CHANGE_LOG, ctx.viewer)
+      ? <ChangeLog ctx={ctx} sources={changeLogHere(ctx, itemsVisible)} />
+      : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+  }
   if (navIdOf(route) === 'branch_order_reports') {
     // Refused without the right; with it, at a branch or an office the page says where reports are read.
     return ctx.holdsBranchOrderReports ? <BranchOrderReports ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
@@ -561,6 +720,28 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'production_batch_new': return <BatchNew ctx={ctx} />;
       case 'production_batch': return <BatchPage ctx={ctx} batchId={route.batchId} />;
     }
+  }
+  if (navIdOf(route) === 'till_sales') {
+    // Refused without the right; with it, at a facility the page says till sales are the organisation's.
+    if (!ctx.tillSales.holds) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    if (!ctx.tillSales.sees) return <Notice tone="info" text={t(lang, 'ts_choose_org')} />;
+    switch (route.screen) {
+      case 'till_sales': return <TillSalesReport ctx={ctx} />;
+      case 'till_sales_import': return <TillSalesImport ctx={ctx} />;
+      case 'till_sales_products': return <TillProducts ctx={ctx} />;
+    }
+  }
+  if (navIdOf(route) === 'cash_purchases') {
+    // Refused without the right; with it, organisation-wide, at a branch or an office the page says where purchases are.
+    if (!itemIsVisible(CASH.purchases, ctx.viewer)) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'cash_purchases': return <CashPurchasesList ctx={ctx} />;
+      case 'cash_purchase_new': return <CashPurchaseNew ctx={ctx} />;
+      case 'cash_purchase': return <CashPurchasePage ctx={ctx} decisionId={route.decisionId} />;
+    }
+  }
+  if (navIdOf(route) === 'stock_day') {
+    return itemIsVisible(CASH.day, ctx.viewer) ? <StockDay ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
   }
   if (navIdOf(route) === 'branch_orders') {
     if (!ctx.branchOrders.sees) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
@@ -578,6 +759,7 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'stock_decision': return <StockDecisionPage ctx={ctx} decisionId={route.decisionId} />;
       case 'stock_adjust': return <StockAdjust ctx={ctx} />;
       case 'stock_count': return <StockCount ctx={ctx} />;
+      case 'stock_opening': return <StockOpening ctx={ctx} />;
     }
   }
   if (!itemsVisible) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;

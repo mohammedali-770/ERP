@@ -13,12 +13,17 @@ import type { PurchaseOrdersDb } from '../purchase-orders-db.ts';
 import type { OrderingSetupDb } from '../ordering-setup-db.ts';
 import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
-import type { BatchRow, ProductionDb, RecipeRow, RequirementRow } from '../production-db.ts';
+import type { BatchRow, ProductionDb, RecipeRow, RequirementRow, YieldRow } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
+import type { PreferencesDb } from '../preferences-db.ts';
+import type { ChangeLogDb } from '../change-log-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
+import type { HomeDb } from '../home-db.ts';
+import type { CostingDb } from '../costing-db.ts';
 import { production } from '../production.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
+import type { TillSalesDb } from '../till-sales-db.ts';
 
 const TOKEN = 'ab'.repeat(32);
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
@@ -50,6 +55,12 @@ const BATCH_ROW: BatchRow = {
   item_unit_id: TRAY, unit_key: 'tray', quantity: '2', base_quantity: '80', recipe_id: RECIPE, line_count: 2,
   recorded_by: MANAGER, as_of_decision_id: D1,
 };
+const YIELD_ROW: YieldRow = {
+  batch_id: BATCH, business_date: '2026-12-15', produced_at: '2026-12-15T09:00:00.000Z', state: 'recorded',
+  item_id: STRIPS, code: 'SF-CHK-STRIPS', name_en: 'Chicken strips', name_ar: 'شرائح دجاج', base_unit_key: 'piece',
+  base_quantity: '80', line_count: 2, lines_off: 1, unplanned_lines: 0, worst_line_no: 2, worst_item_code: 'RM-FRYING-OIL',
+  worst_percent: '-10.0', tolerance_percent: '5', flagged: true,
+};
 
 type Call = { method: string; actor: string; args: unknown[] };
 
@@ -72,7 +83,7 @@ const facilitiesNotUsed = notUsed<FacilitiesDb>('facilities', {
 });
 const stockNotUsed = notUsed<StockDb>('stock', {
   stockOnHand: true, stockHistory: true, getStockDecision: true, recordStockAdjustment: true, recordStockCount: true,
-  reverseStockDecision: true,
+  reverseStockDecision: true, importOpeningStock: true, openingStockImports: true,
 });
 const notificationsNotUsed = notUsed<NotificationsDb>('notifications', {
   listNotifications: true, countUnreadNotifications: true, markNotificationsRead: true,
@@ -101,12 +112,24 @@ const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order re
 const lotsNotUsed = notUsed<LotsDb>('lots', {
   stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
 });
+const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
+  myPreferences: true, saveMyPreference: true,
+});
+const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
 });
+const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
+  importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
+  tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
+});
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
+const costingNotUsed = notUsed<CostingDb>('costing', {
+  stockValuation: true, stockCostHistory: true, setStockCost: true,
+});
 
 const METHODS: readonly (keyof ProductionDb)[] = [
-  'recipes', 'itemRecipes', 'productionRequirements', 'productionBatches', 'getProductionBatch', 'setRecipe',
+  'recipes', 'itemRecipes', 'productionRequirements', 'productionBatches', 'productionYield', 'getProductionBatch', 'setRecipe',
   'withdrawRecipe', 'recordProductionBatch', 'reverseProductionBatch',
 ];
 
@@ -120,6 +143,7 @@ function fakeDb(person: string | null, override: Partial<ProductionDb> = {}): Db
     if (method === 'itemRecipes') return [];
     if (method === 'productionRequirements') return [REQUIREMENT];
     if (method === 'productionBatches') return [BATCH_ROW];
+    if (method === 'productionYield') return [YIELD_ROW];
     if (method === 'getProductionBatch') return { ...BATCH_ROW, lines: [], decisions: [] };
     return undefined;
   };
@@ -144,7 +168,12 @@ function fakeDb(person: string | null, override: Partial<ProductionDb> = {}): Db
     ...branchOrdersNotUsed,
     ...branchOrderReportsNotUsed,
     ...lotsNotUsed,
+    ...preferencesNotUsed,
+    ...changeLogNotUsed,
     ...cashPurchasesNotUsed,
+    ...tillSalesNotUsed,
+    ...homeNotUsed,
+    ...costingNotUsed,
     ...Object.fromEntries(METHODS.map((m) => [m, record(m)])) as unknown as ProductionDb,
   };
 }
@@ -188,6 +217,7 @@ const READS: ReadonlyArray<readonly [string, string]> = [
   ['productionRequirements', `/requirements?item_unit_id=${TRAY}&quantity=2`],
   ['productionBatches', `/batches?${PERIOD}`],
   ['getProductionBatch', `/batches/${BATCH}`],
+  ['productionYield', `/yield?${PERIOD}`],
 ];
 
 const without = (body: Record<string, unknown>, field: string) =>
@@ -339,6 +369,19 @@ test('the reads pass their ids, quantity, moment, period and facility, and answe
   assert.equal(batch['batch']['quantity'], '2');
 });
 
+test('the yield check passes its period and facility, and answers its percentages as text and its flag as said', async () => {
+  const db = fakeDb(MANAGER);
+  const answer = await json(await production(get(`/yield?${PERIOD}&facility_id=${FACTORY}&tolerance=50`), deps(db)));
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]),
+    [['productionYield', [{ facilityId: FACTORY, from: '2026-12-01', to: '2027-01-01' }]]],
+    'no tolerance is taken from a client: 0036 holds it');
+  assert.deepEqual(answer, { status: 'ok', batches: [YIELD_ROW] });
+  assert.equal(answer['batches'][0]!['worst_percent'], '-10.0', 'decimal text, never a float');
+  assert.equal(answer['batches'][0]!['tolerance_percent'], '5');
+  const extra = await production(get(`/yield/${BATCH}?${PERIOD}`), deps(fakeDb(MANAGER)));
+  assert.equal(extra.status, 404, 'a batch\'s own figures are its page, not a yield route');
+});
+
 test('a path that is no route is 404 before any field is read, and nothing is deleted', async () => {
   const gets = ['', '/', '/recipe', '/recipes/x/y', `/batches/${BATCH}/lines`, '/requirement', '/plan'];
   for (const path of gets) {
@@ -414,6 +457,9 @@ test('a malformed production field is a 400 naming it, and nothing reaches the d
     ['/batches?from=2026-02-30&to=2026-03-01', 'from'],
     ['/batches?from=2026-12-01T00:00:00Z&to=2027-01-01', 'from'],
     ['/batches/x', 'batch_id'],
+    ['/yield?to=2027-01-01', 'from'],
+    ['/yield?from=2026-12-01', 'to'],
+    ['/yield?from=2026-12-01&to=2026-12-32', 'to'],
   ];
   for (const [path, field] of reads) {
     const db = fakeDb(ADMIN);

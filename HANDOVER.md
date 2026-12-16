@@ -166,6 +166,26 @@ that PR.
   (question 4). Step 2, the edge, is by PR from `claude/project-thread-y6nsd6`: the `lots`
   function (the sixteenth), a write-off line's `lot_id` and a receipt line's `expiry_date`.
   Steps 3 and 5 come next.
+- **Module 17, data import, is under way (2026-12-16).** Items and suppliers already come in
+  from a file, so the module is opening stock. The owner decided O1 that day
+  ([ADR-0038](docs/adr/ADR-0038-opening-stock-import.md)): an item that expires is refused by
+  name until an opening can state an expiry per lot, which needs `erp.post_stock()` and is done
+  with module 14. Step 1, the database layer (migration `20261216001700_opening_stock_import.sql`,
+  pgTAP 250, db:check's `opening-stock-imports-are-counts` and retry probe), is on
+  `claude/project-thread-4layb6`, by PR. One import is one count through the seam as it stands;
+  nothing new to switch on. Steps 2 to 4 (the edge routes `POST`/`GET /stock/openings`, the
+  console's Import opening stock page, and the staff testing pack `opening-stock`, which
+  evidences INV-P10) are built on `claude/module-17-opening-stock-edge`, `-screens` and `-uat`.
+  Next: the owner's answers to the pack's questions A to G, and a session with staff.
+- **Module 19, home dashboards, is under way (2026-12-16)**, in a thread of its own beside
+  modules 17 and 18. The owner chose H1 that day: one home made of cards by permission, not
+  the warehouse's five role homes. Step 1, the database layer, is on
+  `claude/module-19-home-dashboards`: migration `20261216001900_home_cards.sql`, pgTAP 270,
+  [ADR-0040](docs/adr/ADR-0040-home-cards.md), RPT-P02. `erp.home_cards()` asks each card's
+  list's own rights, so it adds no capability and switches nothing on. Step 2, the `home`
+  edge function (the eighteenth), is on `claude/module-19-home-dashboards-edge`; step 3, the console's
+  home page, on `-screens`; the staff testing pack (`docs/lab/uat/home.md` and its Arabic
+  copy), on `-uat`; each stacked on the one before. The owner answered all five of the pack's questions on 2026-12-16 (A to E), and asked for two more cards, which are built.
 - **Module 15, the daily factory sheet, is under way (2026-12-16).** The owner decided D1 to
   D3 that day ([ADR-0041](docs/adr/ADR-0041-cash-purchases-and-the-day.md)): the sheet is
   cash purchases and a day summary, not the warehouse's draft submitted once; a cash buy
@@ -178,7 +198,27 @@ that PR.
   `erp.stock_day()` reads the day from the ledger. Step 2, the `cash-purchases` edge
   function, is by PR from `claude/module-15-daily-sheet-edge`, stacked on step 1. Steps 3
   and 5 come next, each on its own branch stacked on the last.
-- **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
+  Step 3, the console (`claude/module-15-daily-sheet-screens`): Cash purchases under
+  Purchasing (list, record, one purchase with Reverse) and Daily sheet under Inventory,
+  in `screens/CashPurchases.tsx` and `cash-purchases.ts` (ADR-0041's step 3 addendum).
+  Step 5, the staff testing pack (`claude/module-15-daily-sheet-uat`):
+  `docs/lab/uat/cash-purchases.md` and `ar/`, evidencing PRC-P03; it asks the owner A to F.
+- **Module 16, costing and stock valuation, is under way (2026-12-16)**, in parallel with
+  modules 15, 17, 18 and 19. The owner decided C1 to C3 that day
+  ([ADR-0042](docs/adr/ADR-0042-costing-and-valuation.md)): moving average per
+  warehouse or factory and item; a batch costs what it used; stock with no price is listed
+  as having no cost until the accountant sets one per pack. C4 was answered the same day:
+  the accountant corrects, the general manager reads (as built). Step 1, the database layer, is migration
+  `20261216001600_costing.sql` and pgTAP 290. Costs are **pulled**: `erp.cost_stock()` costs
+  every stock decision not yet costed when a costing read or a cost set runs, so
+  `erp.post_stock()` and module 14's files are untouched. Step 2, the edge, is the `costing`
+  function (the eighteenth): a price crosses as whole halalas in a JSON integer, every write
+  names its facility and states the cost it read. Step 3, the console's stock value page
+  and cost card, is stacked on it. Step 5, the staff testing pack
+  [`costing`](docs/lab/uat/costing.md), run by the accountant, is stacked on that, with an
+  Arabic copy; it evidences INV-P11 and asks the owner A to E. Step 1b (recipe cost, food
+  cost and usage variance in money) comes next.
+- **The UAT packs are run by real staff, not by agents.** All 22 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
 
@@ -322,7 +362,7 @@ project. Every step is the owner's. Values go in the dashboards, never in a file
   platform differences: PostgreSQL 17's `m` (MAINTAIN) privilege in owner ACLs,
   creator memberships, and roles being cluster-level.
 - Check the seed's rows exist.
-- Check the sixteen functions are listed.
+- Check the eighteen functions are listed.
 
 ---
 

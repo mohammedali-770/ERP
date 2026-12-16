@@ -188,7 +188,7 @@ function orderableSupplies(s: SupplierDetail): Supply[] {
 }
 
 /** Finds an active supplier by code or name. */
-function SupplierFinder({ ctx, facilityId, onPick }: { ctx: Ctx; facilityId: string; onPick: (s: Supplier) => void }) {
+export function SupplierFinder({ ctx, facilityId, onPick }: { ctx: Ctx; facilityId: string; onPick: (s: Supplier) => void }) {
   const { api, lang } = ctx;
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<readonly Supplier[] | null>(null);

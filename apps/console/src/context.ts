@@ -9,6 +9,8 @@ import type { BranchOrderRights, OrderPlace } from './branch-orders.ts';
 import type { ReportPlace } from './branch-order-reports.ts';
 import type { OrderingRights } from './ordering-setup.ts';
 import type { ProductionPlace, ProductionRights } from './production.ts';
+import type { TillSalesRights } from './till-sales.ts';
+import type { CashPurchaseRights } from './cash-purchases.ts';
 import type { PurchaseRights } from './purchase-orders.ts';
 import type { Route } from './route.ts';
 
@@ -44,6 +46,10 @@ export interface Ctx {
   readonly stockAlertsWritable: boolean;
   /** Whether the person may read minimums here: the entry asks for read on stock and items too. */
   readonly seesStockAlerts: boolean;
+  /** Whether the person may read stock values here: the entry asks for read on items too (0033). */
+  readonly seesCosting: boolean;
+  /** Whether a cost may be set here: at a warehouse or factory only, by one who may read the values (costing.ts). */
+  readonly costingWritable: boolean;
   /** Whether the person may read orders here: the entry asks for read on suppliers and items too. Organisation-wide, the page asks for a facility. */
   readonly seesPurchaseOrders: boolean;
   /** Whether the person may read approval limits here: their own entry, as 0023's limit read asks limits alone. */
@@ -67,6 +73,10 @@ export interface Ctx {
   readonly productionPlace: ProductionPlace;
   /** What the person may do with recipes and batches there, by 0028's gates (production.ts, productionRights). */
   readonly production: ProductionRights;
+  /** What the person may do with till sales, organisation-wide only, by 0031's gates (till-sales.ts, tillSalesRights). */
+  readonly tillSales: TillSalesRights;
+  /** What the person may do with cash purchases, and whether they read the day's sheet, where they work (cash-purchases.ts, 0034). */
+  readonly cashPurchases: CashPurchaseRights;
   /** Whether the person has a bell here (notifications.ts, bellVisible). */
   readonly seesBell: boolean;
   /** Reads the bell's unread count again, after the person has marked something read. */
@@ -82,6 +92,11 @@ export interface Ctx {
   readonly workAt: (facilityId: string, route: Route) => boolean;
   /** A form with unsaved work registers what makes it dirty; every way out then asks first (leave.ts). Null clears it. */
   readonly setLeaveGuard: (dirty: (() => boolean) | null) => void;
+  /**
+   * True when a way out that is not a change of hash may go ahead: nothing typed, or the
+   * person confirms leaving it. A panel opened inside a screen asks this before closing.
+   */
+  readonly mayLeave: () => boolean;
   /** Goes to `route`, with a notice shown once on arrival (an `already_recorded` success). */
   readonly navigate: (route: Route, notice?: string) => void;
   /**

@@ -20,7 +20,7 @@
  * Requirements: INV-009 · INV-P01 · INV-P02 · PRG-014
  */
 import type {
-  Answer, Failure, StockAdjustmentInput, StockBalance, StockCountInput, StockLineInput, StockList, StockReversalInput,
+  Answer, Failure, OpeningStockInput, StockAdjustmentInput, StockBalance, StockCountInput, StockLineInput, StockList, StockReversalInput,
   ViewerFacility,
 } from './api.ts';
 import { latinDigits } from './format.ts';
@@ -221,6 +221,26 @@ export function countBody(ids: { decision_id: string }, f: {
     facility_id: f.facilityId,
     counted_at: f.countedAt,
     lines: f.lines,
+    reason: f.reason.trim(),
+  };
+}
+
+/**
+ * An opening import's body (0030): the rows exactly as read from the file, the file's name
+ * and digest, and the moment counted. No actor, and no id on a row: a row names its item by
+ * code and its pack by key, and the database resolves both in the facility's brand.
+ */
+export function openingBody(ids: { decision_id: string }, f: {
+  facilityId: string; countedAt: string | null; fileName: string | null; fileSha256: string;
+  rows: OpeningStockInput['rows']; reason: string;
+}): OpeningStockInput {
+  return {
+    decision_id: ids.decision_id,
+    facility_id: f.facilityId,
+    counted_at: f.countedAt,
+    file_name: f.fileName === null || f.fileName.trim() === '' ? null : f.fileName.slice(0, 255),
+    file_sha256: f.fileSha256,
+    rows: f.rows,
     reason: f.reason.trim(),
   };
 }

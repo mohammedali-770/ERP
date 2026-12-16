@@ -25,23 +25,31 @@
  */
 import postgres from 'postgres';
 import {
-  asSessionAnswer, asSignInAnswer, asSignOutAnswer, asViewerAnswer,
+  asSessionAnswer, asSignInAnswer, asSignOutAnswer, asViewerAnswer, UnexpectedAnswer,
   type Db,
 } from '../_shared/db.ts';
 import type { ImportSummary, Item } from '../_shared/items-db.ts';
 import type { Supplier, SupplierDetail, SupplierImportSummary } from '../_shared/suppliers-db.ts';
 import { withMinor, type ItemPrice, type PriceListRow } from '../_shared/transfer-prices-db.ts';
 import type { Facility } from '../_shared/facilities-db.ts';
-import type { StockBalance } from '../_shared/stock-db.ts';
+import type { OpeningStockSummary, StockBalance } from '../_shared/stock-db.ts';
 import type { Notification } from '../_shared/notifications-db.ts';
 import type { StockMinimum } from '../_shared/stock-alerts-db.ts';
 import type { PurchaseOrderRow } from '../_shared/purchase-orders-db.ts';
 import type { OrderCutoff, ParLevel, ReplenishmentSource } from '../_shared/ordering-setup-db.ts';
 import type { BranchOrderRow, CatalogueRow } from '../_shared/branch-orders-db.ts';
 import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-reports-db.ts';
-import type { BatchRow, RecipeRow, RecipeVersion, RequirementRow } from '../_shared/production-db.ts';
+import type { BatchRow, RecipeRow, RecipeVersion, RequirementRow, YieldRow } from '../_shared/production-db.ts';
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
+import type { PreferencesRow } from '../_shared/preferences-db.ts';
+import type { ChangeLogRow } from '../_shared/change-log-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
+import type {
+  TillBranchRow, TillMappingRow, TillProductRow, TillProductSalesRow, TillSalesImportRow, TillSalesImportSummary,
+  TillUsageRow,
+} from '../_shared/till-sales-db.ts';
+import { HOME_CARDS, type HomeCard } from '../_shared/home-db.ts';
+import type { CostEntryRow, ValuationRow } from '../_shared/costing-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -276,6 +284,20 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.targetDecisionId}::uuid, ${i.reason}::text,
         ${i.overrideReason}::text, ${actor}::uuid, now())`;
     }),
+    // 0030: one count from a file. Its answer is jsonb, whose two counts are small integers.
+    importOpeningStock: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.import_opening_stock(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.countedAt}::timestamptz, ${i.fileName}::text,
+        ${i.fileSha256}::text, ${sql.json(i.rows as unknown as postgres.JSONValue)}::jsonb, ${i.reason}::text,
+        ${actor}::uuid, now()) as summary`;
+      return row?.['summary'] as OpeningStockSummary;
+    }),
+    // A seq stays text, as stockHistory's; a business date is cast to text, for the reason above.
+    openingStockImports: (actor, facilityId) => run(async () =>
+      [...await sql`
+        select decision_id, seq, occurred_at, business_date::text as business_date, file_name, file_sha256, row_count,
+               reason, actor_id, recorded_at
+          from erp.opening_stock_imports(${actor}::uuid, ${facilityId}::uuid)`]),
 
     // A seq (int8) comes back from postgres.js as a string, and stays one: it is the page
     // cursor, and a number would round it past 2^53. The items' balances are text inside
@@ -553,6 +575,12 @@ export function makeDb(sql: Sql): Db {
              as_of_decision_id
         from erp.production_batches(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date)`
     ) as unknown as BatchRow[]),
+    productionYield: (actor, q) => run(async () => (await sql`
+      select batch_id, business_date::text as business_date, produced_at, state, item_id, code, name_en, name_ar,
+             base_unit_key, base_quantity, line_count, lines_off, unplanned_lines, worst_line_no, worst_item_code,
+             worst_percent, tolerance_percent, flagged
+        from erp.production_yield(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date)`
+    ) as unknown as YieldRow[]),
     getProductionBatch: (actor, facilityId, batchId) => run(async () => {
       const [row] = await sql`
         select batch_id, facility_id, business_date::text as business_date, produced_at, state, item_id, code, name_en,
@@ -616,6 +644,30 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.clear_lot_rule(
         ${i.decisionId}::uuid, ${i.itemId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    // 0035: the person is the session's, first and alone (ADR-0043).
+    myPreferences: (person) => run(async () => {
+      const [row] = await sql`select erp.my_preferences(${person}::uuid) as p`;
+      return (row as { p: PreferencesRow }).p;
+    }),
+    saveMyPreference: (person, i) => run(async () => {
+      await sql`select erp.save_my_preference(
+        ${i.decisionId}::uuid, ${person}::uuid, ${i.kind}::text,
+        ${i.kind === 'language_set' ? i.language : null}::text,
+        ${i.kind === 'language_set' ? null : i.screenId}::text, now())`;
+    }),
+    // decided_at is answered twice: as a moment, and as microsecond text in UTC for the next page.
+    // The cursor goes back as TEXT, cast in SQL: a parameter the server types timestamptz is
+    // serialised by the driver through a JavaScript Date, which keeps milliseconds only, so a
+    // page resumed after a row decided at .889762 skipped every row decided at .889 (found by
+    // the Deno change-log test).
+    changeLog: (actor, q) => run(async () => (await sql`
+      select source, decision_id, kind, decided_at,
+             to_char(decided_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
+             actor_id, record_id, record_code, record_name_en, record_name_ar, facility_id, reason
+        from erp.change_log(${actor}::uuid, ${q.facilityId}::uuid, ${q.source}::text, ${q.from}::date, ${q.to}::date,
+                            ${q.search}::text, ${q.mineOnly}::boolean, ${q.beforeAt}::text::timestamptz, ${q.beforeId}::uuid,
+                            ${q.limit}::integer)`
+    ) as unknown as ChangeLogRow[]),
 
     // 0034. Days are cast to text, so no Date ever carries one; quantities are text already. A
     // total is an int8, which postgres.js answers as text: withMinor() makes it a whole
@@ -647,6 +699,90 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.reverse_cash_purchase(
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.purchaseDecisionId}::uuid, ${i.reason}::text,
         ${i.overrideReason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0031. Organisation-wide: no route takes a facility. Amounts are bigints, which
+    // postgres.js answers as text: each becomes a number through withMinor(). A seq is cast
+    // to text and stays text; days are cast to text, never read as a JavaScript Date; and
+    // quantities come as text already. A file's rows go through sql.json(), as every jsonb.
+    importTillSales: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.import_till_sales(
+        ${i.decisionId}::uuid, ${i.fileName}::text, ${i.amountsVatBp}::integer,
+        ${sql.json(i.rows as unknown as postgres.JSONValue)}::jsonb,
+        ${sql.json(i.leftOut as unknown as postgres.JSONValue)}::jsonb, ${i.note}::text, ${actor}::uuid, now()) as summary`;
+      return row?.['summary'] as TillSalesImportSummary;
+    }),
+    setTillProductMapping: (actor, i) => run(async () => {
+      await sql`select erp.set_till_product_mapping(
+        ${i.decisionId}::uuid, ${i.tillProductId}::uuid, ${i.effectiveFrom}::date,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    clearTillProductMapping: (actor, i) => run(async () => {
+      await sql`select erp.clear_till_product_mapping(
+        ${i.decisionId}::uuid, ${i.tillProductId}::uuid, ${i.effectiveFrom}::date, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    tillSalesImports: (actor, q) => run(async () => (await sql`
+      select decision_id, seq::text as seq, brand_id, file_name, amounts_vat_bp, first_day::text as first_day,
+             last_day::text as last_day, row_count, line_count, day_count, standing_day_count, amount_minor, left_out,
+             left_out_row_count, note, actor_id, decided_at, currency
+        from erp.till_sales_imports(${actor}::uuid, ${q.decisionId}::uuid, ${q.beforeSeq}::bigint, ${q.limit}::integer)`
+    ).map((row) => withMinor<TillSalesImportRow>('erp.till_sales_imports', row, ['amount_minor']))),
+    tillProducts: (actor, q) => run(async () => (await sql`
+      select till_product_id, brand_id, code, name, first_decision_id, first_seen_at, mapping_decision_id,
+             mapping_effective_from::text as mapping_effective_from, mapping_line_count
+        from erp.till_products(${actor}::uuid, ${q.on}::date, ${q.unmappedOnly}::boolean, ${q.afterCode}::text,
+                               ${q.afterId}::uuid, ${q.limit}::integer)`
+    ) as unknown as TillProductRow[]),
+    tillProductMappings: (actor, tillProductId) => run(async () => (await sql`
+      select decision_id, seq::text as seq, kind, effective_from::text as effective_from, in_force_today, reason, actor_id,
+             decided_at, lines
+        from erp.till_product_mappings(${actor}::uuid, ${tillProductId}::uuid)`
+    ) as unknown as TillMappingRow[]),
+    tillSalesByBranch: (actor, q) => run(async () => (await sql`
+      select branch_id, branch_code, branch_name_en, branch_name_ar, day_count, amount_minor, unmapped_amount_minor,
+             unmapped_line_count, currency
+        from erp.till_sales_by_branch(${actor}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((row) => withMinor<TillBranchRow>('erp.till_sales_by_branch', row, ['amount_minor', 'unmapped_amount_minor']))),
+    tillSalesByProduct: (actor, q) => run(async () => (await sql`
+      select till_product_id, code, name, quantity, amount_minor, unmapped_quantity, currency
+        from erp.till_sales_by_product(${actor}::uuid, ${q.branchId}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((row) => withMinor<TillProductSalesRow>('erp.till_sales_by_product', row, ['amount_minor']))),
+    tillSalesUsage: (actor, q) => run(async () => (await sql`
+      select item_id, code, name_en, name_ar, item_kind, base_unit_key, expected_base_quantity, received_base_quantity,
+             difference_base_quantity
+        from erp.till_sales_usage(${actor}::uuid, ${q.branchId}::uuid, ${q.from}::date, ${q.to}::date)`
+    ) as unknown as TillUsageRow[]),
+    // 0037. The cards come back in 0037's order, and one this edge does not know is an
+    // error, not a card to pass on: a migration and an edge out of step. Values are bigints,
+    // which postgres.js answers as text; withMinor() makes each a number, or keeps null.
+    homeCards: (actor, q) => run(async () => (await sql`
+      select card, total, oldest_at, value_minor, currency
+        from erp.home_cards(${actor}::uuid, ${q.facilityId}::uuid, ${q.month}::date)`
+    ).map((row) => {
+      if (!(HOME_CARDS as readonly unknown[]).includes(row['card'])) throw new UnexpectedAnswer('erp.home_cards', { status: `card ${String(row['card'])}` });
+      return withMinor<HomeCard>('erp.home_cards', row, ['value_minor']);
+    })),
+    // 0033. Amounts are int8, which postgres.js answers as text: withMinor makes each a number,
+    // or refuses an answer past 2^53. A unit cost and a quantity are numeric, answered as text;
+    // a cost entry's id is an int8, kept as text.
+    stockValuation: (actor, facilityId) => run(async () => (await sql`
+      select facility_id, facility_code, item_id, code, item_kind, base_unit_key, name_en, name_ar, item_status,
+             on_hand::text as on_hand, value_minor, unit_cost::text as unit_cost, has_cost, cost_decision_id,
+             as_of_cost_entry_id::text as as_of_cost_entry_id, updated_at
+        from erp.stock_valuation(${actor}::uuid, ${facilityId}::uuid)`
+    ).map((r) => withMinor<ValuationRow>('erp.stock_valuation', r, ['value_minor']))),
+    stockCostHistory: (actor, q) => run(async () => (await sql`
+      select cost_entry_id::text as cost_entry_id, movement, kind, stock_decision_id, cost_decision_id, occurred_at,
+             base_quantity::text as base_quantity, basis, value_minor, adjustment_minor,
+             on_hand_after::text as on_hand_after, value_after_minor, unit_cost_after::text as unit_cost_after,
+             unit_key, price_minor, reason, actor_id, costed_at
+        from erp.stock_cost_history(${actor}::uuid, ${q.facilityId}::uuid, ${q.itemId}::uuid,
+                                    ${q.beforeEntryId}::bigint, ${q.limit}::integer)`
+    ).map((r) => withMinor<CostEntryRow>('erp.stock_cost_history', r,
+      ['value_minor', 'adjustment_minor', 'value_after_minor', 'price_minor']))),
+    setStockCost: (actor, i) => run(async () => {
+      await sql`select erp.set_stock_cost(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.itemUnitId}::uuid, ${i.priceMinor}::bigint,
+        ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
   };
 }

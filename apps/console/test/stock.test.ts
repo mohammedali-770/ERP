@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createApi, type Fetch, type ViewerFacility } from '../src/api.ts';
 import { asKey } from '../src/i18n.ts';
-import { failureMessage } from '../src/messages.ts';
+import { OPENING_LINE_REASONS, failureMessage, openingLine } from '../src/messages.ts';
 import { NAVIGATION, itemIsVisible, itemIsWritable } from '../src/navigation.ts';
 import { formatRoute, navIdOf, parseRoute, type Route } from '../src/route.ts';
 import { leaveGuard } from '../src/leave.ts';
@@ -14,6 +14,8 @@ import {
 } from '../src/stock.ts';
 import type { Answer, StockBalance, StockList } from '../src/api.ts';
 import { toViewer } from '../src/viewer.ts';
+import { MAX_OPENING_ROWS, OPENING_COLUMNS, parseCsv, prepareOpening, sha256Hex } from '../src/csv.ts';
+import { openingBody } from '../src/stock.ts';
 
 const root = new URL('../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
@@ -226,14 +228,16 @@ test('the kinds are the latest check\'s, a write-off form offers only what its r
   for (const kind of known) assert.notEqual(asKey(`stock_kind_${kind}`), null, kind);
 });
 
-test('every constraint the console words for stock is one 0020, 0022, 0023, 0026 or 0028 raises, and the commonest refusals are worded', () => {
+test('every constraint the console words for stock is one 0020, 0022, 0023, 0026, 0028, 0033 or 0034 raises or checks, and the commonest refusals are worded', () => {
   const messages = read('apps/console/src/messages.ts');
   const worded = [...messages.matchAll(/^\s+(stock_\w+): '/gm)].map((m) => m[1]!);
   assert.ok(worded.length >= 15);
   const raised = [STOCK_MIGRATION, read('supabase/migrations/20261007000200_stock_minimums.sql'),
     read('supabase/migrations/20261007000400_purchase_orders.sql'), read('supabase/migrations/20261215000100_branch_orders.sql'),
-    read('supabase/migrations/20261215000300_recipes_and_production.sql')].join('\n');
-  for (const c of worded) assert.match(raised, new RegExp(`constraint = '${c}'`), c);
+    read('supabase/migrations/20261215000300_recipes_and_production.sql'),
+    read('supabase/migrations/20261216001500_cash_purchases.sql'),
+    read('supabase/migrations/20261216001600_costing.sql')].join('\n');
+  for (const c of worded) assert.match(raised, new RegExp(`constraint = '${c}'|constraint ${c} check`), c);
   assert.doesNotMatch(messages, /stock_decision_pkey:/, 'a native collision is no "already saved"');
   for (const c of ['stock_would_go_negative', 'stock_backdated_before_count', 'stock_reversal_counted_since', 'stock_already_reversed']) {
     const m = failureMessage('en', { ok: false, http: 422, status: 'refused', message: 'm', constraint: c, detail: null, field: null });
@@ -313,7 +317,7 @@ test('CONTROL: a closed facility is offered no stock change; the screens that of
   assert.equal(writableHere(true, null), true, 'unknown: the database still refuses, in words the console has');
   assert.equal(writableHere(true, 'closed'), false);
   assert.equal(writableHere(false, 'open'), false);
-  for (const f of ['StockList.tsx', 'StockEntry.tsx', 'StockDecision.tsx']) {
+  for (const f of ['StockList.tsx', 'StockEntry.tsx', 'StockDecision.tsx', 'StockOpening.tsx']) {
     const src = readFileSync(new URL(`../src/screens/${f}`, import.meta.url), 'utf8');
     assert.match(src, /useFacilityStatus\(ctx, /, f);
     assert.match(src, /writableHere\(ctx\.stockWritable, status\)/, f);
@@ -355,4 +359,131 @@ test('CONTROL: leaving with lines typed asks first, by every way out; a save\'s 
   const entry = readFileSync(new URL('../src/screens/StockEntry.tsx', import.meta.url), 'utf8');
   assert.equal([...entry.matchAll(/setLeaveGuard\(\(\) => lines\.length > 0\);\s+return \(\) => setLeaveGuard\(null\);/g)].length, 2, 'both stock forms register');
   assert.equal([...entry.matchAll(/sent\.current = body;\s+if \(out\.current\) return;\s+out\.current = true;/g)].length, 2, 'one request at a time');
+});
+
+// --- the opening stock import (0030, module 17 step 3) --------------------------------
+
+const OPENING_MIGRATION = read('supabase/migrations/20261216001700_opening_stock_import.sql');
+
+test('an opening file becomes rows of text with their lines, its columns and limit 0030\'s', () => {
+  assert.deepEqual([...OPENING_COLUMNS], ['item_code', 'unit_key', 'quantity']);
+  for (const c of OPENING_COLUMNS) assert.match(OPENING_MIGRATION, new RegExp(`r\\.row ->> '${c}'`), `0030 reads ${c}`);
+  assert.match(OPENING_MIGRATION, /jsonb_array_length\(p_rows\) not between 1 and 500/);
+  assert.equal(MAX_OPENING_ROWS, 500);
+  // A quantity stays the text typed, a decimal comma included: 0030 names that line.
+  const csv = 'Item_Code;unit_key;quantity\nRM-RICE;bag;4\n\nrm-rice;kg;"2,5"\nRM-CHK-BREAST;carton;0\n';
+  const prepared = prepareOpening(parseCsv(csv));
+  assert.deepEqual(prepared, { ok: true, rows: [
+    { line: '2', item_code: 'RM-RICE', unit_key: 'bag', quantity: '4' },
+    { line: '4', item_code: 'rm-rice', unit_key: 'kg', quantity: '2,5' },
+    { line: '5', item_code: 'RM-CHK-BREAST', unit_key: 'carton', quantity: '0' },
+  ] });
+});
+
+test('CONTROL: an opening file missing a column, with one it does not know, or past 500 rows is refused before sending', () => {
+  assert.deepEqual(prepareOpening(parseCsv('item_code,quantity\nRM-RICE,4\n')),
+    { ok: false, problems: [{ kind: 'missing_column', column: 'unit_key' }] });
+  assert.deepEqual(prepareOpening(parseCsv('item_code,unit_key,quantity,expiry\nRM-RICE,kg,4,2027-01-01\n')),
+    { ok: false, problems: [{ kind: 'unknown_column', column: 'expiry' }] },
+    'an expiry column is refused: an opening cannot state one yet (O1)');
+  const big = ['item_code,unit_key,quantity', ...Array.from({ length: 501 }, (_, i) => `IT-${i},kg,1`)].join('\n');
+  assert.deepEqual(prepareOpening(parseCsv(big)), { ok: false, problems: [{ kind: 'too_many', rows: 501 }] });
+  const fits = ['item_code,unit_key,quantity', ...Array.from({ length: 500 }, (_, i) => `IT-${i},kg,1`)].join('\n');
+  assert.equal(prepareOpening(parseCsv(fits)).ok, true, '500 is a count\'s limit, and fits');
+});
+
+test('a file is named by the SHA-256 of its bytes, in lower-case hex, as 0030 and the edge require', async () => {
+  assert.equal(await sha256Hex(new TextEncoder().encode('abc')),
+    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  assert.match(OPENING_MIGRATION, /file_sha256 ~ '\^\[0-9a-f\]\{64\}\$'/);
+  assert.match(EDGE_STOCK, /\/\^\[0-9a-f\]\{64\}\$\/\.test\(v\)/);
+});
+
+test('CONTROL: an opening names no actor and no id on a row, and is sent to the facility worked at', async () => {
+  const f = fake();
+  const a = api(f);
+  const rows = [{ line: '2', item_code: 'RM-RICE', unit_key: 'kg', quantity: '2.5' }];
+  const body = openingBody({ decision_id: D }, {
+    facilityId: WAREHOUSE, countedAt: null, fileName: '  ', fileSha256: 'ab'.repeat(32), rows, reason: ' Day one. ',
+  });
+  assert.deepEqual(body, {
+    decision_id: D, facility_id: WAREHOUSE, counted_at: null, file_name: null, file_sha256: 'ab'.repeat(32), rows,
+    reason: 'Day one.',
+  });
+  await a.importOpeningStock(body);
+  await a.openingStockImports(WAREHOUSE);
+  assert.deepEqual(f.sent.map((s) => `${s.method} ${s.url.replace('https://edge.test/functions/v1', '')}`),
+    ['POST /stock/openings', `GET /stock/openings?facility_id=${WAREHOUSE}`]);
+  for (const k of keys(f.sent[0]!.body)) assert.doesNotMatch(k, /^(actor|person|employee|user|item_unit|item)(_id)?$/i, k);
+  assert.equal(openingBody({ decision_id: D }, {
+    facilityId: WAREHOUSE, countedAt: null, fileName: 'x'.repeat(300), fileSha256: 'ab'.repeat(32), rows, reason: 'r',
+  }).file_name?.length, 255, 'a long file name is cut to 0030\'s 255');
+});
+
+test('the opening page is a stock route, offered beside the count, and a refused file is worded in both languages', () => {
+  const r: Route = { screen: 'stock_opening' };
+  assert.equal(formatRoute(r), '#current_stock/opening');
+  assert.deepEqual(parseRoute('#current_stock/opening'), r);
+  assert.equal(navIdOf(r), 'current_stock');
+  assert.match(read('apps/console/src/screens/StockList.tsx'), /href="#current_stock\/opening"/);
+  assert.match(read('apps/console/src/App.tsx'), /case 'stock_opening': return <StockOpening ctx=\{ctx\} \/>;/);
+  for (const lang of ['en', 'ar'] as const) {
+    const m = failureMessage(lang, { ok: false, http: 422, status: 'invalid', message: 'refused', constraint: 'opening_stock_import_refused',
+      detail: 'line 3: no item X', field: null });
+    assert.notEqual(m.text, failureMessage(lang, { ok: false, http: 422, status: 'invalid', message: 'm', constraint: null, detail: null, field: null }).text);
+    assert.deepEqual(m.lines, ['line 3: no item X'], `${lang}: every failing line reaches the person, as written when no reason reads it`);
+    assert.equal(m.detail, '[opening_stock_import_refused]', `${lang}: the rule's name stays, for support`);
+  }
+  assert.match(OPENING_MIGRATION, /constraint = 'opening_stock_import_refused'/);
+});
+
+// Owner answer E (ADR-0038): the failing lines read in the reader's language. Each sample is
+// what 0030 writes, the pack's wrong file among them; the count holds the list to 0030's loop.
+const OPENING_SAMPLES: ReadonlyArray<readonly [string, string, string]> = [
+  ['line 2: a row is an object', 'Line 2: the row could not be read.', 'السطر 2: تعذّرت قراءة الصف.'],
+  ['line 4: the item code is missing', 'Line 4: the item code is missing.', 'السطر 4: رمز الصنف مفقود.'],
+  ["line 5: no item RM-NOPE in WH-001's brand", 'Line 5: there is no item RM-NOPE in the brand of WH-001.', 'السطر 5: لا يوجد صنف RM-NOPE في علامة WH-001.'],
+  ['line 6: item RM-OLD is retired and admits no new work', 'Line 6: item RM-OLD is retired and takes no new stock.', 'السطر 6: الصنف RM-OLD موقوف ولا يقبل رصيداً جديداً.'],
+  ['line 9: RM-MILK expires, and opening stock cannot yet state its expiry (ADR-0038, O1)',
+    'Line 9: RM-MILK expires, and opening stock cannot state its expiry yet.', 'السطر 9: للصنف RM-MILK تاريخ انتهاء، ولا يمكن للرصيد الافتتاحي ذكره بعد.'],
+  ['line 8: the pack is missing: write kg for the base unit', 'Line 8: the pack is missing. Write kg for the base unit.', 'السطر 8: العبوة مفقودة. اكتب kg للوحدة الأساسية.'],
+  ['line 7: CL-SANITISER has no pack crate in use. In use: ml (0.001 l), l, bottle (5 l)',
+    'Line 7: CL-SANITISER has no pack crate in use. In use: ml (0.001 l), l, bottle (5 l)',
+    'السطر 7: لا توجد للصنف CL-SANITISER عبوة crate مستخدمة. المستخدمة: ml (0.001 l), l, bottle (5 l)'],
+  ['line 10: RM-RICE in kg is already on line 2: add the quantities together',
+    'Line 10: RM-RICE in kg is already on line 2. Add the quantities together.', 'السطر 10: الصنف RM-RICE بالعبوة kg مذكور في السطر 2. اجمع الكميتين معاً.'],
+  ['line 11: a quantity is a number with up to twelve digits and six decimal places, written with a point',
+    'Line 11: a quantity is a number with up to twelve digits and six decimal places, written with a point.',
+    'السطر 11: الكمية رقم من اثنتي عشرة خانة على الأكثر وست خانات عشرية، تُكتب بنقطة.'],
+  ['line 12: 0.0000001 kg is past six decimal places in kg: enter it in a larger pack, or in the base unit',
+    'Line 12: 0.0000001 kg is past six decimal places in kg. Enter it in a larger pack, or in the base unit.',
+    'السطر 12: الكمية 0.0000001 kg تتجاوز ست خانات عشرية بوحدة kg. أدخلها بعبوة أكبر أو بالوحدة الأساسية.'],
+  ['line 13: 999999999999 crate is more than any store holds', 'Line 13: 999999999999 crate is more than any store holds.',
+    'السطر 13: الكمية 999999999999 crate أكبر مما يحمله أي مخزن.'],
+];
+
+test('an opening file\'s failing lines read in the reader\'s language, one sentence per reason 0030 writes', () => {
+  const sites = OPENING_MIGRATION.match(/v_errors := v_errors \|\| \(/g) ?? [];
+  assert.equal(sites.length, OPENING_LINE_REASONS.length, 'a reason 0030 writes has no sentence here, or one here is no longer written');
+  assert.equal(OPENING_SAMPLES.length, OPENING_LINE_REASONS.length, 'a sample for every reason');
+  const keys = new Set<string>();
+  for (const [raw, en, ar] of OPENING_SAMPLES) {
+    assert.equal(openingLine('en', raw), en);
+    assert.equal(openingLine('ar', raw), ar);
+    keys.add(OPENING_LINE_REASONS.find((r) => r.re.test(raw.replace(/^line .+?: /, '')))?.key ?? '');
+  }
+  assert.equal(keys.size, OPENING_LINE_REASONS.length, 'each sample reads by its own reason');
+  const m = failureMessage('ar', { ok: false, http: 422, status: 'invalid', message: 'opening stock import refused: 2 line(s) failed and nothing was saved',
+    constraint: 'opening_stock_import_refused', detail: OPENING_SAMPLES.slice(0, 2).map(([raw]) => raw).join('\n'), field: null });
+  assert.deepEqual(m.lines, OPENING_SAMPLES.slice(0, 2).map(([, , ar]) => ar));
+});
+
+test('CONTROL: a line 0030 does not write, or one with no line, is shown as written, never dropped or guessed', () => {
+  assert.equal(openingLine('ar', 'line 4: something new'), 'line 4: something new');
+  assert.equal(openingLine('ar', 'no line here'), 'no line here');
+  assert.equal(openingLine('ar', "line 5: no item RM-NOPE in WH-001's brand, and more"), "line 5: no item RM-NOPE in WH-001's brand, and more");
+  // Another refusal's detail is unchanged, in the database's words.
+  const m = failureMessage('ar', { ok: false, http: 422, status: 'invalid', message: 'refused', constraint: 'stock_would_go_negative', detail: 'line 3: x', field: null });
+  assert.equal(m.lines, undefined);
+  assert.match(m.detail ?? '', /line 3: x/);
 });

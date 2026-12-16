@@ -66,4 +66,9 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0034](./ADR-0034-branch-orders.md) | Branch orders: what a branch asks its warehouse or factory for, what is sent, and what arrives |
 | [ADR-0035](./ADR-0035-branch-order-reports.md) | Branch order reports: what each branch received, and what it came to |
 | [ADR-0036](./ADR-0036-recipes-and-production.md) | Recipes and production: what a factory item is made of, and what a batch made and used |
+| [ADR-0038](./ADR-0038-opening-stock-import.md) | Opening stock import: what a warehouse or factory holds on its first day, from a file |
+| [ADR-0039](./ADR-0039-till-sales.md) | Till sales: what each branch sold, imported from its tills, and what it should have used |
+| [ADR-0040](./ADR-0040-home-cards.md) | Home cards: what is waiting for each person, where they work |
 | [ADR-0041](./ADR-0041-cash-purchases-and-the-day.md) | The daily factory sheet: cash purchases, and the day read from the ledger |
+| [ADR-0042](./ADR-0042-costing-and-valuation.md) | Costing and valuation: what each item's stock is worth, at its moving average |
+| [ADR-0043](./ADR-0043-person-preferences.md) | Person preferences: a person's own language and favourite screens |

@@ -109,6 +109,15 @@ export interface ViewerData {
   readonly units: readonly ViewerUnit[];
 }
 
+/** A person's own preferences, as GET /preferences answers them (0035, ADR-0043). */
+export interface Preferences {
+  /** 'ar' or 'en'; null where the person never chose one. */
+  readonly language: 'ar' | 'en' | null;
+  /** Menu ids, in the order starred. */
+  readonly favourites: readonly string[];
+  readonly as_of_decision_id: string | null;
+}
+
 export interface SessionData {
   readonly person_id: string;
   readonly expires_at: string;
@@ -703,6 +712,38 @@ export interface StockCountInput {
   readonly counted_at: string | null;
   readonly lines: readonly StockLineInput[];
   readonly reason: string;
+}
+
+/** An opening stock file (0030): one count, its rows as the file has them, the file named by its digest. */
+export interface OpeningStockInput {
+  readonly decision_id: string;
+  readonly facility_id: string;
+  readonly counted_at: string | null;
+  readonly file_name: string | null;
+  readonly file_sha256: string;
+  readonly rows: readonly Readonly<Record<string, string | null>>[];
+  readonly reason: string;
+}
+
+/** What an import posted: the count, how many lines and how many items. */
+export interface OpeningStockSummary {
+  readonly decision_id: string;
+  readonly lines: number;
+  readonly items: number;
+}
+
+/** An import made at a facility (erp.opening_stock_imports()). */
+export interface OpeningImport {
+  readonly decision_id: string;
+  readonly seq: string;
+  readonly occurred_at: string;
+  readonly business_date: string;
+  readonly file_name: string | null;
+  readonly file_sha256: string;
+  readonly row_count: number;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly recorded_at: string;
 }
 
 /** A reversal names the decision it reverses in the path only. */
@@ -1512,6 +1553,29 @@ export interface BranchOrderSummaryRow {
   readonly currency: string;
 }
 
+/** 0037's cards (ADR-0040), in its order. */
+export type HomeCardKey =
+  | 'branch_orders_pending' | 'branch_orders_approved' | 'branch_orders_dispatched' | 'branch_orders_placed_today'
+  | 'purchase_orders_pending' | 'purchase_orders_approved' | 'stock_low' | 'lots_due' | 'lots_expired'
+  | 'production_today' | 'branch_orders_received' | 'items_unorderable' | 'items_unsupplied';
+
+/** One home card (erp.home_cards()): a count, the oldest of what it counts, and its value in halalas. */
+export interface HomeCard {
+  readonly card: HomeCardKey;
+  readonly total: number;
+  /** A moment with its offset, or null where the card has none. */
+  readonly oldest_at: string | null;
+  /** Whole halalas, or null where the card has no value. */
+  readonly value_minor: number | null;
+  readonly currency: string | null;
+}
+
+/** Where the home is read from (null: the organisation), and the month, its first day, or null to leave receipts out. */
+export interface HomeQuery {
+  readonly facilityId: string | null;
+  readonly month: string | null;
+}
+
 /** One branch's orders received in a period (0027, erp.branch_order_branch_totals()). */
 export interface BranchOrderTotalRow {
   readonly branch_id: string;
@@ -1680,6 +1744,54 @@ export interface BatchDecision {
   readonly recorded_at: string;
 }
 
+/** One lot at a facility, as erp.stock_lots() lists it (the lots function, GET /lots). */
+export interface LotRow {
+  readonly lot_id: string;
+  /** <item code>-<yymmdd>-<n>. */
+  readonly code: string;
+  readonly item_id: string;
+  readonly item_code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  /** 'YYYY-MM-DD': the business day it began. */
+  readonly begun_on: string;
+  /** 'YYYY-MM-DD', or null where unknown. */
+  readonly expires_on: string | null;
+  /** Decimal text, in the item's base unit. */
+  readonly on_hand: string;
+  readonly expiry_state: string;
+  readonly days_left: number | null;
+  readonly warning_days: number | null;
+  /** The stock decision kind that began it, or 'opening'. */
+  readonly begun_kind: string;
+  readonly begun_decision_id: string | null;
+  readonly as_of_decision_id: string;
+}
+
+/** One batch's yield check (0036's erp.production_yield(), GET /production/yield; ADR-0044). */
+export interface YieldRow {
+  readonly batch_id: string;
+  readonly business_date: string;
+  readonly produced_at: string;
+  readonly state: 'recorded' | 'reversed';
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly base_quantity: string;
+  readonly line_count: number;
+  readonly lines_off: number;
+  readonly unplanned_lines: number;
+  readonly worst_line_no: number | null;
+  readonly worst_item_code: string | null;
+  /** Signed decimal text to one place; null for an item the recipe does not name. */
+  readonly worst_percent: string | null;
+  readonly tolerance_percent: string;
+  readonly flagged: boolean;
+}
+
 /** One batch whole (erp.get_production_batch()). */
 export interface ProductionBatch {
   readonly batch_id: string;
@@ -1761,12 +1873,383 @@ export interface ProductionBatchQuery {
   readonly to: string;
 }
 
+// --- till sales (0031, module 18) ------------------------------------------------
+
+/** One branch left out of a till file on purpose, by the file's own name for it (S6). */
+export interface TillLeftOut {
+  readonly label: string;
+  readonly rows: number;
+}
+
+/** A till file as 0031 takes it: every row matched to a branch, amounts whole halalas, quantities text. */
+export interface ImportTillSalesInput {
+  readonly decision_id: string;
+  readonly file_name: string;
+  /** The VAT the amounts include, in basis points; 0 when they are net (S2). */
+  readonly amounts_vat_bp: number;
+  readonly rows: readonly {
+    readonly line: number; readonly branch_id: string; readonly day: string; readonly code: string; readonly name?: string;
+    readonly quantity: string; readonly amount_minor: number;
+  }[];
+  readonly left_out: readonly TillLeftOut[];
+  readonly note: string | null;
+}
+
+/** What erp.import_till_sales() counted. */
+export interface TillImportSummary {
+  readonly decision_id: string;
+  readonly rows: number;
+  readonly lines: number;
+  readonly days: number;
+  readonly replaced_days: number;
+  readonly new_products: number;
+  readonly first_day: string;
+  readonly last_day: string;
+  readonly left_out_rows: number;
+}
+
+/** One import, newest first (erp.till_sales_imports()). */
+export interface TillImportRow {
+  readonly decision_id: string;
+  readonly seq: string;
+  readonly brand_id: string;
+  readonly file_name: string;
+  readonly amounts_vat_bp: number;
+  readonly first_day: string;
+  readonly last_day: string;
+  readonly row_count: number;
+  readonly line_count: number;
+  readonly day_count: number;
+  readonly standing_day_count: number;
+  readonly amount_minor: number;
+  readonly left_out: readonly TillLeftOut[];
+  readonly left_out_row_count: number;
+  readonly note: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly currency: string;
+}
+
+export interface TillImportPage {
+  readonly imports: readonly TillImportRow[];
+  readonly next_before: string | null;
+}
+
+/** One till product with the mapping in force on the day asked (erp.till_products()). */
+export interface TillProductRow {
+  readonly till_product_id: string;
+  readonly brand_id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly first_decision_id: string;
+  readonly first_seen_at: string;
+  readonly mapping_decision_id: string | null;
+  readonly mapping_effective_from: string | null;
+  readonly mapping_line_count: number | null;
+}
+
+export interface TillProductPage {
+  readonly products: readonly TillProductRow[];
+  readonly next: { readonly after_code: string; readonly after_id: string } | null;
+}
+
+export interface TillProductQuery {
+  /** The day whose mapping is shown, 'YYYY-MM-DD'; null for today in Riyadh. */
+  readonly on: string | null;
+  readonly unmappedOnly: boolean;
+  readonly after: { readonly after_code: string; readonly after_id: string } | null;
+}
+
+/** One line of a mapping as 0031 answers it. */
+export interface TillMappingLineRow {
+  readonly line_no: number;
+  readonly item_unit_id: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  readonly quantity: string;
+  readonly base_quantity: string;
+  readonly base_unit_key: string;
+}
+
+/** One mapping decision about a product, newest day first (erp.till_product_mappings()). */
+export interface TillMappingRow {
+  readonly decision_id: string;
+  readonly seq: string;
+  readonly kind: 'mapping_set' | 'mapping_cleared';
+  readonly effective_from: string;
+  readonly in_force_today: boolean;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly lines: readonly TillMappingLineRow[] | null;
+}
+
+/** A mapping's line as the console sends it: a pack and a quantity, nothing else. */
+export interface TillMappingLineInput {
+  readonly item_unit_id: string;
+  readonly quantity: string;
+}
+
+export interface SetTillMappingInput {
+  readonly decision_id: string;
+  /** The first sale day it counts for, 'YYYY-MM-DD'. */
+  readonly effective_from: string;
+  readonly lines: readonly TillMappingLineInput[];
+  readonly reason: string;
+}
+
+export interface ClearTillMappingInput {
+  readonly decision_id: string;
+  readonly effective_from: string;
+  readonly reason: string;
+}
+
+/** A period: the first day, and the day after the last. */
+export interface TillPeriod {
+  readonly from: string;
+  readonly to: string;
+}
+
+export interface TillBranchRow {
+  readonly branch_id: string;
+  readonly branch_code: string;
+  readonly branch_name_en: string;
+  readonly branch_name_ar: string;
+  readonly day_count: number;
+  readonly amount_minor: number;
+  readonly unmapped_amount_minor: number;
+  readonly unmapped_line_count: number;
+  readonly currency: string;
+}
+
+export interface TillProductSalesRow {
+  readonly till_product_id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly quantity: string;
+  readonly amount_minor: number;
+  readonly unmapped_quantity: string;
+  readonly currency: string;
+}
+
+export interface TillUsageRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly expected_base_quantity: string;
+  readonly received_base_quantity: string;
+  readonly difference_base_quantity: string;
+}
+
+// --- cash purchases (0034, module 15) ------------------------------------------
+
+/** One line of a cash purchase as sent: a pack, a quantity as decimal text, what was paid in whole halalas, and the label's expiry where the item expires. */
+export interface CashPurchaseLineInput {
+  readonly item_unit_id: string;
+  readonly quantity: string;
+  readonly amount_minor: number;
+  /** 'YYYY-MM-DD', sent only when typed: 0020's seam asks it of an item with a lot rule, and refuses it of any other. */
+  readonly expiry_date?: string;
+}
+
+/** One cash purchase as erp.cash_purchases() lists it, newest first. */
+export interface CashPurchaseRow {
+  readonly decision_id: string;
+  readonly business_date: string;
+  readonly occurred_at: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly slip_number: string | null;
+  readonly currency: string;
+  /** Whole halalas. */
+  readonly total_minor: number;
+  readonly line_count: number;
+  readonly bought_by: string;
+  readonly reversed_by_decision_id: string | null;
+}
+
+/** One line of a cash purchase as erp.get_cash_purchase() answers it. */
+export interface CashPurchaseLine {
+  readonly line_no: number;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  readonly quantity: string;
+  readonly base_quantity: string;
+  /** Whole halalas. */
+  readonly amount_minor: number;
+  /** The lot it began, 'YYYY-MM-DD', or null for an item with no lot rule. */
+  readonly expires_on: string | null;
+}
+
+/** One cash purchase whole (erp.get_cash_purchase()). */
+export interface CashPurchase extends CashPurchaseRow {
+  readonly facility_id: string;
+  readonly recorded_at: string;
+  readonly reversed_at: string | null;
+  readonly reversal_reason: string | null;
+  readonly lines: readonly CashPurchaseLine[];
+}
+
+/** One item on a day's sheet (erp.stock_day()): what it held when the day began and ended, and what moved, in its base unit. */
+export interface StockDayRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly opening: string;
+  readonly closing: string;
+  readonly moved: readonly { readonly kind: string; readonly direction: 'in' | 'out'; readonly base_quantity: string }[];
+}
+
+export interface RecordCashPurchaseInput {
+  /** The purchase's id too: a cash purchase is the stock decision it records. */
+  readonly decision_id: string;
+  /** A warehouse or a factory: always named. */
+  readonly facility_id: string;
+  readonly supplier_id: string;
+  /** With Riyadh's offset, or null for now. */
+  readonly bought_at: string | null;
+  readonly lines: readonly CashPurchaseLineInput[];
+  readonly slip_number: string | null;
+}
+
+export interface ReverseCashPurchaseInput {
+  readonly decision_id: string;
+  readonly facility_id: string;
+  readonly reason: string;
+  readonly override_reason: string | null;
+}
+
+/** A facility's cash purchases over a period: the first day, and the day after the last, 'YYYY-MM-DD'. */
+export interface CashPurchaseQuery {
+  readonly facilityId: string;
+  readonly from: string;
+  readonly to: string;
+}
+
+/** The sources 0037's change log reads, one a call (ADR-0045), in the order the page lists them. */
+export const CHANGE_LOG_SOURCES = [
+  'item', 'supplier', 'transfer_price', 'facility', 'stock', 'stock_minimum', 'purchase_order', 'purchase_limit',
+  'production', 'recipe', 'lot_rule', 'replenishment_source', 'order_cutoff',
+] as const;
+export type ChangeLogSource = (typeof CHANGE_LOG_SOURCES)[number];
+
+/** One recorded decision, as erp.change_log() answers it. */
+export interface ChangeLogRow {
+  readonly source: ChangeLogSource;
+  readonly decision_id: string;
+  readonly kind: string;
+  readonly decided_at: string;
+  /** decided_at to the microsecond, in UTC: what the next page resumes after. Never a Date. */
+  readonly cursor_at: string;
+  /** An id: names are read here, as every history does (SUP-007). */
+  readonly actor_id: string;
+  readonly record_id: string;
+  readonly record_code: string | null;
+  readonly record_name_en: string | null;
+  readonly record_name_ar: string | null;
+  readonly facility_id: string | null;
+  readonly reason: string | null;
+}
+
+export interface ChangeLogQuery {
+  readonly facilityId: string | null;
+  readonly source: ChangeLogSource;
+  /** The first day, and the day after the last. */
+  readonly from: string;
+  readonly to: string;
+  readonly search: string | null;
+  readonly mineOnly: boolean;
+  /** The last row shown, or null for the first page. */
+  readonly before: { readonly at: string; readonly id: string } | null;
+  readonly limit: number;
+}
+
 export interface ApiConfig {
   /** The functions' base, e.g. `http://127.0.0.1:54321/functions/v1`. No trailing slash needed. */
   readonly base: string;
   readonly fetch: Fetch;
   /** The current session's token, or null when nobody is signed in. */
   readonly token: () => string | null;
+}
+
+// --- costing (module 16; 0033) ---------------------------------------------------
+
+/**
+ * What an item held at a warehouse or factory is worth, as erp.stock_valuation() lists it
+ * (0033): its balance in the base unit as decimal TEXT, its value in whole halalas, and its
+ * moving average per base unit as decimal TEXT of halalas, null where it has never had a cost
+ * there (C3). `cost_decision_id` is the latest cost a person set there: a set's stamp.
+ */
+export interface ValuationRow {
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_status: 'active' | 'retired';
+  readonly on_hand: string;
+  readonly value_minor: number;
+  readonly unit_cost: string | null;
+  readonly has_cost: boolean;
+  readonly cost_decision_id: string | null;
+  readonly as_of_cost_entry_id: string;
+  readonly updated_at: string;
+}
+
+/** One line of an item's cost card, as erp.stock_cost_history() answers it, newest first. */
+export interface CostEntry {
+  /** Decimal text of an int8: a page of older entries ends before it. */
+  readonly cost_entry_id: string;
+  readonly movement: 'in' | 'out' | 'cost_set';
+  /** The stock decision's kind, or 'cost_set'. */
+  readonly kind: string;
+  readonly stock_decision_id: string | null;
+  readonly cost_decision_id: string | null;
+  readonly occurred_at: string;
+  readonly base_quantity: string;
+  readonly basis: string;
+  readonly value_minor: number;
+  readonly adjustment_minor: number;
+  readonly on_hand_after: string;
+  readonly value_after_minor: number;
+  readonly unit_cost_after: string | null;
+  readonly unit_key: string | null;
+  readonly price_minor: number | null;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly costed_at: string;
+}
+
+/** A cost per pack, in whole halalas before VAT, at a named facility, against the cost read: null only where none ever was there. */
+export interface SetCostInput {
+  readonly decision_id: string;
+  readonly facility_id: string;
+  readonly item_unit_id: string;
+  readonly price_minor: number;
+  readonly expected_decision_id: string | null;
+  readonly reason: string;
 }
 
 export interface Api {
@@ -1816,9 +2299,17 @@ export interface Api {
   recordStockCount(input: StockCountInput): Promise<Answer<{ decision_id: string }>>;
   /** The decision reversed is the one the path names; the body names the facility, as every stock write does. */
   reverseStockDecision(targetDecisionId: string, input: StockReversalInput): Promise<Answer<{ decision_id: string }>>;
+  /** One count from a file, at the facility the body names (0030). */
+  importOpeningStock(input: OpeningStockInput): Promise<Answer<OpeningStockSummary>>;
+  openingStockImports(facilityId: string): Promise<Answer<readonly OpeningImport[]>>;
   /** The bell is asked where the person works; it lists their notifications from every facility they may open. */
   listNotifications(facilityId: string | null, before?: string | null): Promise<Answer<NotificationPage>>;
   unreadNotifications(facilityId: string | null): Promise<Answer<number>>;
+  /** The signed-in person's own language and favourite screens: the token names them, never a request. */
+  myPreferences(): Promise<Answer<Preferences>>;
+  saveLanguage(decisionId: string, language: 'ar' | 'en'): Promise<Answer<{ decision_id: string }>>;
+  /** A screen starred or unstarred: the screen is named in the path. */
+  starScreen(screenId: string, decisionId: string, starred: boolean): Promise<Answer<{ decision_id: string }>>;
   /** Answers how many were marked: none, for ones already read, which is no error. */
   markNotificationsRead(facilityId: string | null, mark: MarkRead): Promise<Answer<number>>;
   stockMinimums(query: MinimumQuery): Promise<Answer<MinimumList>>;
@@ -1869,10 +2360,12 @@ export interface Api {
   reverseBranchOrderReceipt(branchOrderId: string, input: ReverseBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
   branchOrderItemSummary(query: BranchOrderSummaryQuery): Promise<Answer<readonly BranchOrderSummaryRow[]>>;
   branchOrderBranchTotals(query: BranchOrderReportQuery): Promise<Answer<readonly BranchOrderTotalRow[]>>;
+  homeCards(query: HomeQuery): Promise<Answer<readonly HomeCard[]>>;
   recipes(facilityId: string | null): Promise<Answer<readonly RecipeRow[]>>;
   itemRecipes(facilityId: string | null, itemId: string): Promise<Answer<readonly RecipeVersion[]>>;
   productionRequirements(query: RequirementsQuery): Promise<Answer<readonly RequirementRow[]>>;
   productionBatches(query: ProductionBatchQuery): Promise<Answer<readonly ProductionBatchRow[]>>;
+  productionYield(query: ProductionBatchQuery): Promise<Answer<readonly YieldRow[]>>;
   getProductionBatch(facilityId: string, batchId: string): Promise<Answer<ProductionBatch>>;
   setRecipe(input: SetRecipeInput): Promise<Answer<{ decision_id: string }>>;
   /** The version withdrawn is named in the path. */
@@ -1880,6 +2373,33 @@ export interface Api {
   recordProductionBatch(input: RecordBatchInput): Promise<Answer<{ decision_id: string }>>;
   /** The batch reversed is named in the path. */
   reverseProductionBatch(batchId: string, input: ReverseBatchInput): Promise<Answer<{ decision_id: string }>>;
+  /** Organisation-wide, all of them: no facility is ever sent (ADR-0039 §6). */
+  importTillSales(input: ImportTillSalesInput): Promise<Answer<TillImportSummary>>;
+  tillSalesImports(before?: string | null): Promise<Answer<TillImportPage>>;
+  tillSalesImport(decisionId: string): Promise<Answer<TillImportRow>>;
+  tillProducts(query: TillProductQuery): Promise<Answer<TillProductPage>>;
+  tillProductMappings(tillProductId: string): Promise<Answer<readonly TillMappingRow[]>>;
+  /** The product is the one the path names. */
+  setTillProductMapping(tillProductId: string, input: SetTillMappingInput): Promise<Answer<{ decision_id: string }>>;
+  clearTillProductMapping(tillProductId: string, input: ClearTillMappingInput): Promise<Answer<{ decision_id: string }>>;
+  tillSalesByBranch(period: TillPeriod): Promise<Answer<readonly TillBranchRow[]>>;
+  tillSalesByProduct(branchId: string, period: TillPeriod): Promise<Answer<readonly TillProductSalesRow[]>>;
+  tillSalesUsage(branchId: string, period: TillPeriod): Promise<Answer<readonly TillUsageRow[]>>;
+  cashPurchases(query: CashPurchaseQuery): Promise<Answer<readonly CashPurchaseRow[]>>;
+  getCashPurchase(facilityId: string, decisionId: string): Promise<Answer<CashPurchase>>;
+  /** The day is stated, never "today": the console's Riyadh day, sent as 'YYYY-MM-DD'. */
+  stockDay(facilityId: string, day: string): Promise<Answer<readonly StockDayRow[]>>;
+  recordCashPurchase(input: RecordCashPurchaseInput): Promise<Answer<{ decision_id: string }>>;
+  /** The purchase reversed is named in the path. */
+  reverseCashPurchase(decisionId: string, input: ReverseCashPurchaseInput): Promise<Answer<{ decision_id: string }>>;
+  /** Organisation-wide with `null`; otherwise one warehouse or factory. */
+  stockValuation(facilityId: string | null): Promise<Answer<readonly ValuationRow[]>>;
+  /** One item's cost card at one facility: 0033 reads it nowhere else. */
+  stockCostHistory(facilityId: string, itemId: string, before?: string | null, limit?: number): Promise<Answer<readonly CostEntry[]>>;
+  setStockCost(input: SetCostInput): Promise<Answer<{ decision_id: string }>>;
+  /** The lots of one item at a warehouse or factory, emptied ones too where `heldOnly` is false. */
+  stockLots(facilityId: string, itemId: string, heldOnly: boolean): Promise<Answer<readonly LotRow[]>>;
+  changeLog(query: ChangeLogQuery): Promise<Answer<readonly ChangeLogRow[]>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -2056,12 +2576,21 @@ export function createApi(config: ApiConfig): Api {
     recordStockCount: (input) => call('POST', '/stock/counts', input, decision),
     reverseStockDecision: (targetDecisionId, input) =>
       call('POST', `/stock/decisions/${encodeURIComponent(targetDecisionId)}/reverse`, input, decision),
+    importOpeningStock: (input) => call('POST', '/stock/openings', input, (b) => ({
+      decision_id: String(b['decision_id']), lines: Number(b['lines']), items: Number(b['items']),
+    })),
+    openingStockImports: (facilityId) =>
+      call('GET', `/stock/openings${query({ facility_id: facilityId })}`, undefined, (b) => b['imports'] as OpeningImport[]),
 
     listNotifications: (facilityId, before = null) =>
       call('GET', `/notifications${query({ facility_id: facilityId, before })}`, undefined,
         (b) => ({ notifications: b['notifications'] as Notification[], next_before: text(b['next_before']) })),
     unreadNotifications: (facilityId) =>
       call('GET', `/notifications/unread${query({ facility_id: facilityId })}`, undefined, (b) => Number(b['unread'])),
+    myPreferences: () => call('GET', '/preferences', undefined, (b) => b['preferences'] as Preferences),
+    saveLanguage: (decisionId, language) => call('POST', '/preferences/language', { decision_id: decisionId, language }, decision),
+    starScreen: (screenId, decisionId, starred) =>
+      call('POST', `/preferences/favourites/${encodeURIComponent(screenId)}`, { decision_id: decisionId, starred }, decision),
     markNotificationsRead: (facilityId, mark) =>
       call('POST', '/notifications/read', {
         facility_id: facilityId,
@@ -2160,6 +2689,8 @@ export function createApi(config: ApiConfig): Api {
     branchOrderBranchTotals: (q) =>
       call('GET', `/branch-order-reports/totals${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`,
         undefined, (b) => b['totals'] as BranchOrderTotalRow[]),
+    homeCards: (q) =>
+      call('GET', `/home${query({ facility_id: q.facilityId, month: q.month })}`, undefined, (b) => b['cards'] as HomeCard[]),
 
     recipes: (facilityId) =>
       call('GET', `/production/recipes${query({ facility_id: facilityId })}`, undefined, (b) => b['recipes'] as RecipeRow[]),
@@ -2174,6 +2705,9 @@ export function createApi(config: ApiConfig): Api {
     productionBatches: (q) =>
       call('GET', `/production/batches${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`, undefined,
         (b) => b['batches'] as ProductionBatchRow[]),
+    productionYield: (q) =>
+      call('GET', `/production/yield${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`, undefined,
+        (b) => b['batches'] as YieldRow[]),
     getProductionBatch: (facilityId, id) =>
       call('GET', `/production/batches/${encodeURIComponent(id)}${query({ facility_id: facilityId })}`, undefined,
         (b) => b['batch'] as ProductionBatch),
@@ -2181,5 +2715,56 @@ export function createApi(config: ApiConfig): Api {
     withdrawRecipe: (id, input) => call('POST', `/production/recipes/${encodeURIComponent(id)}/withdraw`, input, decision),
     recordProductionBatch: (input) => call('POST', '/production/batches', input, decision),
     reverseProductionBatch: (id, input) => call('POST', `/production/batches/${encodeURIComponent(id)}/reverse`, input, decision),
+
+    importTillSales: (input) => call('POST', '/till-sales/imports', input, (b) => b['summary'] as TillImportSummary),
+    tillSalesImports: (before = null) =>
+      call('GET', `/till-sales/imports${query({ before, limit: 20 })}`, undefined,
+        (b) => ({ imports: b['imports'] as TillImportRow[], next_before: text(b['next_before']) })),
+    tillSalesImport: (id) =>
+      call('GET', `/till-sales/imports/${encodeURIComponent(id)}`, undefined, (b) => b['import'] as TillImportRow),
+    tillProducts: (q) =>
+      call('GET', `/till-sales/products${query({
+        on: q.on, unmapped_only: q.unmappedOnly ? 'true' : null, after_code: q.after?.after_code, after_id: q.after?.after_id,
+      })}`, undefined, (b) => ({ products: b['products'] as TillProductRow[], next: (b['next'] ?? null) as TillProductPage['next'] })),
+    tillProductMappings: (id) =>
+      call('GET', `/till-sales/products/${encodeURIComponent(id)}/mappings`, undefined, (b) => b['mappings'] as TillMappingRow[]),
+    setTillProductMapping: (id, input) => call('POST', `/till-sales/products/${encodeURIComponent(id)}/mapping`, input, decision),
+    clearTillProductMapping: (id, input) =>
+      call('POST', `/till-sales/products/${encodeURIComponent(id)}/mapping/clear`, input, decision),
+    tillSalesByBranch: (p) =>
+      call('GET', `/till-sales/branches${query({ from: p.from, to: p.to })}`, undefined, (b) => b['branches'] as TillBranchRow[]),
+    tillSalesByProduct: (branchId, p) =>
+      call('GET', `/till-sales/branches/${encodeURIComponent(branchId)}/products${query({ from: p.from, to: p.to })}`, undefined,
+        (b) => b['products'] as TillProductSalesRow[]),
+    tillSalesUsage: (branchId, p) =>
+      call('GET', `/till-sales/branches/${encodeURIComponent(branchId)}/usage${query({ from: p.from, to: p.to })}`, undefined,
+        (b) => b['usage'] as TillUsageRow[]),
+
+    cashPurchases: (q) =>
+      call('GET', `/cash-purchases${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`, undefined,
+        (b) => b['purchases'] as CashPurchaseRow[]),
+    getCashPurchase: (facilityId, id) =>
+      call('GET', `/cash-purchases/${encodeURIComponent(id)}${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['purchase'] as CashPurchase),
+    stockDay: (facilityId, day) =>
+      call('GET', `/cash-purchases/day${query({ facility_id: facilityId, day })}`, undefined, (b) => b['items'] as StockDayRow[]),
+    recordCashPurchase: (input) => call('POST', '/cash-purchases', input, decision),
+    reverseCashPurchase: (id, input) => call('POST', `/cash-purchases/${encodeURIComponent(id)}/reverse`, input, decision),
+
+    stockValuation: (facilityId) =>
+      call('GET', `/costing${query({ facility_id: facilityId })}`, undefined, (b) => b['values'] as ValuationRow[]),
+    stockCostHistory: (facilityId, itemId, before = null, limit) =>
+      call('GET', `/costing/items/${encodeURIComponent(itemId)}${query({ facility_id: facilityId, before, limit })}`, undefined,
+        (b) => b['entries'] as CostEntry[]),
+    setStockCost: (input) => call('POST', '/costing/costs', input, decision),
+    stockLots: (facilityId, itemId, heldOnly) =>
+      call('GET', `/lots${query({ facility_id: facilityId, item_id: itemId, held: heldOnly ? 'true' : 'false' })}`, undefined,
+        (b) => b['lots'] as LotRow[]),
+
+    changeLog: (q) =>
+      call('GET', `/change-log${query({
+        facility_id: q.facilityId, source: q.source, from: q.from, to: q.to, search: q.search,
+        mine: q.mineOnly ? 'true' : null, before_at: q.before?.at, before_id: q.before?.id, limit: q.limit,
+      })}`, undefined, (b) => b['changes'] as ChangeLogRow[]),
   };
 }

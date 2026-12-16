@@ -15,10 +15,15 @@ import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
+import type { PreferencesDb } from '../preferences-db.ts';
+import type { ChangeLogDb } from '../change-log-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
+import type { HomeDb } from '../home-db.ts';
+import type { CostingDb } from '../costing-db.ts';
 import { stock } from '../stock.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
+import type { TillSalesDb } from '../till-sales-db.ts';
 
 const TOKEN = 'cd'.repeat(32);
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
@@ -83,12 +88,24 @@ const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order re
   branchOrderItemSummary: true, branchOrderBranchTotals: true,
 });
 const productionNotUsed = notUsed<ProductionDb>('production', {
-  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, getProductionBatch: true,
+  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
 });
 const lotsNotUsed = notUsed<LotsDb>('lots', {
   stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
 });
+const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
+  importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
+  tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
+});
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
+const costingNotUsed = notUsed<CostingDb>('costing', {
+  stockValuation: true, stockCostHistory: true, setStockCost: true,
+});
+const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
+  myPreferences: true, saveMyPreference: true,
+});
+const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
@@ -103,6 +120,8 @@ function fakeDb(person: string | null, override: Partial<StockDb> = {}): Db & { 
     if (method === 'stockOnHand') return [ROW];
     if (method === 'stockHistory') return [{ decision_id: STAMP, seq: '7', kind: 'count', counted: '123.5' }];
     if (method === 'getStockDecision') return { decision_id: STAMP, kind: 'waste', entries: [], counted: null };
+    if (method === 'importOpeningStock') return { decision_id: (args[0] as { decisionId: string }).decisionId, lines: 2, items: 1 };
+    if (method === 'openingStockImports') return [{ decision_id: STAMP, seq: '3', file_name: 'opening.csv', row_count: 2 }];
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -124,6 +143,8 @@ function fakeDb(person: string | null, override: Partial<StockDb> = {}): Db & { 
     recordStockAdjustment: record('recordStockAdjustment') as StockDb['recordStockAdjustment'],
     recordStockCount: record('recordStockCount') as StockDb['recordStockCount'],
     reverseStockDecision: record('reverseStockDecision') as StockDb['reverseStockDecision'],
+    importOpeningStock: record('importOpeningStock') as StockDb['importOpeningStock'],
+    openingStockImports: record('openingStockImports') as StockDb['openingStockImports'],
     ...notificationsNotUsed,
     ...stockAlertsNotUsed,
     ...purchaseOrdersNotUsed,
@@ -132,7 +153,12 @@ function fakeDb(person: string | null, override: Partial<StockDb> = {}): Db & { 
     ...branchOrderReportsNotUsed,
     ...productionNotUsed,
     ...lotsNotUsed,
+    ...preferencesNotUsed,
+    ...changeLogNotUsed,
     ...cashPurchasesNotUsed,
+    ...tillSalesNotUsed,
+    ...homeNotUsed,
+    ...costingNotUsed,
   };
   return db;
 }
@@ -564,4 +590,96 @@ test('a stock read without a facility, or refused for want of permission, says s
   } finally {
     console.error = original;
   }
+});
+
+// --- the opening stock import (0030, module 17 step 2) ---------------------------
+
+const SHA = '0f'.repeat(32);
+const OPENING = {
+  decision_id: D1, facility_id: WAREHOUSE, counted_at: null, file_name: 'opening WH-001.csv', file_sha256: SHA,
+  reason: 'Opening stock, day one.',
+  rows: [{ line: '2', item_code: 'RM-RICE', unit_key: 'bag', quantity: '4' },
+         { line: '3', item_code: 'RM-RICE', unit_key: 'kg', quantity: '2.5' }],
+};
+
+test('CONTROL: an opening import acts as the signed-in person, whatever the request names', async () => {
+  const db = fakeDb(MANAGER);
+  const forged = { ...OPENING, actor_id: ADMIN, p_actor_id: ADMIN, actor: ADMIN, person_id: ADMIN };
+  const response = await stock(post('/openings', forged, { ...auth, 'x-actor-id': ADMIN }), deps(db));
+  assert.equal(response.status, 200);
+  assert.equal(db.calls[0]!.method, 'importOpeningStock');
+  assert.equal(db.calls[0]!.actor, MANAGER);
+  assert.doesNotMatch(JSON.stringify(db.calls[0]!.args), new RegExp(ADMIN));
+});
+
+test('an opening import passes its fields, each in its place, and answers with the count it was posted as', async () => {
+  const db = fakeDb(ADMIN);
+  const response = await stock(post('/openings', OPENING), deps(db));
+  assert.deepEqual(db.calls[0]!.args, [{
+    decisionId: D1, facilityId: WAREHOUSE, countedAt: null, fileName: 'opening WH-001.csv', fileSha256: SHA,
+    rows: OPENING.rows, reason: 'Opening stock, day one.',
+  }]);
+  assert.deepEqual(await response.json(), { status: 'ok', decision_id: D1, lines: 2, items: 1 });
+
+  // A file name left out is none, and a stated moment carries its offset.
+  const bare = fakeDb(ADMIN);
+  const { file_name: _f, ...rest } = OPENING;
+  await stock(post('/openings', { ...rest, counted_at: '2026-12-16T07:00:00+03:00' }), deps(bare));
+  const a = bare.calls[0]!.args[0] as Record<string, unknown>;
+  assert.deepEqual([a['fileName'], a['countedAt']], [null, '2026-12-16T07:00:00+03:00']);
+});
+
+test('CONTROL: an opening row carries on only its line, code, pack and quantity, each as text', async () => {
+  const db = fakeDb(MANAGER);
+  const row = { line: '2', item_code: 'RM-RICE', unit_key: 'kg', quantity: '1', item_unit_id: BOX, actor_id: ADMIN,
+                factor: '1000', expiry_date: '2027-01-01' };
+  assert.equal((await stock(post('/openings', { ...OPENING, rows: [row, { item_code: 'RM-RICE' }] }), deps(db))).status, 200);
+  assert.deepEqual((db.calls[0]!.args[0] as { rows: unknown }).rows,
+    [{ line: '2', item_code: 'RM-RICE', unit_key: 'kg', quantity: '1' }, { item_code: 'RM-RICE' }]);
+  assert.doesNotMatch(JSON.stringify(db.calls[0]!.args), new RegExp(`${ADMIN}|${BOX}|2027`));
+});
+
+test('a malformed opening field is a 400 naming it, and nothing reaches the database', async () => {
+  const many = Array.from({ length: 501 }, () => ({ item_code: 'RM-RICE', unit_key: 'kg', quantity: '1' }));
+  for (const [body, field] of [
+    [{ ...OPENING, rows: [{ item_code: 'RM-RICE', unit_key: 'kg', quantity: 1.5 }] }, 'rows[0].quantity'],
+    [{ ...OPENING, rows: [{ item_code: 7, unit_key: 'kg', quantity: '1' }] }, 'rows[0].item_code'],
+    [{ ...OPENING, rows: [{ line: 2, item_code: 'X', unit_key: 'kg', quantity: '1' }] }, 'rows[0].line'],
+    [{ ...OPENING, rows: ['RM-RICE,kg,1'] }, 'rows[0]'],
+    [{ ...OPENING, rows: [] }, 'rows'],
+    [{ ...OPENING, rows: many }, 'rows'],
+    [{ ...OPENING, file_sha256: SHA.toUpperCase() }, 'file_sha256'],
+    [{ ...OPENING, file_sha256: undefined }, 'file_sha256'],
+    [{ ...OPENING, facility_id: undefined }, 'facility_id'],
+    [{ ...OPENING, counted_at: '2026-12-16T07:00:00' }, 'counted_at'],
+    [{ ...OPENING, reason: undefined }, 'reason'],
+  ] as const) {
+    const db = fakeDb(ADMIN);
+    const response = await stock(post('/openings', body), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.deepEqual(await response.json(), { status: 'malformed', field });
+    assert.deepEqual(db.calls, [], field);
+  }
+});
+
+test('the imports are read as the signed-in person, at the facility asked', async () => {
+  const db = fakeDb(MANAGER);
+  const response = await stock(get(`/openings?facility_id=${WAREHOUSE}&actor_id=${ADMIN}`), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(db.calls[0], { method: 'openingStockImports', actor: MANAGER, args: [WAREHOUSE] });
+  assert.equal((await json(response))['imports'][0].seq, '3');
+});
+
+test('a refused opening file reaches the person with every failing line', async () => {
+  const detail = 'line 3: no item NOT-AN-ITEM in WH-001\'s brand\nline 4: SF-CHK-STRIPS expires, and opening stock cannot yet state its expiry (ADR-0038, O1)';
+  const db = fakeDb(ADMIN, {
+    importOpeningStock: async () => {
+      throw new Refusal('22023', 'opening stock import refused: 2 line(s) failed and nothing was saved',
+        'opening_stock_import_refused', detail, null);
+    },
+  });
+  const response = await stock(post('/openings', OPENING), deps(db));
+  assert.equal(response.status, 422);
+  const body = await json(response);
+  assert.deepEqual([body['status'], body['constraint'], body['detail']], ['invalid', 'opening_stock_import_refused', detail]);
 });

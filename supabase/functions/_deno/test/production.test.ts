@@ -16,7 +16,8 @@
  *   2. EVERY ROUTE, AS ERP_EDGE, in one transaction on its own login that is ROLLED BACK:
  *      the factory manager reads what two trays of strips need, records them — refused
  *      below zero, then with an override — retries, reads the batch, sets a version for
- *      tomorrow and withdraws it, and reverses the batch. The rollback is checked afterwards.
+ *      tomorrow and withdraws it, and reverses the batch. Its yield check (0036) is read
+ *      beside it. The rollback is checked afterwards.
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
@@ -164,6 +165,10 @@ Deno.test('every production route, as erp_edge, through the router and the drive
         const one = await through('GET', `/batches/${batchId}?facility_id=${FACTORY}`);
         equal((one.body.batch.lines as Row[]).map((l) => [l.base_quantity, l.expected_base_quantity]),
           [['9.2', '9'], ['1', '1']], 'MFG-006: expected beside actual');
+        const checked = await through('GET', `/yield?facility_id=${FACTORY}&from=${today}&to=${tomorrow}`);
+        const y = (checked.body.batches as Row[]).find((b) => b.batch_id === batchId);
+        equal([y?.worst_item_code, y?.worst_percent, y?.lines_off, y?.tolerance_percent, y?.flagged],
+          ['RM-CHK-BREAST', '2.2', 0, '5', false], '0036: 2.2% over on chicken, within 5%, as text');
       });
 
       await t.step('a version is set for tomorrow and withdrawn; one backdated is refused', async () => {

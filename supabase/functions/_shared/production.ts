@@ -6,6 +6,7 @@
  *   GET   /production/requirements                         erp.production_requirements()
  *   GET   /production/batches                              erp.production_batches()
  *   GET   /production/batches/{batch_id}                   erp.get_production_batch()
+ *   GET   /production/yield                                erp.production_yield() (0036)
  *   POST  /production/recipes                              erp.set_recipe()
  *   POST  /production/recipes/{recipe_id}/withdraw         erp.withdraw_recipe()
  *   POST  /production/batches                              erp.record_production_batch()
@@ -105,6 +106,9 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   }
   if (path[0] === 'batches' && path.length === 1) {
     return ok({ batches: await db.productionBatches(actor, { facilityId, from: day(q, 'from'), to: day(q, 'to') }) });
+  }
+  if (path[0] === 'yield' && path.length === 1) {
+    return ok({ batches: await db.productionYield(actor, { facilityId, from: day(q, 'from'), to: day(q, 'to') }) });
   }
   if (path[0] === 'batches' && path.length === 2) {
     const batchId = uuid({ batch_id: path[1] }, 'batch_id');

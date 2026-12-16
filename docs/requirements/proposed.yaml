@@ -891,6 +891,30 @@ requirements:
       - INV-P01
 
   # ---------------------------------------------------------------------------
+  # Opening stock: what a warehouse or factory holds on its first day, from a file
+  #
+  # Owner decision, 2026-12-16 (ADR-0038 O1). ADR-0011 asks that opening balances come from a
+  # source that is checksummed and labelled, and PRG-013 that historical migration be assessed apart; the
+  # PRD does not say how a store's first stock is entered. An opening is a count, so INV-009's
+  # counting is not evidenced here. pgTAP 250 and db-check exercise it; the staff testing pack
+  # (UAT-opening-stock) evidences it whole.
+  # ---------------------------------------------------------------------------
+
+  - id: "INV-P10"
+    module: "INV"
+    proposed_phase: "F1"
+    proposed_priority: "P1"
+    origin: "Owner decision, 2026-12-16"
+    status: "proposed"
+    text_en: "A permitted person at a warehouse or a factory shall be able to load what was found there from a file, one line per item code and pack, as one count of the items it lists, leaving every other item as it is; every failing line shall be named at once and nothing saved unless every line passes; an item that expires shall be refused by name until an opening can state its expiry; and the file shall be recorded by its SHA-256, its name and its number of rows, with who loaded it."
+    text_ar: "يجب أن يتمكن الشخص المخوَّل في مستودع أو مصنع من إدخال ما وُجد فيه من ملف، سطراً لكل رمز صنف وعبوة، جرداً واحداً للأصناف التي يذكرها، مع إبقاء كل صنف آخر كما هو؛ وتُذكر كل الأسطر الفاشلة دفعة واحدة ولا يُحفظ شيء ما لم تنجح كل الأسطر؛ ويُرفض الصنف الذي له تاريخ انتهاء باسمه حتى يمكن ذكر تاريخ انتهائه في الرصيد الافتتاحي؛ ويُسجَّل الملف ببصمته SHA-256 واسمه وعدد صفوفه، مع من أدخله."
+    test_refs:
+      - UAT-opening-stock
+    relates_to:
+      - INV-009
+      - INV-P01
+
+  # ---------------------------------------------------------------------------
   # Branch order reports: what each branch received, and what it came to
   #
   # Owner decisions, 2026-12-15 (ADR-0035 R1 to R4). RPT-001 asks for standard inventory
@@ -918,6 +942,59 @@ requirements:
       - INV-P09
 
   # ---------------------------------------------------------------------------
+  # Till sales: what each branch sold, imported from its tills
+  #
+  # Built on the recommendations of 2026-12-16 (ADR-0039 S1 to S8), whose answers the owner
+  # has been asked for. INV-010 asks for theoretical consumption from sales without saying
+  # where the sales come from while Lazywait's tills sell, what a file sent twice does, or how
+  # a till's product names our items over time. The warehouse deleted a day's sales when a
+  # file was sent again, skipped rows of branches it did not know, and mapped each product once,
+  # in place. pgTAP 260 exercises it, and the staff testing pack (module 18's step 5,
+  # docs/lab/uat/till-sales.md) evidences it. The owner answered all eight on 2026-12-16.
+  # ---------------------------------------------------------------------------
+
+  - id: "POS-P01"
+    module: "POS"
+    proposed_phase: "F1"
+    proposed_priority: "P1"
+    origin: "Owner recommendation put for decision, 2026-12-16"
+    status: "proposed"
+    text_en: "A permitted person shall be able to import the sales exported by the branches' tills, one file at a time, with every row matched to one of the brand's branches or the branch deliberately left out and recorded; each import shall be kept, with who made it, when, the file and the VAT its amounts include, and a branch's day imported again shall count the later file while the earlier stays on record; and each till product shall be mapped, from a sale day, to what one sale uses of the organisation's items, so that what each branch's sales should have used can be read beside what it received."
+    text_ar: "يجب أن يتمكن الشخص المخوَّل من استيراد المبيعات التي تصدّرها أجهزة نقاط البيع في الفروع، ملفاً واحداً في كل مرة، مع مطابقة كل سطر بأحد فروع العلامة التجارية أو استبعاد الفرع عمداً وتسجيل ذلك؛ ويُحفظ كل استيراد مع من قام به ومتى والملف وضريبة القيمة المضافة المشمولة في مبالغه، وإذا استُورد يوم الفرع مرة أخرى يُحتسب الملف الأحدث ويبقى الأقدم مسجلاً؛ ويُربط كل منتج من منتجات نقاط البيع، ابتداءً من يوم بيع، بما يستهلكه البيع الواحد من أصناف المؤسسة، بحيث يمكن قراءة ما كان ينبغي أن تستهلكه مبيعات كل فرع إلى جانب ما استلمه."
+    test_refs:
+      - UAT-till-sales
+    relates_to:
+      - INV-010
+      - RPT-010
+      - OMS-002
+
+  # Home cards: what is waiting for each person, where they work
+  #
+  # Built on the recommendation put to the owner as H1, 2026-12-16 (ADR-0040). IAM-004 asks
+  # for separate dashboards per function and RPT-006 for definitions and drill-down, without
+  # saying how a dashboard decides what a person sees when roles are permissions at a scope.
+  # The warehouse kept five fixed role homes, each read under row security. pgTAP 270
+  # exercises it; that is not an artifact type req-lint resolves, and the staff testing pack
+  # is module 19's step 5, so no test reference is named yet.
+  # ---------------------------------------------------------------------------
+
+  - id: "RPT-P02"
+    module: "RPT"
+    proposed_phase: "F1"
+    proposed_priority: "P1"
+    origin: "Owner recommendation put for decision, 2026-12-16"
+    status: "proposed"
+    text_en: "Every signed-in person shall land on one home page that shows, for the facility they are working at or for the organisation, a card for each thing waiting that they may open there — branch orders to approve, send or receive, purchase orders to approve or receive, stock at or below its minimum, lots due or expired, today's production batches, the month's receipts and their value, branch orders placed today, items a branch cannot order, and items no warehouse or factory supplies — each a count with its oldest moment and value where there is one, counted exactly as the page it opens lists it, and left out, never shown as nought, where that page would be refused."
+    text_ar: "يجب أن ينتقل كل شخص مسجِّل للدخول إلى صفحة رئيسية واحدة تعرض، للمنشأة التي يعمل فيها أو للمؤسسة، بطاقة لكل ما ينتظر مما يحق له فتحه هناك — طلبات الفروع التي تنتظر الاعتماد أو الإرسال أو الاستلام، وأوامر الشراء التي تنتظر الاعتماد أو الاستلام، والمخزون الذي بلغ حده الأدنى أو نزل عنه، والتشغيلات التي اقتربت صلاحيتها أو انتهت، ودفعات الإنتاج لليوم، واستلامات الشهر وقيمتها، وطلبات الفروع المقدّمة اليوم، والأصناف التي لا يستطيع الفرع طلبها، والأصناف التي لا يورّدها مستودع ولا مصنع — كل بطاقة عدد مع أقدم موعد والقيمة حيث وُجدت، تُحتسب تماماً كما تسردها الصفحة التي تفتحها، وتُحذف، ولا تُعرض صفراً أبداً، حيث تُرفض تلك الصفحة."
+    test_refs:
+      - UAT-home
+    relates_to:
+      - IAM-004
+      - RPT-006
+      - IAM-003
+      - IAM-006
+
+  # ---------------------------------------------------------------------------
   # Cash purchases: what the factory buys for cash, received at once
   #
   # Owner decisions, 2026-12-16 (ADR-0041 D1 to D3). PRC-006 asks for partial deliveries and
@@ -936,8 +1013,36 @@ requirements:
     status: "proposed"
     text_en: "A purchase paid in cash shall be recorded at the warehouse or factory that received it as a stock receipt with no order, from an active supplier, line by line in a pack of an active item with what was paid for it in whole halalas and, for an item that expires, the expiry on its label; it shall move stock at once, be recorded with who bought it and when, never be changed, and be reversed whole, once, with a reason, only through its own route; and the day's stock at a facility shall be readable per item as what it held when the day began, what came in and went out by kind, and what it held when the day ended."
     text_ar: "يجب تسجيل الشراء المدفوع نقداً في المستودع أو المصنع الذي استلمه استلامَ مخزونٍ بلا أمر شراء، من مورد نشط، سطراً بسطر بعبوة صنف نشط مع ما دُفع فيه بالهللات الكاملة، وللصنف الذي تنتهي صلاحيته تاريخ الانتهاء المدوّن على ملصقه؛ ويحرّك المخزون فوراً، ويُسجَّل مع من اشتراه ومتى، ولا يتغير أبداً، ويُعكس كاملاً، مرة واحدة، مع ذكر السبب، من خلال مساره الخاص فقط؛ ويجب أن يمكن قراءة مخزون اليوم في المنشأة لكل صنف: ما كان لديها في بداية اليوم، وما دخل وما خرج حسب النوع، وما كان لديها في نهايته."
+    test_refs:
+      - UAT-cash-purchases
     relates_to:
       - PRC-006
       - INV-006
       - INV-007
+      - INV-P01
+
+  # ---------------------------------------------------------------------------
+  # Costing and stock valuation: what each item's stock is worth
+  #
+  # Owner decisions, 2026-12-16 (ADR-0042 C1 to C3). INV-019 asks for valuation "using the
+  # approved costing policy" without one having been approved. The warehouse averaged a
+  # column in place, priced a batch at its recipe, and had no record of how a cost came to
+  # be. pgTAP 290 exercises it; the staff testing pack, module 16's step 5, evidences
+  # it.
+  # ---------------------------------------------------------------------------
+
+  - id: "INV-P11"
+    module: "INV"
+    proposed_phase: "F1"
+    proposed_priority: "P1"
+    origin: "Owner decision, 2026-12-16"
+    status: "proposed"
+    text_en: "Stock at each warehouse and factory shall be valued at its moving average per item, in whole halalas: a purchase at its order's price before VAT, a batch at what it used, a shortage returned at what its dispatch took, and stock going out at the average; stock with no price shall be listed as having no cost, never guessed, until a permitted person sets a cost per pack with a reason, which revalues what is held; and every change to a value shall be recorded with where it came from."
+    text_ar: "يجب أن يُقيَّم المخزون في كل مستودع ومصنع بمتوسطه المتحرك لكل صنف، بالهللات الصحيحة: المشتريات بسعر أمر الشراء قبل ضريبة القيمة المضافة، والدفعة الإنتاجية بما استُخدم فيها، والنقص المُعاد بما أخذه إرساله، والمخزون الخارج بالمتوسط؛ ويُدرج المخزون الذي لا سعر له على أنه بلا تكلفة، دون تخمين، حتى يحدد شخص مخوَّل تكلفة لكل عبوة مع ذكر السبب، فيُعاد تقييم الموجود؛ ويُسجَّل كل تغيير في القيمة مع مصدره."
+    test_refs:
+      - UAT-costing
+    relates_to:
+      - INV-019
+      - INV-006
+      - MFG-006
       - INV-P01

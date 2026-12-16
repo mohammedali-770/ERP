@@ -33,9 +33,12 @@ export type Route =
   | { readonly screen: 'stock_decision'; readonly decisionId: string }
   | { readonly screen: 'stock_adjust' }
   | { readonly screen: 'stock_count' }
+  | { readonly screen: 'stock_opening' }
   | { readonly screen: 'notifications' }
   | { readonly screen: 'stock_alerts' }
   | { readonly screen: 'stock_alert_item'; readonly itemId: string }
+  | { readonly screen: 'costing' }
+  | { readonly screen: 'costing_item'; readonly itemId: string }
   | { readonly screen: 'purchase_orders' }
   | { readonly screen: 'purchase_order_new' }
   | { readonly screen: 'purchase_limits' }
@@ -51,11 +54,19 @@ export type Route =
   | { readonly screen: 'branch_order_new' }
   | { readonly screen: 'branch_order'; readonly branchOrderId: string }
   | { readonly screen: 'branch_order_reports' }
+  | { readonly screen: 'change_log' }
   | { readonly screen: 'production' }
   | { readonly screen: 'production_recipe'; readonly itemId: string }
   | { readonly screen: 'production_batches' }
   | { readonly screen: 'production_batch_new' }
   | { readonly screen: 'production_batch'; readonly batchId: string }
+  | { readonly screen: 'till_sales' }
+  | { readonly screen: 'till_sales_import' }
+  | { readonly screen: 'till_sales_products' }
+  | { readonly screen: 'cash_purchases' }
+  | { readonly screen: 'cash_purchase_new' }
+  | { readonly screen: 'cash_purchase'; readonly decisionId: string }
+  | { readonly screen: 'stock_day' }
   | { readonly screen: 'unknown'; readonly id: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -105,6 +116,7 @@ export function parseRoute(hash: string): Route {
     if (path.length === 1) return { screen: 'current_stock' };
     if (path.length === 2 && path[1] === 'adjust') return { screen: 'stock_adjust' };
     if (path.length === 2 && path[1] === 'count') return { screen: 'stock_count' };
+    if (path.length === 2 && path[1] === 'opening') return { screen: 'stock_opening' };
     const id = path[2];
     if (path.length !== 3 || id === undefined || !UUID.test(id)) return unknown;
     if (path[1] === 'items') return { screen: 'stock_item', itemId: id.toLowerCase() };
@@ -117,6 +129,15 @@ export function parseRoute(hash: string): Route {
     const id = path[2];
     if (path.length === 3 && path[1] === 'items' && id !== undefined && UUID.test(id)) {
       return { screen: 'stock_alert_item', itemId: id.toLowerCase() };
+    }
+    return unknown;
+  }
+  // A value is the facility worked at's, or the organisation's (ADR-0042 C1): no route names a facility.
+  if (path[0] === 'costing') {
+    if (path.length === 1) return { screen: 'costing' };
+    const id = path[2];
+    if (path.length === 3 && path[1] === 'items' && id !== undefined && UUID.test(id)) {
+      return { screen: 'costing_item', itemId: id.toLowerCase() };
     }
     return unknown;
   }
@@ -158,6 +179,8 @@ export function parseRoute(hash: string): Route {
   // A report is read from where the person works (ADR-0035 R3), and its period is the page's,
   // never the route's: no route names a facility or a day.
   if (path[0] === 'branch_order_reports') return path.length === 1 ? { screen: 'branch_order_reports' } : unknown;
+  // The change log is read where the person works (ADR-0045); its period and search are the page's.
+  if (path[0] === 'change_log') return path.length === 1 ? { screen: 'change_log' } : unknown;
   // A branch order is read from where the person works (ADR-0034 §7): no route names a facility.
   if (path[0] === 'branch_orders') {
     if (path.length === 1) return { screen: 'branch_orders' };
@@ -166,6 +189,16 @@ export function parseRoute(hash: string): Route {
     if (path.length === 2 && UUID.test(id)) return { screen: 'branch_order', branchOrderId: id.toLowerCase() };
     return unknown;
   }
+  // A cash purchase is bought at the facility worked at (ADR-0041 D3): no route names a facility.
+  if (path[0] === 'cash_purchases') {
+    if (path.length === 1) return { screen: 'cash_purchases' };
+    if (path.length === 2 && path[1] === 'new') return { screen: 'cash_purchase_new' };
+    const id = path[1]!;
+    if (path.length === 2 && UUID.test(id)) return { screen: 'cash_purchase', decisionId: id.toLowerCase() };
+    return unknown;
+  }
+  // The day's sheet is read at the facility worked at, and its day is the page's: no route names either.
+  if (path[0] === 'stock_day') return path.length === 1 ? { screen: 'stock_day' } : unknown;
   // Recipes are read at a factory or organisation-wide, and batches at the factory worked at
   // (ADR-0036 §6): no route names a facility. A recipe's page names its item.
   if (path[0] === 'production') {
@@ -180,6 +213,13 @@ export function parseRoute(hash: string): Route {
       const id = path[2];
       return path.length === 3 && id !== undefined && UUID.test(id) ? { screen: 'production_batch', batchId: id.toLowerCase() } : unknown;
     }
+    return unknown;
+  }
+  // Till sales are organisation-wide (ADR-0039 §6): no route names a facility, a branch or a day.
+  if (path[0] === 'till_sales') {
+    if (path.length === 1) return { screen: 'till_sales' };
+    if (path.length === 2 && path[1] === 'import') return { screen: 'till_sales_import' };
+    if (path.length === 2 && path[1] === 'products') return { screen: 'till_sales_products' };
     return unknown;
   }
   // A facility's approval limit: its own entry, read without orders (0023).
@@ -220,9 +260,12 @@ export function formatRoute(route: Route): string {
     case 'stock_decision': return `#current_stock/decisions/${route.decisionId}`;
     case 'stock_adjust': return '#current_stock/adjust';
     case 'stock_count': return '#current_stock/count';
+    case 'stock_opening': return '#current_stock/opening';
     case 'notifications': return '#notifications';
     case 'stock_alerts': return '#stock_alerts';
     case 'stock_alert_item': return `#stock_alerts/items/${route.itemId}`;
+    case 'costing': return '#costing';
+    case 'costing_item': return `#costing/items/${route.itemId}`;
     case 'purchase_orders': return '#purchase_orders';
     case 'purchase_order_new': return '#purchase_orders/new';
     case 'purchase_limits': return '#purchase_limits';
@@ -238,11 +281,19 @@ export function formatRoute(route: Route): string {
     case 'branch_order_new': return '#branch_orders/new';
     case 'branch_order': return `#branch_orders/${route.branchOrderId}`;
     case 'branch_order_reports': return '#branch_order_reports';
+    case 'change_log': return '#change_log';
     case 'production': return '#production';
     case 'production_recipe': return `#production/recipes/${route.itemId}`;
     case 'production_batches': return '#production/batches';
     case 'production_batch_new': return '#production/batches/new';
     case 'production_batch': return `#production/batches/${route.batchId}`;
+    case 'till_sales': return '#till_sales';
+    case 'till_sales_import': return '#till_sales/import';
+    case 'till_sales_products': return '#till_sales/products';
+    case 'cash_purchases': return '#cash_purchases';
+    case 'cash_purchase_new': return '#cash_purchases/new';
+    case 'cash_purchase': return `#cash_purchases/${route.decisionId}`;
+    case 'stock_day': return '#stock_day';
     case 'unknown': return `#${route.id}`;
   }
 }
@@ -251,8 +302,14 @@ export function formatRoute(route: Route): string {
 export function navIdOf(route: Route): string | null {
   if (route.screen === 'home' || route.screen === 'unknown') return null;
   if (route.screen === 'notifications') return 'notifications';
+  if (route.screen === 'costing' || route.screen === 'costing_item') return 'costing';
+  if (route.screen === 'change_log') return 'change_log';
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';
+  if (route.screen === 'till_sales' || route.screen.startsWith('till_sales_')) return 'till_sales';
   if (route.screen === 'purchase_limits') return 'purchase_limits';
+  if (route.screen === 'cash_purchases' || route.screen === 'cash_purchase_new' || route.screen === 'cash_purchase') return 'cash_purchases';
+  // Before stock's: both begin `stock_`.
+  if (route.screen === 'stock_day') return 'stock_day';
   if (route.screen === 'replenishment_sources' || route.screen === 'replenishment_source') return 'replenishment_sources';
   if (route.screen === 'order_cutoffs' || route.screen === 'order_cutoff') return 'order_cutoffs';
   if (route.screen === 'par_levels' || route.screen === 'par_branch' || route.screen === 'par_item') return 'par_levels';

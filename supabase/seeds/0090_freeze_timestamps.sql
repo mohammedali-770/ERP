@@ -48,6 +48,12 @@
 -- erp.lot_rule and erp.stock_lot are projections, frozen as every one is: their guards fix what
 -- a rule is about and what a lot began as, never their timestamps.
 --
+-- 0031's till_sales_import_decision and till_mapping_decision are the twenty-second and
+-- twenty-third. An import's days and lines, its products and a mapping's lines are written once
+-- and refuse any update; none has a column this statement sets. erp.till_sales_day is a
+-- projection, frozen as every one is: its guard fixes whose day it is, and moves its stamp only
+-- forward, never its timestamp.
+--
 -- erp.notification (0021) is not a log, but its guard lets a row change only from unread
 -- to read, so it refuses this statement too. The seed holds none (0070).
 
@@ -76,7 +82,8 @@ begin
                             'stock_count_log', 'stock_minimum_decision', 'purchase_limit_decision',
                             'purchase_order_decision', 'replenishment_source_decision', 'order_cutoff_decision',
                             'par_level_decision', 'branch_order_decision', 'recipe_decision', 'production_decision',
-                            'lot_rule_decision', 'stock_lot_ledger', 'notification')
+                            'lot_rule_decision', 'stock_lot_ledger', 'till_sales_import_decision',
+                            'till_mapping_decision', 'notification')
       and a.attname in ('created_at', 'enrolled_at', 'ingested_at', 'applied_at', 'updated_at')
   loop
     execute format('update erp.%I set %I = $1 where %I is not null', t.relname, t.attname, t.attname)

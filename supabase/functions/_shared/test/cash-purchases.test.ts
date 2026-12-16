@@ -14,7 +14,12 @@ import type { OrderingSetupDb } from '../ordering-setup-db.ts';
 import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
+import type { TillSalesDb } from '../till-sales-db.ts';
 import type { LotsDb } from '../lots-db.ts';
+import type { HomeDb } from '../home-db.ts';
+import type { CostingDb } from '../costing-db.ts';
+import type { PreferencesDb } from '../preferences-db.ts';
+import type { ChangeLogDb } from '../change-log-db.ts';
 import type { CashPurchaseRow, CashPurchasesDb } from '../cash-purchases-db.ts';
 import { cashPurchases } from '../cash-purchases.ts';
 import { Refusal } from '../refusal.ts';
@@ -39,6 +44,9 @@ const ROW: CashPurchaseRow = {
 
 type Call = { method: string; actor: string; args: unknown[] };
 
+const costingNotUsed = notUsed<CostingDb>('costing', {
+  stockValuation: true, stockCostHistory: true, setStockCost: true,
+});
 const itemsNotUsed = notUsed<ItemsDb>('items', {
   listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,
   changeItemStatus: true, addItemUnit: true, retireItemUnit: true, importItems: true,
@@ -58,7 +66,7 @@ const facilitiesNotUsed = notUsed<FacilitiesDb>('facilities', {
 });
 const stockNotUsed = notUsed<StockDb>('stock', {
   stockOnHand: true, stockHistory: true, getStockDecision: true, recordStockAdjustment: true, recordStockCount: true,
-  reverseStockDecision: true,
+  reverseStockDecision: true, importOpeningStock: true, openingStockImports: true,
 });
 const notificationsNotUsed = notUsed<NotificationsDb>('notifications', {
   listNotifications: true, countUnreadNotifications: true, markNotificationsRead: true,
@@ -81,16 +89,25 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
   branchOrderItemSummary: true, branchOrderBranchTotals: true,
 });
+const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
+  importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
+  tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
+});
 const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, getProductionBatch: true,
-  setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
+  setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true, productionYield: true,
 });
 const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
   stockMinimums: true, stockMinimumHistory: true, setStockMinimum: true, clearStockMinimum: true,
 });
 
+const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 const lotsNotUsed = notUsed<LotsDb>('lots', {
   stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
+});
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
+const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
+  myPreferences: true, saveMyPreference: true,
 });
 
 
@@ -117,6 +134,7 @@ function fakeDb(person: string | null, override: Partial<CashPurchasesDb> = {}):
     signOut: async () => { throw new Error('not used'); },
     resolveSession: async () => session,
     viewer: async () => { throw new Error('not used'); },
+    ...costingNotUsed,
     ...itemsNotUsed,
     ...suppliersNotUsed,
     ...transferPricesNotUsed,
@@ -129,7 +147,11 @@ function fakeDb(person: string | null, override: Partial<CashPurchasesDb> = {}):
     ...branchOrdersNotUsed,
     ...branchOrderReportsNotUsed,
     ...productionNotUsed,
+    ...tillSalesNotUsed,
     ...lotsNotUsed,
+    ...homeNotUsed,
+    ...preferencesNotUsed,
+    ...changeLogNotUsed,
     cashPurchases: record('cashPurchases') as CashPurchasesDb['cashPurchases'],
     getCashPurchase: record('getCashPurchase') as CashPurchasesDb['getCashPurchase'],
     stockDay: record('stockDay') as CashPurchasesDb['stockDay'],

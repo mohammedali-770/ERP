@@ -6,7 +6,9 @@
  * (`refusal_conflict`…), and, under it, the database's own words when a route wrote them
  * (refusal.ts passes a RAISE's message through and withholds PostgreSQL's). Those words
  * are English and name the code or line at fault, which is what a person needs to fix
- * an import; translating each RAISE is for a later step, and is recorded in the UAT pack.
+ * an import. An opening stock file's failing lines are the exception: the owner asked for
+ * them in the reader's language (ADR-0038, answer E), so each of 0030's reasons is read back
+ * from its English into a sentence of the reader's, and the rule's name stays for support.
  *
  * Requirements: PRG-014 · IAM-P02
  */
@@ -18,6 +20,43 @@ export interface Message {
   readonly text: string;
   /** The database's own words, when there are any worth showing. */
   readonly detail: string | null;
+  /** An opening file's failing lines, in the reader's language (0030); absent otherwise. */
+  readonly lines?: readonly string[];
+}
+
+/**
+ * 0030's failing-line reasons, in the order its loop raises them, each read back from the
+ * English the migration writes ('line <n>: <reason>'). A line no pattern reads is shown as
+ * the database wrote it, so a reason added later is never lost, only left untranslated;
+ * test/stock.test.ts counts 0030's reasons against this list, so that fails `npm test`.
+ */
+export const OPENING_LINE_REASONS: ReadonlyArray<{ readonly re: RegExp; readonly key: Key; readonly vars: readonly string[] }> = [
+  { re: /^a row is an object$/, key: 'opening_line_not_object', vars: [] },
+  { re: /^the item code is missing$/, key: 'opening_line_no_code', vars: [] },
+  { re: /^no item (\S+) in (.+)'s brand$/, key: 'opening_line_no_item', vars: ['code', 'facility'] },
+  { re: /^item (\S+) is retired and admits no new work$/, key: 'opening_line_retired', vars: ['code'] },
+  { re: /^(\S+) expires, and opening stock cannot yet state its expiry \(ADR-0038, O1\)$/, key: 'opening_line_expires', vars: ['code'] },
+  { re: /^the pack is missing: write (\S+) for the base unit$/, key: 'opening_line_no_pack', vars: ['base'] },
+  { re: /^(\S+) has no pack (\S+) in use\. In use: (.*)$/, key: 'opening_line_pack_unknown', vars: ['code', 'pack', 'packs'] },
+  { re: /^(\S+) in (\S+) is already on line (.+): add the quantities together$/, key: 'opening_line_repeated', vars: ['code', 'pack', 'first'] },
+  { re: /^a quantity is a number with up to twelve digits and six decimal places, written with a point$/, key: 'opening_line_quantity', vars: [] },
+  { re: /^(\S+) (\S+) is past six decimal places in (\S+): enter it in a larger pack, or in the base unit$/, key: 'opening_line_inexact', vars: ['quantity', 'pack', 'base'] },
+  { re: /^(\S+) (\S+) is more than any store holds$/, key: 'opening_line_too_much', vars: ['quantity', 'pack'] },
+];
+
+/** One of 0030's failing lines in the reader's language, or as written when unknown. */
+export function openingLine(lang: Lang, raw: string): string {
+  const m = /^line (.+?): (.*)$/.exec(raw);
+  if (m === null) return raw;
+  const [, line, reason] = m as unknown as [string, string, string];
+  for (const r of OPENING_LINE_REASONS) {
+    const hit = r.re.exec(reason);
+    if (hit === null) continue;
+    const vars: Record<string, string> = { line };
+    r.vars.forEach((name, i) => { vars[name] = hit[i + 1] ?? ''; });
+    return t(lang, r.key, vars);
+  }
+  return raw;
 }
 
 const REFUSAL_KEY: Readonly<Record<string, Key>> = {
@@ -117,6 +156,8 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   stock_would_go_negative: 'rule_stock_negative',
   stock_backdated_before_count: 'rule_stock_backdated',
   stock_count_moment_taken: 'rule_stock_count_moment',
+  // 0030's: an opening file whose lines failed. Its detail names each line.
+  opening_stock_import_refused: 'rule_opening_refused',
   stock_reversal_counted_since: 'rule_stock_counted_since',
   stock_decision_is_not_reversible: 'rule_stock_not_reversible',
   stock_already_reversed: 'rule_stock_already_reversed',
@@ -142,6 +183,10 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   stock_minimum_is_valid: 'rule_minimum_quantity',
   stock_minimum_inexact: 'rule_minimum_inexact',
   stock_minimum_reason_is_stated: 'rule_reason_required',
+  // 0033's, for costs. Not stock_cost_decision_pkey, for the reason given above.
+  stock_cost_stale: 'rule_cost_stale',
+  stock_cost_decision_price_is_minor_units: 'rule_cost_price',
+  stock_cost_decision_reason_is_stated: 'rule_reason_required',
   // 0023's, for purchase orders, receipts and limits. Not purchase_order_decision_pkey or
   // purchase_limit_decision_pkey, for the reason given above for supplier_decision_pkey.
   purchase_order_self_approval: 'rule_po_self_approval',
@@ -172,6 +217,21 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   purchase_receipt_line_once: 'rule_receipt_line_once',
   purchase_receipt_lines_are_stated: 'rule_receipt_lines',
   stock_receipt_reversed_through_its_order: 'rule_stock_receipt_through_order',
+  // 0034's, for cash purchases and the day's sheet. Not stock_decision_pkey, for the reason
+  // given above for supplier_decision_pkey; cash_purchase_is_fixed is the owner's, never a person's.
+  cash_purchase_lines_are_stated: 'rule_cp_lines',
+  cash_purchase_line_pack_once: 'rule_cp_pack_once',
+  cash_purchase_line_pack_is_retired: 'rule_cp_pack_retired',
+  cash_purchase_line_amount_is_minor_units: 'rule_cp_amount',
+  cash_purchase_total_is_minor_units: 'rule_cp_total',
+  cash_purchase_slip_number_is_canonical: 'rule_cp_slip',
+  cash_purchase_exists: 'rule_cp_no_purchase',
+  cash_purchase_period: 'rule_cp_period',
+  stock_day_is_stated: 'rule_sd_day',
+  // 0029's lot seam, which a cash purchase's receipt meets line by line (ADR-0037 §2).
+  lot_expiry_stated_iff_rule: 'rule_lot_expiry_stated',
+  lot_expiry_already_passed: 'rule_lot_expiry_passed',
+  lot_expiry_is_a_date: 'rule_lot_expiry_date',
   purchase_limit_stale: 'rule_limit_stale',
   purchase_limit_unchanged: 'rule_limit_unchanged',
   purchase_limit_not_set: 'rule_limit_not_set',
@@ -281,6 +341,32 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   // 0027's, for branch order reports.
   branch_order_report_period: 'rule_bor_period',
   branch_order_report_scope: 'rule_bor_scope',
+  // 0031's, for till sales. The retry keys are not here: a route's is already_recorded.
+  till_sales_one_brand: 'rule_ts_one_brand',
+  till_sales_at_a_branch: 'rule_ts_at_a_branch',
+  till_sales_not_in_future: 'rule_ts_not_in_future',
+  till_sale_day_is_a_date: 'rule_ts_day',
+  till_sales_import_days_are_a_period: 'rule_ts_period',
+  till_sales_period: 'rule_ts_period',
+  till_sales_import_row_count_is_bounded: 'rule_ts_rows',
+  till_sale_row_is_stated: 'rule_ts_row',
+  till_product_code_is_canonical: 'rule_ts_code',
+  till_sale_line_quantity_is_exact: 'rule_ts_quantity',
+  till_sale_line_amount_is_bounded: 'rule_ts_amount',
+  till_sales_import_file_name_is_canonical: 'rule_ts_file_name',
+  till_sales_import_vat_is_known: 'rule_ts_vat',
+  till_sales_import_note_is_canonical: 'rule_ts_note',
+  till_sales_import_left_out_is_a_list: 'rule_ts_left_out',
+  till_sales_day_moves_forward: 'rule_ts_day_replaced',
+  till_mapping_lines_are_stated: 'rule_ts_map_lines',
+  till_mapping_line_item_once: 'rule_ts_map_item_once',
+  till_mapping_conversion_is_active: 'rule_ts_map_pack_retired',
+  till_mapping_effective_from_is_a_day: 'rule_ts_map_day',
+  till_mapping_none_to_clear: 'rule_ts_map_none_to_clear',
+  till_mapping_line_quantity_is_exact: 'rule_ts_map_quantity',
+  till_mapping_line_base_is_exact: 'rule_ts_map_quantity',
+  till_mapping_decision_reason_is_stated: 'rule_reason_required',
+  till_product_exists: 'rule_ts_product_missing',
 };
 
 export function failureMessage(lang: Lang, f: Failure): Message {
@@ -291,6 +377,12 @@ export function failureMessage(lang: Lang, f: Failure): Message {
   const key = f.http === 401 && f.status === 'invalid' ? 'session_ended' : REFUSAL_KEY[f.status];
   if (key === undefined || f.http >= 500) return { text: t(lang, 'unexpected_error'), detail: null };
   const rule = f.constraint === null ? undefined : RULE_KEY[f.constraint];
+  // An opening file's failing lines, one per line of the detail, in the reader's language;
+  // the rule's name stays, which is what a person quotes when they ask for help.
+  if (f.constraint === 'opening_stock_import_refused' && rule !== undefined && f.detail !== null && f.detail !== '') {
+    const lines = f.detail.split('\n').filter((l) => l !== '').map((l) => openingLine(lang, l));
+    return { text: t(lang, rule), detail: `[${f.constraint}]`, lines };
+  }
   // The database's words, then the rule's name: what a person quotes when they ask for help.
   const words = [f.message, f.detail, f.constraint === null ? null : `[${f.constraint}]`]
     .filter((s): s is string => s !== null && s !== '').join('\n');

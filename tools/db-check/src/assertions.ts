@@ -776,6 +776,66 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'till-sales-guard-triggers-exist',
+    title: 'erp.till_sales_day carries its guards, and a till product, an import\'s days and lines, and a mapping\'s lines refuse every change',
+    because:
+      'I-7, I-8, B-11, ADR-0039 S3 and S5: a branch\'s day stands on an import and moves only to a later ' +
+      'one, never deleted; what an import said, the products it named and what a mapping uses are written ' +
+      'once — only because 0031\'s triggers say so, binding the owner too. The two logs are covered by ' +
+      'every-decision-log-is-append-only; these five tables are not logs by name, so they are named here. ' +
+      'A consistent seed passes with any of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.till_sales_day'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.till_sales_day_is_fixed()'::regprocedure),
+                  ('erp.till_sales_day'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.till_sales_day_is_fixed()'::regprocedure),
+                  ('erp.till_product'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure),
+                  ('erp.till_product'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure),
+                  ('erp.till_sales_import_day'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure),
+                  ('erp.till_sales_import_day'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure),
+                  ('erp.till_sale_line'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure),
+                  ('erp.till_sale_line'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure),
+                  ('erp.till_mapping_line'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure),
+                  ('erp.till_mapping_line'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.till_sales_record_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
+    id: 'stock-value-guard-triggers-exist',
+    title: 'erp.stock_value carries its guards',
+    because:
+      'I-8, ADR-0042: a value stays the value of its facility and item, moves only forward through ' +
+      'its cost ledger, and is never deleted or truncated — only because 0033\'s triggers say so, ' +
+      'binding the owner too. Its three logs, stock_cost_decision, stock_costing_log and ' +
+      'stock_cost_ledger, are covered by every-decision-log-is-append-only; this is not a log by ' +
+      'name, so it is named here. A consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.stock_value'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.stock_value_is_fixed()'::regprocedure),
+                  ('erp.stock_value'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.stock_values_are_never_truncated()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'every-runtime-definer-route-is-gated',
     title: 'every SECURITY DEFINER function the runtime may call contains a call to erp.assert_permitted()',
     because:
@@ -787,7 +847,10 @@ export const ASSERTIONS: readonly Assertion[] = [
       'that, route by route. The exceptions are the session routes, which are how a person ' +
       'comes to be named at all, so there is nobody yet to ask (ADR-0025): erp.sign_in(), ' +
       'erp.resolve_session() and erp.sign_out(), which ends only the session its own token ' +
-      'proves. erp.verify_pin() is no longer one: since 0014 the runtime cannot call it, ' +
+      'proves. The fourth, since 0035, is erp.save_my_preference(), a person\'s own language ' +
+      'and favourite screens, which the owner chose on 2026-12-16 to leave ungated: it changes ' +
+      'nothing but the preferences of the person the edge resolved from the token (ADR-0043). ' +
+      'erp.verify_pin() is no longer one: since 0014 the runtime cannot call it, ' +
       'and granting it back would be a way round the sign-in log, so this would report it. ' +
       'The exceptions are named by signature, not by name: an overload such as ' +
       'erp.sign_out(uuid) is reported like any other route (found in review). A mention is ' +
@@ -812,7 +875,8 @@ export const ASSERTIONS: readonly Assertion[] = [
             and p.prosecdef
             and has_function_privilege('erp_app', p.oid, 'EXECUTE')
             and p.oid::regprocedure::text not in
-                ('erp.sign_in(text,text)', 'erp.resolve_session(text)', 'erp.sign_out(text)')
+                ('erp.sign_in(text,text)', 'erp.resolve_session(text)', 'erp.sign_out(text)',
+                 'erp.save_my_preference(uuid,uuid,text,text,text,timestamp with time zone)')
             and (exists (select 1 from unnest(p.proconfig) c where c ilike 'standard_conforming_strings=%')
                  or regexp_replace(p.prosrc,
                       $re$/\\*([^*]|\\*+[^*/])*\\*+/|--[^\\n\\r]*|'([^']|'')*'|"([^"]|"")*"$re$, ' ', 'g')
@@ -892,7 +956,7 @@ export const ASSERTIONS: readonly Assertion[] = [
 
 /**
  * The stock ledger's invariants (0020, ADR-0029), and those of the modules whose routes the
- * probes race: purchasing (0023) and ordering setup (0024). Seed assertions, because they
+ * probes race: purchasing (0023), ordering setup (0024) and, since 0031, till sales. Seed assertions, because they
  * hold rows to rules, and exported apart because cli.ts asks them again after its
  * two-session probes have posted through the routes: a race the routes lost would show here.
  */
@@ -1752,6 +1816,200 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           where x.direction = 'out' and e.kind in ('dispatch', 'production') and l.expires_on < e.business_date`,
   },
   {
+    id: 'opening-stock-imports-are-counts',
+    title: 'every opening stock import is one count at its facility, of as many lines as its file had rows',
+    because:
+      'ADR-0038 and ADR-0011 §4: an opening is a count posted through 0020\'s seam, and its log ' +
+      'names the file it came from. A log row whose decision is not a count, or whose count holds ' +
+      'more or fewer lines than the rows it says the file had, would trace a figure to a file that ' +
+      'did not produce it. O1, that no item with a lot rule in force is counted by one, is not asked ' +
+      'here: a log\'s recorded_at is its transaction\'s start, which does not order a rule against an ' +
+      'import (found in review). The race probe below holds it instead.',
+    sql: `select 'import ' || o.decision_id || ' is a ' || coalesce(d.kind, 'missing decision') || ' at '
+                 || coalesce(d.facility_id::text, 'nowhere') as violation
+          from erp.opening_stock_import_log o
+          left join erp.stock_decision d on d.decision_id = o.decision_id
+          where d.kind is distinct from 'count' or d.facility_id is distinct from o.facility_id
+          union all
+          select 'import ' || o.decision_id || ' had ' || o.row_count || ' rows and counted ' || count(c.line_no) || ' lines'
+          from erp.opening_stock_import_log o
+          left join erp.stock_count_log c on c.decision_id = o.decision_id
+          group by o.decision_id, o.row_count
+          having count(c.line_no) <> o.row_count`,
+  },
+  {
+    id: 'till-sales-match-their-imports',
+    title: 'every branch\'s day stands on the latest import of it, and every import says what its lines add up to',
+    because:
+      'ADR-0039 S2, S3 and S6, I-8: the reads count a day\'s sales from the import its projection ' +
+      'names, so a stamp left on an earlier file would report figures somebody replaced, and a day ' +
+      'an import covered with no projection row would never be counted. Each import\'s period is ' +
+      'its days\', its left-out count its list\'s, and each line\'s amount without VAT is the one ' +
+      'the route works out from what the file stated — rounded half away from zero, once a line. ' +
+      'Every day is a branch of the import\'s brand. A till product\'s id is its brand and code\'s ' +
+      '(so a retry mints no second one), and its first import is the first that names it.',
+    sql: `select 'sales of ' || s.branch_id || ' on ' || s.sale_day || ' stand on ' || s.as_of_decision_id
+                 || ', not the latest import of the day' as violation
+          from erp.till_sales_day s
+          join erp.till_sales_import_decision d on d.decision_id = s.as_of_decision_id
+          where exists (select 1 from erp.till_sales_import_day x
+                          join erp.till_sales_import_decision e on e.decision_id = x.decision_id
+                         where x.branch_id = s.branch_id and x.sale_day = s.sale_day and e.seq > d.seq)
+          union all
+          select 'import ' || x.decision_id || ' covers ' || x.branch_id || ' on ' || x.sale_day || ', which stands on nothing'
+          from erp.till_sales_import_day x
+          where not exists (select 1 from erp.till_sales_day s where s.branch_id = x.branch_id and s.sale_day = x.sale_day)
+          union all
+          select 'import ' || x.decision_id || ' covers ' || x.branch_id || ' on ' || x.sale_day || ' with no line'
+          from erp.till_sales_import_day x
+          where not exists (select 1 from erp.till_sale_line l
+                             where l.decision_id = x.decision_id and l.branch_id = x.branch_id and l.sale_day = x.sale_day)
+          union all
+          select 'import ' || d.decision_id || ' runs ' || d.first_day || ' to ' || d.last_day || ', its days '
+                 || coalesce(k.first_day || ' to ' || k.last_day, 'none')
+          from erp.till_sales_import_decision d
+          cross join lateral (select min(x.sale_day) as first_day, max(x.sale_day) as last_day
+                                from erp.till_sales_import_day x where x.decision_id = d.decision_id) k
+          where (k.first_day, k.last_day) is distinct from (d.first_day, d.last_day)
+          union all
+          select 'import ' || d.decision_id || ' counts ' || d.left_out_row_count || ' rows left out, and lists '
+                 || coalesce((select sum((e.value ->> 'rows')::integer) from jsonb_array_elements(d.left_out) e), 0)
+          from erp.till_sales_import_decision d
+          where d.left_out_row_count
+                <> coalesce((select sum((e.value ->> 'rows')::integer) from jsonb_array_elements(d.left_out) e), 0)
+          union all
+          select 'import ' || k.decision_id || ' has ' || k.n || ' lines, numbered to ' || k.m || ', from ' || d.row_count || ' rows'
+          from (select l.decision_id, count(*) as n, max(l.line_no) as m from erp.till_sale_line l group by l.decision_id) k
+          join erp.till_sales_import_decision d on d.decision_id = k.decision_id
+          where k.n <> k.m or k.n > d.row_count
+          union all
+          select 'line ' || l.decision_id || ' ' || l.line_no || ' comes to ' || l.amount_minor || ' without VAT, from '
+                 || l.stated_amount_minor || ' at ' || d.amounts_vat_bp || ' bp'
+          from erp.till_sale_line l
+          join erp.till_sales_import_decision d on d.decision_id = l.decision_id
+          where l.amount_minor <> case when d.amounts_vat_bp = 0 then l.stated_amount_minor
+                                       else round(l.stated_amount_minor::numeric * 10000 / (10000 + d.amounts_vat_bp))::bigint end
+          union all
+          select 'import ' || x.decision_id || ' covers ' || f.code || ', not a branch of its brand'
+          from erp.till_sales_import_day x
+          join erp.facility f on f.facility_id = x.branch_id
+          join erp.operating_unit ou on ou.operating_unit_id = f.operating_unit_id
+          where f.facility_type <> 'branch' or ou.brand_id <> x.brand_id
+          union all
+          select 'till product ' || p.code || ' is not its code''s, or not first named by its first import'
+          from erp.till_product p
+          join erp.till_sales_import_decision f on f.decision_id = p.first_decision_id
+          where p.till_product_id <> erp.till_product_id(p.brand_id, p.code)
+             or not exists (select 1 from erp.till_sale_line l
+                             where l.decision_id = p.first_decision_id and l.till_product_id = p.till_product_id)
+             or exists (select 1 from erp.till_sale_line l
+                          join erp.till_sales_import_decision e on e.decision_id = l.decision_id
+                         where l.till_product_id = p.till_product_id and e.seq < f.seq)`,
+  },
+  {
+    id: 'till-mappings-match-their-decisions',
+    title: 'every till mapping has the lines it states, each an item of its product\'s brand that a sale can use',
+    because:
+      'ADR-0039 S5, I-7: the reads count a sale through the mapping in force on its day, line by ' +
+      'line, so a mapping missing a line would under-count what sales should have used, and a ' +
+      'clearing with lines would count what nobody mapped. A line is a raw ingredient, a ' +
+      'semi-finished item, a finished product or packaging of the product\'s own brand, as the ' +
+      'route asks.',
+    sql: `select 'mapping ' || d.decision_id || ' states ' || d.line_count || ' lines, and has ' || k.n
+                 || ' numbered to ' || coalesce(k.m, 0) as violation
+          from erp.till_mapping_decision d
+          cross join lateral (select count(*) as n, max(l.line_no) as m
+                                from erp.till_mapping_line l where l.decision_id = d.decision_id) k
+          where d.line_count <> k.n or k.n <> coalesce(k.m, 0)
+          union all
+          select 'mapping ' || l.decision_id || ' line ' || l.line_no || ' uses ' || i.code || ', a ' || i.item_kind
+                 || case when i.brand_id <> p.brand_id then ' of another brand' else '' end
+          from erp.till_mapping_line l
+          join erp.till_mapping_decision d on d.decision_id = l.decision_id
+          join erp.till_product p on p.till_product_id = d.till_product_id
+          join erp.item i on i.item_id = l.item_id
+          where i.brand_id <> p.brand_id
+             or i.item_kind not in ('raw_ingredient', 'semi_finished', 'finished_product', 'packaging')`,
+  },
+  {
+    id: 'stock-values-match-their-cost-ledger',
+    title: 'every stock value is its cost ledger\'s latest entry, each entry follows from the one before, and a costed item holds its balance',
+    because:
+      'ADR-0042, I-8: a value in halalas per warehouse or factory and item, worked out entry by entry ' +
+      'in the order of its decisions. Each cost entry\'s quantity and value follow from the one before ' +
+      'it (in adds, out takes away, the adjustment is the rest); each costs its stock entry\'s own ' +
+      'facility, item, direction and quantity, once, and every entry of a decision costed is costed; ' +
+      'a purchase is valued at its order line\'s price for the packs received (P2: before VAT); a ' +
+      'batch\'s output carries exactly what its ingredients took (C2); and once every decision of an ' +
+      'item is costed, its value holds the balance 0020 holds. The warehouse re-averaged a column in ' +
+      'place from a session setting, so no one could say how a cost came to be.',
+    sql: `with c as (
+            select x.*,
+                   coalesce(lag(x.on_hand_after) over w, 0) as q0,
+                   coalesce(lag(x.value_after_minor) over w, 0) as v0,
+                   row_number() over (partition by x.facility_id, x.item_id order by x.cost_entry_id desc) as newest
+              from erp.stock_cost_ledger x
+            window w as (partition by x.facility_id, x.item_id order by x.cost_entry_id))
+          select 'cost entry ' || c.cost_entry_id || ' does not follow from the one before it' as violation
+          from c
+          where c.on_hand_after <> c.q0 + case c.movement when 'in' then c.base_quantity when 'out' then -c.base_quantity else 0 end
+             or c.value_after_minor <> c.v0 + case c.movement when 'in' then c.value_minor when 'out' then -c.value_minor else 0 end
+                                       + c.adjustment_minor
+          union all
+          select 'value of ' || v.item_id || ' at ' || v.facility_id || ' is not its latest cost entry'
+          from erp.stock_value v
+          left join c on c.facility_id = v.facility_id and c.item_id = v.item_id and c.newest = 1
+          where c.cost_entry_id is distinct from v.as_of_cost_entry_id
+             or (c.on_hand_after, c.value_after_minor) is distinct from (v.on_hand, v.value_minor)
+             or c.unit_cost_after is distinct from v.unit_cost
+          union all
+          select 'cost entry ' || c.cost_entry_id || ' is not of its stock entry'
+          from c
+          join erp.stock_ledger e on e.entry_id = c.entry_id
+          where (e.decision_id, e.facility_id, e.item_id, e.direction, e.base_quantity)
+                is distinct from (c.stock_decision_id, c.facility_id, c.item_id, c.movement, c.base_quantity)
+          union all
+          select 'entry ' || e.entry_id || ' of costed decision ' || e.decision_id || ' was never costed'
+          from erp.stock_ledger e
+          join erp.stock_costing_log k on k.decision_id = e.decision_id
+          where not exists (select 1 from erp.stock_cost_ledger x where x.entry_id = e.entry_id)
+          union all
+          select 'receipt entry ' || c.entry_id || ' is worth ' || c.value_minor || ', not its order''s price'
+          from c
+          join erp.stock_ledger e on e.entry_id = c.entry_id
+          join erp.purchase_receipt_line pr on pr.decision_id = e.decision_id and pr.line_no = e.line_no
+          join erp.purchase_order_line ol on ol.purchase_order_id = pr.purchase_order_id and ol.line_no = pr.order_line_no
+          where c.basis <> 'purchase' or c.value_minor <> round(e.quantity * ol.price_minor)
+          union all
+          select 'cash purchase entry ' || c.entry_id || ' is worth ' || c.value_minor || ', not what was paid'
+          from c
+          join erp.stock_ledger e on e.entry_id = c.entry_id
+          join erp.cash_purchase_line l on l.decision_id = e.decision_id and l.line_no = e.line_no
+          where c.basis <> 'cash' or c.value_minor <> l.amount_minor
+          union all
+          select 'batch ' || k.decision_id || ' made ' || coalesce(i.made, 0) || ', not the ' || coalesce(o.used, 0) || ' it used'
+          from erp.stock_costing_log k
+          join erp.stock_decision d on d.decision_id = k.decision_id and d.kind = 'production'
+          left join (select stock_decision_id, sum(value_minor) as made, bool_or(basis = 'none') as unknown
+                       from erp.stock_cost_ledger where movement = 'in' group by 1) i on i.stock_decision_id = d.decision_id
+          left join (select stock_decision_id, sum(value_minor) as used, bool_or(basis = 'none') as unknown
+                       from erp.stock_cost_ledger where movement = 'out' group by 1) o on o.stock_decision_id = d.decision_id
+          where case when coalesce(o.unknown, false) then coalesce(i.made, 0) <> 0 or not coalesce(i.unknown, false)
+                     else coalesce(i.made, 0) <> coalesce(o.used, 0) end
+          union all
+          select 'value of ' || b.item_id || ' at ' || b.facility_id || ' holds ' || coalesce(v.on_hand::text, 'nothing')
+                 || ', not its balance''s ' || b.on_hand
+          from erp.stock_balance b
+          left join erp.stock_value v on v.facility_id = b.facility_id and v.item_id = b.item_id
+          where v.on_hand is distinct from b.on_hand
+            and not exists (select 1 from erp.stock_ledger e
+                             where e.facility_id = b.facility_id and e.item_id = b.item_id
+                               and not exists (select 1 from erp.stock_costing_log k where k.decision_id = e.decision_id))
+            and not exists (select 1 from erp.stock_count_log e
+                             where e.facility_id = b.facility_id and e.item_id = b.item_id
+                               and not exists (select 1 from erp.stock_costing_log k where k.decision_id = e.decision_id))`,
+  },
+  {
     id: 'lot-alerts-match-their-lots',
     title: 'every lot alert is of a lot that held something, at the expiry it has, and each of its notifications names that lot',
     because:
@@ -1991,6 +2249,69 @@ export const SEED_ASSERTIONS: readonly Assertion[] = [
           from erp.stock_minimum_decision d
           where not exists (select 1 from erp.stock_minimum m
                              where m.facility_id = d.facility_id and m.item_id = d.item_id)`,
+  },
+  {
+    id: 'person-preferences-match-their-decisions',
+    title: 'every person\'s preferences equal the latest decision about them, and each decision follows from the one before',
+    because:
+      'I-8, as stock-minimums-match-their-decisions holds it: each person\'s language and ' +
+      'favourite screens must EQUAL the latest decision about them, and every decision must be ' +
+      'about preferences that exist. Each decision holds the preferences as they stand after ' +
+      'it, so it is also asked to follow from the one before: a language set changes the ' +
+      'language and nothing else, a favourite added appends its screen and a favourite removed ' +
+      'takes it out, with no screen twice (ADR-0043). A decision that did not follow would mean ' +
+      'a write that read a stale list, which the row lock exists to prevent.',
+    sql: `select 'preferences of ' || p.person_id as violation
+          from erp.person_preference p
+          left join erp.person_preference_decision d on d.decision_id = p.as_of_decision_id
+          where d.decision_id is null
+             or (d.person_id, d.language, d.favourites) is distinct from (p.person_id, p.language, p.favourites)
+             or exists (select 1 from erp.person_preference_decision l
+                         where l.person_id = p.person_id and l.seq > d.seq)
+          union all
+          select 'decision ' || d.decision_id || ' names no preferences'
+          from erp.person_preference_decision d
+          where not exists (select 1 from erp.person_preference p where p.person_id = d.person_id)
+          union all
+          select 'decision ' || d.decision_id || ' does not follow from the one before it'
+          from erp.person_preference_decision d
+          left join lateral (select b.language, b.favourites from erp.person_preference_decision b
+                             where b.person_id = d.person_id and b.seq < d.seq
+                             order by b.seq desc limit 1) prev on true
+          where (select count(*) from unnest(d.favourites) f) <> (select count(distinct f) from unnest(d.favourites) f)
+             or case d.kind
+                  when 'language_set' then
+                    d.language is not distinct from prev.language
+                    or d.favourites is distinct from coalesce(prev.favourites, array[]::text[])
+                  when 'favourite_added' then
+                    d.language is distinct from prev.language
+                    or d.favourites is distinct from coalesce(prev.favourites, array[]::text[]) || d.screen_id
+                    or d.screen_id = any (coalesce(prev.favourites, array[]::text[]))
+                  else
+                    d.language is distinct from prev.language
+                    or d.favourites is distinct from array_remove(prev.favourites, d.screen_id)
+                    or not (d.screen_id = any (coalesce(prev.favourites, array[]::text[])))
+                end`,
+  },
+  {
+    id: 'person-preference-guard-triggers-exist',
+    title: 'erp.person_preference carries its enabled guard triggers, TRUNCATE included',
+    because:
+      'A person\'s preferences are changed by a decision, never deleted, and stay their ' +
+      'person\'s (ADR-0043). The log is covered by every-decision-log-is-append-only; the ' +
+      'projection is held here, as stock-minimum-guard-triggers-exist holds 0022\'s.',
+    sql: `select x.what || ' on ' || x.rel::text as violation
+          from (values
+                  ('erp.person_preference'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.person_preference_is_fixed()'::regprocedure),
+                  ('erp.person_preference'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.person_preference_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
     id: 'transfer-prices-match-their-decisions',
