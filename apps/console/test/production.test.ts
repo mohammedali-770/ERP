@@ -296,6 +296,20 @@ test('the screens read and write only where 0028 takes them, and never send what
   assert.match(SCREEN, /overrideReason: ctx\.stockOverride \? override : ''/);
 });
 
+test('CONTROL: a recipe read answered after what was made or when changed is dropped, and a recipe line offers every pack its item is kept in', () => {
+  // Found in review: changing 1 tray to 10 while the read was out let 10 be sent with use filled in for 1.
+  const unread = /function unread\(\) \{([\s\S]*?)\n  \}/.exec(SCREEN)?.[1] ?? '';
+  assert.match(unread, /readSeq\.current\+\+/, 'every change to what was made, or when, makes a read in flight stale');
+  const read = /async function readRecipe\(\) \{([\s\S]*?)\n  \}\n/.exec(SCREEN)?.[1] ?? '';
+  assert.match(read, /const mine = \+\+readSeq\.current;/);
+  const checks = [...read.matchAll(/if \(mine !== readSeq\.current\) return;/g)].length;
+  assert.equal(checks, 2, 'both answers, the recipe\'s and its items\', are checked as current');
+  assert.ok(read.indexOf('setLines(') > read.lastIndexOf('if (mine !== readSeq.current) return;'), 'nothing is filled in before the last check');
+  // Found in review: 1 kg of a 3 kg pack could not be stated, and a recipe line is never removed.
+  assert.match(read, /api\.getItem\(factory, id\)/);
+  assert.doesNotMatch(read, /packs: \[\{ item_unit_id: r\.item_unit_id/, 'a recipe line is not held to its recipe\'s pack alone');
+});
+
 test('every constraint 0028 raises for a person to act on is worded in both languages, and its retry keys are not', () => {
   const unreachable = new Set([
     // The retry keys: a route's is already_recorded; PostgreSQL's own is no "already saved".

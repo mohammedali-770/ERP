@@ -704,6 +704,9 @@ export function BatchNew({ ctx }: { ctx: Ctx }) {
   const [inDoubt, setInDoubt] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const keySeq = useRef(0);
+  // Which read of the recipe is current: one answered after what was made, or when, changed is
+  // dropped, or a batch of 10 trays was sent with use filled in for 1 (found in review).
+  const readSeq = useRef(0);
   // The request as first sent: Retry resends exactly this, never the fields as they are now.
   const sent = useRef<RecordBatchInput | null>(null);
   // One request at a time: two quick Enters sent the same id twice (found in review).
@@ -724,6 +727,8 @@ export function BatchNew({ ctx }: { ctx: Ctx }) {
 
   /** What was made, or when, changed: the recipe's figures are read again before anything is sent. */
   function unread() {
+    readSeq.current++;
+    setReading(false);
     setRecipe(null);
     setLines([]);
   }
@@ -735,22 +740,43 @@ export function BatchNew({ ctx }: { ctx: Ctx }) {
     const moment = stockMoment(when, date, time, bad);
     if (!moment.ok) return setProblem(t(lang, 'stock_bad_moment'));
     setProblem(null);
+    const mine = ++readSeq.current;
     setReading(true);
     const answer = await api.productionRequirements({ facilityId: factory, itemUnitId, quantity: made.value, at: moment.value });
-    setReading(false);
+    if (mine !== readSeq.current) return;
     if (!answer.ok) {
+      setReading(false);
       if (!ctx.onFailure(answer)) setFailure(answer);
       return;
     }
-    setFailure(null);
     const rows: readonly RequirementRow[] = answer.value;
+    // Every pack each item is kept in, as for a line added by hand: what was used may not be
+    // exact in the recipe's pack, as 1 kg of a 3 kg pack, and a recipe line is never removed
+    // to be added again in another (found in review).
+    const ingredients = [...new Set(rows.map((r) => r.item_id))];
+    const read = await Promise.all(ingredients.map((id) => api.getItem(factory, id)));
+    if (mine !== readSeq.current) return;
+    setReading(false);
+    const packsOf = new Map<string, readonly Pack[]>();
+    for (const one of read) {
+      if (!one.ok) {
+        if (!ctx.onFailure(one)) setFailure(one);
+        return;
+      }
+      packsOf.set(one.value.item_id, one.value.units);
+    }
+    setFailure(null);
     setRecipe({ recipeId: rows[0]?.recipe_id ?? '', items: new Set(rows.map((r) => r.item_id)) });
-    setLines(rows.map((r) => ({
-      key: `l${++keySeq.current}`, itemId: r.item_id, code: r.code, name_en: r.name_en, name_ar: r.name_ar, baseUnitKey: r.base_unit_key,
-      packs: [{ item_unit_id: r.item_unit_id, unit_key: r.unit_key, factor: r.factor, status: 'active' }],
-      itemUnitId: r.item_unit_id, quantity: expectedInPack(r.expected_base, r.factor), fromRecipe: true,
-      expectedBase: r.expected_base, onHand: r.on_hand,
-    })));
+    setLines(rows.map((r) => {
+      const stated: Pack = { item_unit_id: r.item_unit_id, unit_key: r.unit_key, factor: r.factor, status: 'active' };
+      const all = packsOf.get(r.item_id) ?? [];
+      return {
+        key: `l${++keySeq.current}`, itemId: r.item_id, code: r.code, name_en: r.name_en, name_ar: r.name_ar, baseUnitKey: r.base_unit_key,
+        packs: all.some((u) => u.item_unit_id === r.item_unit_id) ? all : [stated, ...all],
+        itemUnitId: r.item_unit_id, quantity: expectedInPack(r.expected_base, r.factor), fromRecipe: true,
+        expectedBase: r.expected_base, onHand: r.on_hand,
+      };
+    }));
   }
 
   async function send(body: RecordBatchInput) {
