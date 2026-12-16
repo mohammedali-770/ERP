@@ -46,9 +46,10 @@
  *   "125.00" or 125.5 (./transfer-prices.ts's rule). A VAT rate is whole basis points.
  *
  *   A LINE CARRIES ON ONLY WHAT IT IS: an order line its pack, quantity and price; a
- *   receipt line its order line's number and quantity. Nothing else a client puts on a
- *   line reaches the database, so no receipt line can name a pack: it arrives in the one
- *   ordered.
+ *   receipt line its order line's number and quantity, and the expiry on its label as a
+ *   'YYYY-MM-DD' day where its item has a lot rule (0029, ADR-0037's step 2 addendum).
+ *   Nothing else a client puts on a line reaches the database, so no receipt line can name
+ *   a pack: it arrives in the one ordered.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
@@ -57,6 +58,7 @@ import {
   type Source,
 } from './fields.ts';
 import type { OrderDecisionKind, PurchaseOrderLine, ReceiptLine } from './purchase-orders-db.ts';
+import { day } from './branch-order-reports.ts';
 
 /** Decimal text, as ./stock.ts's: digits, and a point with digits after it. How many is 0023's rule. */
 const QUANTITY = /^\d{1,40}(\.\d{1,40})?$/;
@@ -112,14 +114,21 @@ function orderLines(source: Source): PurchaseOrderLine[] {
   });
 }
 
-/** A receipt's lines: 1 to 200, each an order line's number and a quantity as decimal text. */
+/**
+ * A receipt's lines: 1 to 200, each an order line's number and a quantity as decimal text, and
+ * since 0029 the expiry on its label as a calendar day, 'YYYY-MM-DD'. Whether a line must state
+ * one (lot_expiry_stated_iff_rule) and whether it has already passed (lot_expiry_already_passed)
+ * are 0029's rules; a day off the calendar is a 400 here.
+ */
 function receiptLines(source: Source): ReceiptLine[] {
   return lineArray(source).map((l, i) => {
     const lineNo = l['line_no'];
     if (typeof lineNo !== 'number' || !Number.isSafeInteger(lineNo) || lineNo < 1) throw new Malformed(`lines[${i}].line_no`);
     const quantity = l['quantity'];
     if (typeof quantity !== 'string' || !QUANTITY.test(quantity)) throw new Malformed(`lines[${i}].quantity`);
-    return { line_no: lineNo, quantity };
+    if (l['expiry_date'] === undefined || l['expiry_date'] === null) return { line_no: lineNo, quantity };
+    const field = `lines[${i}].expiry_date`;
+    return { line_no: lineNo, quantity, expiry_date: day({ [field]: l['expiry_date'] }, field) };
   });
 }
 
