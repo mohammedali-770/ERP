@@ -16,6 +16,8 @@ import { suppliersWritable, toViewer } from '../src/viewer.ts';
 const root = new URL('../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
 const SUPPLIERS_MIGRATION = read('supabase/migrations/20261004000200_suppliers.sql');
+// 0042's returns to a supplier raise supplier_return_* constraints, worded with the rest (ADR-0052).
+const RETURNS_MIGRATION = read('supabase/migrations/20261216004200_supplier_returns.sql');
 const ITEMS_MIGRATION = read('supabase/migrations/20261002000200_items_and_units.sql');
 const IMPORTS_MIGRATION = read('supabase/migrations/20261004000300_imports_answer_retries.sql');
 
@@ -205,13 +207,14 @@ test('CONTROL: supplier changes are offered only organisation-wide, where 0016 c
   assert.equal(imports[0]![1], 'null');
 });
 
-test('every constraint the console words for suppliers is one 0016 or 0012 names', () => {
+test('every constraint the console words for suppliers is one 0016, 0012 or 0042 names', () => {
   // A mapped constraint that no migration names is a sentence nobody will ever read.
   const source = readFileSync(new URL('../src/messages.ts', import.meta.url), 'utf8');
   const mapped = [...source.matchAll(/^\s+(supplier_\w+|item_admits_no_new_work): '/gm)].map((m) => m[1]!);
   assert.ok(mapped.length >= 20);
   for (const c of mapped) {
-    assert.ok(new RegExp(`\\b${c}\\b`).test(SUPPLIERS_MIGRATION) || new RegExp(`\\b${c}\\b`).test(ITEMS_MIGRATION), c);
+    assert.ok(new RegExp(`\\b${c}\\b`).test(SUPPLIERS_MIGRATION) || new RegExp(`\\b${c}\\b`).test(ITEMS_MIGRATION)
+      || new RegExp(`\\bconstraint = '${c}'`).test(RETURNS_MIGRATION), c);
   }
   const f = { ok: false as const, http: 409, status: 'stale', message: 'supplier X has changed', constraint: 'supplier_stale', detail: null, field: null };
   assert.match(failureMessage('en', f).text, /supplier/, 'a stale supplier is not "this item"');

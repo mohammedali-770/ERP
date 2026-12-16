@@ -217,6 +217,12 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   purchase_receipt_line_once: 'rule_receipt_line_once',
   purchase_receipt_lines_are_stated: 'rule_receipt_lines',
   stock_receipt_reversed_through_its_order: 'rule_stock_receipt_through_order',
+  // 0042's, for returns to a supplier.
+  supplier_return_within_receipt: 'rule_return_exceeds',
+  supplier_return_of_a_reversed_receipt: 'rule_return_of_reversed_receipt',
+  purchase_receipt_has_supplier_returns: 'rule_receipt_has_returns',
+  purchase_receipt_line_exists: 'rule_no_receipt_line',
+  supplier_return_period: 'rule_return_period',
   // 0034's, for cash purchases and the day's sheet. Not stock_decision_pkey, for the reason
   // given above for supplier_decision_pkey; cash_purchase_is_fixed is the owner's, never a person's.
   cash_purchase_lines_are_stated: 'rule_cp_lines',
