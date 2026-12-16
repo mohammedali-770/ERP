@@ -290,8 +290,8 @@ Sizes are the warehouse's own: source lines of its screens and logic, and its ta
 | 17 | **Data import** — opening master data and opening stock | 295 · 0 | **No** | Needed precisely because nothing is migrated |
 | 18 | POS import | 496 · 4 | Yes | **Moved before the frozen three**: it depends on none of them |
 | 19 | **Home dashboards** | 1,184 · 0 | **No** | |
-| 20 | Month close | 571 · 3 | Yes | **Frozen** — built, stays hidden |
-| 21 | Supplier invoices and payments | 808 · 4 | Yes | **Frozen** — built, stays hidden |
+| 20 | Month close | 571 · 3 | Yes | **Hidden until Q-20** — to be built in the gap plan's waves 5 and 6; recording and approving only, no provider (`CLAUDE.md` §6, 2026-12-16) |
+| 21 | Supplier invoices and payments | 808 · 4 | Yes | **Hidden until Q-20** — to be built in the gap plan's waves 5 and 6; recording and approving only, no provider (`CLAUDE.md` §6, 2026-12-16) |
 | 22 | Accounting export | 259 · 1 | Yes | **Frozen** — built, stays hidden. FIN-001 requires native accounting, so this is a bridge at most |
 
 ### Each module, every time
@@ -316,7 +316,9 @@ wrap their handlers in `withSession` and pass `session.personId` as the actor
 **Payment-adjacent modules stay `hidden`** — supplier invoices, supplier payments,
 month close, accounting export, and the supplier-invoice tolerance, which module 9 leaves to
 module 21 with the matching that reads it (ADR-0033 §9) — while
-`CLAUDE.md` §6 and Q-20 are open, so the freeze fails closed.
+Q-20 is open. Since 2026-12-16 `CLAUDE.md` §6 freezes only payment providers, live bank
+connections and refund execution, so these modules may be built (waves 5 and 6 of the
+gap plan) but are switched on for real data only once Q-20 is settled.
 
 ### Carried into every module
 
