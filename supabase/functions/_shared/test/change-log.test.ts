@@ -188,7 +188,7 @@ test('a blank search is no search', async () => {
   assert.equal(queryOf(db).search, null);
 });
 
-test('every source 0036 knows is accepted', async () => {
+test('every source 0037 knows is accepted', async () => {
   for (const source of ['item', 'supplier', 'transfer_price', 'facility', 'stock', 'stock_minimum', 'purchase_order',
     'purchase_limit', 'production', 'recipe', 'lot_rule', 'replenishment_source', 'order_cutoff']) {
     const db = fakeDb(MANAGER);

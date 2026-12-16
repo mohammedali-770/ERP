@@ -1,9 +1,9 @@
 /**
- * The change log's database seam (0036's erp.change_log(), ADR-0045). Plain TypeScript, so
+ * The change log's database seam (0037's erp.change_log(), ADR-0045). Plain TypeScript, so
  * Node typechecks and tests the router; ../_deno/db.ts is the one implementation.
  */
 
-/** The sources 0036 knows, in the order the console lists them. */
+/** The sources 0037 knows, in the order the console lists them. */
 export const CHANGE_LOG_SOURCES = [
   'item', 'supplier', 'transfer_price', 'facility', 'stock', 'stock_minimum', 'purchase_order', 'purchase_limit',
   'production', 'recipe', 'lot_rule', 'replenishment_source', 'order_cutoff',

@@ -1,5 +1,5 @@
 /**
- * The change-log function end to end: the real router, the real driver, 0036's read, as the
+ * The change-log function end to end: the real router, the real driver, 0037's read, as the
  * administrator writes off stock and then finds it in the change log.
  *
  *   eval "$(supabase status -o env)"
@@ -50,7 +50,7 @@ const call = (fn: string, token: string, method: string, path: string, body?: un
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 
-/** Riyadh's calendar day, `days` from today, as 0036 reads a period. */
+/** Riyadh's calendar day, `days` from today, as 0037 reads a period. */
 function riyadhDay(days: number): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date(Date.now() + days * 86_400_000));
 }

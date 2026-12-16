@@ -1,4 +1,4 @@
--- 0036 · Change log — every recorded decision a person may already read, searchable in one place
+-- 0037 · Change log — every recorded decision a person may already read, searchable in one place
 --
 -- Requirements: SUP-007 · IAM-003 · IAM-006 · CAP-P06 · PRG-014
 -- ADR-0045 (proposed)

@@ -3,7 +3,7 @@
 - **Status:** Proposed. One read route and one edge function; no table, no capability, no write
 - **Date:** 2026-12-16
 - **Requirements:** SEC-006 · SEC-007 · SUP-007 · IAM-006 · PRG-014
-- **Related:** ADR-0025 · ADR-0029 · ADR-0035 · `supabase/migrations/20261216002200_change_log.sql` (0036) ·
+- **Related:** ADR-0025 · ADR-0029 · ADR-0035 · `supabase/migrations/20261216002200_change_log.sql` (0037) ·
   `supabase/tests/320_change_log_test.sql` · `supabase/functions/_shared/change-log.ts` ·
   `apps/console/src/change-log.ts`
 
@@ -57,7 +57,7 @@ see.** No new right: a person sees the changes to records whose pages they may a
 Par levels, branch orders, capability changes and identity changes keep their own histories
 and are not sources yet: each has a scope rule of its own (a par read at its branch or from
 its supplier, an order from either side, the capability and identity logs administrator-only)
-that deserves its own case and test. Adding one is a new branch in 0036's `case`, a new arm in
+that deserves its own case and test. Adding one is a new branch in 0037's `case`, a new arm in
 the union, and a word for each kind; `apps/console/test/change-log.test.ts` reads the
 migrations and fails if a kind has no word.
 

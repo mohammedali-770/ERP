@@ -6,7 +6,7 @@
  *
  * NO RIGHT OF ITS OWN. By the owner's decision (2026-12-16) anyone may search the change log,
  * for what they may already see. So the page asks only the sources whose own pages the person
- * would be shown HERE, at the facility worked at, and 0036 asks each with that page's gates.
+ * would be shown HERE, at the facility worked at, and 0037 asks each with that page's gates.
  * This list hides a door; it does not lock one (CAP-P04).
  *
  * ONE SOURCE A CALL. "Everything" is every source here, each asked for a page after the same
@@ -22,7 +22,7 @@ import { formatRoute, type Route } from './route.ts';
 
 export { CHANGE_LOG_SOURCES, type ChangeLogSource };
 
-/** A page: 0036 answers at most 200, and this page asks for 50. */
+/** A page: 0037 answers at most 200, and this page asks for 50. */
 export const CHANGE_LOG_PAGE = 50;
 
 /** What the person may read where they work, as each source's own page decides it. */
@@ -112,7 +112,7 @@ export function kindKey(source: ChangeLogSource, kind: string): string {
   return source === 'stock' ? `stock_kind_${kind}` : `kind_${kind}`;
 }
 
-/** Newest first: by the moment to the microsecond, then by the decision, as 0036 orders them. */
+/** Newest first: by the moment to the microsecond, then by the decision, as 0037 orders them. */
 export function newestFirst(a: ChangeLogRow, b: ChangeLogRow): number {
   // cursor_at is fixed-width UTC text, so it orders as the moment does; a uuid orders as its
   // lower-case text, as PostgreSQL compares it byte by byte.

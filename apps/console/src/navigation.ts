@@ -136,7 +136,7 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'users', labelKey: 'users', capability: 'platform.identity_admin', action: 'read' },
       { id: 'facilities', labelKey: 'facilities', capability: 'org.facilities', action: 'read' },
       // Read only, and no right of its own (ADR-0045): shown wherever one of the pages whose
-      // changes it lists is; its capability is never asked, and 0036 asks each source's own.
+      // changes it lists is; its capability is never asked, and 0037 asks each source's own.
       {
         id: 'change_log', labelKey: 'change_log', capability: 'inventory.items', action: 'read',
         followsAny: ['items', 'transfer_prices', 'current_stock', 'stock_alerts', 'suppliers', 'purchase_orders',

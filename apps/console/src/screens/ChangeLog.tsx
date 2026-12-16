@@ -20,7 +20,7 @@ interface Asked {
 /**
  * The change log (Phase 1, gap 16; ADR-0045): every recorded decision the person may already
  * read where they work, newest first, over a month, searchable. Read only, and no right of its
- * own: `sources` are the ones whose pages this person is shown here, and 0036 asks each with
+ * own: `sources` are the ones whose pages this person is shown here, and 0037 asks each with
  * that page's own gates.
  */
 export function ChangeLog({ ctx, sources }: { ctx: Ctx; sources: readonly ChangeLogSource[] }) {

@@ -1,6 +1,6 @@
 -- pgTAP · change log: one source's recorded decisions at a time, under that source's own gates
 --
--- 0036 adds erp.change_log() (ADR-0045). By the owner's decision it has no right of its own:
+-- 0037 adds erp.change_log() (ADR-0045). By the owner's decision it has no right of its own:
 -- each source asks exactly what its module's history read asks, at the same scope, with the same
 -- brand and facility filters. Cases marked CONTROL are why the suite exists: a person is refused
 -- a source whose page would refuse them, and another brand's record is not listed at a facility.

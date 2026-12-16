@@ -417,7 +417,7 @@ function itemIsVisibleHere(ctx: Ctx): boolean {
 
 /**
  * The change log's sources here: each one whose own page this person is shown at the facility
- * worked at (change-log.ts). 0036 asks each with that page's gates, whatever this says.
+ * worked at (change-log.ts). 0037 asks each with that page's gates, whatever this says.
  */
 function changeLogHere(ctx: Ctx, itemsVisible: boolean): ChangeLogSource[] {
   const here = workingFacility(ctx.data.facilities, ctx.facilityId);

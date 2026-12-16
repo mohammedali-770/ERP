@@ -44,7 +44,7 @@ function row(source: ChangeLogSource, id: string, at: string, over: Partial<Chan
 
 // --- the sources ----------------------------------------------------------------
 
-test('the console knows the sources the edge and 0036 know, in the same order', () => {
+test('the console knows the sources the edge and 0037 know, in the same order', () => {
   const edge = /CHANGE_LOG_SOURCES = \[([^\]]*)\]/.exec(EDGE)![1]!.match(/'[a-z_]+'/g)!.map((s) => s.slice(1, -1));
   assert.deepEqual([...CHANGE_LOG_SOURCES], edge);
   const sql = /change_log_sources\(\)[\s\S]*?array\[([^\]]*)\]/.exec(MIGRATION)![1]!.match(/'[a-z_]+'/g)!.map((s) => s.slice(1, -1));
@@ -208,6 +208,6 @@ test('the screen pages by the cursor text, reads "this month" as Riyadh\'s, and 
   assert.match(SCREEN, /monthOf\(new Date\(\)\)/);
   assert.doesNotMatch(SCREEN, /new Date\([^)]/);
   assert.match(SCREEN, /limit: CHANGE_LOG_PAGE/);
-  assert.ok(CHANGE_LOG_PAGE >= 1 && CHANGE_LOG_PAGE <= 200, 'within 0036\'s page');
+  assert.ok(CHANGE_LOG_PAGE >= 1 && CHANGE_LOG_PAGE <= 200, 'within 0037\'s page');
   assert.match(SCREEN, /maxLength=\{100\}/);
 });

@@ -1,5 +1,5 @@
 /**
- * The change-log function: 0036's one read over HTTP (Phase 1, gap 16; ADR-0045).
+ * The change-log function: 0037's one read over HTTP (Phase 1, gap 16; ADR-0045).
  *
  *   GET   /change-log?source=…&from=…&to=…                erp.change_log()
  *
@@ -10,7 +10,7 @@
  *   flag, never a person.
  *
  *   SHAPE ONLY is checked here (./fields.ts). Which source a person may read, at which scope,
- *   is 0036's to answer, with each source's own module's gates; its refusal comes back through
+ *   is 0037's to answer, with each source's own module's gates; its refusal comes back through
  *   ./refusal.ts as that source's page would get it.
  *
  * ONE SOURCE A CALL, named, never defaulted: an unknown or missing source is a 400, never read
@@ -40,7 +40,7 @@ function mine(q: Source): boolean {
   throw new Malformed('mine');
 }
 
-/** 1 to 200, 100 by default: 0036's page. */
+/** 1 to 200, 100 by default: 0037's page. */
 function limit(q: Source): number {
   const raw = q['limit'];
   if (raw === undefined) return 100;
