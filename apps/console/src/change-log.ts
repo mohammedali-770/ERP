@@ -134,7 +134,13 @@ export interface MergedPage {
  */
 export function mergePages(answers: readonly (readonly ChangeLogRow[])[], limit: number): MergedPage {
   const all = answers.flat().slice().sort(newestFirst);
-  return { rows: all.slice(0, limit), more: all.length > limit || answers.some((a) => a.length >= limit) };
+  // A batch is one decision in two logs, production's and stock's, with one id and one moment.
+  // The next page resumes strictly after the last row's moment and id, so a cut between two
+  // such rows would lose the second for good: the page runs on to the end of the tie.
+  let end = Math.min(limit, all.length);
+  const last = all[end - 1];
+  while (last !== undefined && end < all.length && newestFirst(all[end]!, last) === 0) end++;
+  return { rows: all.slice(0, end), more: all.length > end || answers.some((a) => a.length >= limit) };
 }
 
 /** Where the next page resumes: after the last row shown. */

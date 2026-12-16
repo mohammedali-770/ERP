@@ -156,6 +156,20 @@ test('CONTROL: two sources merged in pages lose no row and repeat none', () => {
   assert.notDeepEqual([...greedy, ...next].map((r) => r.decision_id), expected.slice(0, 15));
 });
 
+test('CONTROL: a page never ends between two logs\' rows of one decision, which share its id and moment', () => {
+  // A batch writes production's log and stock's under one decision id at one moment.
+  const at = (n: number) => `2026-12-16T09:00:00.${String(n).padStart(6, '0')}Z`;
+  const newer = Array.from({ length: 4 }, (_, n) => row('item', `00000000-0000-7000-8000-a0000000000${n}`, at(9 - n)));
+  const batch = '00000000-0000-7000-8000-b00000000001';
+  const pair = [row('stock', batch, at(1)), row('production', batch, at(1))];
+  const page = mergePages([newer, [pair[0]!], [pair[1]!]], 5);
+  assert.deepEqual(page.rows.map((r) => r.source).slice(-2).sort(), ['production', 'stock'], 'both of the pair on this page');
+  assert.equal(page.rows.length, 6);
+  // The control: a plain cut at five leaves one of the pair for a page that resumes after it.
+  const cut = [...newer, ...pair].sort(newestFirst).slice(0, 5);
+  assert.equal(cut.filter((r) => r.decision_id === batch).length, 1);
+});
+
 test('more is offered while any source filled its page', () => {
   assert.equal(mergePages([[], []], 5).more, false);
   const full = Array.from({ length: 5 }, (_, n) => row('item', `id-${n}`, '2026-12-16T09:00:00.000000Z'));

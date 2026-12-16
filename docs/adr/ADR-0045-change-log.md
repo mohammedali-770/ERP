@@ -49,7 +49,9 @@ see.** No new right: a person sees the changes to records whose pages they may a
 6. **The console** lists "Change log" under Setup wherever one of the pages it covers is shown
    (`followsAny` in `navigation.ts`); its own capability is never asked. The page asks only the
    sources whose pages are shown at the facility worked at, one call each, merges them newest
-   first and cuts the union to a page of 50, so no row is skipped or repeated across pages.
+   first and cuts the union to a page of 50, so no row is skipped or repeated across pages. A
+   batch is one decision in two logs (production and stock) at one moment, so a page never ends
+   between the two (found in review).
    Each row links to its record's page; a stock change to the decision itself.
 
 ## Not yet included
