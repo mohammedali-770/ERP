@@ -23,6 +23,8 @@ export interface StockLine {
   readonly quantity: string;
   /** 'in' or 'out' on an adjustment; absent on a write-off or a count. */
   readonly direction?: string;
+  /** The lot a waste, a damage or an expiry takes from (0029); absent takes first expiry first out. */
+  readonly lot_id?: string;
 }
 
 /** One item's balance at a facility, as erp.stock_on_hand() returns it. */
