@@ -663,6 +663,26 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'delivery-photo-guard-triggers-exist',
+    title: 'erp.delivery_photo refuses every change, refuses a delete younger than 90 days, and refuses TRUNCATE',
+    because:
+      'ADR-0054 P4: a delivery photo is never changed, and the owner purges it only past 90 days, never ' +
+      'the runtime — only because 0045\'s triggers say so, binding the owner too, as the bell\'s N3. It ' +
+      'is not a log by name, so it is named here. A consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.delivery_photo'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.delivery_photo_guard()'::regprocedure),
+                  ('erp.delivery_photo'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.delivery_photo_guard()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'cash-purchase-guard-triggers-exist',
     title: 'erp.cash_purchase and erp.cash_purchase_line refuse every change, TRUNCATE included',
     because:

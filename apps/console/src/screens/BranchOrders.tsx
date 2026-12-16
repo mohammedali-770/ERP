@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type {
-  BranchOrder, BranchOrderRow, BranchOrderState, CatalogueRow, CutoffRow, Failure, PlaceBranchOrderInput, Position, ViewerFacility,
+  BranchOrder, BranchOrderRow, BranchOrderState, CatalogueRow, CutoffRow, DeliveryPhotoRow, Failure, PlaceBranchOrderInput, Position,
+  ViewerFacility,
 } from '../api.ts';
 import {
   approveBody, asksPosition, BRANCH_ORDER_STATES, branchOrderLines, branchReceiptLines, cancelBody, changeBody, dispatchBody,
@@ -22,6 +23,10 @@ import { PrintButton, usePrint } from './Print.tsx';
 import { useFacilityStatus } from './StockList.tsx';
 import { orderDayFor, quickFillDrafts } from '../ordering-help.ts';
 import { useWrite } from './useWrite.tsx';
+import {
+  addPhotoBody, fitWithin, holdsPhoto, JPEG_QUALITIES, PHOTO_MAX_BYTES, photoSize, photoTarget, photoUrl, preparePhoto,
+  type PreparedPhoto,
+} from '../delivery-photos.ts';
 
 type Banner = { tone: 'ok' | 'info'; text: string } | null;
 
@@ -780,6 +785,8 @@ export function BranchOrderPage({ ctx, branchOrderId }: { ctx: Ctx; branchOrderI
         </table>
       )}
 
+      {!reloading ? <DeliveryPhotos {...forms} open={open} /> : null}
+
       <h2>{t(lang, 'history')}</h2>
       <table className="table">
         <thead>
@@ -1240,6 +1247,167 @@ function ReverseReceipt({ ctx, order, facilityId, page, onDone }: FormProps) {
         <OverrideField ctx={ctx} failure={w.failure} value={override} onChange={setOverride} />
         <button type="submit" className="danger" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'bo_reverse_receipt')}</button>
         <button type="button" onClick={() => setOpen(false)}>{t(lang, 'back')}</button>
+      </fieldset>
+    </form>
+  );
+}
+
+/**
+ * Shrinks a photo in the browser before it is sent: drawn at most 1600 pixels on its longest
+ * side and saved as JPEG, at lower qualities until it is within 0045's 1 MiB. Drawing it again
+ * also leaves behind what the camera wrote into the file, the place it was taken included.
+ */
+async function shrinkPhoto(file: File): Promise<PreparedPhoto> {
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  } catch {
+    return { ok: false, problem: 'not_an_image' };
+  }
+  const size = fitWithin(bitmap.width, bitmap.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = size.width;
+  canvas.height = size.height;
+  const g = canvas.getContext('2d');
+  if (g === null) return { ok: false, problem: 'not_an_image' };
+  g.drawImage(bitmap, 0, 0, size.width, size.height);
+  bitmap.close();
+  for (const quality of JPEG_QUALITIES) {
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', quality));
+    if (blob === null) return { ok: false, problem: 'not_an_image' };
+    if (blob.size <= PHOTO_MAX_BYTES) return preparePhoto(new Uint8Array(await blob.arrayBuffer()));
+  }
+  return { ok: false, problem: 'too_large' };
+}
+
+/**
+ * An order's delivery photos (0045, ADR-0054): listed where the order is read, each opened only
+ * when asked for, and up to three added by the branch side to a receipt that names something
+ * short or damaged.
+ */
+function DeliveryPhotos({ ctx, order, facilityId, page, onDone, open }: FormProps & { readonly open: boolean }) {
+  const { api, lang, onFailure } = ctx;
+  const [photos, setPhotos] = useState<readonly DeliveryPhotoRow[] | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [shown, setShown] = useState<Readonly<Record<string, string>>>({});
+  const seq = useRef(0);
+  const orderId = order.branch_order_id;
+
+  const load = useCallback(async () => {
+    const mine = ++seq.current;
+    const answer = await api.deliveryPhotos(facilityId, orderId);
+    if (mine !== seq.current) return;
+    if (answer.ok) {
+      setPhotos(answer.value);
+      setFailure(null);
+    } else if (!onFailure(answer)) {
+      setFailure(answer);
+    }
+  }, [api, onFailure, facilityId, orderId]);
+
+  // Read again whenever the page has read the order again: after any write, a photo's included.
+  useEffect(() => {
+    void load();
+    return () => {
+      seq.current++;
+    };
+  }, [load, order]);
+
+  async function show(photoId: string) {
+    if (shown[photoId] !== undefined) {
+      setShown(({ [photoId]: _, ...rest }) => rest);
+      return;
+    }
+    const answer = await api.deliveryPhoto(facilityId, orderId, photoId);
+    if (answer.ok) setShown((s) => ({ ...s, [photoId]: photoUrl(answer.value) }));
+    else if (!onFailure(answer)) setFailure(answer);
+  }
+
+  if (photos === null) return failure ? <FailureNotice lang={lang} failure={failure} /> : null;
+  const target = photoTarget(order, ctx.orderPlace, ctx.branchOrders, open, photos);
+  if (photos.length === 0 && target === null) return null;
+  return (
+    <>
+      <h2>{t(lang, 'bo_photos')}</h2>
+      <p className="muted">{t(lang, 'bo_photos_hint')}</p>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {photos.length === 0 ? <p className="muted">{t(lang, 'bo_photos_none')}</p> : (
+        <table className="table">
+          <thead>
+            <tr><th>#</th><th>{t(lang, 'decided_at')}</th><th>{t(lang, 'decided_by')}</th><th /></tr>
+          </thead>
+          <tbody>
+            {photos.map((p) => (
+              <tr key={p.photo_id} className={p.receipt_reversed ? 'retired' : undefined}>
+                <td>{p.seq}</td>
+                <td>
+                  {formatRiyadh(lang, p.added_at)}
+                  {p.receipt_reversed ? <div><em>{t(lang, 'bo_photo_of_reversed')}</em></div> : null}
+                </td>
+                <td dir="ltr" title={p.added_by}>{personLabel(ctx, p.added_by)}</td>
+                <td>
+                  <button type="button" onClick={() => void show(p.photo_id)}>
+                    {t(lang, shown[p.photo_id] !== undefined ? 'bo_photo_hide' : 'bo_photo_show')} · {photoSize(p.byte_size)}
+                  </button>
+                  {shown[p.photo_id] !== undefined ? (
+                    <div><img className="delivery-photo" src={shown[p.photo_id]} alt={t(lang, 'bo_photo_alt', { n: String(p.seq), number: order.number })} /></div>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {target !== null ? <AddPhoto ctx={ctx} order={order} facilityId={facilityId} page={page} onDone={onDone} receiptId={target.decision_id} /> : null}
+    </>
+  );
+}
+
+/** One photo added to the standing receipt (0045's erp.add_delivery_photo()), known by its own id. */
+function AddPhoto({ ctx, order, facilityId, page, onDone, receiptId }: FormProps & { readonly receiptId: string }) {
+  const { api, lang } = ctx;
+  const [ids, setIds] = useState(() => formIds(['photo_id'] as const));
+  const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [fileKey, setFileKey] = useState(0);
+  const w = useWrite(ctx, () => ctx.api.deliveryPhotos(facilityId, order.branch_order_id), onDone, () => {
+    setIds(formIds(['photo_id'] as const));
+    setPhoto(null);
+    setFileKey((k) => k + 1);
+  }, (seen) => holdsPhoto(seen, ids.photo_id), undefined, page);
+
+  async function pick(file: File | undefined) {
+    setPhoto(null);
+    if (file === undefined) return;
+    setPreparing(true);
+    setPhoto(await shrinkPhoto(file));
+    setPreparing(false);
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (photo === null || !photo.ok) return;
+    const id = order.branch_order_id;
+    const body = addPhotoBody(ids, { facilityId, receiptDecisionId: receiptId, photo });
+    void w.run(() => api.addDeliveryPhoto(id, body));
+  }
+
+  return (
+    <form className="inline-form compact" onSubmit={submit}>
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        <Field label={t(lang, 'bo_photo_choose')}>
+          <input key={fileKey} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={preparing}
+            onChange={(e) => void pick(e.target.files?.[0])} />
+        </Field>
+        {preparing ? <p className="muted">{t(lang, 'bo_photo_preparing')}</p>
+          : photo === null ? null
+          : photo.ok ? <p className="muted">{t(lang, 'bo_photo_ready', { size: photoSize(photo.bytes) })}</p>
+          : <Notice tone="info" text={t(lang, `bo_photo_${photo.problem}`)} />}
+        <button type="submit" disabled={w.busy || preparing || photo === null || !photo.ok}>
+          {w.busy ? t(lang, 'saving') : t(lang, 'bo_photo_add')}
+        </button>
       </fieldset>
     </form>
   );
