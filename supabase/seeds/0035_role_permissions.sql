@@ -157,4 +157,15 @@ insert into erp.role_permission (role_key, capability_key, action) values
   -- branch worker, holds anything here: the S8 control in 260.
   ('accountant',        'sales.till_sales', 'read'),
   ('accountant',        'sales.till_sales', 'write'),
-  ('general_manager',   'sales.till_sales', 'read');
+  ('general_manager',   'sales.till_sales', 'read'),
+  -- procurement.cash_purchases (0034). As in the warehouse's daily sheet (ADR-0041): the
+  -- factory manager buys for cash at FA-001 alone, by their scope, with their own write on
+  -- stock there; the warehouse manager at the warehouse. The general manager and the
+  -- accountant read what was bought and paid. A branch worker holds nothing here: the IAM-003
+  -- control in 280.
+  ('factory_manager',   'procurement.cash_purchases', 'read'),
+  ('factory_manager',   'procurement.cash_purchases', 'write'),
+  ('warehouse_manager', 'procurement.cash_purchases', 'read'),
+  ('warehouse_manager', 'procurement.cash_purchases', 'write'),
+  ('general_manager',   'procurement.cash_purchases', 'read'),
+  ('accountant',        'procurement.cash_purchases', 'read');

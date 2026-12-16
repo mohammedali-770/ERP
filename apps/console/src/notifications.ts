@@ -26,6 +26,12 @@
  * decision that took the item across, at the facility it happened at. Its items carry the
  * minimum they crossed, shown beside the balance left.
  *
+ * A BRANCH ORDER NOTIFICATION (0032, module 10) tells one side of an order what the other
+ * did (ADR-0034 question 4), and opens the order. It is told at its side, the branch or the
+ * supplier, and opens there, or organisation-wide, where every order is read (0026); from
+ * anywhere else, after switching to its side, as a stock one does. Its words name the order
+ * by number and its two sides by code, read when the bell is read.
+ *
  * Requirements: SUP-006 · SUP-007 · SUP-P01 · SUP-P02 · SUP-P03 · SUP-P04 · PRG-014
  */
 import type { MarkRead, Notification, ViewerFacility } from './api.ts';
@@ -88,18 +94,51 @@ export type Target =
   | { readonly kind: 'none'; readonly reason: 'elsewhere' | 'unsupported' };
 
 export function openTarget(n: Notification, workingAt: string | null, facilities: readonly ViewerFacility[]): Target {
-  if (!STOCK_DECISION_KINDS.has(n.kind) || n.stock_decision_id === null) return { kind: 'none', reason: 'unsupported' };
-  const route: Route = { screen: 'stock_decision', decisionId: n.stock_decision_id };
+  let route: Route;
+  if (STOCK_DECISION_KINDS.has(n.kind) && n.stock_decision_id !== null) {
+    route = { screen: 'stock_decision', decisionId: n.stock_decision_id };
+  } else if (BRANCH_ORDER_KINDS.has(n.kind) && n.branch_order !== null) {
+    route = { screen: 'branch_order', branchOrderId: n.branch_order.branch_order_id };
+    // 0026 reads every order organisation-wide: nothing to switch to.
+    if (workingAt === null) return { kind: 'here', route };
+  } else {
+    return { kind: 'none', reason: 'unsupported' };
+  }
   if (n.facility_id === workingAt) return { kind: 'here', route };
   const facility = facilities.find((f) => f.facility_id === n.facility_id);
   return facility === undefined ? { kind: 'none', reason: 'elsewhere' } : { kind: 'switch', facility, route };
 }
 
+/** The kinds about a branch order decision (0032), told at the side that did not make it; each opens its order. */
+export const BRANCH_ORDER_NOTIFICATION_KINDS = [
+  'branch_order_placed', 'branch_order_changed', 'branch_order_approved', 'branch_order_rejected',
+  'branch_order_cancelled', 'branch_order_dispatched', 'branch_order_dispatch_reversed',
+  'branch_order_received', 'branch_order_receipt_reversed',
+] as const;
+
 /** The kinds the console has words for; another kind is shown by its key, not hidden. */
-export const NOTIFICATION_KINDS = ['stock_below_zero', 'stock_low'] as const;
+export const NOTIFICATION_KINDS = ['stock_below_zero', 'stock_low', ...BRANCH_ORDER_NOTIFICATION_KINDS] as const;
 
 /** The kinds about a stock decision, which open it (0021, 0022): both name one, by notification_names_its_source. */
 const STOCK_DECISION_KINDS: ReadonlySet<string> = new Set(['stock_below_zero', 'stock_low']);
+
+const BRANCH_ORDER_KINDS: ReadonlySet<string> = new Set(BRANCH_ORDER_NOTIFICATION_KINDS);
+
+/**
+ * What a kind's words are filled with: the code of the facility it happened at, and on a
+ * branch order notification the order's number and its two sides' codes. A branch order
+ * notification whose order could not be read keeps its placeholders rather than saying
+ * something untrue.
+ */
+export function kindVars(n: Notification): Record<string, string> {
+  const vars: Record<string, string> = { code: n.facility_code };
+  if (n.branch_order !== null) {
+    vars['number'] = n.branch_order.number;
+    vars['branch'] = n.branch_order.branch_code;
+    vars['supplier'] = n.branch_order.supplier_code;
+  }
+  return vars;
+}
 
 /**
  * The words for a kind, only for a kind the console knows: a kind named like another
