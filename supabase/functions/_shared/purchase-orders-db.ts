@@ -38,6 +38,8 @@ export interface ReceiptLine {
   readonly line_no: number;
   /** Decimal text, in the order line's own pack. */
   readonly quantity: string;
+  /** 'YYYY-MM-DD', the expiry on the label: stated if and only if the item has a lot rule (0029). */
+  readonly expiry_date?: string;
 }
 
 /** One order at a facility, as erp.purchase_orders() lists it. */
