@@ -132,6 +132,18 @@ Deno.test('the warehouse manager\'s home, as erp_edge, through the router and th
           'nothing held at one facility, and the month left out');
       });
 
+      await t.step('0044: the dashboard shows only the figures the manager may open, as numbers', async () => {
+        const [{ today }] = await tx`select max((now() at time zone f.tz_name)::date)::text as today from erp.facility f`;
+        const answer = await ask(`/figures?day=${today}`);
+        equal(answer.http, 200, 'the figures');
+        equal((answer.body.figures as Row[]).map((f) => [f.figure, typeof f.this_minor, typeof f.last_minor]),
+          [['branch_orders_received', 'number', 'number']],
+          'no costing and no till sales right: those figures are left out, never nought');
+        equal((answer.body.figures as Row[])[0]!.this_from, `${(today as string).slice(0, 8)}01`, 'this month from its first day, as text');
+        const ahead = await ask('/figures?day=2099-01-01');
+        equal([ahead.http, ahead.body.constraint], [422, 'management_day'], 'a day no facility has reached');
+      });
+
       await t.step('refusals come back by name', async () => {
         const notFirst = await ask(`?month=${month.slice(0, 8)}16`);
         equal([notFirst.http, notFirst.body.constraint], [422, 'home_month'], 'a month is stated by its first day');

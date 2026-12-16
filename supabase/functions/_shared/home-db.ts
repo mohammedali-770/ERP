@@ -45,6 +45,33 @@ export interface HomeQuery {
   readonly month: string | null;
 }
 
+/** The figures 0044 answers, in its order: one the edge does not know is an error (ADR-0053). */
+export const MANAGEMENT_FIGURES = ['sales', 'branch_orders_received', 'purchases', 'losses', 'stock_value'] as const;
+
+export type ManagementFigureKey = (typeof MANAGEMENT_FIGURES)[number];
+
+/**
+ * One figure, as erp.management_figures() answers it: this month to the day stated, against the
+ * same days last month. A figure the person may not open is not in the list (ADR-0053 M1).
+ */
+export interface ManagementFigure {
+  readonly figure: ManagementFigureKey;
+  /** Whole halalas, this month so far. */
+  readonly this_minor: number;
+  /** Whole halalas, the same days last month. */
+  readonly last_minor: number;
+  /** True where the figure leaves out something its page would point to (M3). */
+  readonly partial: boolean;
+  /** The two periods, 'YYYY-MM-DD', each from its first day up to the day after its last. */
+  readonly this_from: string;
+  readonly this_to: string;
+  readonly last_from: string;
+  readonly last_to: string;
+  readonly currency: string;
+}
+
 export interface HomeDb {
   homeCards(actor: string, query: HomeQuery): Promise<readonly HomeCard[]>;
+  /** 0044, organisation-wide. The day is text, 'YYYY-MM-DD', never the edge's clock. */
+  managementFigures(actor: string, day: string): Promise<readonly ManagementFigure[]>;
 }

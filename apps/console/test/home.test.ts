@@ -2,10 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createApi, type Fetch, type HomeCard } from '../src/api.ts';
-import { CARD_VIEWS, cardsInOrder, HOME_CARD_KEYS, homeMonth, needsAttention } from '../src/home.ts';
+import {
+  asksFigures, CARD_VIEWS, cardsInOrder, change, FIGURE_KEYS, FIGURE_VIEWS, figuresInOrder, HOME_CARD_KEYS, homeMonth,
+  needsAttention, periodDays,
+} from '../src/home.ts';
+import type { ManagementFigure } from '../src/api.ts';
 import { STRINGS, type Key } from '../src/i18n.ts';
 import { parseRoute } from '../src/route.ts';
-import { HOME_CARDS as EDGE_CARDS } from '../../../supabase/functions/_shared/home-db.ts';
+import { HOME_CARDS as EDGE_CARDS, MANAGEMENT_FIGURES as EDGE_FIGURES } from '../../../supabase/functions/_shared/home-db.ts';
 
 const root = new URL('../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
@@ -105,4 +109,55 @@ test('work waiting is marked only where something is counted, and receipts or ba
   assert.equal(needsAttention(card('production_today', 3)), false);
   assert.equal(needsAttention(card('branch_orders_placed_today', 2, 80000)), false, 'orders placed today are news, not work');
   assert.equal(needsAttention(card('items_unsupplied', 5)), true);
+});
+
+// --- the dashboard (0044, ADR-0053, gap 44) -------------------------------------------
+
+const FIGURES_MIGRATION = read('supabase/migrations/20261216004400_management_figures.sql');
+
+test('CONTROL: the console and the edge know 0044\'s figures, in the order it answers them, read from the migration', () => {
+  const answered = [...FIGURES_MIGRATION.matchAll(/return query select '([a-z_]+)'::text/g)].map((m) => m[1]);
+  assert.deepEqual(answered, ['sales', 'branch_orders_received', 'purchases', 'losses', 'stock_value']);
+  assert.deepEqual([...FIGURE_KEYS], answered);
+  assert.deepEqual([...EDGE_FIGURES], answered);
+  for (const key of FIGURE_KEYS) {
+    const view = FIGURE_VIEWS[key];
+    assert.notEqual(parseRoute(view.href).screen, 'unknown', `${key}: ${view.href}`);
+    for (const lang of ['en', 'ar'] as const) assert.ok(STRINGS[lang][view.title].trim().length > 0, `${lang} ${view.title}`);
+  }
+  for (const k of ['home_figures', 'home_figures_hint', 'home_figure', 'home_figure_this', 'home_figure_last', 'home_figure_change',
+    'home_figure_no_change', 'home_figure_new', 'home_figure_partial'] as Key[]) {
+    for (const lang of ['en', 'ar'] as const) assert.ok(STRINGS[lang][k].trim().length > 0, `${lang} ${k}`);
+  }
+});
+
+test('the figures are asked as GET for the day stated, never a facility or a person, and only organisation-wide', async () => {
+  const f = fake({ status: 'ok', figures: [] });
+  await api(f).managementFigures('2026-12-16');
+  assert.deepEqual(f.sent.map((x) => [x.method, x.url, x.body]), [['GET', 'https://edge.test/functions/v1/home/figures?day=2026-12-16', undefined]]);
+  assert.equal(asksFigures(null), true);
+  assert.equal(asksFigures(WAREHOUSE), false, 'an organisation total would read as the facility\'s');
+  assert.match(SCREEN, /managementFigures\(riyadhToday\(new Date\(\)\)\)/, 'Riyadh\'s today, never UTC\'s');
+});
+
+test('CONTROL: a change is whole percent from BigInt, half away from nought; nothing last month is said, not divided by', () => {
+  assert.deepEqual(change(150, 100), { kind: 'percent', percent: '+50%' });
+  assert.deepEqual(change(50, 100), { kind: 'percent', percent: '-50%' });
+  assert.deepEqual(change(1005, 1000), { kind: 'percent', percent: '+1%' }, '0.5 rounds away from nought');
+  assert.deepEqual(change(995, 1000), { kind: 'percent', percent: '-1%' });
+  assert.deepEqual(change(1004, 1000), { kind: 'percent', percent: '+0%' });
+  assert.deepEqual(change(100, 100), { kind: 'same' });
+  assert.deepEqual(change(100, 0), { kind: 'new' });
+  assert.deepEqual(change(9007199254740991, 9007199254740990), { kind: 'percent', percent: '+0%' }, 'no float near 2^53');
+  assert.deepEqual(change(-50, -100), { kind: 'percent', percent: '+50%' }, 'a negative loss compares by its size');
+});
+
+test('a period is said by its first and last day; figures keep 0044\'s order, an unknown one dropped', () => {
+  assert.deepEqual(periodDays('2026-02-01', '2026-03-01'), { first: '2026-02-01', last: '2026-02-28' });
+  assert.deepEqual(periodDays('2026-12-01', '2026-12-17'), { first: '2026-12-01', last: '2026-12-16' });
+  const fig = (figure: string): ManagementFigure => ({
+    figure: figure as ManagementFigure['figure'], this_minor: 1, last_minor: 0, partial: false,
+    this_from: '2026-12-01', this_to: '2026-12-17', last_from: '2026-11-01', last_to: '2026-11-17', currency: 'SAR',
+  });
+  assert.deepEqual(figuresInOrder([fig('losses'), fig('profit'), fig('sales')]).map((x) => x.figure), ['sales', 'losses']);
 });
