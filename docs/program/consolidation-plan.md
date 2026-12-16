@@ -339,6 +339,49 @@ gap plan) but are switched on for real data only once Q-20 is settled.
 - **Per-person language** has no home yet: `erp.person` has no language column, and the
   warehouse's per-user language setting needs one.
 
+### Decided 2026-12-16: the old system's remaining features
+
+The warehouse system's own feature list was compared line by line with the ERP. Of its
+100 feature lines the ERP has 21, partly has 21, lacks 56, and differs by design on 2.
+The gaps — drivers, branch stock, finance and payments, maintenance, messages, staff
+scheduling, and the console's everyday tools — are planned in
+[`feature-gap-plan.md`](./feature-gap-plan.md) as **eleven waves**, numbered apart from
+this plan's phases. Every wave sits inside Phase 4, before Phase 5, and each module in
+it follows "Each module, every time" above.
+
+The owner's six answers of that day:
+
+1. **Finance and payments are planned early, beside operations.** Modules 20, 21 and 22
+   are built in waves 5 and 6 rather than kept frozen. `CLAUDE.md` §6 is narrowed by a
+   pull request of its own: recording, checking and approving payments inside the ERP
+   is permitted; a payment provider, a live bank connection and refund execution stay
+   frozen. Until that pull request merges, the freeze stands as written.
+2. **A branch's business day ends at the branch's closing time** — the answer to
+   [Q-06](./open-questions.md). Each branch gets a closing time, and branch stock
+   (wave 3) is unblocked.
+3. **Quick wins first, then by dependency.**
+4. **Payroll, attendance and ZATCA are included**, as the final wave.
+5. **Waiting screens refresh themselves, and an open console stays signed in up to its
+   12-hour limit.** This replaces the 30-minute idle end for an open console and the
+   bell's never-on-a-timer rule. The wave-1 step that builds it carries the ADR-0025 and
+   ADR-0030 addenda and changes their tests; nothing changes before that step.
+6. **Reminders stay on the bell first**; WhatsApp, e-mail and SMS come in the final wave,
+   each off until the owner connects an account and approves it.
+
+| Wave | Track | Delivers | Starts after |
+|---|---|---|---|
+| 0 | Operations | Modules 14 to 19 finished and merged | Now |
+| 1 | Operations | About 20 small console steps: search, tables, labels, users, refresh | Wave 0 |
+| 2 | Operations | Returns, losses, stock value, dashboard, suggested orders, delivery photos | Module 16 |
+| 3 | Operations | Branch stock: counts, waste, transfers, usage, scorecard | Wave 2 |
+| 4 | Operations | Drivers, routes, picking, driver phone screens | Wave 3 |
+| 5 | Finance | Payables: supplier invoices, payment requests, approvals, petty cash, budgets | Module 16 and the §6 change |
+| 6 | Finance | The books: ledger, journals, month close, statements, bank, customers, assets, VAT | Wave 5 |
+| 7 | People | Teams, messages, requests, calendar, fuller bell | Wave 1 |
+| 8 | People | Maintenance | Wave 7 |
+| 9 | People | Staff list and scheduling | Wave 7 |
+| 10 | Final | Payroll, leave, attendance, ZATCA, outside reminders, production backups | Waves 6 and 9 |
+
 ---
 
 ## Phase 5 — Decommission
