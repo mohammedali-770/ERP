@@ -409,3 +409,15 @@ test('a choice retried is answered as already recorded', async () => {
   assert.equal(r.status, 409);
   assert.equal((await json(r))['status'], 'already_recorded');
 });
+
+test('a choice set against a stamp another tab moved is answered stale, so the page reads it again', async () => {
+  const db = {
+    ...fakeDb(MANAGER),
+    setNotificationChoice: async () => {
+      throw new Refusal('23001', 'the choice changed since it was read', 'notification_choice_is_current', null, null, true);
+    },
+  };
+  const r = await notifications(post('/choices', { facility_id: null, decision_id: N2, topic: 'lots', muted: true, expected_decision_id: null }), deps(db));
+  assert.equal(r.status, 409);
+  assert.equal((await json(r))['status'], 'stale');
+});

@@ -10,7 +10,7 @@
 -- Fixture ids are …0e92NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(25);
+select plan(27);
 
 create function pg_temp.u(p text) returns uuid language sql immutable as $f$
   select ('01936f00-0000-7000-8000-' || lpad(p, 12, '0'))::uuid
@@ -99,6 +99,12 @@ select is(pg_temp.after($$select pg_temp.bell('900', null)$$,
                         $$select pg_temp.send('0e9201', '904', '403')$$),
   '-', 'nobody outside the conversation is told, the administrator included');
 
+select is(pg_temp.after($$select pg_temp.bell('901', '401')$$,
+                        $$select pg_temp.send('0e9201', '904', '403')$$,
+                        $$select erp.change_role_permissions(pg_temp.u('0e9230'), 'branch_worker', '[]'::jsonb,
+                                 '[{"capability_key": "people.messages", "action": "read"}]'::jsonb, 'testing', pg_temp.u('900'), now())$$),
+  '-', 'a reader who may no longer read messages is not shown the line, nor its subject');
+
 -- Requests (R1 as built)
 select is(pg_temp.after($$select pg_temp.bell('901', '401') || ' / ' || pg_temp.bell('904', '403')$$,
                         $$select erp.raise_request(pg_temp.u('0e9210'), pg_temp.u('0e9211'), 'Check the fridge', null, pg_temp.u('901'),
@@ -108,6 +114,12 @@ select is(pg_temp.after($$select l.request ->> 'title' from erp.list_notificatio
                         $$select erp.raise_request(pg_temp.u('0e9210'), pg_temp.u('0e9211'), 'Check the fridge', null, pg_temp.u('901'),
                                                    pg_temp.today() + 2, null, null, pg_temp.u('904'), pg_temp.u('403'), now())$$),
   'Check the fridge', 'its title is read when the bell is read');
+select is(pg_temp.after($$select pg_temp.bell('901', '401')$$,
+                        $$select erp.raise_request(pg_temp.u('0e9210'), pg_temp.u('0e9211'), 'Check the fridge', null, pg_temp.u('901'),
+                                                   pg_temp.today() + 2, null, null, pg_temp.u('904'), pg_temp.u('403'), now())$$,
+                        $$select erp.change_role_permissions(pg_temp.u('0e9231'), 'branch_worker', '[]'::jsonb,
+                                 '[{"capability_key": "people.requests", "action": "read"}]'::jsonb, 'testing', pg_temp.u('900'), now())$$),
+  '-', 'an owner who may no longer read requests is not shown the line, nor its title');
 select is(pg_temp.after($$select pg_temp.bell('904', '403') || ' / ' || pg_temp.bell('901', '401')$$,
                         $$select erp.finish_request(pg_temp.u('0e9212'), pg_temp.u('0e9940'), null, pg_temp.u('901'), pg_temp.u('401'), now())$$),
   'request_done / -', 'done tells its raiser, never its owner');

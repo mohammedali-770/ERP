@@ -396,9 +396,11 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- 0032's rule for every kind told at a facility; for a message, whoever may read its
--- conversation now; for a request, its raiser and its owner now. Each only while its capability
--- is not hidden for the organisation, and only while the person has not turned its topic off.
-create or replace function erp.notification_is_shown_to(p_person_id uuid, n erp.notification)
+-- conversation now; for a request, its raiser and its owner now. A message or request line is
+-- shown only where the person may read messages or requests, at the scope the bell is read from,
+-- as get_conversation and get_request ask: being named in a conversation is not the right to read
+-- it (found in review). Each only while the person has not turned its topic off.
+create or replace function erp.notification_is_shown_to(p_person_id uuid, p_facility_id uuid, n erp.notification)
 returns boolean
 language sql
 stable
@@ -407,10 +409,12 @@ as $$
   select not erp.notification_is_muted(p_person_id, n.kind)
      and case
        when n.kind = 'message_received' then
-             erp.capability_state_for('people.messages', null) <> 'hidden'
+             erp.capability_state_for('people.messages', p_facility_id) <> 'hidden'
+         and erp.permission_granted(p_person_id, 'people.messages', 'read', p_facility_id)
          and erp.conversation_is_open_to(p_person_id, n.conversation_id)
        when n.kind like 'request\_%' then
-             erp.capability_state_for('people.requests', null) <> 'hidden'
+             erp.capability_state_for('people.requests', p_facility_id) <> 'hidden'
+         and erp.permission_granted(p_person_id, 'people.requests', 'read', p_facility_id)
          and exists (select 1
                        from erp.request_decision d
                        join erp.request r on r.request_id = d.request_id
@@ -491,7 +495,7 @@ begin
    where n.recipient_id = p_actor_id
      and n.created_at > now() - interval '90 days'
      and (p_before_seq is null or n.seq < p_before_seq)
-     and erp.notification_is_shown_to(p_actor_id, n)
+     and erp.notification_is_shown_to(p_actor_id, p_facility_id, n)
    order by n.seq desc
    limit p_limit;
 end;
@@ -514,7 +518,7 @@ begin
      where n.recipient_id = p_actor_id
        and n.read_at is null
        and n.created_at > now() - interval '90 days'
-       and erp.notification_is_shown_to(p_actor_id, n));
+       and erp.notification_is_shown_to(p_actor_id, p_facility_id, n));
 end;
 $$;
 
@@ -539,7 +543,7 @@ begin
      and n.read_at is null
      and n.created_at > now() - interval '90 days'
      and (p_notification_ids is null or n.notification_id = any (p_notification_ids))
-     and erp.notification_is_shown_to(p_actor_id, n);
+     and erp.notification_is_shown_to(p_actor_id, p_facility_id, n);
   get diagnostics v_marked = row_count;
   return v_marked;
 end;
@@ -567,6 +571,10 @@ begin
     raise exception 'no conversation %', p_conversation_id
       using errcode = 'no_data_found', constraint = 'conversation_exists';
   end if;
+  -- Under the conversation's lock, which every message is written under (0093): a message being
+  -- written now is waited for, so its bell line is never marked read by a reader who has not
+  -- seen it (found in review).
+  perform pg_advisory_xact_lock(hashtextextended('erp.conversation:' || p_conversation_id::text, 0));
   select m.seq into v_seq from erp.message m
    where m.message_id = p_message_id and m.conversation_id = p_conversation_id;
   if not found then

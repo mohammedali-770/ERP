@@ -161,7 +161,7 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
 const STALE: ReadonlySet<string> = new Set([
   'item_stale', 'supplier_stale', 'supplier_item_stale', 'facility_stale', 'stock_minimum_stale', 'purchase_limit_stale',
   'replenishment_source_stale', 'order_cutoff_stale', 'par_level_stale', 'branch_order_stale', 'lot_rule_stale',
-  'stock_cost_stale', 'branch_closing_stale',
+  'stock_cost_stale', 'branch_closing_stale', 'notification_choice_is_current',
 ]);
 
 export function refusalReply(r: Refusal): Reply {

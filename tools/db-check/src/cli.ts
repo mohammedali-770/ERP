@@ -1616,6 +1616,27 @@ try {
         (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
   }
 
+  {
+    // THE BELL (0092). A message written while its reader marks the conversation read: the mark
+    // waits on the conversation's lock, sees the new message, and leaves the bell's line standing.
+    // Without it the new message found the old unread line and added none, the mark cleared that
+    // line, and the message was unread with nothing on the bell. The warehouse manager has not
+    // read Cashier One's reply above (…d9306); Cashier One writes again while they read it.
+    const [sent, marked] = await overlap(
+      `select erp.send_message(${id('0000000d9307')}, ${id('0000000e9920')}, 'Synthetic: and a third.',
+        ${id('000000000901')}, ${id('000000000401')}, now())`,
+      `select erp.mark_conversation_read(${id('000000000904')}, null, ${id('0000000e9920')}, ${id('0000000d9306')})`,
+      'bell_mark');
+    const standing = cluster.sql(`select count(*) from erp.notification
+      where recipient_id = ${id('000000000904')} and conversation_id = ${id('0000000e9920')}
+        and kind = 'message_received' and read_at is null`).trim();
+    report(sent.status === 0 && marked.status === 0 && standing === '1',
+      'mark_conversation_read: a message written while its conversation is read keeps its line on the bell',
+      `mark_conversation_read: a message written while its conversation was read left ${standing} unread line(s)` +
+        (sent.status === 0 ? '' : `; the message failed: ${errorOf(sent)}`) +
+        (marked.status === 0 ? '' : `; the mark failed: ${errorOf(marked)}`));
+  }
+
   // And the ledger's rules again, over everything the probes above posted through the
   // routes, races included — costed first, as a costing read would.
   cluster.sql('select erp.cost_stock()');
