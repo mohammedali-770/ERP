@@ -1635,6 +1635,25 @@ export interface HomeCard {
   readonly currency: string | null;
 }
 
+/** 0044's figures, in its order (ADR-0053). */
+export type ManagementFigureKey = 'sales' | 'branch_orders_received' | 'purchases' | 'losses' | 'stock_value';
+
+/** One figure of the dashboard: this month to the day asked, against the same days last month. */
+export interface ManagementFigure {
+  readonly figure: ManagementFigureKey;
+  /** Whole halalas. */
+  readonly this_minor: number;
+  readonly last_minor: number;
+  /** True where the figure leaves out something its page points to. */
+  readonly partial: boolean;
+  /** 'YYYY-MM-DD', each period from its first day up to the day after its last. */
+  readonly this_from: string;
+  readonly this_to: string;
+  readonly last_from: string;
+  readonly last_to: string;
+  readonly currency: string;
+}
+
 /** Where the home is read from (null: the organisation), and the month, its first day, or null to leave receipts out. */
 export interface HomeQuery {
   readonly facilityId: string | null;
@@ -2766,6 +2785,8 @@ export interface Api {
   branchOrderItemSummary(query: BranchOrderSummaryQuery): Promise<Answer<readonly BranchOrderSummaryRow[]>>;
   branchOrderBranchTotals(query: BranchOrderReportQuery): Promise<Answer<readonly BranchOrderTotalRow[]>>;
   homeCards(query: HomeQuery): Promise<Answer<readonly HomeCard[]>>;
+  /** 0044, organisation-wide, for a day stated as 'YYYY-MM-DD' (Riyadh's, as the console reads it). */
+  managementFigures(day: string): Promise<Answer<readonly ManagementFigure[]>>;
   recipes(facilityId: string | null): Promise<Answer<readonly RecipeRow[]>>;
   itemRecipes(facilityId: string | null, itemId: string): Promise<Answer<readonly RecipeVersion[]>>;
   productionRequirements(query: RequirementsQuery): Promise<Answer<readonly RequirementRow[]>>;
@@ -3132,6 +3153,8 @@ export function createApi(config: ApiConfig): Api {
         undefined, (b) => b['totals'] as BranchOrderTotalRow[]),
     homeCards: (q) =>
       call('GET', `/home${query({ facility_id: q.facilityId, month: q.month })}`, undefined, (b) => b['cards'] as HomeCard[]),
+    managementFigures: (day) =>
+      call('GET', `/home/figures${query({ day })}`, undefined, (b) => b['figures'] as ManagementFigure[]),
 
     recipes: (facilityId) =>
       call('GET', `/production/recipes${query({ facility_id: facilityId })}`, undefined, (b) => b['recipes'] as RecipeRow[]),

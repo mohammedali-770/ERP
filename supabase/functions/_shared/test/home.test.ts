@@ -17,7 +17,7 @@ import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import type { TillSalesDb } from '../till-sales-db.ts';
-import type { HomeCard, HomeDb } from '../home-db.ts';
+import type { HomeCard, HomeDb, ManagementFigure } from '../home-db.ts';
 import { home } from '../home.ts';
 import { Refusal } from '../refusal.ts';
 import type { CostingDb } from '../costing-db.ts';
@@ -38,6 +38,11 @@ const WAREHOUSE = '01936f00-0000-7000-8000-000000000403';
 const CARDS: readonly HomeCard[] = [
   { card: 'branch_orders_pending', total: 1, oldest_at: '2026-10-05T05:00:00.000Z', value_minor: 42000, currency: 'SAR' },
   { card: 'stock_low', total: 0, oldest_at: null, value_minor: null, currency: null },
+];
+
+const FIGURES: readonly ManagementFigure[] = [
+  { figure: 'losses', this_minor: 1000, last_minor: 0, partial: false, this_from: '2026-12-01', this_to: '2026-12-17',
+    last_from: '2026-11-01', last_to: '2026-11-17', currency: 'SAR' },
 ];
 
 type Call = { method: string; actor: string; args: unknown[] };
@@ -145,6 +150,11 @@ function fakeDb(person: string | null, override: Partial<HomeDb> = {}): Db & { c
       if (override.homeCards) return override.homeCards(actor, args[0] as never);
       return CARDS;
     },
+    managementFigures: async (actor: string, ...args: unknown[]) => {
+      calls.push({ method: 'managementFigures', actor, args });
+      if (override.managementFigures) return override.managementFigures(actor, args[0] as never);
+      return FIGURES;
+    },
   };
 }
 
@@ -199,7 +209,7 @@ test('a month that is not a first day reaches 0037, which refuses it by name', a
 });
 
 test('a path that is no route is 404, and there is nothing to write', async () => {
-  for (const path of ['/x', '/cards', `/${WAREHOUSE}`]) {
+  for (const path of ['/x', '/cards', `/${WAREHOUSE}`, '/figures/x', '/figure']) {
     const db = fakeDb(ADMIN);
     const response = await home(get('', auth, 'GET', path), deps(db));
     assert.equal(response.status, 404, path);
@@ -257,4 +267,35 @@ test('an error says nothing', async () => {
   } finally {
     console.error = original;
   }
+});
+
+// --- the dashboard (0044, ADR-0053) ---------------------------------------------
+
+test('CONTROL: the figures are asked as the signed-in person, for the day stated, and never at a facility', async () => {
+  const db = fakeDb(MANAGER);
+  const response = await home(get(`?day=2026-12-16&actor_id=${ADMIN}&facility_id=${WAREHOUSE}`, auth, 'GET', '/figures'), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', figures: FIGURES });
+  assert.deepEqual(db.calls, [{ method: 'managementFigures', actor: MANAGER, args: ['2026-12-16'] }],
+    'the token\'s person, the day as sent, and nothing else');
+});
+
+test('CONTROL: the day is stated, a real calendar day, never the edge\'s UTC clock', async () => {
+  for (const query of ['', '?day=', '?day=2026-02-30', '?day=2026-12', '?day=2026-12-16T00:00:00Z', '?month=2026-12-01']) {
+    const db = fakeDb(ADMIN);
+    const response = await home(get(query, auth, 'GET', '/figures'), deps(db));
+    assert.equal(response.status, 400, query);
+    assert.deepEqual(await json(response), { status: 'malformed', field: 'day' }, query);
+    assert.deepEqual(db.calls, [], `${query} reached the database`);
+  }
+});
+
+test('a day no facility has reached reaches 0044, which refuses it by name', async () => {
+  const refusal = new Refusal('22023', 'a day is one that has begun somewhere', 'management_day', null, null);
+  const response = await home(get('?day=2027-01-01', auth, 'GET', '/figures'),
+    deps(fakeDb(ADMIN, { managementFigures: async () => { throw refusal; } })));
+  assert.equal(response.status, 422);
+  const answer = await json(response);
+  assert.equal(answer['constraint'], 'management_day');
+  assert.equal(answer['message'], refusal.message, 'the route\'s words reach the person');
 });

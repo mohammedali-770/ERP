@@ -1,7 +1,8 @@
 /**
  * The home function: 0037's cards over HTTP (module 19, step 2).
  *
- *   GET  /home   erp.home_cards()
+ *   GET  /home           erp.home_cards()
+ *   GET  /home/figures   erp.management_figures(), organisation-wide (0044, ADR-0053)
  *
  * As ./branch-order-reports.ts, line for line where the route allows:
  *
@@ -28,7 +29,15 @@ import { facilityOf, noSuchRoute, ok, routeOf, shaped } from './fields.ts';
 import { day } from './branch-order-reports.ts';
 
 async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply> {
-  if (routeOf(request, 'home').length !== 0) return noSuchRoute;
+  const path = routeOf(request, 'home');
+  if (path.length === 1 && path[0] === 'figures') {
+    // The dashboard (gap 44): its day is stated, Riyadh's as the console reads it, never the
+    // edge's UTC clock, and it is read organisation-wide only, so no facility is passed on.
+    const q = Object.fromEntries(new URL(request.url).searchParams);
+    const figures = await deps.db.managementFigures(s.personId, day(q, 'day'));
+    return ok({ figures });
+  }
+  if (path.length !== 0) return noSuchRoute;
   const q = Object.fromEntries(new URL(request.url).searchParams);
   const month = Object.hasOwn(q, 'month') ? day(q, 'month') : null;
   const cards = await deps.db.homeCards(s.personId, { facilityId: facilityOf(request), month });

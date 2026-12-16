@@ -117,7 +117,7 @@ const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
   importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
   tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
 });
-const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true, managementFigures: true });
 const costingNotUsed = notUsed<CostingDb>('costing', {
   stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
 });

@@ -48,7 +48,7 @@ import type {
   TillBranchRow, TillMappingRow, TillProductRow, TillProductSalesRow, TillSalesImportRow, TillSalesImportSummary,
   TillUsageRow,
 } from '../_shared/till-sales-db.ts';
-import { HOME_CARDS, type HomeCard } from '../_shared/home-db.ts';
+import { HOME_CARDS, MANAGEMENT_FIGURES, type HomeCard, type ManagementFigure } from '../_shared/home-db.ts';
 import type { CostEntryRow, LossRow, ValuationRow, ValueOnRow } from '../_shared/costing-db.ts';
 import type { OrderToInvoiceRow, SupplierInvoiceRow } from '../_shared/supplier-invoices-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
@@ -799,6 +799,17 @@ export function makeDb(sql: Sql): Db {
     ).map((row) => {
       if (!(HOME_CARDS as readonly unknown[]).includes(row['card'])) throw new UnexpectedAnswer('erp.home_cards', { status: `card ${String(row['card'])}` });
       return withMinor<HomeCard>('erp.home_cards', row, ['value_minor']);
+    })),
+    // 0044. Two amounts per figure, int8 through withMinor; the periods are dates, sent as text.
+    managementFigures: (actor, day) => run(async () => (await sql`
+      select figure, this_minor, last_minor, partial, this_from::text as this_from, this_to::text as this_to,
+             last_from::text as last_from, last_to::text as last_to, currency
+        from erp.management_figures(${actor}::uuid, ${day}::text::date)`
+    ).map((row) => {
+      if (!(MANAGEMENT_FIGURES as readonly unknown[]).includes(row['figure'])) {
+        throw new UnexpectedAnswer('erp.management_figures', { status: `figure ${String(row['figure'])}` });
+      }
+      return withMinor<ManagementFigure>('erp.management_figures', row, ['this_minor', 'last_minor']);
     })),
     // 0033. Amounts are int8, which postgres.js answers as text: withMinor makes each a number,
     // or refuses an answer past 2^53. A unit cost and a quantity are numeric, answered as text;
