@@ -72,6 +72,13 @@ test('a quick fill keeps only packs priced now, as the text 0041 answered, and c
   assert.match(ORDERS, /window\.confirm\(t\(lang, 'qf_replace_confirm'\)\)/, 'typed lines are replaced only when the person says so');
   assert.doesNotMatch(ORDERS.slice(ORDERS.indexOf('function QuickFill'), ORDERS.indexOf('export function BranchOrderNew')), /placeBranchOrder/,
     'a fill places nothing');
+  // Codex review of #131: an answer arriving after the person typed lines or changed supplier
+  // overwrote them. The form is held from the request to its answer.
+  assert.match(ORDERS, /<fieldset className="plain" disabled=\{locked \|\| locating \|\| filling\}>/, 'the order form is held while a fill is out');
+  const fill = ORDERS.slice(ORDERS.indexOf('async function fill'), ORDERS.indexOf('return (', ORDERS.indexOf('async function fill')));
+  assert.ok(fill.indexOf('onPending(true)') < fill.indexOf('branchOrderQuickFill') && fill.indexOf('branchOrderQuickFill') < fill.indexOf('onPending(false)'),
+    'held before the request, freed only once it is answered');
+  assert.match(ORDERS, /onPending=\{setFilling\}/);
 });
 
 test('suggestions: something to buy is decimal text above nothing; the days offered are 0041\'s range', () => {

@@ -36,8 +36,15 @@ export type AdjustmentKind = (typeof ADJUSTMENT_KINDS)[number];
  * 0023's receipt, which only a purchase order posts; and 0026's dispatch and return, which
  * only a branch order posts. Each of the last three is reversed only through its order.
  * 0028's production, which only a production batch posts and only its batch reverses.
+ * 0042's supplier_return, which only a return against a purchase receipt posts, and which
+ * the stock route reverses as it does a write-off (ADR-0052).
  */
-export const STOCK_KINDS = ['count', 'adjustment', 'waste', 'damage', 'expiry', 'reversal', 'receipt', 'dispatch', 'return', 'production'] as const;
+export const STOCK_KINDS = [
+  'count', 'adjustment', 'waste', 'damage', 'expiry', 'reversal', 'receipt', 'dispatch', 'return', 'production', 'supplier_return',
+] as const;
+
+/** The kinds the stock route reverses: the write-offs and adjustments, and 0042's returns to a supplier. */
+const REVERSIBLE_KINDS: ReadonlySet<string> = new Set([...ADJUSTMENT_KINDS, 'supplier_return']);
 
 /** The facility types that hold stock (0020: stock_branch_business_day_undecided, stock_facility_holds_no_stock). */
 export const STOCK_FACILITY_TYPES: ReadonlySet<string> = new Set(['warehouse', 'factory']);
@@ -146,7 +153,7 @@ export function holdsOverride(viewer: Viewer): boolean {
 
 /** Whether a decision is offered for reversal: a movement, not a count or a reversal, not reversed yet. */
 export function reversible(d: { readonly kind: string; readonly reversed_by_decision_id: string | null }): boolean {
-  return (ADJUSTMENT_KINDS as readonly string[]).includes(d.kind) && d.reversed_by_decision_id === null;
+  return REVERSIBLE_KINDS.has(d.kind) && d.reversed_by_decision_id === null;
 }
 
 /** One line as a form holds it: the pack chosen, the quantity as typed, the direction on an adjustment. */

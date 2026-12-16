@@ -98,7 +98,10 @@ also asks write on stock, read on suppliers and read on items at the facility.
 
 1. **Is VAT recorded on a cash purchase?** Built: the amount paid per line, VAT included. The
    other way is an amount before VAT and one rate, as purchase orders keep. **Answered by
-   the owner 2026-12-16: the amount paid per line, as built.**
+   the owner 2026-12-16: the amount paid per line, as built.** Later the same day, to keep
+   stock costs before VAT (ADR-0042, the owner's B), the owner chose that each line also
+   states whether its slip showed VAT: 0039 adds `vat_included` to every line, and costing
+   takes the standard 15% out of only those lines. No rate is typed.
 2. **Is recording what was paid outside the payment freeze?** Built as outside: it pays
    nothing. **Answered by the owner 2026-12-16: outside the freeze, as built.**
 3. **Should a cash purchase over an amount need approval,** as a purchase order over its

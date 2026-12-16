@@ -555,6 +555,14 @@ try {
      'supplier_invoice_decision_pkey'],
     ['decide_supplier_invoice', (d) => `select erp.decide_supplier_invoice(${d}, ${id('0000000d5001')}, 'invoice_voided',
        'db-check retry probe', ${id('000000000907')}, now())`, 'supplier_invoice_decision_pkey'],
+    // 0042's route, against the 10 kg order above: the warehouse manager receives 2 kg of it,
+    // which the administrator sends 1 kg of back to the supplier. Both are stock decisions.
+    ['receive_purchase_order (to send back)', (d) => `select erp.receive_purchase_order(${d}, ${id('000000000403')},
+       ${id('0000000d0801')}, null, '[{"line_no": 1, "quantity": "2"}]'::jsonb, 'DN-RETURN', ${id('000000000904')}, now())`,
+     'stock_decision_pkey'],
+    ['return_to_supplier', (d) => `select erp.return_to_supplier(${d}, ${id('000000000403')},
+       ${decisionOf('receive_purchase_order (to send back)')}, '[{"receipt_line_no": 1, "quantity": "1"}]'::jsonb,
+       'db-check retry probe', null, ${admin}, now())`, 'stock_decision_pkey'],
     // 0051's three write routes. 1 kg more arrives against the same order and is billed,
     // matched, as INV-PAY (…d5002, 1,495 halalas with its VAT); the accountant asks for 1,000
     // of it (…d5101), the seed's CFO approves, and the accountant marks it paid by hand. The
@@ -905,18 +913,41 @@ try {
   // PURCHASING (0023). Each race is two real sessions, as above.
   {
     // Two receipts against one order line, each within what is still to come, together beyond
-    // it: the 10 kg order the retry probes raised, whose 4 kg receipt was reversed and which the
-    // invoice and payment probes then received 3 kg and 1 kg of, so 6 are to come. Each takes
-    // the order's row lock before it reads what has arrived, so the second waits, sees the
-    // first, and is refused; read before the first committed, both took 6 kg and the line
-    // received 16 of 10.
+    // it: the 10 kg order the retry probes raised, whose 4 kg receipt was reversed, then 3 kg
+    // kept to invoice, 2 kg kept to send back (1 kg of it sent back, which leaves it received)
+    // and 1 kg kept to pay, so 4 are to come. Each takes the order's row lock before it reads
+    // what has arrived, so the second waits, sees the first, and is refused; read before the
+    // first committed, both took 3 kg and the line received 12 of 10.
     const receive = (d: string) => `select erp.receive_purchase_order(${id(d)}, ${warehouse}, ${id('0000000d0801')}, null,
-      '[{"line_no": 1, "quantity": "6"}]'::jsonb, null, ${manager}, now())`;
+      '[{"line_no": 1, "quantity": "3"}]'::jsonb, null, ${manager}, now())`;
     const [first, second] = await overlap(receive('0000000d0802'), receive('0000000d0803'), 'purchase_receipt');
     report(first.status === 0 && raisedAs(second.stderr, '23001', 'purchase_receipt_exceeds_order'),
       'receive_purchase_order: two receipts that together exceed an order line — the second waits, and is refused',
       `receive_purchase_order: the second of two receipts exceeding an order line was answered "${errorOf(second)}"` +
         (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
+  }
+  {
+    // RETURNS TO A SUPPLIER (0042). The receipt the retry probes kept 2 kg of, 1 kg already sent
+    // back. Two returns of 0.6 kg, each within the 1 kg left, together beyond it: each takes the
+    // receipt's return lock before it reads what is left, so the second waits, sees the first,
+    // and is refused. Then a return of the last 0.4 kg held open while the receipt is reversed:
+    // the reversal takes the same lock, waits, sees the return, and is refused; checked unlocked,
+    // the receipt was reversed and took back out goods already gone.
+    const receipt = decisionOf('receive_purchase_order (to send back)');
+    const send = (d: string, quantity: string) => `select erp.return_to_supplier(${id(d)}, ${warehouse}, ${receipt},
+      '[{"receipt_line_no": 1, "quantity": "${quantity}"}]'::jsonb, 'db-check return probe', null, ${manager}, now())`;
+    const [first, second] = await overlap(send('0000000d4201', '0.6'), send('0000000d4202', '0.6'), 'supplier_return');
+    report(first.status === 0 && raisedAs(second.stderr, '23514', 'supplier_return_within_receipt'),
+      'return_to_supplier: two returns that together send back more than a receipt line brought in — the second waits, and is refused',
+      `return_to_supplier: the second of two returns exceeding a receipt line was answered "${errorOf(second)}"` +
+        (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
+    const reverse = `select erp.reverse_purchase_receipt(${id('0000000d4204')}, ${warehouse}, ${receipt},
+      'db-check return probe', null, ${manager}, now())`;
+    const [returned, reversed] = await overlap(send('0000000d4203', '0.4'), reverse, 'supplier_return_reversal');
+    report(returned.status === 0 && raisedAs(reversed.stderr, '23001', 'purchase_receipt_has_supplier_returns'),
+      'reverse_purchase_receipt: a receipt reversed while a return of it is in flight waits, and is refused',
+      `reverse_purchase_receipt: a receipt reversed during a return of it was answered "${errorOf(reversed)}"` +
+        (returned.status === 0 ? '' : `; the return failed too: ${errorOf(returned)}`));
   }
   {
     // Two orders raised at one facility at once: each takes the next number of the day under

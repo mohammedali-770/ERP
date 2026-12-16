@@ -639,6 +639,30 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'supplier-return-guard-triggers-exist',
+    title: 'erp.supplier_return and erp.supplier_return_line refuse every change, TRUNCATE included',
+    because:
+      'ADR-0052: a return and its lines are written once, and undone only by a reversal that names its ' +
+      'stock decision — only because 0042\'s triggers say so, binding the owner too. They are not logs by ' +
+      'name, so they are named here. A consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.supplier_return'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.supplier_return_is_fixed()'::regprocedure),
+                  ('erp.supplier_return'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.supplier_return_is_fixed()'::regprocedure),
+                  ('erp.supplier_return_line'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.supplier_return_is_fixed()'::regprocedure),
+                  ('erp.supplier_return_line'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.supplier_return_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'cash-purchase-guard-triggers-exist',
     title: 'erp.cash_purchase and erp.cash_purchase_line refuse every change, TRUNCATE included',
     because:
@@ -1113,7 +1137,8 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           union all
           select 'reversal ' || d.decision_id || ' reverses a ' || t.kind
           from erp.stock_decision d join erp.stock_decision t on t.decision_id = d.reverses_decision_id
-          where t.kind not in ('adjustment', 'waste', 'damage', 'expiry', 'receipt', 'dispatch', 'return', 'production')
+          where t.kind not in ('adjustment', 'waste', 'damage', 'expiry', 'receipt', 'dispatch', 'return', 'production',
+                               'supplier_return')
           union all
           select 'reversal ' || d.decision_id || ' does not mirror ' || d.reverses_decision_id || ' whole'
           from erp.stock_decision d
@@ -1307,6 +1332,39 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           where l.quantity < (select coalesce(sum(r.quantity), 0) from erp.purchase_receipt_line r
                                where r.purchase_order_id = l.purchase_order_id and r.order_line_no = l.line_no
                                  and not exists (select 1 from erp.stock_decision v where v.reverses_decision_id = r.decision_id))`,
+  },
+  {
+    id: 'supplier-returns-match-their-stock',
+    title: 'every return to a supplier is a stock decision of its kind, line for ledger line, never past what its receipt brought in',
+    because:
+      'ADR-0052: a return is bound by key to its stock decision, each line to its ledger line and to the ' +
+      'receipt line it sends back. These are the rules no key can state: every ledger line of a return has ' +
+      'its line, every supplier_return decision has its record, the receipt line is of the receipt the return ' +
+      'names, no receipt line has sent back more than it brought in, counting returns not reversed, and no ' +
+      'receipt was reversed while a return of it stands. ' +
+      'A consistent seed passes with the route gone; asked again after the probes.',
+    sql: `select 'return ' || e.decision_id || ' posted line ' || e.line_no || ' with no line of its own' as violation
+          from erp.stock_ledger e join erp.supplier_return r on r.decision_id = e.decision_id
+          where not exists (select 1 from erp.supplier_return_line l where l.decision_id = e.decision_id and l.line_no = e.line_no)
+          union all
+          select 'supplier_return ' || d.decision_id || ' has no return record'
+          from erp.stock_decision d
+          where d.kind = 'supplier_return' and not exists (select 1 from erp.supplier_return r where r.decision_id = d.decision_id)
+          union all
+          select 'return ' || l.decision_id || ' line ' || l.line_no || ' names another receipt than its return'
+          from erp.supplier_return_line l join erp.supplier_return r on r.decision_id = l.decision_id
+          where l.receipt_decision_id <> r.receipt_decision_id
+          union all
+          select 'receipt ' || rl.decision_id || ' line ' || rl.line_no || ' has sent back more than it brought in'
+          from erp.purchase_receipt_line rl
+          where rl.quantity < (select coalesce(sum(l.quantity), 0) from erp.supplier_return_line l
+                                where l.receipt_decision_id = rl.decision_id and l.receipt_line_no = rl.line_no
+                                  and not exists (select 1 from erp.stock_decision v where v.reverses_decision_id = l.decision_id))
+          union all
+          select 'receipt ' || r.receipt_decision_id || ' was reversed while return ' || r.decision_id || ' stands'
+          from erp.supplier_return r
+          where exists (select 1 from erp.stock_decision v where v.reverses_decision_id = r.receipt_decision_id)
+            and not exists (select 1 from erp.stock_decision v where v.reverses_decision_id = r.decision_id)`,
   },
   {
     id: 'cash-purchases-match-their-stock',
@@ -2029,11 +2087,11 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           join erp.purchase_order_line ol on ol.purchase_order_id = pr.purchase_order_id and ol.line_no = pr.order_line_no
           where c.basis <> 'purchase' or c.value_minor <> round(e.quantity * ol.price_minor)
           union all
-          select 'cash purchase entry ' || c.entry_id || ' is worth ' || c.value_minor || ', not what was paid'
+          select 'cash purchase entry ' || c.entry_id || ' is worth ' || c.value_minor || ', not what was paid before VAT'
           from c
           join erp.stock_ledger e on e.entry_id = c.entry_id
           join erp.cash_purchase_line l on l.decision_id = e.decision_id and l.line_no = e.line_no
-          where c.basis <> 'cash' or c.value_minor <> l.amount_minor
+          where c.basis <> 'cash' or c.value_minor <> erp.cash_purchase_net_minor(l.amount_minor, l.vat_included)
           union all
           select 'batch ' || k.decision_id || ' made ' || coalesce(i.made, 0) || ', not the ' || coalesce(o.used, 0) || ' it used'
           from erp.stock_costing_log k

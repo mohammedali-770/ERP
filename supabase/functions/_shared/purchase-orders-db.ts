@@ -174,6 +174,71 @@ export interface SuggestionRow {
   readonly suggested_packs: string | null;
 }
 
+/** A line of a return to a supplier: the receipt line it sends back, and how much, in that line's pack (0042). */
+export interface SupplierReturnLine {
+  readonly receipt_line_no: number;
+  /** Decimal text. More than nothing, and no more than the line has left, are 0042's rules. */
+  readonly quantity: string;
+}
+
+export interface ReturnToSupplier {
+  /** A stock decision's id: a return is a stock movement out (ADR-0052). */
+  readonly decisionId: string;
+  readonly facilityId: string;
+  /** The receipt the goods came in on: its own decision id. */
+  readonly receiptDecisionId: string;
+  readonly lines: readonly SupplierReturnLine[];
+  readonly reason: string;
+  /** D1: why stock may go below zero; or null. */
+  readonly overrideReason: string | null;
+}
+
+/** A receipt line and what it may still send back, as 0042's erp.supplier_returnable() answers it. */
+export interface ReturnableRow {
+  readonly receipt_line_no: number;
+  readonly item_unit_id: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly unit_key: string;
+  /** Decimal text, in the receipt line's pack. */
+  readonly factor: string;
+  readonly received: string;
+  readonly returned: string;
+  readonly returnable: string;
+  /** Whole halalas per pack, before VAT: what it was bought at. */
+  readonly price_minor: number;
+  readonly reversed: boolean;
+}
+
+/** A return made at a facility, as 0042's erp.supplier_returns() answers it. */
+export interface SupplierReturnRow {
+  readonly decision_id: string;
+  readonly business_date: string;
+  readonly occurred_at: string;
+  readonly purchase_order_id: string;
+  readonly order_number: string;
+  readonly receipt_decision_id: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly reversed: boolean;
+  /** Whole halalas, before VAT: what the supplier owes back at the price bought. */
+  readonly credit_minor: number;
+  readonly lines: readonly Readonly<Record<string, unknown>>[];
+}
+
+export interface SupplierReturnQuery {
+  readonly facilityId: string | null;
+  /** 'YYYY-MM-DD': the first day, and the day after the last. */
+  readonly from: string;
+  readonly to: string;
+}
+
 export interface PurchaseOrdersDb {
   purchaseOrders(actor: string, query: PurchaseOrderQuery): Promise<readonly PurchaseOrderRow[]>;
   getPurchaseOrder(actor: string, facilityId: string | null, purchaseOrderId: string): Promise<Record<string, unknown>>;
@@ -183,6 +248,9 @@ export interface PurchaseOrdersDb {
   decidePurchaseOrder(actor: string, input: DecidePurchaseOrder): Promise<void>;
   receivePurchaseOrder(actor: string, input: ReceivePurchaseOrder): Promise<void>;
   reversePurchaseReceipt(actor: string, input: ReversePurchaseReceipt): Promise<void>;
+  supplierReturnable(actor: string, facilityId: string | null, receiptDecisionId: string): Promise<readonly ReturnableRow[]>;
+  supplierReturns(actor: string, query: SupplierReturnQuery): Promise<readonly SupplierReturnRow[]>;
+  returnToSupplier(actor: string, input: ReturnToSupplier): Promise<void>;
   setPurchaseLimit(actor: string, input: SetPurchaseLimit): Promise<void>;
   clearPurchaseLimit(actor: string, input: ClearPurchaseLimit): Promise<void>;
 }
