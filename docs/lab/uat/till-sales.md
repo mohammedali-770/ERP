@@ -71,12 +71,12 @@ system before it is switched on.
 
 | # | Question | Today | Answer |
 |---|---|---|---|
-| A | Can the team have one real Lazywait export, with names and amounts replaced, to check the column words and the date format? | The columns are guessed from the header's words and chosen by the person (Part 4) || Awaited (owner asked 2026-12-16) |
-| B | Do Lazywait's amounts always include 15% VAT? | "The amounts include VAT" is ticked, at 15%, and may be changed for each file (Part 4) || Yes, always 15% included (owner, 2026-12-16). As built |
-| C | Should the sales by branch be downloadable as a CSV file, as the branch order reports are? | Each table has a Download CSV button (2.6) || Yes (owner, 2026-12-16). Built: each table downloads as CSV (2.6) |
-| D | Besides the accountant and the general manager, who reads till sales? | Only those two roles hold it. The warehouse manager does not (Part 9) || Only those two (owner, 2026-12-16). As built |
-| E | Is a mapping's history enough, or should a second person approve a mapping? | The accountant sets one alone (Part 6) || History is enough, no second approver (owner, 2026-12-16). As built |
-| F | Where, and for which roles, are till sales switched on? | The test data opens them as a pilot for the whole organisation. A real database shows no Sales group until they are switched on || A pilot for the whole organisation (owner, 2026-12-16) |
+| A | Can the team have one real Lazywait export, with names and amounts replaced, to check the column words and the date format? | The columns are guessed from the header's words and chosen by the person (Part 4) | Awaited (owner asked 2026-12-16) |
+| B | Do Lazywait's amounts always include 15% VAT? | "The amounts include VAT" is ticked, at 15%, and may be changed for each file (Part 4) | Yes, always 15% included (owner, 2026-12-16). As built |
+| C | Should the sales by branch be downloadable as a CSV file, as the branch order reports are? | Each table has a Download CSV button (2.6) | Yes (owner, 2026-12-16). Built: each table downloads as CSV (2.6) |
+| D | Besides the accountant and the general manager, who reads till sales? | Only those two roles hold it. The warehouse manager does not (Part 9) | Only those two (owner, 2026-12-16). As built |
+| E | Is a mapping's history enough, or should a second person approve a mapping? | The accountant sets one alone (Part 6) | History is enough, no second approver (owner, 2026-12-16). As built |
+| F | Where, and for which roles, are till sales switched on? | The test data opens them as a pilot for the whole organisation. A real database shows no Sales group until they are switched on | A pilot for the whole organisation (owner, 2026-12-16) |
 
 ## Setup — the team, before the participant arrives
 
