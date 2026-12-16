@@ -281,7 +281,8 @@ export function makeDb(sql: Sql): Db {
     // come back as Dates and reach the console as ISO moments to the millisecond: shown,
     // never sent back, since the cursor is the seq.
     listNotifications: (actor, q) => run(async () => (await sql`
-      select notification_id, seq, kind, facility_id, facility_code, stock_decision_id, created_at, read_at, items
+      select notification_id, seq, kind, facility_id, facility_code, stock_decision_id, created_at, read_at, items,
+             branch_order
         from erp.list_notifications(${actor}::uuid, ${q.facilityId}::uuid, ${q.beforeSeq}::bigint, ${q.limit}::integer)`
     ) as unknown as Notification[]),
     countUnreadNotifications: (actor, facilityId) => run(async () => {
