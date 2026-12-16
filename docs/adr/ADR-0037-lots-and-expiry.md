@@ -322,4 +322,21 @@ a write-off and the bell's words (step 3).
 
 Node tests: `apps/console/test/notifications.test.ts`, `stock.test.ts`, `purchase-orders.test.ts`.
 
-**Not built yet:** setting and clearing an item's lot rule (step 3b), and the staff testing pack (step 5).
+**Not built yet:** the staff testing pack (step 5).
+
+## Step 3b addendum (2026-12-16): an item's expiry rule on its page
+
+The item page shows the item's expiry rule: its warning period and, for what a recipe makes,
+its shelf life, or that it is not kept by expiry date. Where the page offers item changes,
+which is organisation-wide on an active item, as 0029's routes ask, it sets, changes and
+clears the rule.
+
+- **The stamp is the history's.** The rule's history is read on the page. A set is stated
+  against its newest decision, a clearing included, or `null` where the item never had a
+  rule. A clear is stated against the rule in force. The stamp is fixed when the form opens.
+- **Days are whole numbers**, sent as JSON numbers within 0029's ranges, read from the
+  migration by the test. A shelf life is offered only for what a recipe makes.
+- Every 0029 rule refusal is worded in both languages. So is a batch's refusal for an item
+  kept by expiry with no shelf life.
+
+Node tests: `apps/console/test/lots.test.ts`.

@@ -1797,6 +1797,39 @@ export interface LotTraceRow {
   readonly other_lot_code: string | null;
 }
 
+/** One decision about an item's lot rule, newest first, as erp.lot_rule_history() answers it (GET /lots/rules/{item_id}). */
+export interface LotRuleDecision {
+  readonly decision_id: string;
+  readonly seq: string;
+  readonly kind: 'lot_rule_set' | 'lot_rule_cleared';
+  readonly warning_days: number | null;
+  readonly shelf_life_days: number | null;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly recorded_at: string;
+  /** The decision the rule stands on now: a set in force, or the clearing that left none. */
+  readonly is_current: boolean;
+}
+
+/** A lot rule set: the item is named in the path, never here; no facility, since a rule is the item's organisation-wide (ADR-0037 §2). */
+export interface SetLotRuleInput {
+  readonly decision_id: string;
+  readonly warning_days: number;
+  /** Only for what a recipe makes; null for none. */
+  readonly shelf_life_days: number | null;
+  /** The newest decision the history marks, or null where the item never had one. */
+  readonly expected_decision_id: string | null;
+  readonly reason: string;
+}
+
+/** A lot rule cleared: against the rule in force, never null. */
+export interface ClearLotRuleInput {
+  readonly decision_id: string;
+  readonly expected_decision_id: string;
+  readonly reason: string;
+}
+
 /** One batch's yield check (0036's erp.production_yield(), GET /production/yield; ADR-0044). */
 export interface YieldRow {
   readonly batch_id: string;
@@ -2429,6 +2462,10 @@ export interface Api {
   stockLots(facilityId: string, itemId: string, heldOnly: boolean): Promise<Answer<readonly LotRow[]>>;
   /** One lot's story at the facility it is at: 0029 reads it nowhere else. */
   lotTrace(facilityId: string, lotId: string): Promise<Answer<readonly LotTraceRow[]>>;
+  /** Every decision about one item's lot rule, newest first. */
+  lotRuleHistory(facilityId: string | null, itemId: string): Promise<Answer<readonly LotRuleDecision[]>>;
+  setLotRule(itemId: string, input: SetLotRuleInput): Promise<Answer<{ decision_id: string }>>;
+  clearLotRule(itemId: string, input: ClearLotRuleInput): Promise<Answer<{ decision_id: string }>>;
   changeLog(query: ChangeLogQuery): Promise<Answer<readonly ChangeLogRow[]>>;
 }
 
@@ -2793,6 +2830,11 @@ export function createApi(config: ApiConfig): Api {
     lotTrace: (facilityId, lotId) =>
       call('GET', `/lots/${encodeURIComponent(lotId)}/trace${query({ facility_id: facilityId })}`, undefined,
         (b) => b['trace'] as LotTraceRow[]),
+    lotRuleHistory: (facilityId, itemId) =>
+      call('GET', `/lots/rules/${encodeURIComponent(itemId)}${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['decisions'] as LotRuleDecision[]),
+    setLotRule: (itemId, input) => call('POST', `/lots/rules/${encodeURIComponent(itemId)}`, input, decision),
+    clearLotRule: (itemId, input) => call('POST', `/lots/rules/${encodeURIComponent(itemId)}/clear`, input, decision),
 
     changeLog: (q) =>
       call('GET', `/change-log${query({
