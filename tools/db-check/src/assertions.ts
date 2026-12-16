@@ -2064,11 +2064,11 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           join erp.purchase_order_line ol on ol.purchase_order_id = pr.purchase_order_id and ol.line_no = pr.order_line_no
           where c.basis <> 'purchase' or c.value_minor <> round(e.quantity * ol.price_minor)
           union all
-          select 'cash purchase entry ' || c.entry_id || ' is worth ' || c.value_minor || ', not what was paid'
+          select 'cash purchase entry ' || c.entry_id || ' is worth ' || c.value_minor || ', not what was paid before VAT'
           from c
           join erp.stock_ledger e on e.entry_id = c.entry_id
           join erp.cash_purchase_line l on l.decision_id = e.decision_id and l.line_no = e.line_no
-          where c.basis <> 'cash' or c.value_minor <> l.amount_minor
+          where c.basis <> 'cash' or c.value_minor <> erp.cash_purchase_net_minor(l.amount_minor, l.vat_included)
           union all
           select 'batch ' || k.decision_id || ' made ' || coalesce(i.made, 0) || ', not the ' || coalesce(o.used, 0) || ' it used'
           from erp.stock_costing_log k

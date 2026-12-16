@@ -39,14 +39,14 @@ function fake() {
 const api = (f: ReturnType<typeof fake>) => createApi({ base: 'https://edge.test/functions/v1', fetch: f.fetch, token: () => 'ab'.repeat(32) });
 const keys = (v: unknown): string[] => (Array.isArray(v) ? v.flatMap(keys)
   : typeof v === 'object' && v !== null ? Object.entries(v).flatMap(([k, x]) => [k, ...keys(x)]) : []);
-const line = (over: Partial<DraftCashLine> = {}): DraftCashLine => ({ itemUnitId: RICE_KG, quantity: '5', amount: '22.50', expiry: '', ...over });
+const line = (over: Partial<DraftCashLine> = {}): DraftCashLine => ({ itemUnitId: RICE_KG, quantity: '5', amount: '22.50', expiry: '', vat: false, ...over });
 
 // --- the client ----------------------------------------------------------------
 
 test('CONTROL: no cash purchase call names an actor, a kind, a total or a VAT rate; what is reversed is the path', async () => {
   const f = fake();
   const a = api(f);
-  const built = cashLines([line(), line({ itemUnitId: RICE_BAG, quantity: '2', amount: '40', expiry: '2027-03-01' })]);
+  const built = cashLines([line(), line({ itemUnitId: RICE_BAG, quantity: '2', amount: '40', expiry: '2027-03-01', vat: true })]);
   assert.ok(built.ok);
   await a.recordCashPurchase(recordCashBody({ decision_id: D }, {
     facilityId: WAREHOUSE, supplierId: SUPPLIER, boughtAt: '2026-12-16T08:00:00+03:00', lines: built.value, slip: '  SLIP-7 ',
@@ -64,11 +64,11 @@ test('CONTROL: no cash purchase call names an actor, a kind, a total or a VAT ra
   assert.deepEqual(record, {
     decision_id: D, facility_id: WAREHOUSE, supplier_id: SUPPLIER, bought_at: '2026-12-16T08:00:00+03:00',
     lines: [
-      { item_unit_id: RICE_KG, quantity: '5', amount_minor: 2250 },
-      { item_unit_id: RICE_BAG, quantity: '2', amount_minor: 4000, expiry_date: '2027-03-01' },
+      { item_unit_id: RICE_KG, quantity: '5', amount_minor: 2250, vat_included: false },
+      { item_unit_id: RICE_BAG, quantity: '2', amount_minor: 4000, vat_included: true, expiry_date: '2027-03-01' },
     ],
     slip_number: 'SLIP-7',
-  }, 'a purchase names its facility; an expiry only where typed; what was paid in whole halalas; the slip trimmed');
+  }, 'a purchase names its facility; an expiry only where typed; what was paid in whole halalas; whether each slip showed VAT, always; the slip trimmed');
   assert.deepEqual(reverse, { decision_id: D, facility_id: WAREHOUSE, reason: 'Wrong supplier.', override_reason: null },
     'the purchase is named only in the path; a blank override is null');
   assert.equal(recordCashBody({ decision_id: D }, { facilityId: FACTORY, supplierId: SUPPLIER, boughtAt: null, lines: built.value, slip: ' ' })
@@ -240,8 +240,10 @@ test('the screens read and write only at the facility worked at, and add nothing
   assert.doesNotMatch(day, /Number\(|parseFloat|BigInt\(/);
   // The override is offered only to one who holds it.
   assert.match(SCREEN, /overrideReason: ctx\.stockOverride \? override : ''/);
-  // No VAT rate is typed: what was paid is the slip's (ADR-0041 §3).
-  assert.doesNotMatch(SCREEN, /vat/i);
+  // No VAT rate or VAT amount is typed: what was paid is the slip's (ADR-0041 §3). Each line only
+  // ticks whether its slip showed VAT, which costing takes out (0039).
+  assert.doesNotMatch(SCREEN, /vat_?rate|vatRate|vat_minor|vatMinor/i);
+  assert.match(SCREEN, /type="checkbox"\s+checked=\{l\.vat\}/);
 });
 
 test('every constraint 0034 raises for a person to act on is worded in both languages, and its retry key is not', () => {
