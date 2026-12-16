@@ -214,3 +214,17 @@ The console's `#` route, where every signed-in person lands, is now the home
 Verified by `apps/console/test/home.test.ts` (8 cases), and by eye in both languages
 against a local stack: the seed's warehouse manager at WH-001 is shown the ten cards
 0037 answers there, with the amounts the lists hold.
+
+## Addendum, 2026-12-16 — step 5, the staff testing pack
+
+`docs/lab/uat/home.md`, and its Arabic copy under `ar/`, evidence RPT-P02 with the
+warehouse manager as participant and a branch worker, the factory manager and the
+accountant each reading their own home. It checks every card against the list it opens,
+the counts moving as branch orders are approved, sent and received, a card left out rather
+than shown as nought, and nothing changing while the page is left open. It asks the owner
+the three questions below, as A to C, and two of its own: whether a card counting nothing
+should be hidden (D), and whether the lot cards may open Current stock until module 14's
+lot pages exist (E).
+
+Writing it found that nothing led back to the home once another page was opened. Home is
+now the menu's first entry (step 3's addendum), held by `apps/console/test/home.test.ts`.

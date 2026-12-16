@@ -167,14 +167,14 @@ that PR.
   function (the sixteenth), a write-off line's `lot_id` and a receipt line's `expiry_date`.
   Steps 3 and 5 come next.
 - **Module 19, home dashboards, is under way (2026-12-16)**, in a thread of its own beside
-  modules 17 and 18. The owner was asked H1 that day: one home made of cards by permission
-  (recommended), or the warehouse's five role homes. Step 1, the database layer, is on
+  modules 17 and 18. The owner chose H1 that day: one home made of cards by permission, not
+  the warehouse's five role homes. Step 1, the database layer, is on
   `claude/module-19-home-dashboards`: migration `20261216001900_home_cards.sql`, pgTAP 270,
   [ADR-0040](docs/adr/ADR-0040-home-cards.md), RPT-P02. `erp.home_cards()` asks each card's
   list's own rights, so it adds no capability and switches nothing on. Step 2, the `home`
   edge function (the eighteenth), is on `claude/module-19-home-dashboards-edge`; step 3, the console's
-  home page, on `-screens`; each stacked on the one before. The staff testing pack, `-uat`,
-  comes next.
+  home page, on `-screens`; the staff testing pack (`docs/lab/uat/home.md` and its Arabic
+  copy), on `-uat`; each stacked on the one before. The owner answered all five of the pack's questions on 2026-12-16 (A to E), and asked for two more cards, which are built.
 - **Module 15, the daily factory sheet, is under way (2026-12-16).** The owner decided D1 to
   D3 that day ([ADR-0041](docs/adr/ADR-0041-cash-purchases-and-the-day.md)): the sheet is
   cash purchases and a day summary, not the warehouse's draft submitted once; a cash buy
