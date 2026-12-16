@@ -27,6 +27,7 @@ import type { ChangeLogDb } from '../change-log-db.ts';
 import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
+import { messagesNotUsed } from './messages-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', { branchClosings: true, setBranchClosing: true });
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
@@ -142,6 +143,7 @@ function fakeDb(person: string | null, override: Partial<HomeDb> = {}): Db & { c
     ...itemsNotUsed,
     ...changeLogNotUsed,
     ...branchStockNotUsed,
+    ...messagesNotUsed,
     ...supplierInvoicesNotUsed,
     ...paymentRequestsNotUsed,
     ...preferencesNotUsed,

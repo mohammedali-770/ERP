@@ -172,3 +172,11 @@ import_map = "./functions/deno.json"
 [functions.payment-requests]
 verify_jwt = false
 import_map = "./functions/deno.json"
+
+[functions.messages]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
+[functions.teams]
+verify_jwt = false
+import_map = "./functions/deno.json"

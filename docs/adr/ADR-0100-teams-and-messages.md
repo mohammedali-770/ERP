@@ -116,3 +116,20 @@ Both capabilities ship **hidden**.
 - **db:check** — `teams-match-their-decisions`, `conversations-hold-together`,
   `team-and-message-guard-triggers-exist`; `team_decision` found by name as an append-only log; a
   retry overlapping its original on every write route.
+
+## Addendum — 2026-12-16: the edge (step 1)
+
+Two edge functions serve 0090, every route signed in, the actor always the token's person:
+
+- **`teams`** — `GET /teams` (`erp.teams()`), `GET /teams/{team_id}` (`erp.get_team()`),
+  `POST /teams` (`erp.create_team()`: `decision_id`, `team_id`, `name_en`, `name_ar`), and
+  `POST /teams/{team_id}/rename | add | remove | retire`. The team is the path, and whether a member
+  is added or removed is the path too, so no body names a kind. Teams name no facility.
+- **`messages`** — `GET /messages` (`erp.my_conversations()`, paged `before` a `seq` sent as text),
+  `GET /messages/recipients`, `GET /messages/{conversation_id}`, `POST /messages` (start:
+  `conversation_id`, `message_id`, `kind`, and `team_id` for a team or 1 to 50 `person_ids` for
+  people, never both; `subject`, `body`), and `POST /messages/{conversation_id}/reply | read`.
+  A read is asked at the query's `facility_id`, absent for the organisation; a write **states**
+  `facility_id`, `null` for the organisation, so one that lost it is a 400.
+
+A retry is 409 `already_recorded` on `team_decision_pkey`, `conversation_pkey` or `message_pkey`.

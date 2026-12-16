@@ -1,0 +1,401 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Db, SessionAnswer } from '../db.ts';
+import type { Deps } from '../http.ts';
+import type { ItemsDb } from '../items-db.ts';
+import type { SuppliersDb } from '../suppliers-db.ts';
+import type { TransferPricesDb } from '../transfer-prices-db.ts';
+import type { FacilitiesDb } from '../facilities-db.ts';
+import type { StockDb } from '../stock-db.ts';
+import type { NotificationsDb } from '../notifications-db.ts';
+import type { StockAlertsDb } from '../stock-alerts-db.ts';
+import type { ChangeLogDb } from '../change-log-db.ts';
+import type { PurchaseOrdersDb } from '../purchase-orders-db.ts';
+import type { OrderingSetupDb } from '../ordering-setup-db.ts';
+import type { BranchOrdersDb } from '../branch-orders-db.ts';
+import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
+import type { ProductionDb } from '../production-db.ts';
+import type { LotsDb } from '../lots-db.ts';
+import type { CashPurchasesDb } from '../cash-purchases-db.ts';
+import { messages } from '../messages.ts';
+import { teams } from '../teams.ts';
+import { Refusal } from '../refusal.ts';
+import type { TillSalesDb } from '../till-sales-db.ts';
+import type { HomeDb } from '../home-db.ts';
+import type { CostingDb } from '../costing-db.ts';
+import type { PreferencesDb } from '../preferences-db.ts';
+import type { RolesDb } from '../roles-db.ts';
+import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
+import type { PaymentRequestsDb } from '../payment-requests-db.ts';
+import { notUsed } from './not-used.ts';
+import type { BranchStockDb } from '../branch-stock-db.ts';
+import type { MessagesDb } from '../messages-db.ts';
+const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
+const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
+  supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
+  recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
+const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
+  paymentRequests: true, getPaymentRequest: true, supplierInvoicesToPay: true, raisePaymentRequest: true,
+  decidePaymentRequest: true, markPaymentRequestPaid: true, paymentChanges: true, getPaymentChange: true,
+  requestPaymentChange: true, decidePaymentChange: true,
+});
+
+const TOKEN = 'ef'.repeat(32);
+const ADMIN = '01936f00-0000-7000-8000-000000000900';
+const MANAGER = '01936f00-0000-7000-8000-000000000904';
+const BRANCH = '01936f00-0000-7000-8000-000000000401';
+const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', { branchClosings: true, setBranchClosing: true });
+const WORKER = '01936f00-0000-7000-8000-000000000901';
+type Call = { method: string; actor: string; args: unknown[] };
+
+const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
+  importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
+  tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
+});
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true, managementFigures: true });
+const costingNotUsed = notUsed<CostingDb>('costing', {
+  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
+});
+const preferencesNotUsed = notUsed<PreferencesDb>('preferences', { myPreferences: true, saveMyPreference: true });
+const rolesNotUsed = notUsed<RolesDb>('roles', {
+  listRoles: true, roleHistory: true, createRole: true, renameRole: true, changeRolePermissions: true,
+  retireRole: true, listPeople: true, grantRole: true, revokeRole: true,
+});
+const itemsNotUsed = notUsed<ItemsDb>('items', {
+  listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,
+  changeItemStatus: true, addItemUnit: true, retireItemUnit: true, importItems: true,
+});
+const suppliersNotUsed = notUsed<SuppliersDb>('suppliers', {
+  listSuppliers: true, getSupplier: true, supplierHistory: true, itemSuppliers: true, createSupplier: true,
+  amendSupplier: true, changeSupplierStatus: true, setSupplierContact: true, addSupplierItem: true,
+  amendSupplierItem: true, retireSupplierItem: true, importSuppliers: true,
+});
+const transferPricesNotUsed = notUsed<TransferPricesDb>('transfer prices', {
+  listTransferPrices: true, itemTransferPrices: true, transferPriceHistory: true, setTransferPrice: true,
+  withdrawTransferPrice: true,
+});
+const facilitiesNotUsed = notUsed<FacilitiesDb>('facilities', {
+  listFacilities: true, getFacility: true, facilityHistory: true, createFacility: true, amendFacility: true,
+  setFacilityArea: true, changeFacilityStatus: true,
+});
+const stockNotUsed = notUsed<StockDb>('stock', {
+  stockOnHand: true, stockHistory: true, getStockDecision: true, recordStockAdjustment: true, recordStockCount: true,
+  reverseStockDecision: true, importOpeningStock: true, openingStockImports: true,
+});
+const notificationsNotUsed = notUsed<NotificationsDb>('notifications', {
+  listNotifications: true, countUnreadNotifications: true, markNotificationsRead: true,
+});
+const purchaseOrdersNotUsed = notUsed<PurchaseOrdersDb>('purchase orders', {
+  purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, purchaseSuggestions: true, raisePurchaseOrder: true,
+  decidePurchaseOrder: true, receivePurchaseOrder: true, reversePurchaseReceipt: true,
+  supplierReturnable: true, supplierReturns: true, returnToSupplier: true, setPurchaseLimit: true,
+  clearPurchaseLimit: true,
+});
+const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
+  replenishmentSources: true, replenishmentSourceHistory: true, orderCutoffs: true, orderCutoffHistory: true,
+  parLevels: true, parLevelHistory: true, setReplenishmentSource: true, clearReplenishmentSource: true,
+  setOrderCutoff: true, clearOrderCutoff: true, setParLevel: true, clearParLevel: true,
+});
+const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
+  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, branchOrderQuickFill: true, placeBranchOrder: true, changeBranchOrder: true,
+  approveBranchOrder: true, rejectBranchOrder: true, cancelBranchOrder: true, dispatchBranchOrder: true,
+  receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true, addDeliveryPhoto: true, deliveryPhotos: true, deliveryPhotoContent: true,
+});
+const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
+  branchOrderItemSummary: true, branchOrderBranchTotals: true,
+});
+const productionNotUsed = notUsed<ProductionDb>('production', {
+  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,
+  setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
+});
+const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
+  stockMinimums: true, stockMinimumHistory: true, setStockMinimum: true, clearStockMinimum: true,
+});
+const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
+  cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
+});
+const lotsNotUsed = notUsed<LotsDb>('lots', {
+  stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
+});
+
+
+const D1 = '01936f00-0000-7000-8000-0000000f9001';
+const TEAM = '01936f00-0000-7000-8000-0000000f9002';
+const CONV = '01936f00-0000-7000-8000-0000000f9003';
+const MSG = '01936f00-0000-7000-8000-0000000f9004';
+const OTHER = '01936f00-0000-7000-8000-000000000903';
+
+/** A database that records every 0090 call, signed in as `person`. */
+function fakeDb(person: string | null, fail: Error | null = null): Db & { calls: Call[] } {
+  const calls: Call[] = [];
+  const session: SessionAnswer = person === null
+    ? { status: 'invalid' }
+    : { status: 'ok', person_id: person, expires_at: '2026-12-16T20:00:00+00:00' };
+  const record = (method: string) => async (actor: string, ...args: unknown[]) => {
+    calls.push({ method, actor, args });
+    if (fail !== null) throw fail;
+    return {} as never;
+  };
+  const m: MessagesDb = {
+    teams: async (actor) => { calls.push({ method: 'teams', actor, args: [] }); return [{ team_id: TEAM }]; },
+    getTeam: async (actor, teamId) => { calls.push({ method: 'getTeam', actor, args: [teamId] }); return { team_id: teamId }; },
+    createTeam: record('createTeam'),
+    renameTeam: record('renameTeam'),
+    changeTeamMember: record('changeTeamMember'),
+    retireTeam: record('retireTeam'),
+    messageRecipients: async (actor, facilityId) => {
+      calls.push({ method: 'messageRecipients', actor, args: [facilityId] });
+      return { people: [], teams: [] };
+    },
+    myConversations: async (actor, q) => {
+      calls.push({ method: 'myConversations', actor, args: [q] });
+      return { unread: 2, conversations: [] };
+    },
+    getConversation: async (actor, q) => {
+      calls.push({ method: 'getConversation', actor, args: [q] });
+      return { conversation_id: q.conversationId, messages: [] };
+    },
+    startConversation: record('startConversation'),
+    sendMessage: record('sendMessage'),
+    markConversationRead: record('markConversationRead'),
+  };
+  return {
+    calls,
+    signIn: async () => { throw new Error('not used'); },
+    signOut: async () => { throw new Error('not used'); },
+    resolveSession: async () => session,
+    viewer: async () => { throw new Error('not used'); },
+    ...itemsNotUsed,
+    ...preferencesNotUsed,
+    ...rolesNotUsed,
+    ...supplierInvoicesNotUsed,
+    ...paymentRequestsNotUsed,
+    ...changeLogNotUsed,
+    ...costingNotUsed,
+    ...homeNotUsed,
+    ...tillSalesNotUsed,
+    ...suppliersNotUsed,
+    ...transferPricesNotUsed,
+    ...facilitiesNotUsed,
+    ...stockNotUsed,
+    ...notificationsNotUsed,
+    ...stockAlertsNotUsed,
+    ...purchaseOrdersNotUsed,
+    ...orderingSetupNotUsed,
+    ...branchOrdersNotUsed,
+    ...branchOrderReportsNotUsed,
+    ...productionNotUsed,
+    ...lotsNotUsed,
+    ...cashPurchasesNotUsed,
+    ...branchStockNotUsed,
+    ...m,
+  };
+}
+
+const deps = (db: Db): Deps => ({ db, allowedOrigins: new Set() });
+// deno-lint-ignore no-explicit-any
+const json = async (r: Response): Promise<Record<string, any>> => (await r.json()) as Record<string, any>;
+const auth = { authorization: `Bearer ${TOKEN}` };
+const url = (fn: string, path: string, query = '') =>
+  `https://edge.example.test/functions/v1/${fn}${path}${query === '' ? '' : `?${query}`}`;
+const get = (fn: string, path: string, query = '', headers: Record<string, string> = auth) =>
+  new Request(url(fn, path, query), { method: 'GET', headers });
+const post = (fn: string, path: string, body: unknown, headers: Record<string, string> = auth) =>
+  new Request(url(fn, path), {
+    method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+
+const TO_PEOPLE = {
+  facility_id: BRANCH, conversation_id: CONV, message_id: MSG, kind: 'people', person_ids: [OTHER],
+  subject: 'Delivery', body: 'It leaves at seven.',
+};
+const TO_TEAM = {
+  facility_id: null, conversation_id: CONV, message_id: MSG, kind: 'team', team_id: TEAM,
+  subject: 'Delivery', body: 'It leaves at seven.',
+};
+
+// --- the actor ---------------------------------------------------------------
+
+test('CONTROL: a message is sent as the signed-in person, whatever the request names', async () => {
+  const db = fakeDb(WORKER);
+  const response = await messages(post('messages', '', { ...TO_PEOPLE, actor_id: ADMIN, sender_id: ADMIN },
+    { ...auth, 'x-actor-id': ADMIN }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', conversation_id: CONV, message_id: MSG });
+  assert.equal(db.calls[0]!.actor, WORKER);
+  assert.doesNotMatch(JSON.stringify(db.calls[0]!.args), new RegExp(ADMIN));
+});
+
+test('CONTROL: a team is made as the signed-in person, whatever the request names', async () => {
+  const db = fakeDb(ADMIN);
+  await teams(post('teams', '', { decision_id: D1, team_id: TEAM, name_en: 'Kitchen', name_ar: 'المطبخ', actor_id: WORKER }), deps(db));
+  assert.equal(db.calls[0]!.actor, ADMIN);
+  assert.deepEqual(db.calls[0]!.args[0], { decisionId: D1, teamId: TEAM, nameEn: 'Kitchen', nameAr: 'المطبخ' });
+});
+
+test('without a session nothing reaches the database', async () => {
+  const db = fakeDb(null);
+  assert.equal((await messages(get('messages', '', '', {}), deps(db))).status, 401);
+  assert.equal((await messages(post('messages', '', TO_PEOPLE, {}), deps(db))).status, 401);
+  assert.equal((await teams(get('teams', '', '', {}), deps(db))).status, 401);
+  assert.deepEqual(db.calls, []);
+});
+
+// --- teams -----------------------------------------------------------------------
+
+test('the team changed is the path, and adding or removing is the path too', async () => {
+  const db = fakeDb(ADMIN);
+  for (const [route, body] of [
+    ['rename', { decision_id: D1, name_en: 'Stores', name_ar: 'المخازن' }],
+    ['add', { decision_id: D1, person_id: WORKER, kind: 'member_removed', team_id: CONV }],
+    ['remove', { decision_id: D1, person_id: WORKER, kind: 'member_added' }],
+    ['retire', { decision_id: D1, team_id: CONV }],
+  ] as const) {
+    assert.equal((await teams(post('teams', `/${TEAM}/${route}`, body), deps(db))).status, 200, route);
+  }
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]), [
+    ['renameTeam', { decisionId: D1, teamId: TEAM, nameEn: 'Stores', nameAr: 'المخازن' }],
+    ['changeTeamMember', { decisionId: D1, teamId: TEAM, personId: WORKER, kind: 'member_added' }],
+    ['changeTeamMember', { decisionId: D1, teamId: TEAM, personId: WORKER, kind: 'member_removed' }],
+    ['retireTeam', { decisionId: D1, teamId: TEAM }],
+  ]);
+});
+
+test('teams are read whole, and one by its id; an unknown path is 404 and asks nothing', async () => {
+  const db = fakeDb(ADMIN);
+  assert.deepEqual(await json(await teams(get('teams', ''), deps(db))), { status: 'ok', teams: [{ team_id: TEAM }] });
+  assert.deepEqual(await json(await teams(get('teams', `/${TEAM}`), deps(db))), { status: 'ok', team: { team_id: TEAM } });
+  const d = fakeDb(ADMIN);
+  assert.equal((await teams(get('teams', `/${TEAM}/members`), deps(d))).status, 404);
+  assert.equal((await teams(post('teams', `/${TEAM}/delete`, { decision_id: D1 }), deps(d))).status, 404);
+  assert.equal((await teams(get('teams', '/kitchen'), deps(d))).status, 400);
+  assert.deepEqual(d.calls, []);
+});
+
+test('a team decision is named by its id: absent is a 400 naming it', async () => {
+  const db = fakeDb(ADMIN);
+  const response = await teams(post('teams', `/${TEAM}/retire`, {}), deps(db));
+  assert.equal(response.status, 400);
+  assert.equal((await json(response))['field'], 'decision_id');
+  assert.deepEqual(db.calls, []);
+});
+
+// --- starting a conversation -----------------------------------------------------
+
+test('a conversation between people carries on only its people, never a team', async () => {
+  const db = fakeDb(WORKER);
+  await messages(post('messages', '', { ...TO_PEOPLE, team_id: null, extra: 'dropped' }), deps(db));
+  assert.deepEqual(db.calls[0]!.args[0], {
+    facilityId: BRANCH, conversationId: CONV, messageId: MSG, kind: 'people', teamId: null, personIds: [OTHER],
+    subject: 'Delivery', body: 'It leaves at seven.',
+  });
+  const d = fakeDb(WORKER);
+  const response = await messages(post('messages', '', { ...TO_PEOPLE, team_id: TEAM }), deps(d));
+  assert.equal(response.status, 400);
+  assert.equal((await json(response))['field'], 'team_id');
+  assert.deepEqual(d.calls, []);
+});
+
+test('a conversation to a team names the team and nobody else', async () => {
+  const db = fakeDb(ADMIN);
+  await messages(post('messages', '', TO_TEAM), deps(db));
+  assert.deepEqual(db.calls[0]!.args[0], {
+    facilityId: null, conversationId: CONV, messageId: MSG, kind: 'team', teamId: TEAM, personIds: null,
+    subject: 'Delivery', body: 'It leaves at seven.',
+  });
+  const d = fakeDb(ADMIN);
+  const response = await messages(post('messages', '', { ...TO_TEAM, person_ids: [OTHER] }), deps(d));
+  assert.equal(response.status, 400);
+  assert.equal((await json(response))['field'], 'person_ids');
+});
+
+test('a kind, the people and the facility are stated; a wrong shape is a 400 naming its field', async () => {
+  const cases: [Record<string, unknown>, string][] = [
+    [{ ...TO_PEOPLE, kind: 'group' }, 'kind'],
+    [{ ...TO_PEOPLE, kind: undefined }, 'kind'],
+    [{ ...TO_PEOPLE, person_ids: [] }, 'person_ids'],
+    [{ ...TO_PEOPLE, person_ids: OTHER }, 'person_ids'],
+    [{ ...TO_PEOPLE, person_ids: Array(51).fill(OTHER) }, 'person_ids'],
+    [{ ...TO_PEOPLE, person_ids: [OTHER, 'x'] }, 'person_ids[1]'],
+    [{ ...TO_PEOPLE, facility_id: undefined }, 'facility_id'],
+    [{ ...TO_PEOPLE, facility_id: '' }, 'facility_id'],
+    [{ ...TO_PEOPLE, body: 42 }, 'body'],
+    [{ ...TO_PEOPLE, subject: undefined }, 'subject'],
+    [{ ...TO_TEAM, team_id: undefined }, 'team_id'],
+    [{ ...TO_PEOPLE, message_id: undefined }, 'message_id'],
+  ];
+  for (const [body, field] of cases) {
+    const db = fakeDb(WORKER);
+    const response = await messages(post('messages', '', body), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, []);
+  }
+});
+
+// --- replies, reads ---------------------------------------------------------------
+
+test('the conversation replied in, or marked read, is the path', async () => {
+  const db = fakeDb(WORKER);
+  await messages(post('messages', `/${CONV}/reply`, { facility_id: BRANCH, message_id: MSG, body: 'Yes.', conversation_id: TEAM }), deps(db));
+  await messages(post('messages', `/${CONV}/read`, { facility_id: BRANCH, message_id: MSG, conversation_id: TEAM }), deps(db));
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]), [
+    ['sendMessage', { facilityId: BRANCH, conversationId: CONV, messageId: MSG, body: 'Yes.' }],
+    ['markConversationRead', { facilityId: BRANCH, conversationId: CONV, messageId: MSG }],
+  ]);
+});
+
+test('a reply states where it is written from: absent is a 400, null is the organisation', async () => {
+  const db = fakeDb(WORKER);
+  const response = await messages(post('messages', `/${CONV}/reply`, { message_id: MSG, body: 'Yes.' }), deps(db));
+  assert.equal(response.status, 400);
+  assert.equal((await json(response))['field'], 'facility_id');
+  await messages(post('messages', `/${CONV}/reply`, { facility_id: null, message_id: MSG, body: 'Yes.' }), deps(db));
+  assert.equal((db.calls[0]!.args[0] as { facilityId: unknown }).facilityId, null);
+});
+
+test('the list pages by a seq sent as text, never a moment, and is asked where the person works', async () => {
+  const db = fakeDb(WORKER);
+  const response = await messages(get('messages', '', `facility_id=${BRANCH}&before=42&limit=10`), deps(db));
+  assert.deepEqual(await json(response), { status: 'ok', unread: 2, conversations: [] });
+  await messages(get('messages', ''), deps(db));
+  assert.deepEqual(db.calls.map((c) => c.args[0]), [
+    { facilityId: BRANCH, before: '42', limit: 10 }, { facilityId: null, before: null, limit: 30 },
+  ]);
+  for (const query of ['before=2026-12-16T10:00:00Z', 'before=0', 'before=-1', 'limit=0', 'limit=101']) {
+    const d = fakeDb(WORKER);
+    assert.equal((await messages(get('messages', '', query), deps(d))).status, 400, query);
+    assert.deepEqual(d.calls, []);
+  }
+});
+
+test('a conversation and the recipients are read by their paths', async () => {
+  const db = fakeDb(WORKER);
+  const one = await json(await messages(get('messages', `/${CONV}`, `facility_id=${BRANCH}`), deps(db)));
+  assert.deepEqual(one, { status: 'ok', conversation: { conversation_id: CONV, messages: [] } });
+  const who = await json(await messages(get('messages', '/recipients', `facility_id=${BRANCH}`), deps(db)));
+  assert.deepEqual(who, { status: 'ok', people: [], teams: [] });
+  assert.deepEqual(db.calls.map((c) => c.method), ['getConversation', 'messageRecipients']);
+  const d = fakeDb(WORKER);
+  assert.equal((await messages(get('messages', '/not-an-id'), deps(d))).status, 400);
+  assert.equal((await messages(post('messages', `/${CONV}/delete`, {}), deps(d))).status, 404);
+  assert.deepEqual(d.calls, []);
+});
+
+// --- refusals ------------------------------------------------------------------------
+
+test('a retry is answered already_recorded on its own key; a refusal reaches the person in its route\'s words', async () => {
+  for (const constraint of ['conversation_pkey', 'message_pkey', 'team_decision_pkey']) {
+    const db = fakeDb(WORKER, new Refusal('23505', 'already sent', constraint, null, null, true));
+    const response = await messages(post('messages', '', TO_PEOPLE), deps(db));
+    assert.equal(response.status, 409);
+    assert.equal((await json(response))['status'], 'already_recorded');
+  }
+  const db = fakeDb(WORKER, new Refusal('23001', 'team Kitchen is retired', 'team_is_retired', null, null, true));
+  const response = await messages(post('messages', `/${CONV}/reply`, { facility_id: null, message_id: MSG, body: 'x' }), deps(db));
+  assert.equal(response.status, 422);
+  assert.deepEqual(await json(response), { status: 'refused', message: 'team Kitchen is retired', constraint: 'team_is_retired' });
+  const missing = fakeDb(WORKER, new Refusal('P0002', 'no conversation', 'conversation_exists', null, null, true));
+  assert.equal((await messages(post('messages', `/${CONV}/read`, { facility_id: null, message_id: MSG }), deps(missing))).status, 404);
+});
