@@ -621,6 +621,20 @@ try {
     ['record_stock_adjustment (branch)', (d) => `select erp.record_stock_adjustment(${d}, ${id('000000000401')},
        'adjustment', null, '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "2", "direction": "in"}]'::jsonb,
        'db-check retry probe', null, ${id('000000000901')}, now())`, 'stock_decision_pkey'],
+    // 0090's routes. A team made, renamed and given Cashier One; a conversation started to it and
+    // answered; then the team retired. A conversation and a message are keyed by their own ids,
+    // the console's, so each is answered on its own primary key.
+    ['create_team', (d) => `select erp.create_team(${d}, ${id('0000000d9001')}, 'Retry probe team (synthetic)',
+       'فريق فحص الإعادة (تجريبي)', ${admin}, now())`, 'team_decision_pkey'],
+    ['rename_team', (d) => `select erp.rename_team(${d}, ${id('0000000d9001')}, 'Retry probe team, renamed (synthetic)',
+       'فريق فحص الإعادة، معدل (تجريبي)', ${admin}, now())`, 'team_decision_pkey'],
+    ['change_team_member', (d) => `select erp.change_team_member(${d}, ${id('0000000d9001')}, ${id('000000000901')},
+       'member_added', ${admin}, now())`, 'team_decision_pkey'],
+    ['start_conversation', (d) => `select erp.start_conversation(${d}, ${id('0000000d9002')}, 'team',
+       ${id('0000000d9001')}, null, 'Retry probe', 'Synthetic: db-check retry probe.', ${admin}, null, now())`, 'conversation_pkey'],
+    ['send_message', (d) => `select erp.send_message(${d}, ${decisionOf('start_conversation')},
+       'Synthetic: db-check retry probe, answered.', ${id('000000000901')}, ${id('000000000401')}, now())`, 'message_pkey'],
+    ['retire_team', (d) => `select erp.retire_team(${d}, ${id('0000000d9001')}, ${admin}, now())`, 'team_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {
