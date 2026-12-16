@@ -102,7 +102,7 @@ also asks write on stock, read on suppliers and read on items at the facility.
 2. **Is recording what was paid outside the payment freeze?** Built as outside: it pays
    nothing. **Answered by the owner 2026-12-16: outside the freeze, as built.**
 3. **Should a cash purchase over an amount need approval,** as a purchase order over its
-   limit does?
+   limit does? **Answered by the owner 2026-12-16: no approval, any amount, as built.**
 4. **Who buys for cash in a real database?** Built for the test data as §6.
 
 ## Verification
@@ -188,3 +188,5 @@ Tests: `apps/console/test/cash-purchases.test.ts`, and the shared write-lifecycl
   slip shows it; no rate is typed. As built; nothing changes.
 - **Question 2, the payment freeze (pack question B):** recording what was paid stays outside
   the freeze; it pays, settles and reconciles nothing. As built; nothing changes.
+- **Question 3, approval (pack question C):** no approval; whoever may buy records any amount,
+  within 0034's caps, and it moves stock at once. As built; nothing changes.
