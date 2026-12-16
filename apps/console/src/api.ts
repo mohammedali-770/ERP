@@ -1448,6 +1448,38 @@ export interface BranchReceipt {
   readonly lines: readonly BranchReceiptLineRow[];
 }
 
+/** A delivery photo's type, as 0045 checks it by its bytes. */
+export type PhotoType = 'image/jpeg' | 'image/png' | 'image/webp';
+
+/** A photo as the edge lists it, without its bytes. */
+export interface DeliveryPhotoRow {
+  readonly photo_id: string;
+  readonly receipt_decision_id: string;
+  readonly seq: number;
+  readonly content_type: PhotoType;
+  readonly byte_size: number;
+  readonly sha256: string;
+  readonly added_by: string;
+  readonly added_at: string;
+  readonly receipt_reversed: boolean;
+}
+
+/** One photo whole, as the edge answers it. */
+export interface DeliveryPhoto {
+  readonly photo_id: string;
+  readonly content_type: PhotoType;
+  readonly sha256: string;
+  readonly content_base64: string;
+}
+
+export interface AddDeliveryPhotoInput {
+  readonly photo_id: string;
+  readonly facility_id: string | null;
+  readonly receipt_decision_id: string;
+  readonly content_type: PhotoType;
+  readonly content_base64: string;
+}
+
 /** One order whole, as erp.get_branch_order() reads it. */
 export interface BranchOrder {
   readonly branch_order_id: string;
@@ -2886,6 +2918,12 @@ export interface Api {
   receiveBranchOrder(branchOrderId: string, input: ReceiveBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
   reverseBranchOrderDispatch(branchOrderId: string, input: ReverseBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
   reverseBranchOrderReceipt(branchOrderId: string, input: ReverseBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0045: the photos of an order, without their bytes, read where the order is read. */
+  deliveryPhotos(facilityId: string | null, branchOrderId: string): Promise<Answer<readonly DeliveryPhotoRow[]>>;
+  /** One photo whole, asked for only when the person opens it. */
+  deliveryPhoto(facilityId: string | null, branchOrderId: string, photoId: string): Promise<Answer<DeliveryPhoto>>;
+  /** The order is the path; the photo names itself and the receipt it shows. */
+  addDeliveryPhoto(branchOrderId: string, input: AddDeliveryPhotoInput): Promise<Answer<{ photo_id: string }>>;
   branchOrderItemSummary(query: BranchOrderSummaryQuery): Promise<Answer<readonly BranchOrderSummaryRow[]>>;
   branchOrderBranchTotals(query: BranchOrderReportQuery): Promise<Answer<readonly BranchOrderTotalRow[]>>;
   homeCards(query: HomeQuery): Promise<Answer<readonly HomeCard[]>>;
@@ -3260,6 +3298,14 @@ export function createApi(config: ApiConfig): Api {
       call('POST', `/branch-orders/${encodeURIComponent(id)}/dispatch/reverse`, input, decision),
     reverseBranchOrderReceipt: (id, input) =>
       call('POST', `/branch-orders/${encodeURIComponent(id)}/receipt/reverse`, input, decision),
+    deliveryPhotos: (facilityId, id) =>
+      call('GET', `/branch-orders/${encodeURIComponent(id)}/photos${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['photos'] as DeliveryPhotoRow[]),
+    deliveryPhoto: (facilityId, id, photoId) =>
+      call('GET', `/branch-orders/${encodeURIComponent(id)}/photos/${encodeURIComponent(photoId)}${query({ facility_id: facilityId })}`,
+        undefined, (b) => b['photo'] as DeliveryPhoto),
+    addDeliveryPhoto: (id, input) =>
+      call('POST', `/branch-orders/${encodeURIComponent(id)}/photos`, input, (b) => ({ photo_id: b['photo_id'] as string })),
 
     branchOrderItemSummary: (q) =>
       call('GET', `/branch-order-reports/summary${query({ facility_id: q.facilityId, from: q.from, to: q.to, branch_id: q.branchId })}`,

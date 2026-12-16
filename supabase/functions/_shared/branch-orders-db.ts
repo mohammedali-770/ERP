@@ -23,6 +23,46 @@
  *   erp.get_branch_order()'s jsonb they are numbers already.
  */
 
+/** 0045's image types; the database checks the bytes match (ADR-0054 P3). */
+export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export type PhotoType = (typeof PHOTO_TYPES)[number];
+
+/** 0045's size cap: 1 MiB of image. */
+export const PHOTO_MAX_BYTES = 1048576;
+
+/** A photo the branch side adds to the standing receipt of an order (0045). */
+export interface AddDeliveryPhoto {
+  readonly photoId: string;
+  /** Where it is added from: the branch, or null for the organisation. */
+  readonly facilityId: string | null;
+  readonly branchOrderId: string;
+  readonly receiptDecisionId: string;
+  readonly contentType: PhotoType;
+  readonly content: Uint8Array;
+}
+
+/** A photo as erp.delivery_photos() lists it, without its bytes. */
+export interface DeliveryPhotoRow {
+  readonly photo_id: string;
+  readonly receipt_decision_id: string;
+  readonly seq: number;
+  readonly content_type: PhotoType;
+  readonly byte_size: number;
+  readonly sha256: string;
+  readonly added_by: string;
+  readonly added_at: string;
+  readonly receipt_reversed: boolean;
+}
+
+/** One photo's bytes, and the order it is of. */
+export interface DeliveryPhotoContent {
+  readonly photo_id: string;
+  readonly branch_order_id: string;
+  readonly content_type: PhotoType;
+  readonly content: Uint8Array;
+  readonly sha256: string;
+}
+
 /** Where the phone is, as the browser reads it: each a decimal text. */
 export interface Position {
   readonly latitude: string;
@@ -220,4 +260,8 @@ export interface BranchOrdersDb {
   receiveBranchOrder(actor: string, input: ReceiveBranchOrder): Promise<void>;
   reverseBranchOrderDispatch(actor: string, input: ReverseBranchOrder): Promise<void>;
   reverseBranchOrderReceipt(actor: string, input: ReverseBranchOrder): Promise<void>;
+  /** 0045 (ADR-0054): photos of a receipt that found something short or damaged. */
+  addDeliveryPhoto(actor: string, input: AddDeliveryPhoto): Promise<void>;
+  deliveryPhotos(actor: string, facilityId: string | null, branchOrderId: string): Promise<readonly DeliveryPhotoRow[]>;
+  deliveryPhotoContent(actor: string, facilityId: string | null, photoId: string): Promise<DeliveryPhotoContent>;
 }
