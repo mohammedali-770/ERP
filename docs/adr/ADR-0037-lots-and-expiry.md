@@ -144,7 +144,9 @@ proposed (question 4).
 3. **A supplier's own lot number.** Should a receipt line keep the supplier's batch number
    from the label, for a recall?
 4. **The bell's timing.** Is "told on the next click" enough, or must the factory be told
-   at a set hour even when no one is signed in?
+   at a set hour even when no one is signed in? **Decided by the owner on 2026-12-16: the
+   next click is enough.** The sweep when the bell is read (§7, step 1b addendum) is the
+   means; no scheduled job is needed.
 
 ## Verification
 
@@ -196,7 +198,7 @@ proposed (question 4).
     both the balance and the lot.
 
 **Not built yet:**
-- the bell (step 1b, §7);
+- the bell (step 1b, §7), built in the step 1b addendum below;
 - the edge routes: `lot_id` on the stock route's write-offs, `expiry_date` on a purchase
   receipt line, and the lot reads (step 2);
 - the screens (step 3);
@@ -207,3 +209,46 @@ is therefore refused by name (`lot_expiry_stated_iff_rule`). Rules are set only 
 whoever writes the item master, and the module is not switched on, so no such rule is set
 outside the seed's strips.
 
+## Step 1b addendum (2026-12-16): the bell's expiry alerts
+
+`supabase/migrations/20261216000200_lot_expiry_alerts.sql` (0030) builds §7 by its first
+means, the sweep when the bell is read. It changes no hosted configuration. The owner
+answered question 4 on 2026-12-16: being told on the next click is enough, so no scheduled
+job is built.
+
+- **The sweep.** `erp.sweep_lot_alerts()` looks at every lot that holds something and has an
+  expiry, at every facility, by that facility's own day. It reads a lot's stage as
+  `erp.stock_lots()` does: expired after its expiry day, and due when its expiry is no more
+  than the item's warning period away (0 for an item with no rule). A lot not yet recorded
+  at the stage it has reached is recorded, and whoever may read that facility's stock and
+  items is told. Nobody acted, so the reader is told too.
+  - A lot first found expired is told expired only, not warned behind it.
+  - A lot that holds nothing is not told.
+  - One read anywhere sweeps every facility. What each person is shown stays their own.
+- **Once per lot and stage.** `erp.lot_alert_log` is append-only. It records the lot, the
+  stage, the day it was found, the expiry and warning period it was judged by, and what the
+  lot held. "Once" is asked of the log, not of the notifications. So a lot found when nobody
+  could be told is still found once, and someone given access later is not told of the past.
+- **Never holding a bell.** The sweep takes its advisory lock with
+  `pg_try_advisory_xact_lock()`. A read during another's sweep skips its own sweep, and the
+  next read finds whatever is left. A blocking lock would queue every bell in the
+  organisation behind one.
+- **The bell.** `erp.notification` gains `lot_alert_id` and two kinds, `lot_due` and
+  `lot_expired`. Each names its alert, at the alert's facility and of its stage, once per
+  person. Its data holds the item, the lot, what it held and its expiry: ids, a quantity and
+  a day. `erp.notification_is_open_to()` asks read on stock and items there, as the lot list
+  does. `erp.count_unread_notifications()` and `erp.list_notifications()` sweep after their
+  gate and are no longer `STABLE`. The page names a lot notification's lot, with its code
+  read at that moment and its expiry. Marking read does not sweep.
+
+**Verification.**
+- pgTAP `240_lot_expiry_alerts_test.sql`: 23 cases.
+- `db:check`:
+  - `lot-alerts-match-their-lots`, run on the seed and again after the probes;
+  - the alert log under `every-decision-log-is-append-only` and its runtime probe;
+  - a two-session probe: a bell read during another's sweep finishes first, and the lot is
+    told once. With a blocking lock the probe fails.
+
+**Not built yet:** the console's words for the two kinds, and opening a lot from the bell
+(step 3). Until then the console shows the two kinds by their key and offers nothing to open,
+as it does for any kind it does not know.
