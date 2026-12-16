@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createApi, sessionEnded, type Api, type Failure, type SessionData } from './api.ts';
+import { createApi, sessionEnded, type Answer, type Api, type Failure, type SessionData } from './api.ts';
 import type { Ctx } from './context.ts';
 import { dir, label, localName, t, type Lang } from './i18n.ts';
 import { leaveGuard } from './leave.ts';
@@ -46,7 +46,7 @@ import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
 import { ScreenSearch } from './screens/ScreenSearch.tsx';
 import { entriesFor, opensScreenSearch, recentStore, screenEntries, visit } from './screen-search.ts';
-import { alreadySo, canStarMore, signedInLanguage, withStar } from './preferences.ts';
+import { alreadySo, canStarMore, preferenceWrites, signedInLanguage, withStar } from './preferences.ts';
 import { uuidv7 } from './ids.ts';
 import { FailureNotice, Loading, Notice } from './screens/ui.tsx';
 import mark from './assets/brand/mark.svg';
@@ -122,6 +122,9 @@ export function App() {
   const [favourites, setFavourites] = useState<readonly string[]>([]);
   const [prefsAsk, setPrefsAsk] = useState(0);
   const [starring, setStarring] = useState<string | null>(null);
+  /** Changes still out, so a slower read cannot undo them; and whether the last one failed. */
+  const prefWrites = useMemo(() => preferenceWrites(), []);
+  const [prefFailed, setPrefFailed] = useState(false);
   /** Whether the browser has a connection, for the notice every screen shows without one (offline.ts). */
   const link = useMemo(() => connectivity(window), []);
   const [online, setOnline] = useState(() => link.online());
@@ -281,8 +284,9 @@ export function App() {
       return;
     }
     let live = true;
+    const mark = prefWrites.mark();
     void api.myPreferences().then((answer) => {
-      if (!live) return;
+      if (!live || !prefWrites.applies(mark)) return;
       if (!answer.ok) {
         onFailure(answer);
         return;
@@ -293,16 +297,25 @@ export function App() {
     return () => {
       live = false;
     };
-  }, [api, token, prefsAsk, onFailure]);
+  }, [api, token, prefsAsk, onFailure, prefWrites]);
+
+  /**
+   * A preference change answered. A refusal saying it was already so is nothing wrong; any
+   * other failure is said, and the saved preferences are read again once nothing is out.
+   */
+  const preferenceAnswered = (answer: Answer<unknown>) => {
+    if (!answer.ok && !onFailure(answer) && !alreadySo(answer)) setPrefFailed(true);
+    if (prefWrites.end()) setPrefsAsk((n) => n + 1);
+  };
 
   /** Signed in, a change of language is saved on the person; on the sign-in page, in this browser only. */
   const toggleLang = () => {
     const next: Lang = langRef.current === 'ar' ? 'en' : 'ar';
     setLang(next);
     if (token === null) return;
-    void api.saveLanguage(uuidv7(), next).then((answer) => {
-      if (!answer.ok && !onFailure(answer) && alreadySo(answer)) setPrefsAsk((n) => n + 1);
-    });
+    setPrefFailed(false);
+    prefWrites.begin();
+    void api.saveLanguage(uuidv7(), next).then(preferenceAnswered);
   };
 
   /** A screen starred or unstarred on the person, shown at once and read again if it did not land. */
@@ -310,10 +323,12 @@ export function App() {
     const starred = !favourites.includes(id);
     if (starred && !canStarMore(favourites)) return;
     setStarring(id);
+    setPrefFailed(false);
     setFavourites((f) => withStar(f, id, starred));
+    prefWrites.begin();
     void api.starScreen(id, uuidv7(), starred).then((answer) => {
       setStarring(null);
-      if (!answer.ok && !onFailure(answer)) setPrefsAsk((n) => n + 1);
+      preferenceAnswered(answer);
     });
   };
   const offlineNotice = online ? null : <Notice tone="info" text={t(lang, 'offline_notice')} />;
@@ -524,6 +539,7 @@ export function App() {
               {t(lang, favourites.includes(currentScreen.id) ? 'favourite_remove' : 'favourite_add')}
             </button>
           ) : null}
+          {prefFailed ? <Notice tone="error" text={t(lang, 'preference_not_saved')} /> : null}
           {arrival !== null && arrival.hash === formatRoute(route) ? <Notice tone="info" text={arrival.text} /> : null}
           <Screen ctx={ctx} route={route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />
         </main>
