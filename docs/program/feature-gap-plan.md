@@ -109,7 +109,7 @@ In all, about 36 modules and 20 small steps. The modules built so far took one t
 ### Wave 5: payables
 
 1. The freeze pull request and one ADR for the whole of finance: money as whole halalas, every posting a recorded decision, nothing connected to a bank or provider.
-2. Supplier invoices on receipts: the delivery's price, a repeated invoice number stopped, and the order, delivery and invoice check with reasons for any difference (58, 67).
+2. Supplier invoices on receipts: the delivery's price, a repeated invoice number stopped, and the order, delivery and invoice check with reasons for any difference (58, 67). **Database layer built 2026-12-16** under [ADR-0060](../adr/ADR-0060-finance-foundation-and-supplier-invoices.md), the one finance ADR of step 1 (the freeze PR was #118).
 3. Payment requests with VAT, due date and signature print; CFO approval, optional second approval, marking as paid (68).
 4. Duplicate-payment warnings, adjustments and change requests that only the CFO approves (64); supplier statement check (59).
 5. Recurring and due payments, the payables calendar, documents, cost centers and expense categories (47, 73).

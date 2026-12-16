@@ -3,6 +3,7 @@
  *
  *   GET   /branch-orders                                       erp.branch_orders()
  *   GET   /branch-orders/catalogue                             erp.branch_order_catalogue()
+ *   GET   /branch-orders/quick-fill                            erp.branch_order_quick_fill() (0041)
  *   GET   /branch-orders/{branch_order_id}                     erp.get_branch_order()
  *   POST  /branch-orders                                       erp.place_branch_order()
  *   POST  /branch-orders/{branch_order_id}/change              erp.change_branch_order()
@@ -55,6 +56,7 @@
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
+import { day } from './branch-order-reports.ts';
 import {
   facilityOf, form, listLimit, Malformed, noSuchRoute, ok, optionalText, routeOf, shaped, text, uuid, UUID,
   type Source,
@@ -229,6 +231,18 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
         facilityId: facilityOf(request), branchId: uuid(q, 'branch_id'), supplierId: uuid(q, 'supplier_id'),
       });
       return ok({ catalogue });
+    }
+    if (path.length === 1 && path[0] === 'quick-fill') {
+      // Suggests lines; places nothing. The basis is 'last' or 'weekday', and the day an order
+      // is for is calendar text, stated for a weekday and never defaulted (ADR-0051 §1).
+      const q = Object.fromEntries(new URL(request.url).searchParams);
+      const basis = q['basis'];
+      if (basis !== 'last' && basis !== 'weekday') throw new Malformed('basis');
+      const lines = await deps.db.branchOrderQuickFill(actor, {
+        facilityId: facilityOf(request), supplierId: uuid(q, 'supplier_id'), basis,
+        forDate: basis === 'weekday' || q['for_date'] !== undefined ? day(q, 'for_date') : null,
+      });
+      return ok({ lines });
     }
     if (path.length === 1) {
       const branchOrderId = uuid({ branch_order_id: path[0] }, 'branch_order_id');

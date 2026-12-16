@@ -35,11 +35,11 @@ import type { Facility } from '../_shared/facilities-db.ts';
 import type { OpeningStockSummary, StockBalance } from '../_shared/stock-db.ts';
 import type { Notification } from '../_shared/notifications-db.ts';
 import type { StockMinimum } from '../_shared/stock-alerts-db.ts';
-import type { PurchaseOrderRow } from '../_shared/purchase-orders-db.ts';
+import type { PurchaseOrderRow, SuggestionRow } from '../_shared/purchase-orders-db.ts';
 import type { OrderCutoff, ParLevel, ReplenishmentSource } from '../_shared/ordering-setup-db.ts';
-import type { BranchOrderRow, CatalogueRow } from '../_shared/branch-orders-db.ts';
+import type { BranchOrderRow, CatalogueRow, QuickFillRow } from '../_shared/branch-orders-db.ts';
 import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-reports-db.ts';
-import type { BatchRow, RecipeRow, RecipeVersion, RequirementRow, YieldRow } from '../_shared/production-db.ts';
+import type { BatchRow, PlanIngredientRow, PlanRow, RecipeRow, RecipeVersion, RequirementRow, YieldRow } from '../_shared/production-db.ts';
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
 import type { ChangeLogRow } from '../_shared/change-log-db.ts';
@@ -49,7 +49,8 @@ import type {
   TillUsageRow,
 } from '../_shared/till-sales-db.ts';
 import { HOME_CARDS, type HomeCard } from '../_shared/home-db.ts';
-import type { CostEntryRow, ValuationRow } from '../_shared/costing-db.ts';
+import type { CostEntryRow, LossRow, ValuationRow, ValueOnRow } from '../_shared/costing-db.ts';
+import type { OrderToInvoiceRow, SupplierInvoiceRow } from '../_shared/supplier-invoices-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -575,6 +576,26 @@ export function makeDb(sql: Sql): Db {
              as_of_decision_id
         from erp.production_batches(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date)`
     ) as unknown as BatchRow[]),
+    // 0041. Days pass as calendar text; quantities leave as text.
+    productionPlan: (actor, facilityId, day) => run(async () => ({
+      products: (await sql`
+        select item_id, code, name_en, name_ar, item_kind, base_unit_key, ordered, orders, on_hand, to_make, recipe_id
+          from erp.production_plan(${actor}::uuid, ${facilityId}::uuid, ${day}::date)`) as unknown as PlanRow[],
+      ingredients: (await sql`
+        select item_id, code, name_en, name_ar, item_kind, base_unit_key, needed, on_hand, short
+          from erp.production_plan_ingredients(${actor}::uuid, ${facilityId}::uuid, ${day}::date)`) as unknown as PlanIngredientRow[],
+    })),
+    purchaseSuggestions: (actor, facilityId, days) => run(async () => (await sql`
+      select item_id, code, name_en, name_ar, base_unit_key, used, days, daily_use, on_hand, on_order, cover_days, suggested,
+             supplier_item_id, supplier_id, supplier_code, supplier_name_en, supplier_name_ar, item_unit_id, unit_key, factor,
+             suggested_packs
+        from erp.purchase_suggestions(${actor}::uuid, ${facilityId}::uuid, ${days}::integer)`
+    ) as unknown as SuggestionRow[]),
+    branchOrderQuickFill: (actor, q) => run(async () => (await sql`
+      select item_unit_id, item_id, code, name_en, name_ar, unit_key, factor, quantity, orders_read
+        from erp.branch_order_quick_fill(${actor}::uuid, ${q.facilityId}::uuid, ${q.supplierId}::uuid, ${q.basis}::text,
+                                         ${q.forDate}::date)`
+    ) as unknown as QuickFillRow[]),
     productionYield: (actor, q) => run(async () => (await sql`
       select batch_id, business_date::text as business_date, produced_at, state, item_id, code, name_en, name_ar,
              base_unit_key, base_quantity, line_count, lines_off, unplanned_lines, worst_line_no, worst_item_code,
@@ -783,6 +804,61 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.set_stock_cost(
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.itemUnitId}::uuid, ${i.priceMinor}::bigint,
         ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0040. Days pass as calendar text; quantities leave as text, halalas through withMinor.
+    stockLosses: (actor, q) => run(async () => (await sql`
+      select facility_id, facility_code, item_id, code, name_en, name_ar, base_unit_key, reason, entries,
+             base_quantity, value_minor, unpriced_base_quantity
+        from erp.stock_losses(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((r) => withMinor<LossRow>('erp.stock_losses', r, ['value_minor']))),
+    stockValueOn: (actor, facilityId, day) => run(async () => (await sql`
+      select facility_id, facility_code, item_id, code, item_kind, name_en, name_ar, base_unit_key, on_hand,
+             value_minor, has_cost
+        from erp.stock_value_on(${actor}::uuid, ${facilityId}::uuid, ${day}::date)`
+    ).map((r) => withMinor<ValueOnRow>('erp.stock_value_on', r, ['value_minor']))),
+    // 0050. Organisation-wide: no route takes a facility (ADR-0060 F4). Amounts are bigints,
+    // which postgres.js answers as text: each becomes a number through withMinor, and the seq
+    // goes out as text, the page cursor.
+    supplierInvoices: (actor, q) => run(async () => (await sql`
+      select supplier_invoice_id, seq::text as seq, number, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
+             purchase_order_id, purchase_order_number, facility_id, invoice_date::text as invoice_date,
+             due_date::text as due_date, currency, subtotal_minor, vat_minor, total_minor, differs, state, recorded_by,
+             recorded_at
+        from erp.supplier_invoices(${actor}::uuid, ${q.state}::text, ${q.supplierId}::uuid, ${q.beforeSeq}::bigint,
+                                   ${q.limit}::integer)`
+    ).map((r) => withMinor<SupplierInvoiceRow>('erp.supplier_invoices', r, ['subtotal_minor', 'vat_minor', 'total_minor']))),
+    getSupplierInvoice: (actor, supplierInvoiceId) => run(async () => {
+      const [row] = await sql`
+        select supplier_invoice_id, number, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
+               purchase_order_id, purchase_order_number, facility_id, invoice_date::text as invoice_date,
+               due_date::text as due_date, currency, vat_rate_bp, subtotal_minor, vat_minor, total_minor,
+               expected_vat_minor, vat_differs, total_differs, state, recorded_by, recorded_at, as_of_decision_id,
+               lines, history
+          from erp.get_supplier_invoice(${actor}::uuid, ${supplierInvoiceId}::uuid)`;
+      return withMinor<Record<string, unknown>>('erp.get_supplier_invoice', row ?? {},
+        ['subtotal_minor', 'vat_minor', 'total_minor', 'expected_vat_minor']);
+    }),
+    purchaseOrdersToInvoice: (actor, supplierId) => run(async () => (await sql`
+      select purchase_order_id, number, facility_id, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
+             state, business_date::text as business_date, vat_rate_bp, total_minor, lines_to_bill
+        from erp.purchase_orders_to_invoice(${actor}::uuid, ${supplierId}::uuid)`
+    ).map((r) => withMinor<OrderToInvoiceRow>('erp.purchase_orders_to_invoice', r, ['total_minor']))),
+    purchaseOrderForInvoice: (actor, purchaseOrderId) => run(async () => {
+      const [row] = await sql`
+        select purchase_order_id, number, facility_id, state, supplier_id, supplier_code, supplier_name_en,
+               supplier_name_ar, payment_terms_days, currency, vat_rate_bp, lines
+          from erp.purchase_order_for_invoice(${actor}::uuid, ${purchaseOrderId}::uuid)`;
+      return (row ?? {}) as Record<string, unknown>;
+    }),
+    recordSupplierInvoice: (actor, i) => run(async () => {
+      await sql`select erp.record_supplier_invoice(
+        ${i.decisionId}::uuid, ${i.supplierInvoiceId}::uuid, ${i.purchaseOrderId}::uuid, ${i.number}::text,
+        ${i.invoiceDate}::date, ${i.dueDate}::date, ${i.vatMinor}::bigint, ${i.totalMinor}::bigint,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    decideSupplierInvoice: (actor, i) => run(async () => {
+      await sql`select erp.decide_supplier_invoice(
+        ${i.decisionId}::uuid, ${i.supplierInvoiceId}::uuid, ${i.kind}::text, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
   };
 }

@@ -16,14 +16,19 @@ import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
-import type { CostingDb, ValuationRow } from '../costing-db.ts';
+import type { CostingDb, LossRow, ValuationRow, ValueOnRow } from '../costing-db.ts';
 import { costing } from '../costing.ts';
 import { Refusal } from '../refusal.ts';
 import type { TillSalesDb } from '../till-sales-db.ts';
 import type { HomeDb } from '../home-db.ts';
 import type { PreferencesDb } from '../preferences-db.ts';
 import type { ChangeLogDb } from '../change-log-db.ts';
+import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import { notUsed } from './not-used.ts';
+const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
+  supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
+  recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
 
 const TOKEN = 'ef'.repeat(32);
 const ACCOUNTANT = '01936f00-0000-7000-8000-000000000907';
@@ -39,6 +44,15 @@ const VALUE_ROW: ValuationRow = {
   base_unit_key: 'kg', name_en: 'Rice', name_ar: 'أرز', item_status: 'active', on_hand: '120', value_minor: 98000,
   unit_cost: '816.666667', has_cost: true, cost_decision_id: STAMP, as_of_cost_entry_id: '42',
   updated_at: '2026-12-16T08:00:00+00:00',
+};
+
+const LOSS_ROW: LossRow = {
+  facility_id: WAREHOUSE, facility_code: 'WH-001', item_id: ITEM, code: 'RM-RICE', name_en: 'Rice', name_ar: 'أرز',
+  base_unit_key: 'kg', reason: 'waste', entries: 2, base_quantity: '2.5', value_minor: 1250, unpriced_base_quantity: '0',
+};
+const VALUE_ON_ROW: ValueOnRow = {
+  facility_id: WAREHOUSE, facility_code: 'WH-001', item_id: ITEM, code: 'RM-RICE', item_kind: 'raw_ingredient',
+  name_en: 'Rice', name_ar: 'أرز', base_unit_key: 'kg', on_hand: '98', value_minor: 49000, has_cost: true,
 };
 
 type Call = { method: string; actor: string; args: unknown[] };
@@ -77,7 +91,7 @@ const notificationsNotUsed = notUsed<NotificationsDb>('notifications', {
   listNotifications: true, countUnreadNotifications: true, markNotificationsRead: true,
 });
 const purchaseOrdersNotUsed = notUsed<PurchaseOrdersDb>('purchase orders', {
-  purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, raisePurchaseOrder: true,
+  purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, purchaseSuggestions: true, raisePurchaseOrder: true,
   decidePurchaseOrder: true, receivePurchaseOrder: true, reversePurchaseReceipt: true, setPurchaseLimit: true,
   clearPurchaseLimit: true,
 });
@@ -87,7 +101,7 @@ const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
   setOrderCutoff: true, clearOrderCutoff: true, setParLevel: true, clearParLevel: true,
 });
 const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
-  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, placeBranchOrder: true, changeBranchOrder: true,
+  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, branchOrderQuickFill: true, placeBranchOrder: true, changeBranchOrder: true,
   approveBranchOrder: true, rejectBranchOrder: true, cancelBranchOrder: true, dispatchBranchOrder: true,
   receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true,
 });
@@ -95,7 +109,7 @@ const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order re
   branchOrderItemSummary: true, branchOrderBranchTotals: true,
 });
 const productionNotUsed = notUsed<ProductionDb>('production', {
-  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, getProductionBatch: true,
+  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
 });
 const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
@@ -115,6 +129,8 @@ function fakeDb(person: string | null, override: Partial<CostingDb> = {}): Db & 
     if (method in override) return (override as Record<string, (...a: unknown[]) => unknown>)[method]!(actor, ...args);
     if (method === 'stockValuation') return [VALUE_ROW];
     if (method === 'stockCostHistory') return [];
+    if (method === 'stockLosses') return [LOSS_ROW];
+    if (method === 'stockValueOn') return [VALUE_ON_ROW];
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -129,6 +145,7 @@ function fakeDb(person: string | null, override: Partial<CostingDb> = {}): Db & 
     ...cashPurchasesNotUsed,
     ...itemsNotUsed,
     ...changeLogNotUsed,
+    ...supplierInvoicesNotUsed,
     ...preferencesNotUsed,
     ...suppliersNotUsed,
     ...transferPricesNotUsed,
@@ -147,6 +164,8 @@ function fakeDb(person: string | null, override: Partial<CostingDb> = {}): Db & 
     stockValuation: record('stockValuation') as CostingDb['stockValuation'],
     stockCostHistory: record('stockCostHistory') as CostingDb['stockCostHistory'],
     setStockCost: record('setStockCost') as CostingDb['setStockCost'],
+    stockLosses: record('stockLosses') as CostingDb['stockLosses'],
+    stockValueOn: record('stockValueOn') as CostingDb['stockValueOn'],
   };
 }
 
@@ -186,9 +205,10 @@ test('CONTROL: a cost is set as the signed-in person, whatever the request names
 });
 
 test('every costing read asks as the signed-in person, at the facility asked', async () => {
-  for (const [method, path] of [['stockValuation', ''], ['stockCostHistory', `/items/${ITEM}`]] as const) {
+  for (const [method, path] of [['stockValuation', ''], ['stockCostHistory', `/items/${ITEM}`],
+    ['stockLosses', '/losses?from=2026-12-01&to=2027-01-01&'], ['stockValueOn', '/on?day=2026-12-15&']] as const) {
     const db = fakeDb(ACCOUNTANT);
-    const response = await costing(get(`${path}?facility_id=${WAREHOUSE}&actor_id=${MANAGER}`), deps(db));
+    const response = await costing(get(`${path}${path.endsWith('&') ? '' : '?'}facility_id=${WAREHOUSE}&actor_id=${MANAGER}`), deps(db));
     assert.equal(response.status, 200, path);
     assert.equal(db.calls[0]!.method, method);
     assert.equal(db.calls[0]!.actor, ACCOUNTANT, path);
@@ -359,4 +379,38 @@ test('a cost card without a facility says so; an error says nothing', async () =
   } finally {
     console.error = original;
   }
+});
+
+// --- losses and the value on a day (0040, ADR-0050) ----------------------------
+
+test('losses pass their period and facility, organisation-wide with none, and answer halalas as numbers', async () => {
+  const here = fakeDb(ACCOUNTANT);
+  const answer = await json(await costing(get(`/losses?from=2026-12-01&to=2027-01-01&facility_id=${WAREHOUSE}`), deps(here)));
+  assert.deepEqual(here.calls.map((c) => [c.method, c.args]),
+    [['stockLosses', [{ facilityId: WAREHOUSE, from: '2026-12-01', to: '2027-01-01' }]]]);
+  assert.deepEqual(answer, { status: 'ok', losses: [LOSS_ROW] });
+  assert.equal(typeof answer['losses'][0]!['value_minor'], 'number');
+  assert.equal(answer['losses'][0]!['base_quantity'], '2.5', 'a quantity is decimal text');
+  const everywhere = fakeDb(ACCOUNTANT);
+  await costing(get('/losses?from=2026-12-01&to=2027-01-01'), deps(everywhere));
+  assert.deepEqual(everywhere.calls[0]!.args, [{ facilityId: null, from: '2026-12-01', to: '2027-01-01' }]);
+});
+
+test('the value on a day passes its day as calendar text and its facility, and never defaults the day', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const answer = await json(await costing(get(`/on?day=2026-12-15&facility_id=${WAREHOUSE}`), deps(db)));
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [['stockValueOn', [WAREHOUSE, '2026-12-15']]]);
+  assert.deepEqual(answer, { status: 'ok', values: [VALUE_ON_ROW] });
+  for (const [path, field] of [
+    ['/on', 'day'], ['/on?day=', 'day'], ['/on?day=2026-02-30', 'day'], ['/on?day=2026-12-15T00:00:00Z', 'day'],
+    ['/losses?to=2027-01-01', 'from'], ['/losses?from=2026-12-01', 'to'], ['/losses?from=2026-12-01&to=2026-13-01', 'to'],
+  ] as const) {
+    const none = fakeDb(ACCOUNTANT);
+    const r = await costing(get(path), deps(none));
+    assert.equal(r.status, 400, path);
+    assert.equal((await json(r))['field'], field, path);
+    assert.equal(none.calls.length, 0, `${path}: nothing reached the database`);
+  }
+  const extra = await costing(get('/losses/x?from=2026-12-01&to=2027-01-01'), deps(fakeDb(ACCOUNTANT)));
+  assert.equal(extra.status, 404);
 });

@@ -136,6 +136,13 @@ export function Notifications({ ctx }: { ctx: Ctx }) {
                             {unitName(lang, data.units, i.base_unit_key)}
                           </span>
                         ) : null}
+                        {/* A lot notification names its lot and expiry (0030); no other kind has one. */}
+                        {i.lot_code !== undefined ? (
+                          <span className="muted">
+                            {' '}· {t(lang, 'notif_lot')} <bdi dir="ltr">{i.lot_code}</bdi>
+                            {i.expires_on !== undefined ? <>{' '}· {t(lang, 'notif_expires')} <bdi dir="ltr">{i.expires_on}</bdi></> : null}
+                          </span>
+                        ) : null}
                       </li>
                     ))}
                   </ul>

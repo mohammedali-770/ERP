@@ -32,6 +32,11 @@
  * anywhere else, after switching to its side, as a stock one does. Its words name the order
  * by number and its two sides by code, read when the bell is read.
  *
+ * A LOT NOTIFICATION (0030, module 14) tells of a lot within its warning period, or expired,
+ * once per lot and stage (ADR-0037 §7). It opens the item's stock card at the facility the lot
+ * is at, where its lots are listed, after switching there as a stock one does. Its item carries
+ * the lot's code, read when the bell is read, and its expiry.
+ *
  * Requirements: SUP-006 · SUP-007 · SUP-P01 · SUP-P02 · SUP-P03 · SUP-P04 · PRG-014
  */
 import type { MarkRead, Notification, ViewerFacility } from './api.ts';
@@ -97,6 +102,8 @@ export function openTarget(n: Notification, workingAt: string | null, facilities
   let route: Route;
   if (STOCK_DECISION_KINDS.has(n.kind) && n.stock_decision_id !== null) {
     route = { screen: 'stock_decision', decisionId: n.stock_decision_id };
+  } else if (LOT_KINDS.has(n.kind) && n.items.length > 0) {
+    route = { screen: 'stock_item', itemId: n.items[0]!.item_id };
   } else if (BRANCH_ORDER_KINDS.has(n.kind) && n.branch_order !== null) {
     route = { screen: 'branch_order', branchOrderId: n.branch_order.branch_order_id };
     // 0026 reads every order organisation-wide: nothing to switch to.
@@ -117,7 +124,10 @@ export const BRANCH_ORDER_NOTIFICATION_KINDS = [
 ] as const;
 
 /** The kinds the console has words for; another kind is shown by its key, not hidden. */
-export const NOTIFICATION_KINDS = ['stock_below_zero', 'stock_low', ...BRANCH_ORDER_NOTIFICATION_KINDS] as const;
+export const NOTIFICATION_KINDS = ['stock_below_zero', 'stock_low', 'lot_due', 'lot_expired', ...BRANCH_ORDER_NOTIFICATION_KINDS] as const;
+
+/** The kinds about a lot's expiry (0030): each names one lot of one item, and opens that item's stock card. */
+const LOT_KINDS: ReadonlySet<string> = new Set(['lot_due', 'lot_expired']);
 
 /** The kinds about a stock decision, which open it (0021, 0022): both name one, by notification_names_its_source. */
 const STOCK_DECISION_KINDS: ReadonlySet<string> = new Set(['stock_below_zero', 'stock_low']);

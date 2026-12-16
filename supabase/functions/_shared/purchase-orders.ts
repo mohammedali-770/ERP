@@ -4,6 +4,7 @@
  *   GET   /purchase-orders                                   erp.purchase_orders()
  *   GET   /purchase-orders/{purchase_order_id}               erp.get_purchase_order()
  *   GET   /purchase-orders/limits                            erp.purchase_limit_history()
+ *   GET   /purchase-orders/suggestions                       erp.purchase_suggestions() (0041)
  *   POST  /purchase-orders                                   erp.raise_purchase_order()
  *   POST  /purchase-orders/{purchase_order_id}/approve       erp.decide_purchase_order(order_approved)
  *   POST  /purchase-orders/{purchase_order_id}/reject        erp.decide_purchase_order(order_rejected)
@@ -181,6 +182,14 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   if (request.method === 'GET') {
     if (path.length === 0) return list(request, s, deps);
     if (path.length === 1 && path[0] === 'limits') return limits(request, s, deps);
+    if (path.length === 1 && path[0] === 'suggestions') {
+      // Suggests; raises nothing. `days` is a JSON-free whole number of 7 to 91 in the query,
+      // 28 when absent; 0041 decides its range again (ADR-0051 §2).
+      const q = Object.fromEntries(new URL(request.url).searchParams);
+      const raw = q['days'];
+      if (raw !== undefined && !/^[1-9]\d{0,2}$/.test(raw)) throw new Malformed('days');
+      return ok({ suggestions: await deps.db.purchaseSuggestions(actor, facilityOf(request), raw === undefined ? 28 : Number(raw)) });
+    }
     if (path.length === 1 && path[0] !== 'receipts') {
       const purchaseOrderId = uuid({ purchase_order_id: path[0] }, 'purchase_order_id');
       return ok({ order: await deps.db.getPurchaseOrder(actor, facilityOf(request), purchaseOrderId) });

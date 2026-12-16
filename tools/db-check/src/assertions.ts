@@ -663,6 +663,31 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'supplier-invoice-guard-triggers-exist',
+    title: 'erp.supplier_invoice and erp.supplier_invoice_line refuse every change but a state moving forward, TRUNCATE included',
+    because:
+      'ADR-0060 F2: an invoice is fixed as recorded and voided, never deleted, and its lines are written ' +
+      'once — only because 0050\'s triggers say so, binding the owner too. The log is covered by ' +
+      'every-decision-log-is-append-only; these two are not logs by name, so they are named here. A ' +
+      'consistent seed passes with any of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.supplier_invoice'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.supplier_invoice_is_fixed()'::regprocedure),
+                  ('erp.supplier_invoice'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.supplier_invoice_is_fixed()'::regprocedure),
+                  ('erp.supplier_invoice_line'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.supplier_invoice_line_is_fixed()'::regprocedure),
+                  ('erp.supplier_invoice_line'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.supplier_invoice_line_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'ordering-setup-guard-triggers-exist',
     title: 'erp.replenishment_source, erp.order_cutoff and erp.par_level carry their enabled guard triggers, TRUNCATE included',
     because:
@@ -2056,6 +2081,66 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
                                                         where p.branch_order_id = d.branch_order_id and p.seq < d.seq
                                                         order by p.seq desc limit 1) = 'pending' then d.supplier_id
                   else d.branch_id end`,
+  },
+  {
+    id: 'supplier-invoices-match-their-decisions',
+    title: 'every supplier invoice equals its record and its latest decision, totals its lines, and kept its check',
+    because:
+      'I-8 and ADR-0060: a payment will be requested against the projection, not the log, so an invoice ' +
+      'that drifted from its decisions would be paid at a figure, or in a state, nobody recorded. Keys bind ' +
+      'the stamps; these are the rules no key states: the header is its record\'s, the state its latest ' +
+      'decision\'s, the subtotal the sum of its lines, a matched invoice differs nowhere and a pending one ' +
+      'somewhere, its order was approved or closed, and no supplier has two standing invoices of one number. ' +
+      'Asked of the seed and again after the probes, which record invoices through the route.',
+    sql: `select 'invoice ' || i.number || ' is not its record' as violation
+          from erp.supplier_invoice i
+          join erp.supplier_invoice_decision r on r.decision_id = i.recorded_decision_id
+          where (r.supplier_id, r.purchase_order_id, r.number, r.number_key, r.invoice_date, r.due_date, r.currency,
+                 r.vat_rate_bp, r.subtotal_minor, r.vat_minor, r.total_minor, r.expected_vat_minor, r.vat_differs,
+                 r.total_differs, r.actor_id, r.decided_at)
+                is distinct from
+                (i.supplier_id, i.purchase_order_id, i.number, i.number_key, i.invoice_date, i.due_date, i.currency,
+                 i.vat_rate_bp, i.subtotal_minor, i.vat_minor, i.total_minor, i.expected_vat_minor, i.vat_differs,
+                 i.total_differs, i.recorded_by, i.recorded_at)
+          union all
+          select 'invoice ' || i.number || ' is not in the state of its latest decision'
+          from erp.supplier_invoice i
+          join erp.supplier_invoice_decision d on d.decision_id = i.as_of_decision_id
+          where d.state <> i.state
+             or exists (select 1 from erp.supplier_invoice_decision l
+                         where l.supplier_invoice_id = i.supplier_invoice_id and l.seq > d.seq)
+          union all
+          select 'invoice ' || i.number || ' is ' || i.subtotal_minor || ' before VAT, not the sum of its lines'
+          from erp.supplier_invoice i
+          where i.subtotal_minor <> (select coalesce(sum(l.amount_minor), 0) from erp.supplier_invoice_line l
+                                      where l.supplier_invoice_id = i.supplier_invoice_id)
+             or not exists (select 1 from erp.supplier_invoice_line l where l.supplier_invoice_id = i.supplier_invoice_id)
+          union all
+          select 'invoice ' || i.number || ' is ' || r.state || ' as recorded, against its own check'
+          from erp.supplier_invoice i
+          join erp.supplier_invoice_decision r on r.decision_id = i.recorded_decision_id
+          where (r.state = 'pending') <> (i.vat_differs or i.total_differs or exists (
+                  select 1 from erp.supplier_invoice_line l
+                   where l.supplier_invoice_id = i.supplier_invoice_id and (l.price_differs or l.quantity_differs)))
+             or i.expected_vat_minor <> round(i.subtotal_minor * i.vat_rate_bp / 10000.0)
+          union all
+          select 'invoice ' || i.number || ' bills ' || o.number || ', which is ' || o.state
+          from erp.supplier_invoice i
+          join erp.purchase_order o on o.purchase_order_id = i.purchase_order_id
+          where o.state not in ('approved', 'closed') or i.vat_rate_bp <> o.vat_rate_bp or i.supplier_id <> o.supplier_id
+             or i.facility_id <> o.facility_id
+          union all
+          select 'invoice line ' || i.number || '/' || l.line_no || ' bills another order''s line, or not at its price'
+          from erp.supplier_invoice i
+          join erp.supplier_invoice_line l on l.supplier_invoice_id = i.supplier_invoice_id
+          join erp.purchase_order_line ol on ol.purchase_order_id = l.purchase_order_id and ol.line_no = l.order_line_no
+          where l.purchase_order_id <> i.purchase_order_id or l.order_price_minor <> ol.price_minor
+          union all
+          select 'supplier ' || i.supplier_id || ' has two standing invoices numbered ' || i.number_key
+          from erp.supplier_invoice i
+          where i.state not in ('rejected', 'voided')
+          group by i.supplier_id, i.number_key
+          having count(*) > 1`,
   },
 ];
 

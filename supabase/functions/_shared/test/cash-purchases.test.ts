@@ -23,7 +23,12 @@ import type { ChangeLogDb } from '../change-log-db.ts';
 import type { CashPurchaseRow, CashPurchasesDb } from '../cash-purchases-db.ts';
 import { cashPurchases } from '../cash-purchases.ts';
 import { Refusal } from '../refusal.ts';
+import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import { notUsed } from './not-used.ts';
+const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
+  supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
+  recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
 
 const TOKEN = 'ef'.repeat(32);
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
@@ -45,7 +50,7 @@ const ROW: CashPurchaseRow = {
 type Call = { method: string; actor: string; args: unknown[] };
 
 const costingNotUsed = notUsed<CostingDb>('costing', {
-  stockValuation: true, stockCostHistory: true, setStockCost: true,
+  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
 });
 const itemsNotUsed = notUsed<ItemsDb>('items', {
   listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,
@@ -72,7 +77,7 @@ const notificationsNotUsed = notUsed<NotificationsDb>('notifications', {
   listNotifications: true, countUnreadNotifications: true, markNotificationsRead: true,
 });
 const purchaseOrdersNotUsed = notUsed<PurchaseOrdersDb>('purchase orders', {
-  purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, raisePurchaseOrder: true,
+  purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, purchaseSuggestions: true, raisePurchaseOrder: true,
   decidePurchaseOrder: true, receivePurchaseOrder: true, reversePurchaseReceipt: true, setPurchaseLimit: true,
   clearPurchaseLimit: true,
 });
@@ -82,7 +87,7 @@ const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
   setOrderCutoff: true, clearOrderCutoff: true, setParLevel: true, clearParLevel: true,
 });
 const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
-  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, placeBranchOrder: true, changeBranchOrder: true,
+  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, branchOrderQuickFill: true, placeBranchOrder: true, changeBranchOrder: true,
   approveBranchOrder: true, rejectBranchOrder: true, cancelBranchOrder: true, dispatchBranchOrder: true,
   receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true,
 });
@@ -95,7 +100,7 @@ const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
 });
 const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, getProductionBatch: true,
-  setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true, productionYield: true,
+  setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true, productionYield: true, productionPlan: true,
 });
 const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
   stockMinimums: true, stockMinimumHistory: true, setStockMinimum: true, clearStockMinimum: true,
@@ -152,6 +157,7 @@ function fakeDb(person: string | null, override: Partial<CashPurchasesDb> = {}):
     ...homeNotUsed,
     ...preferencesNotUsed,
     ...changeLogNotUsed,
+    ...supplierInvoicesNotUsed,
     cashPurchases: record('cashPurchases') as CashPurchasesDb['cashPurchases'],
     getCashPurchase: record('getCashPurchase') as CashPurchasesDb['getCashPurchase'],
     stockDay: record('stockDay') as CashPurchasesDb['stockDay'],

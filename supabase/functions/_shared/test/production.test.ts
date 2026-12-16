@@ -22,7 +22,12 @@ import type { HomeDb } from '../home-db.ts';
 import type { CostingDb } from '../costing-db.ts';
 import { production } from '../production.ts';
 import { Refusal } from '../refusal.ts';
+import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import { notUsed } from './not-used.ts';
+const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
+  supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
+  recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
 import type { TillSalesDb } from '../till-sales-db.ts';
 
 const TOKEN = 'ab'.repeat(32);
@@ -92,7 +97,7 @@ const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
   stockMinimums: true, stockMinimumHistory: true, setStockMinimum: true, clearStockMinimum: true,
 });
 const purchaseOrdersNotUsed = notUsed<PurchaseOrdersDb>('purchase orders', {
-  purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, raisePurchaseOrder: true,
+  purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, purchaseSuggestions: true, raisePurchaseOrder: true,
   decidePurchaseOrder: true, receivePurchaseOrder: true, reversePurchaseReceipt: true, setPurchaseLimit: true,
   clearPurchaseLimit: true,
 });
@@ -102,7 +107,7 @@ const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
   setOrderCutoff: true, clearOrderCutoff: true, setParLevel: true, clearParLevel: true,
 });
 const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
-  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, placeBranchOrder: true, changeBranchOrder: true,
+  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, branchOrderQuickFill: true, placeBranchOrder: true, changeBranchOrder: true,
   approveBranchOrder: true, rejectBranchOrder: true, cancelBranchOrder: true, dispatchBranchOrder: true,
   receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true,
 });
@@ -125,11 +130,11 @@ const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
 });
 const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
 const costingNotUsed = notUsed<CostingDb>('costing', {
-  stockValuation: true, stockCostHistory: true, setStockCost: true,
+  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
 });
 
 const METHODS: readonly (keyof ProductionDb)[] = [
-  'recipes', 'itemRecipes', 'productionRequirements', 'productionBatches', 'productionYield', 'getProductionBatch', 'setRecipe',
+  'recipes', 'itemRecipes', 'productionRequirements', 'productionBatches', 'productionYield', 'productionPlan', 'getProductionBatch', 'setRecipe',
   'withdrawRecipe', 'recordProductionBatch', 'reverseProductionBatch',
 ];
 
@@ -144,6 +149,7 @@ function fakeDb(person: string | null, override: Partial<ProductionDb> = {}): Db
     if (method === 'productionRequirements') return [REQUIREMENT];
     if (method === 'productionBatches') return [BATCH_ROW];
     if (method === 'productionYield') return [YIELD_ROW];
+    if (method === 'productionPlan') return { products: [], ingredients: [] };
     if (method === 'getProductionBatch') return { ...BATCH_ROW, lines: [], decisions: [] };
     return undefined;
   };
@@ -170,6 +176,7 @@ function fakeDb(person: string | null, override: Partial<ProductionDb> = {}): Db
     ...lotsNotUsed,
     ...preferencesNotUsed,
     ...changeLogNotUsed,
+    ...supplierInvoicesNotUsed,
     ...cashPurchasesNotUsed,
     ...tillSalesNotUsed,
     ...homeNotUsed,
@@ -383,7 +390,7 @@ test('the yield check passes its period and facility, and answers its percentage
 });
 
 test('a path that is no route is 404 before any field is read, and nothing is deleted', async () => {
-  const gets = ['', '/', '/recipe', '/recipes/x/y', `/batches/${BATCH}/lines`, '/requirement', '/plan'];
+  const gets = ['', '/', '/recipe', '/recipes/x/y', `/batches/${BATCH}/lines`, '/requirement', '/plans'];
   for (const path of gets) {
     const db = fakeDb(ADMIN);
     const response = await production(get(path), deps(db));
@@ -572,5 +579,21 @@ test('a read refused for want of permission says so; an error says nothing', asy
     assert.doesNotMatch(await response.text(), /relation|erp\./, 'PostgreSQL\'s words never reach the person');
   } finally {
     console.error = original;
+  }
+});
+
+// --- the production plan (0041, ADR-0051 §4) ------------------------------------------
+
+test('a plan passes its factory and its day as calendar text, and answers products and ingredients', async () => {
+  const db = fakeDb(MANAGER);
+  const answer = await json(await production(get(`/plan?facility_id=${FACTORY}&day=2026-12-17`), deps(db)));
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [['productionPlan', [FACTORY, '2026-12-17']]]);
+  assert.deepEqual(answer, { status: 'ok', products: [], ingredients: [] });
+  for (const path of ['/plan', '/plan?day=tomorrow', '/plan?day=2026-12-17T00:00:00Z']) {
+    const none = fakeDb(MANAGER);
+    const r = await production(get(path), deps(none));
+    assert.equal(r.status, 400, path);
+    assert.equal((await json(r))['field'], 'day');
+    assert.equal(none.calls.length, 0);
   }
 });

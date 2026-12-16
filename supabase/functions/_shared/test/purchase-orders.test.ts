@@ -22,7 +22,12 @@ import type { HomeDb } from '../home-db.ts';
 import type { CostingDb } from '../costing-db.ts';
 import { purchaseOrders } from '../purchase-orders.ts';
 import { Refusal } from '../refusal.ts';
+import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import { notUsed } from './not-used.ts';
+const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
+  supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
+  recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
 import type { TillSalesDb } from '../till-sales-db.ts';
 
 const TOKEN = 'ab'.repeat(32);
@@ -78,7 +83,7 @@ const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
   setOrderCutoff: true, clearOrderCutoff: true, setParLevel: true, clearParLevel: true,
 });
 const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
-  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, placeBranchOrder: true, changeBranchOrder: true,
+  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, branchOrderQuickFill: true, placeBranchOrder: true, changeBranchOrder: true,
   approveBranchOrder: true, rejectBranchOrder: true, cancelBranchOrder: true, dispatchBranchOrder: true,
   receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true,
 });
@@ -86,7 +91,7 @@ const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order re
   branchOrderItemSummary: true, branchOrderBranchTotals: true,
 });
 const productionNotUsed = notUsed<ProductionDb>('production', {
-  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, getProductionBatch: true,
+  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
 });
 const lotsNotUsed = notUsed<LotsDb>('lots', {
@@ -98,7 +103,7 @@ const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
 });
 const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
 const costingNotUsed = notUsed<CostingDb>('costing', {
-  stockValuation: true, stockCostHistory: true, setStockCost: true,
+  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
 });
 const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
   myPreferences: true, saveMyPreference: true,
@@ -106,7 +111,7 @@ const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 
 const METHODS: readonly (keyof PurchaseOrdersDb)[] = [
-  'purchaseOrders', 'getPurchaseOrder', 'purchaseLimitHistory', 'raisePurchaseOrder', 'decidePurchaseOrder',
+  'purchaseOrders', 'getPurchaseOrder', 'purchaseLimitHistory', 'purchaseSuggestions', 'raisePurchaseOrder', 'decidePurchaseOrder',
   'receivePurchaseOrder', 'reversePurchaseReceipt', 'setPurchaseLimit', 'clearPurchaseLimit',
 ];
 
@@ -148,6 +153,7 @@ function fakeDb(person: string | null, override: Partial<PurchaseOrdersDb> = {})
     ...lotsNotUsed,
     ...preferencesNotUsed,
     ...changeLogNotUsed,
+    ...supplierInvoicesNotUsed,
     ...cashPurchasesNotUsed,
     ...tillSalesNotUsed,
     ...homeNotUsed,
@@ -566,5 +572,22 @@ test('a read without a facility, or refused for want of permission, says so; an 
     assert.doesNotMatch(await response.text(), /relation|erp\./, 'PostgreSQL\'s words never reach the person');
   } finally {
     console.error = original;
+  }
+});
+
+// --- suggested purchase orders (0041, ADR-0051 §2) -----------------------------------
+
+test('suggestions pass their facility and days, 28 when none is stated, and raise nothing', async () => {
+  const db = fakeDb(MANAGER);
+  assert.equal((await purchaseOrders(get(`/suggestions?facility_id=${WAREHOUSE}&days=14&actor_id=${ADMIN}`), deps(db))).status, 200);
+  await purchaseOrders(get(`/suggestions?facility_id=${WAREHOUSE}`), deps(db));
+  assert.deepEqual(db.calls.map((c) => [c.method, c.actor, c.args]),
+    [['purchaseSuggestions', MANAGER, [WAREHOUSE, 14]], ['purchaseSuggestions', MANAGER, [WAREHOUSE, 28]]]);
+  for (const days of ['', '0', '1.5', '-7', 'x', '1000']) {
+    const none = fakeDb(MANAGER);
+    const r = await purchaseOrders(get(`/suggestions?facility_id=${WAREHOUSE}&days=${days}`), deps(none));
+    assert.equal(r.status, 400, days);
+    assert.equal((await json(r))['field'], 'days');
+    assert.equal(none.calls.length, 0);
   }
 });

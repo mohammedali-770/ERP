@@ -174,6 +174,22 @@ Deno.test('every costing route, as erp_edge, through the router and the driver, 
         equal([unnamed.http, unnamed.body.constraint], [422, 'stock_facility_required'], 'a cost card is one facility\'s');
       });
 
+      await t.step('0040: the waste is a loss at its average, and today\'s value is the valuation', async () => {
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date());
+        const next = new Date(`${today}T00:00:00Z`);
+        next.setUTCDate(next.getUTCDate() + 1);
+        const losses = await viaCosting('GET', `/losses?facility_id=${WAREHOUSE}&from=${today}&to=${next.toISOString().slice(0, 10)}`);
+        equal(losses.http, 200, 'losses read');
+        equal((losses.body.losses as Row[]).filter((l) => l.item_id === RICE).map((l) => [l.reason, l.base_quantity, l.value_minor]),
+          [['waste', '30', 24000]], '30 kg at 8.00, as text and halalas');
+        const on = await viaCosting('GET', `/on?facility_id=${WAREHOUSE}&day=${today}`);
+        equal(on.http, 200, 'value on today read');
+        equal((on.body.values as Row[]).filter((v) => v.item_id === RICE).map((v) => [v.value_minor, v.has_cost]),
+          [[56000, true]], 'what the cost card left');
+        const bad = await viaCosting('GET', `/on?facility_id=${WAREHOUSE}&day=${today}T00:00`);
+        equal([bad.http, bad.body.field], [400, 'day'], 'a moment is not a day');
+      });
+
       throw new Rollback();
     });
   } catch (error) {
