@@ -41,6 +41,7 @@ import type { BranchOrderRow, CatalogueRow } from '../_shared/branch-orders-db.t
 import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-reports-db.ts';
 import type { BatchRow, RecipeRow, RecipeVersion, RequirementRow } from '../_shared/production-db.ts';
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
+import type { PreferencesRow } from '../_shared/preferences-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -614,6 +615,17 @@ export function makeDb(sql: Sql): Db {
     clearLotRule: (actor, i) => run(async () => {
       await sql`select erp.clear_lot_rule(
         ${i.decisionId}::uuid, ${i.itemId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0035: the person is the session's, first and alone (ADR-0043).
+    myPreferences: (person) => run(async () => {
+      const [row] = await sql`select erp.my_preferences(${person}::uuid) as p`;
+      return (row as { p: PreferencesRow }).p;
+    }),
+    saveMyPreference: (person, i) => run(async () => {
+      await sql`select erp.save_my_preference(
+        ${i.decisionId}::uuid, ${person}::uuid, ${i.kind}::text,
+        ${i.kind === 'language_set' ? i.language : null}::text,
+        ${i.kind === 'language_set' ? null : i.screenId}::text, now())`;
     }),
   };
 }

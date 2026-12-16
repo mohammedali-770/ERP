@@ -15,6 +15,7 @@ import type { BranchOrderRow, BranchOrdersDb, CatalogueRow } from '../branch-ord
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
+import type { PreferencesDb } from '../preferences-db.ts';
 import { branchOrders } from '../branch-orders.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
@@ -91,6 +92,9 @@ const productionNotUsed = notUsed<ProductionDb>('production', {
 const lotsNotUsed = notUsed<LotsDb>('lots', {
   stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
 });
+const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
+  myPreferences: true, saveMyPreference: true,
+});
 
 const METHODS: readonly (keyof BranchOrdersDb)[] = [
   'branchOrders', 'getBranchOrder', 'branchOrderCatalogue', 'placeBranchOrder', 'changeBranchOrder', 'approveBranchOrder',
@@ -131,6 +135,7 @@ function fakeDb(person: string | null, override: Partial<BranchOrdersDb> = {}): 
     ...branchOrderReportsNotUsed,
     ...productionNotUsed,
     ...lotsNotUsed,
+    ...preferencesNotUsed,
   };
 }
 

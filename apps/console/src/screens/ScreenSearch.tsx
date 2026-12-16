@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { label, t, type Lang } from '../i18n.ts';
 import { entriesFor, searchScreens, type ScreenEntry } from '../screen-search.ts';
 
@@ -10,10 +10,12 @@ import { entriesFor, searchScreens, type ScreenEntry } from '../screen-search.ts
  * on Escape and returns focus to what opened it. Opening a screen sets the hash, so the
  * shell's leave guard asks first when a form holds unsaved lines, as every menu link does.
  */
-export function ScreenSearch({ lang, open, entries, recent, onClose }: {
+export function ScreenSearch({ lang, open, entries, favourites, recent, onClose }: {
   lang: Lang;
   open: boolean;
   entries: readonly ScreenEntry[];
+  /** The person's favourite screens, kept on them (preferences.ts): shown first when nothing is typed. */
+  favourites: readonly string[];
   recent: readonly string[];
   onClose: () => void;
 }) {
@@ -24,10 +26,15 @@ export function ScreenSearch({ lang, open, entries, recent, onClose }: {
   const listId = useId();
 
   const searching = query.trim() !== '';
+  // With nothing typed: favourites, then recent screens that are not favourites too.
+  const starred = useMemo(() => entriesFor(favourites, entries), [entries, favourites]);
   const shown = useMemo(
-    () => (searching ? searchScreens(entries, query) : entriesFor(recent, entries)),
-    [entries, query, recent, searching],
+    () => (searching
+      ? searchScreens(entries, query)
+      : [...starred, ...entriesFor(recent.filter((r) => !favourites.includes(r)), entries)]),
+    [entries, favourites, query, recent, searching, starred],
   );
+  const firstRecent = searching ? -1 : starred.length;
 
   useEffect(() => {
     const d = dialog.current;
@@ -94,11 +101,13 @@ export function ScreenSearch({ lang, open, entries, recent, onClose }: {
           onKeyDown={onKey}
         />
       </label>
-      {!searching && shown.length > 0 ? <h3>{t(lang, 'finder_recent')}</h3> : null}
-      <ul id={listId} role="listbox" aria-label={searching ? t(lang, 'finder_title') : t(lang, 'finder_recent')}>
+      <ul id={listId} role="listbox" aria-label={t(lang, 'finder_title')}>
         {shown.map((entry, i) => (
+          <Fragment key={entry.id}>
+          {!searching && i === 0 && starred.length > 0
+            ? <li role="presentation" className="screen-search-heading">{t(lang, 'finder_favourites')}</li> : null}
+          {i === firstRecent ? <li role="presentation" className="screen-search-heading">{t(lang, 'finder_recent')}</li> : null}
           <li
-            key={entry.id}
             id={optionId(i)}
             role="option"
             aria-selected={i === active}
@@ -108,6 +117,7 @@ export function ScreenSearch({ lang, open, entries, recent, onClose }: {
             <span>{label(lang, entry.labelKey)}</span>
             {entry.groupKey !== null ? <span className="screen-search-group">{label(lang, entry.groupKey)}</span> : null}
           </li>
+          </Fragment>
         ))}
       </ul>
       <p className="screen-search-note" role="status">

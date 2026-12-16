@@ -44,7 +44,9 @@ import { holdsOverride, stockWritable, workingFacility } from './stock.ts';
 import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
 import { ScreenSearch } from './screens/ScreenSearch.tsx';
-import { opensScreenSearch, recentStore, screenEntries, visit } from './screen-search.ts';
+import { entriesFor, opensScreenSearch, recentStore, screenEntries, visit } from './screen-search.ts';
+import { alreadySo, canStarMore, signedInLanguage, withStar } from './preferences.ts';
+import { uuidv7 } from './ids.ts';
 import { FailureNotice, Loading, Notice } from './screens/ui.tsx';
 import mark from './assets/brand/mark.svg';
 import markDark from './assets/brand/mark-dark.svg';
@@ -115,6 +117,10 @@ export function App() {
   /** The screen search (Ctrl K) and the person's recent screens in this browser (screen-search.ts). */
   const [searchOpen, setSearchOpen] = useState(false);
   const [recent, setRecent] = useState<readonly string[]>([]);
+  /** The person's favourite screens, kept on them (preferences.ts); and a counter that reads them again. */
+  const [favourites, setFavourites] = useState<readonly string[]>([]);
+  const [prefsAsk, setPrefsAsk] = useState(0);
+  const [starring, setStarring] = useState<string | null>(null);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -260,7 +266,49 @@ export function App() {
     setRecent(next);
   }, [recents, visitedId, visitedVisible]);
 
-  const toggleLang = () => setLang((l) => (l === 'ar' ? 'en' : 'ar'));
+  // The person's own language and favourites, read once they are signed in, and again after a
+  // star that did not land. Their saved language wins over this browser's (ADR-0043).
+  useEffect(() => {
+    if (token === null) {
+      setFavourites([]);
+      return;
+    }
+    let live = true;
+    void api.myPreferences().then((answer) => {
+      if (!live) return;
+      if (!answer.ok) {
+        onFailure(answer);
+        return;
+      }
+      setFavourites(answer.value.favourites);
+      setLang((l) => signedInLanguage(answer.value.language, l));
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, token, prefsAsk, onFailure]);
+
+  /** Signed in, a change of language is saved on the person; on the sign-in page, in this browser only. */
+  const toggleLang = () => {
+    const next: Lang = langRef.current === 'ar' ? 'en' : 'ar';
+    setLang(next);
+    if (token === null) return;
+    void api.saveLanguage(uuidv7(), next).then((answer) => {
+      if (!answer.ok && !onFailure(answer) && alreadySo(answer)) setPrefsAsk((n) => n + 1);
+    });
+  };
+
+  /** A screen starred or unstarred on the person, shown at once and read again if it did not land. */
+  const toggleStar = (id: string) => {
+    const starred = !favourites.includes(id);
+    if (starred && !canStarMore(favourites)) return;
+    setStarring(id);
+    setFavourites((f) => withStar(f, id, starred));
+    void api.starScreen(id, uuidv7(), starred).then((answer) => {
+      setStarring(null);
+      if (!answer.ok && !onFailure(answer)) setPrefsAsk((n) => n + 1);
+    });
+  };
 
   /**
    * Forgets the token first, then tells the server. Waiting for the server first left a
@@ -368,6 +416,9 @@ export function App() {
   };
   const groups = visibleNavigation(NAVIGATION, viewer);
   const current = navIdOf(route);
+  const screens = screenEntries(groups, seesBell);
+  const starredScreens = entriesFor(favourites, screens);
+  const currentScreen = screens.find((e) => e.id === current);
   const person = localName(lang, { name_en: data.person.full_name_en, name_ar: data.person.full_name_ar })
     || data.person.employee_number;
 
@@ -420,6 +471,18 @@ export function App() {
       </header>
       <div className="body">
         <nav className="menu" aria-label="menu">
+          {starredScreens.length > 0 ? (
+            <section className="favourites">
+              <h2>{t(lang, 'nav_favourites')}</h2>
+              <ul>
+                {starredScreens.map((e) => (
+                  <li key={e.id}>
+                    <a href={`#${e.id}`} aria-current={current === e.id ? 'page' : undefined}>{label(lang, e.labelKey)}</a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {groups.map((group) => (
             <section key={group.labelKey}>
               <h2>{label(lang, group.labelKey)}</h2>
@@ -435,11 +498,20 @@ export function App() {
         </nav>
         <main className="content">
           {viewer.preview ? <p role="status">{t(lang, 'preview_read_only')}</p> : null}
+          {currentScreen !== undefined ? (
+            <button type="button" className="favourite-toggle link" aria-pressed={favourites.includes(currentScreen.id)}
+                    disabled={starring === currentScreen.id || (!favourites.includes(currentScreen.id) && !canStarMore(favourites))}
+                    title={!favourites.includes(currentScreen.id) && !canStarMore(favourites) ? t(lang, 'favourite_full') : undefined}
+                    onClick={() => toggleStar(currentScreen.id)}>
+              <span className="star" aria-hidden="true">{favourites.includes(currentScreen.id) ? '★' : '☆'}</span>
+              {t(lang, favourites.includes(currentScreen.id) ? 'favourite_remove' : 'favourite_add')}
+            </button>
+          ) : null}
           {arrival !== null && arrival.hash === formatRoute(route) ? <Notice tone="info" text={arrival.text} /> : null}
           <Screen ctx={ctx} route={route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />
         </main>
       </div>
-      <ScreenSearch lang={lang} open={searchOpen} entries={screenEntries(groups, seesBell)} recent={recent}
+      <ScreenSearch lang={lang} open={searchOpen} entries={screens} favourites={favourites} recent={recent}
               onClose={() => setSearchOpen(false)} />
     </div>
   );

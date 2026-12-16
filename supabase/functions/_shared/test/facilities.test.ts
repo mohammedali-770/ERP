@@ -17,6 +17,7 @@ import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
+import type { PreferencesDb } from '../preferences-db.ts';
 import { notUsed } from './not-used.ts';
 
 const TOKEN = 'ef'.repeat(32);
@@ -87,6 +88,9 @@ const productionNotUsed = notUsed<ProductionDb>('production', {
 const lotsNotUsed = notUsed<LotsDb>('lots', {
   stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
 });
+const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
+  myPreferences: true, saveMyPreference: true,
+});
 
 /** A facilities database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<FacilitiesDb> = {}): Db & { calls: Call[] } {
@@ -120,6 +124,7 @@ function fakeDb(person: string | null, override: Partial<FacilitiesDb> = {}): Db
     ...branchOrderReportsNotUsed,
     ...productionNotUsed,
     ...lotsNotUsed,
+    ...preferencesNotUsed,
     listFacilities: record('listFacilities'),
     getFacility: record('getFacility'),
     facilityHistory: record('facilityHistory'),

@@ -1072,6 +1072,12 @@ const EN = {
   finder_none: 'No screen you may open here matches “{q}”.',
   finder_keys: '↑ ↓ to choose, Enter to open, Esc to close',
   finder_count: '{n} screens found',
+  // favourite screens, kept on the person
+  nav_favourites: 'Favourites',
+  favourite_add: 'Add to favourites',
+  favourite_remove: 'Remove from favourites',
+  favourite_full: 'You have 24 favourites, the most there can be. Remove one to add this screen.',
+  finder_favourites: 'Favourite screens',
 } as const;
 
 export type Key = keyof typeof EN;
@@ -2122,6 +2128,12 @@ const AR: Readonly<Record<Key, string>> = {
   finder_none: 'لا توجد شاشة يمكنك فتحها هنا تطابق «{q}».',
   finder_keys: '↑ ↓ للاختيار، Enter للفتح، Esc للإغلاق',
   finder_count: 'عدد الشاشات: {n}',
+  // favourite screens, kept on the person
+  nav_favourites: 'المفضلة',
+  favourite_add: 'أضف إلى المفضلة',
+  favourite_remove: 'أزل من المفضلة',
+  favourite_full: 'لديك ٢٤ شاشة في المفضلة، وهو الحد الأقصى. أزل واحدة لإضافة هذه الشاشة.',
+  finder_favourites: 'الشاشات المفضلة',
 };
 
 export const STRINGS: Readonly<Record<Lang, Readonly<Record<Key, string>>>> = { en: EN, ar: AR };

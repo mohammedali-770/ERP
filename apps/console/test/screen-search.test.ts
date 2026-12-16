@@ -154,7 +154,8 @@ test('Ctrl K and ⌘ K open the search, on either keyboard layout; nothing else 
 
 test('the shell searches the menu it shows, and records only screens that menu offers', () => {
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /entries=\{screenEntries\(groups, seesBell\)\}/, 'the dialog searches the visible menu');
+  assert.match(app, /const screens = screenEntries\(groups, seesBell\);/, 'the visible menu, and the bell\'s page when shown');
+  assert.match(app, /entries=\{screens\}/, 'the dialog searches it');
   assert.match(app, /screenEntries\(visibleNavigation\(NAVIGATION, toViewer\(session\.viewer\)\), seesBell\)\.some/);
   const search = readFileSync(new URL('../src/screens/ScreenSearch.tsx', import.meta.url), 'utf8');
   assert.match(search, /window\.location\.hash = entry\.id/, 'opening a screen sets the hash, so the leave guard asks');
