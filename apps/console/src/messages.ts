@@ -279,6 +279,9 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   payment_request_reference_is_canonical: 'rule_pay_reference',
   payment_request_state_is_known: 'rule_pay_state',
   payment_request_page: 'rule_pay_page',
+  // 0053's: a possible repeat, and an approval that did not say whether it was checked.
+  payment_request_possible_repeat: 'rule_pay_possible_repeat',
+  payment_request_repeat_check_is_stated: 'rule_pay_repeat_check_stated',
   // 0052's, for payment changes. Not payment_change_decision_pkey; the guards are the owner's.
   payment_change_more_than_left: 'rule_pch_more_than_left',
   payment_change_invoice_not_payable: 'rule_pch_invoice_not_payable',

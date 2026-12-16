@@ -55,6 +55,17 @@ export interface InvoiceToPayRow {
   readonly requested_minor: number;
   readonly left_minor: number;
   readonly state: 'matched' | 'approved';
+  /** 0053: the invoice's possible repeats — same supplier and total, within 30 days. */
+  readonly possible_repeats: readonly PossibleRepeat[];
+}
+
+/** Another invoice that may be the same bill (0053, ADR-0063). */
+export interface PossibleRepeat {
+  readonly supplier_invoice_id: string;
+  readonly number: string;
+  /** 'YYYY-MM-DD'. */
+  readonly invoice_date: string;
+  readonly state: string;
 }
 
 export interface PaymentRequestQuery {
@@ -79,6 +90,8 @@ export interface DecidePaymentRequest {
   /** Named in the path. */
   readonly paymentRequestId: string;
   readonly kind: 'request_approved' | 'request_rejected' | 'request_cancelled';
+  /** On an approval, whether a possible repeat was checked (0053); false otherwise. */
+  readonly repeatChecked: boolean;
   readonly reason: string;
 }
 

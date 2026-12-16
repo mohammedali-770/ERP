@@ -576,7 +576,7 @@ try {
      'supplier_invoice_decision_pkey'],
     ['raise_payment_request', (d) => `select erp.raise_payment_request(${d}, ${id('0000000d5101')}, ${id('0000000d5002')},
        1000, null, 'db-check retry probe', ${id('000000000907')}, now())`, 'payment_request_decision_pkey'],
-    ['decide_payment_request', (d) => `select erp.decide_payment_request(${d}, ${id('0000000d5101')}, 'request_approved',
+    ['decide_payment_request', (d) => `select erp.decide_payment_request(${d}, ${id('0000000d5101')}, 'request_approved', false,
        'db-check retry probe', ${id('000000000950')}, now())`, 'payment_request_decision_pkey'],
     ['mark_payment_request_paid', (d) => `select erp.mark_payment_request_paid(${d}, ${id('0000000d5101')},
        (now() at time zone 'Asia/Riyadh')::date, 'bank_transfer', 'TRX-RETRY', 'db-check retry probe',

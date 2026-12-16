@@ -196,7 +196,7 @@ const RAISE = {
   decision_id: D1, payment_request_id: REQUEST, supplier_invoice_id: INVOICE, amount_minor: 460000, pay_by: null,
   reason: 'Due at the end of the month.',
 };
-const DECIDE = { decision_id: D2, reason: 'Within the month\'s budget.' };
+const DECIDE = { decision_id: D2, repeat_checked: true, reason: 'Within the month\'s budget.' };
 const PAID = {
   decision_id: D2, paid_on: '2026-12-16', method: 'bank_transfer', reference: 'TRX-1', reason: 'Sent from the bank.',
 };
@@ -287,7 +287,19 @@ test('the decision is the path, and the request decided is the one the path name
     const response = await paymentRequests(post(`/${REQUEST}/${path}`,
       { ...DECIDE, kind: 'request_approved', payment_request_id: INVOICE, state: 'paid' }), deps(db));
     assert.equal(response.status, 200, path);
-    assert.deepEqual(db.calls[0]!.args, [{ decisionId: D2, paymentRequestId: REQUEST, kind, reason: DECIDE.reason }], path);
+    assert.deepEqual(db.calls[0]!.args,
+      [{ decisionId: D2, paymentRequestId: REQUEST, kind, repeatChecked: kind === 'request_approved', reason: DECIDE.reason }], path);
+  }
+});
+
+test('an approval states whether a possible repeat was checked; a rejection or a cancellation need not (0053)', async () => {
+  const db = fakeDb(CFO);
+  assert.equal((await paymentRequests(post(`/${REQUEST}/approve`, { ...DECIDE, repeat_checked: false }), deps(db))).status, 200);
+  assert.equal((db.calls[0]!.args[0] as { repeatChecked: unknown }).repeatChecked, false, 'false is passed as false');
+  for (const path of ['reject', 'cancel']) {
+    const other = fakeDb(CFO);
+    assert.equal((await paymentRequests(post(`/${REQUEST}/${path}`, without(DECIDE, 'repeat_checked')), deps(other))).status, 200, path);
+    assert.equal((other.calls[0]!.args[0] as { repeatChecked: unknown }).repeatChecked, false, path);
   }
 });
 
@@ -387,6 +399,10 @@ test('a malformed payment requests field is a 400 naming it, and nothing reaches
     [post(`/${REQUEST}/approve`, without(DECIDE, 'reason')), 'reason'],
     [post(`/${REQUEST}/cancel`, without(DECIDE, 'decision_id')), 'decision_id'],
     [post('/not-a-uuid/approve', DECIDE), 'payment_request_id'],
+    // 0053: an approval states it, as a JSON boolean; missing is never read as no.
+    [post(`/${REQUEST}/approve`, without(DECIDE, 'repeat_checked')), 'repeat_checked'],
+    [post(`/${REQUEST}/approve`, { ...DECIDE, repeat_checked: 'true' }), 'repeat_checked'],
+    [post(`/${REQUEST}/approve`, { ...DECIDE, repeat_checked: null }), 'repeat_checked'],
     [post(`/${REQUEST}/paid`, without(PAID, 'paid_on')), 'paid_on'],
     [post(`/${REQUEST}/paid`, { ...PAID, paid_on: '2026-12-16T10:00:00+03:00' }), 'paid_on'],
     [post(`/${REQUEST}/paid`, without(PAID, 'method')), 'method'],
@@ -431,6 +447,7 @@ test('each kind of payment requests refusal is answered as the person can act on
     ['raisePaymentRequest', new Refusal('23001', 'person may not write on capability finance.payment_requests here', null, null, null), 403, 'forbidden'],
     ['raisePaymentRequest', new Refusal('23001', 'supplier invoice INV-001 has 0 halalas left to request, not 1', 'payment_request_more_than_left', null, null), 422, 'refused'],
     ['decidePaymentRequest', new Refusal('23001', 'you raised this payment request: someone else approves or rejects it', 'payment_request_self_approval', null, 'To withdraw your own request, cancel it.'), 422, 'refused'],
+    ['decidePaymentRequest', new Refusal('23001', 'this invoice may repeat INV-002: check it is not paid twice, then approve stating so', 'payment_request_possible_repeat', null, 'Same supplier, same total, dated within 30 days.'), 422, 'refused'],
     ['markPaymentRequestPaid', new Refusal('23001', 'this payment request is requested: only an approved request is paid', 'payment_request_not_approved', null, null), 422, 'refused'],
     ['markPaymentRequestPaid', new Refusal('23514', 'a payment is made by bank transfer, cheque or cash', 'payment_request_method_is_known', null, null), 422, 'invalid'],
     ['raisePaymentRequest', new Refusal('P0002', `no supplier invoice ${INVOICE}`, 'supplier_invoice_exists', null, null), 404, 'not_found'],

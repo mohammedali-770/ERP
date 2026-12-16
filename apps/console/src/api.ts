@@ -2710,7 +2710,17 @@ export interface RaisePaymentRequestInput {
 /** Approve, reject or cancel: the request and the decision are the path. */
 export interface DecidePaymentRequestInput {
   readonly decision_id: string;
+  /** 0053: on an approval, whether the invoice's possible repeats were checked; false otherwise. */
+  readonly repeat_checked: boolean;
   readonly reason: string;
+}
+
+/** Another invoice of the same supplier and total, dated within 30 days (0053): it may be the same bill. */
+export interface PossibleRepeat {
+  readonly supplier_invoice_id: string;
+  readonly number: string;
+  readonly invoice_date: string;
+  readonly state: string;
 }
 
 /** A payment made by hand, marked paid: its day, its way, its reference or null. Nothing is sent anywhere. */
@@ -2737,6 +2747,7 @@ export interface InvoiceToPay {
   readonly requested_minor: number;
   readonly left_minor: number;
   readonly state: string;
+  readonly possible_repeats: readonly PossibleRepeat[];
 }
 
 /** One request as erp.payment_requests() lists it, newest first. */
@@ -2766,6 +2777,8 @@ export interface PaymentRequestDecision {
   readonly paid_on: string | null;
   readonly method: string | null;
   readonly reference: string | null;
+  /** 0053: on an approval, the possible repeats its approver stated they checked. */
+  readonly repeats_checked: readonly string[] | null;
   readonly actor_id: string;
   readonly decided_at: string;
 }
@@ -2788,6 +2801,8 @@ export interface PaymentRequest {
   readonly requested_by: string;
   readonly requested_at: string;
   readonly as_of_decision_id: string;
+  /** 0053: the invoice's possible repeats, read now. */
+  readonly possible_repeats: readonly PossibleRepeat[];
   readonly history: readonly PaymentRequestDecision[];
 }
 

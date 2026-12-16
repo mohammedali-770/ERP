@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Failure, InvoiceToPay, PaymentRequest, PaymentRequestRow, RaisePaymentRequestInput } from '../api.ts';
+import type { Failure, InvoiceToPay, PaymentRequest, PaymentRequestRow, PossibleRepeat, RaisePaymentRequestInput } from '../api.ts';
 import { isDay } from '../branch-order-reports.ts';
 import { dayIn } from '../cash-purchases.ts';
 import type { Ctx } from '../context.ts';
@@ -8,7 +8,7 @@ import { formIds } from '../ids.ts';
 import { label, localName, t, type Lang } from '../i18n.ts';
 import { isUnanswered, writeOutcome } from '../items.ts';
 import {
-  decideRequestBody, MAX_REASON, MAX_REFERENCE, paidBody, PAYMENT_METHODS, raiseRequestBody, REQUEST_PAGE, REQUEST_STATES,
+  decideRequestBody, MAX_REASON, needsRepeatCheck, MAX_REFERENCE, paidBody, PAYMENT_METHODS, raiseRequestBody, REQUEST_PAGE, REQUEST_STATES,
   requestActions, requestAmount, requestHoldsDecision, riyalsOf, type RequestDecision,
 } from '../payment-requests.ts';
 import { changeHoldsDecision, mayTakeBack, takeBackBody } from '../payment-changes.ts';
@@ -258,7 +258,10 @@ export function RequestNew({ ctx }: { ctx: Ctx }) {
             <tbody>
               {invoices.map((i) => (
                 <tr key={i.supplier_invoice_id}>
-                  <td><bdi dir="ltr">{i.number}</bdi></td>
+                  <td>
+                    <bdi dir="ltr">{i.number}</bdi>
+                    {i.possible_repeats.length > 0 ? <div className="muted">{t(lang, 'pay_repeat_tag')}</div> : null}
+                  </td>
                   <td><bdi dir="ltr">{i.supplier_code}</bdi> — {supplierName(lang, i)}</td>
                   <td><bdi dir="ltr">{i.due_date}</bdi></td>
                   <td><bdi dir="ltr">{formatMinor(lang, i.total_minor, i.currency)}</bdi></td>
@@ -285,6 +288,7 @@ export function RequestNew({ ctx }: { ctx: Ctx }) {
         <button type="button" className="small" disabled={busy || inDoubt}
           onClick={() => setInvoice(null)}>{t(lang, 'pay_change_invoice')}</button>
       </p>
+      {invoice.possible_repeats.length > 0 ? <RepeatNotice lang={lang} repeats={invoice.possible_repeats} /> : null}
       {problem ? <Notice tone="error" text={problem} /> : null}
       {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
       {inDoubt && sent.current !== null
@@ -369,6 +373,8 @@ export function RequestPage({ ctx, paymentRequestId }: { ctx: Ctx; paymentReques
       {request.state === 'requested' ? <Notice tone="info" text={t(lang, 'pay_requested_hint')} /> : null}
       {request.state === 'approved' ? <Notice tone="info" text={t(lang, 'pay_approved_hint')} /> : null}
       {own ? <Notice tone="info" text={t(lang, 'pay_own_request')} /> : null}
+      {request.state === 'requested' && request.possible_repeats.length > 0
+        ? <RepeatNotice lang={lang} repeats={request.possible_repeats} /> : null}
       <dl className="facts">
         <dt>{t(lang, 'supplier')}</dt><dd><bdi dir="ltr">{request.supplier_code}</bdi> — {supplierName(lang, request)}</dd>
         <dt>{t(lang, 'pay_invoice')}</dt>
@@ -405,6 +411,8 @@ export function RequestPage({ ctx, paymentRequestId }: { ctx: Ctx; paymentReques
                     {h.reference !== null ? <> · <bdi dir="ltr">{h.reference}</bdi></> : null}
                   </div>
                 ) : null}
+                {h.repeats_checked !== null
+                  ? <div className="muted">{t(lang, 'pay_repeats_checked', { count: String(h.repeats_checked.length) })}</div> : null}
               </td>
               <td><bdi>{h.reason}</bdi></td>
               <td dir="ltr" title={h.actor_id}>{personLabel(ctx, h.actor_id)}</td>
@@ -417,6 +425,26 @@ export function RequestPage({ ctx, paymentRequestId }: { ctx: Ctx; paymentReques
 }
 
 /**
+ * 0053's warning: other invoices of the same supplier and total, dated within 30 days, which
+ * may be the same bill. Each opens its invoice; the CFO approves only once they have checked.
+ */
+function RepeatNotice({ lang, repeats }: { lang: Lang; repeats: readonly PossibleRepeat[] }) {
+  return (
+    <div className="notice notice-error" role="status">
+      <p>{t(lang, 'pay_possible_repeat')}</p>
+      <ul>
+        {repeats.map((r) => (
+          <li key={r.supplier_invoice_id}>
+            <a href={`#supplier_invoices/${r.supplier_invoice_id}`} dir="ltr">{r.number}</a>
+            {' · '}<bdi dir="ltr">{r.invoice_date}</bdi>{' · '}{label(lang, `si_state_${r.state}`)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
  * Approve, reject or cancel (0051's erp.decide_payment_request()), with a reason. The decision
  * is the path; the request read after a lost answer says whether it was made.
  */
@@ -425,23 +453,26 @@ function DecideRequest({ ctx, request, decision, onDone }: { ctx: Ctx; request: 
   const [open, setOpen] = useState(false);
   const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
   const [reason, setReason] = useState('');
+  const [checked, setChecked] = useState(false);
   const w = useWrite(ctx, () => ctx.api.getPaymentRequest(request.payment_request_id), onDone, () => {
     setIds(formIds(['decision_id'] as const));
     setOpen(false);
     setReason('');
+    setChecked(false);
   }, (seen) => requestHoldsDecision(seen, ids.decision_id));
+  const mustCheck = needsRepeatCheck(request, decision);
 
   function submit(e: FormEvent) {
     e.preventDefault();
     const id = request.payment_request_id;
     if (decision === 'approve') {
-      const body = decideRequestBody(ids, { reason });
+      const body = decideRequestBody(ids, { reason, repeatChecked: mustCheck && checked }, 'approve');
       void w.run(() => api.approvePaymentRequest(id, body));
     } else if (decision === 'reject') {
-      const body = decideRequestBody(ids, { reason });
+      const body = decideRequestBody(ids, { reason, repeatChecked: false }, 'reject');
       void w.run(() => api.rejectPaymentRequest(id, body));
     } else {
-      const body = decideRequestBody(ids, { reason });
+      const body = decideRequestBody(ids, { reason, repeatChecked: false }, 'cancel');
       void w.run(() => api.cancelPaymentRequest(id, body));
     }
   }
@@ -450,7 +481,7 @@ function DecideRequest({ ctx, request, decision, onDone }: { ctx: Ctx; request: 
   if (!open) {
     return (
       <p className="actions">
-        <button type="button" className={tone} onClick={() => { setReason(''); setOpen(true); }}>{t(lang, `pay_${decision}`)}</button>
+        <button type="button" className={tone} onClick={() => { setReason(''); setChecked(false); setOpen(true); }}>{t(lang, `pay_${decision}`)}</button>
       </p>
     );
   }
@@ -463,6 +494,12 @@ function DecideRequest({ ctx, request, decision, onDone }: { ctx: Ctx; request: 
         <Field label={t(lang, 'reason')}>
           <input type="text" required maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
+        {mustCheck ? (
+          <label className="check">
+            <input type="checkbox" required checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+            {' '}{t(lang, 'pay_repeat_checked')}
+          </label>
+        ) : null}
         <button type="submit" className={tone} disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, `pay_${decision}`)}</button>
         <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
       </fieldset>

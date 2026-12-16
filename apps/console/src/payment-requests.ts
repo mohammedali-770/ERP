@@ -125,9 +125,22 @@ export function raiseRequestBody(ids: { decision_id: string; payment_request_id:
   };
 }
 
-/** A decision's body: the request and the decision are the path, never here. */
-export function decideRequestBody(ids: { decision_id: string }, f: { reason: string }): DecidePaymentRequestInput {
-  return { decision_id: ids.decision_id, reason: f.reason.trim() };
+/**
+ * A decision's body: the request and the decision are the path, never here. An approval states
+ * whether the invoice's possible repeats were checked (0053), and only an approval may say yes;
+ * a rejection or a cancellation says false, which 0053 does not read.
+ */
+export function decideRequestBody(ids: { decision_id: string }, f: { reason: string; repeatChecked: boolean },
+  decision: RequestDecision): DecidePaymentRequestInput {
+  return { decision_id: ids.decision_id, repeat_checked: decision === 'approve' && f.repeatChecked, reason: f.reason.trim() };
+}
+
+/**
+ * Whether an approval must first be ticked as checked (0053): the invoice has a possible
+ * repeat — another of the same supplier and total, within 30 days, not rejected or voided.
+ */
+export function needsRepeatCheck(request: { possible_repeats: readonly unknown[] }, decision: RequestDecision): boolean {
+  return decision === 'approve' && request.possible_repeats.length > 0;
 }
 
 /** A payment made by hand: its day, its way, and its reference, stated, null where none was typed. */
