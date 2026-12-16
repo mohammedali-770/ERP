@@ -895,13 +895,13 @@ try {
   // PURCHASING (0023). Each race is two real sessions, as above.
   {
     // Two receipts against one order line, each within what is still to come, together beyond
-    // it: the 10 kg order the retry probes raised, whose 4 kg receipt was reversed and 2 kg kept
-    // (1 kg of it sent back, which leaves it received), so 8 are to come. Each takes the
-    // order's row lock before it reads what has arrived, so the second waits, sees the first,
-    // and is refused; read before the first committed, both took 6 kg and the line received
-    // 12 of 10.
+    // it: the 10 kg order the retry probes raised, whose 4 kg receipt was reversed, then 3 kg
+    // kept to invoice and 2 kg kept to send back (1 kg of it sent back, which leaves it
+    // received), so 5 are to come. Each takes the order's row lock before it reads what has
+    // arrived, so the second waits, sees the first, and is refused; read before the first
+    // committed, both took 3 kg and the line received 11 of 10.
     const receive = (d: string) => `select erp.receive_purchase_order(${id(d)}, ${warehouse}, ${id('0000000d0801')}, null,
-      '[{"line_no": 1, "quantity": "6"}]'::jsonb, null, ${manager}, now())`;
+      '[{"line_no": 1, "quantity": "3"}]'::jsonb, null, ${manager}, now())`;
     const [first, second] = await overlap(receive('0000000d0802'), receive('0000000d0803'), 'purchase_receipt');
     report(first.status === 0 && raisedAs(second.stderr, '23001', 'purchase_receipt_exceeds_order'),
       'receive_purchase_order: two receipts that together exceed an order line — the second waits, and is refused',
