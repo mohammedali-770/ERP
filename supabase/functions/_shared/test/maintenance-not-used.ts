@@ -1,0 +1,11 @@
+/**
+ * The maintenance routes (0100, ADR-0110), for every other module's test: none may reach them.
+ * Kept in a file of its own so a fake Db gains them with one import and one spread.
+ */
+import type { MaintenanceDb } from '../maintenance-db.ts';
+import { notUsed } from './not-used.ts';
+
+export const maintenanceNotUsed = notUsed<MaintenanceDb>('maintenance', {
+  maintenanceJobs: true, myMaintenanceJobs: true, getMaintenanceJob: true, maintenanceTechnicians: true,
+  reportMaintenanceJob: true, assignMaintenanceJob: true, workMaintenanceJob: true, decideMaintenanceJob: true,
+});

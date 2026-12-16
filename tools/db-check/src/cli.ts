@@ -646,6 +646,21 @@ try {
        'db-check retry probe', null, ${id('000000000901')}, now())`, 'stock_decision_pkey'],
     // 0071's: a closing count at the first probe branch, closing the day that closed an hour ago.
     ['record_branch_closing_count', (d) => closingCount(d, '0000000d7005'), 'stock_decision_pkey'],
+    // 0100's four write routes. A cashier reports a broken freezer at BR-001 (…da001); the seed's
+    // maintenance supervisor gives it to the first technician, due today; the technician starts
+    // it and marks it done; the supervisor closes it.
+    ['report_maintenance_job', (d) => `select erp.report_maintenance_job(${d}, ${id('0000000da001')}, ${id('000000000401')},
+       'Freezer alarm', 'db-check retry probe', 'refrigeration', 'urgent', ${id('000000000901')}, now())`,
+     'maintenance_job_decision_pkey'],
+    ['assign_maintenance_job', (d) => `select erp.assign_maintenance_job(${d}, ${id('0000000da001')}, ${id('0000000ea002')},
+       'urgent', (now() at time zone 'Asia/Riyadh')::date, 'db-check retry probe', ${id('0000000ea001')}, now())`,
+     'maintenance_job_decision_pkey'],
+    ['work_maintenance_job (started)', (d) => `select erp.work_maintenance_job(${d}, ${id('0000000da001')}, 'job_started',
+       null, ${id('0000000ea002')}, now())`, 'maintenance_job_decision_pkey'],
+    ['work_maintenance_job (done)', (d) => `select erp.work_maintenance_job(${d}, ${id('0000000da001')}, 'job_done',
+       'db-check retry probe', ${id('0000000ea002')}, now())`, 'maintenance_job_decision_pkey'],
+    ['decide_maintenance_job', (d) => `select erp.decide_maintenance_job(${d}, ${id('0000000da001')}, 'job_closed', null,
+       'db-check retry probe', ${id('0000000ea001')}, now())`, 'maintenance_job_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {

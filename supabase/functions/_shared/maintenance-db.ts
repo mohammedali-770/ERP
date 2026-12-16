@@ -1,0 +1,107 @@
+/**
+ * What the maintenance function asks the database: 0100's four write routes and four reads,
+ * one method each (Wave 8, ADR-0110).
+ *
+ * As ./payment-requests-db.ts: every method takes the actor FIRST and as its own argument,
+ * never inside an input object. The only caller is ./maintenance.ts, which passes
+ * `session.personId` there and nothing else (ADR-0025). The decision time is not a parameter:
+ * the driver passes the database's now().
+ *
+ * A DAY IS 'YYYY-MM-DD' TEXT and A SEQ IS DECIMAL TEXT: never a Date, never a float.
+ */
+
+export type MaintenanceJobState = 'reported' | 'assigned' | 'in_progress' | 'done' | 'closed' | 'cancelled';
+
+/** One job as erp.maintenance_jobs() and erp.my_maintenance_jobs() list it, newest first. */
+export interface MaintenanceJobRow {
+  readonly maintenance_job_id: string;
+  /** Decimal text: the job's number, and the page cursor. */
+  readonly job_no: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly facility_name_en: string;
+  readonly facility_name_ar: string;
+  readonly title: string;
+  readonly category: string;
+  readonly priority: string;
+  readonly state: MaintenanceJobState;
+  readonly technician_id: string | null;
+  readonly technician_name_en: string | null;
+  readonly technician_name_ar: string | null;
+  /** 'YYYY-MM-DD', once given to a technician. */
+  readonly due_on: string | null;
+  readonly overdue: boolean;
+  readonly reported_by: string;
+  readonly reported_at: string;
+}
+
+/** Someone a job may be given to, with how many jobs they have open. */
+export interface MaintenanceTechnician {
+  readonly person_id: string;
+  readonly employee_number: string;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
+  /** Decimal text. */
+  readonly open_jobs: string;
+}
+
+export interface MaintenanceJobQuery {
+  /** The facility read at, or null for organisation-wide. */
+  readonly facilityId: string | null;
+  readonly state: string | null;
+  /** Decimal text, or null for the newest page. */
+  readonly beforeSeq: string | null;
+  readonly limit: number;
+}
+
+export interface ReportMaintenanceJob {
+  readonly decisionId: string;
+  readonly maintenanceJobId: string;
+  /** Where the problem is: always stated (ADR-0110 §1). */
+  readonly facilityId: string;
+  readonly title: string;
+  readonly description: string;
+  readonly category: string;
+  readonly priority: string;
+}
+
+export interface AssignMaintenanceJob {
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly maintenanceJobId: string;
+  readonly technicianId: string;
+  readonly priority: string;
+  /** 'YYYY-MM-DD'. */
+  readonly dueOn: string;
+  readonly reason: string | null;
+}
+
+export interface WorkMaintenanceJob {
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly maintenanceJobId: string;
+  readonly kind: 'job_started' | 'job_done';
+  /** What was done, on job_done; null on job_started. */
+  readonly resolution: string | null;
+}
+
+export interface DecideMaintenanceJob {
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly maintenanceJobId: string;
+  readonly kind: 'job_closed' | 'job_reopened' | 'job_cancelled';
+  /** 'YYYY-MM-DD' on a job sent back; null otherwise. */
+  readonly dueOn: string | null;
+  readonly reason: string | null;
+}
+
+export interface MaintenanceDb {
+  maintenanceJobs(actor: string, query: MaintenanceJobQuery): Promise<readonly MaintenanceJobRow[]>;
+  myMaintenanceJobs(actor: string, query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<readonly MaintenanceJobRow[]>;
+  getMaintenanceJob(actor: string, maintenanceJobId: string): Promise<Record<string, unknown>>;
+  maintenanceTechnicians(actor: string): Promise<readonly MaintenanceTechnician[]>;
+  reportMaintenanceJob(actor: string, input: ReportMaintenanceJob): Promise<void>;
+  assignMaintenanceJob(actor: string, input: AssignMaintenanceJob): Promise<void>;
+  workMaintenanceJob(actor: string, input: WorkMaintenanceJob): Promise<void>;
+  decideMaintenanceJob(actor: string, input: DecideMaintenanceJob): Promise<void>;
+}

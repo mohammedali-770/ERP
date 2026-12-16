@@ -46,6 +46,7 @@ import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
 import type { ChangeLogRow } from '../_shared/change-log-db.ts';
 import type { BranchClosing, ClosingCountDue } from '../_shared/branch-stock-db.ts';
+import type { MaintenanceJobRow, MaintenanceTechnician } from '../_shared/maintenance-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
 import type {
   TillBranchRow, TillMappingRow, TillProductRow, TillProductSalesRow, TillSalesImportRow, TillSalesImportSummary,
@@ -1062,6 +1063,53 @@ export function makeDb(sql: Sql): Db {
     decidePaymentChange: (actor, i) => run(async () => {
       await sql`select erp.decide_payment_change(
         ${i.decisionId}::uuid, ${i.paymentChangeId}::uuid, ${i.kind}::text, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0100 (ADR-0110). The job number and a technician's open jobs go out as text, as every
+    // seq; days as text, as every date this edge answers.
+    maintenanceJobs: (actor, q) => run(async () => (await sql`
+      select maintenance_job_id, job_no::text as job_no, facility_id, facility_code, facility_name_en, facility_name_ar,
+             title, category, priority, state, technician_id, technician_name_en, technician_name_ar,
+             due_on::text as due_on, overdue, reported_by, reported_at
+        from erp.maintenance_jobs(${actor}::uuid, ${q.facilityId}::uuid, ${q.state}::text, ${q.beforeSeq}::bigint,
+                                  ${q.limit}::integer)`
+    ) as unknown as MaintenanceJobRow[]),
+    myMaintenanceJobs: (actor, q) => run(async () => (await sql`
+      select maintenance_job_id, job_no::text as job_no, facility_id, facility_code, facility_name_en, facility_name_ar,
+             title, category, priority, state, technician_id, technician_name_en, technician_name_ar,
+             due_on::text as due_on, overdue, reported_by, reported_at
+        from erp.my_maintenance_jobs(${actor}::uuid, ${q.state}::text, ${q.beforeSeq}::bigint, ${q.limit}::integer)`
+    ) as unknown as MaintenanceJobRow[]),
+    getMaintenanceJob: (actor, maintenanceJobId) => run(async () => {
+      const [row] = await sql`
+        select maintenance_job_id, job_no::text as job_no, facility_id, facility_code, facility_name_en, facility_name_ar,
+               title, description, category, priority, state, technician_id, technician_name_en, technician_name_ar,
+               due_on::text as due_on, overdue, done_by, resolution, reported_by, reported_by_name_en,
+               reported_by_name_ar, reported_at, as_of_decision_id, history
+          from erp.get_maintenance_job(${actor}::uuid, ${maintenanceJobId}::uuid)`;
+      return (row ?? {}) as Record<string, unknown>;
+    }),
+    maintenanceTechnicians: (actor) => run(async () => (await sql`
+      select person_id, employee_number, full_name_en, full_name_ar, open_jobs::text as open_jobs
+        from erp.maintenance_technicians(${actor}::uuid)`
+    ) as unknown as MaintenanceTechnician[]),
+    reportMaintenanceJob: (actor, i) => run(async () => {
+      await sql`select erp.report_maintenance_job(
+        ${i.decisionId}::uuid, ${i.maintenanceJobId}::uuid, ${i.facilityId}::uuid, ${i.title}::text, ${i.description}::text,
+        ${i.category}::text, ${i.priority}::text, ${actor}::uuid, now())`;
+    }),
+    assignMaintenanceJob: (actor, i) => run(async () => {
+      await sql`select erp.assign_maintenance_job(
+        ${i.decisionId}::uuid, ${i.maintenanceJobId}::uuid, ${i.technicianId}::uuid, ${i.priority}::text, ${i.dueOn}::date,
+        ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    workMaintenanceJob: (actor, i) => run(async () => {
+      await sql`select erp.work_maintenance_job(
+        ${i.decisionId}::uuid, ${i.maintenanceJobId}::uuid, ${i.kind}::text, ${i.resolution}::text, ${actor}::uuid, now())`;
+    }),
+    decideMaintenanceJob: (actor, i) => run(async () => {
+      await sql`select erp.decide_maintenance_job(
+        ${i.decisionId}::uuid, ${i.maintenanceJobId}::uuid, ${i.kind}::text, ${i.dueOn}::date, ${i.reason}::text,
+        ${actor}::uuid, now())`;
     }),
   };
 }
