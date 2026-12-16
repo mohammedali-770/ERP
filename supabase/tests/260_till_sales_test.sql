@@ -17,7 +17,7 @@
 -- seed holds.
 
 begin;
-select plan(53);
+select plan(55);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -111,7 +111,7 @@ select is((select string_agg(right(r.decision_id::text, 4) || ' ' || r.line_coun
           '7102 3 1 1 81500 0; 7101 7 3 2 232500 3',
           'S3: the earlier file is kept, and stands for the days nothing replaced');
 select is((select string_agg(r.code, ' ' order by r.code)
-             from erp.till_products(pg_temp.u('907'), date '2026-12-01', true, null, 50) r),
+             from erp.till_products(pg_temp.u('907'), date '2026-12-01', true, null, null, 50) r),
           'COLA FRIES', 'the products with no mapping on a day: one cleared, one never mapped');
 select is((select string_agg(right(r.decision_id::text, 4) || ' ' || r.kind || ' ' || jsonb_array_length(r.lines), '; ')
              from erp.till_product_mappings(pg_temp.u('907'), pg_temp.product('SW-01')) r),
@@ -267,6 +267,37 @@ select is(pg_temp.refusal($$update erp.till_product set name = 'renamed' where c
           '23001 till_product_fixed', 'a till product is written once');
 select is(pg_temp.refusal($$delete from erp.till_mapping_decision where decision_id = pg_temp.u('7304')$$),
           '23001 -', 'a mapping decision is never deleted');
+
+-- A code is one brand's: the second brand's tills may name COLA too. Recorded here as the owner,
+-- since 0010's second brand owns no branch to import from.
+insert into erp.till_sales_import_decision (decision_id, kind, brand_id, file_name, amounts_vat_bp, first_day,
+                                            last_day, row_count, left_out, left_out_row_count, actor_id, decided_at)
+values (pg_temp.u('0e3190'), 'sales_imported', pg_temp.u('202'), 'second.csv', 1500, date '2026-11-30',
+        date '2026-11-30', 1, '[]', 0, pg_temp.u('907'), now());
+insert into erp.till_product (till_product_id, brand_id, code, name, first_decision_id)
+values (erp.till_product_id(pg_temp.u('202'), 'COLA'), pg_temp.u('202'), 'COLA', 'Cola', pg_temp.u('0e3190'));
+
+-- Every product, walked a page of one at a time from each page's last code and id.
+create function pg_temp.walk() returns text language plpgsql as $f$
+declare
+  v_code text; v_id uuid; v_out text[] := '{}'; r record;
+begin
+  loop
+    select * into r from erp.till_products(pg_temp.u('907'), null, false, v_code, v_id, 1);
+    exit when not found;
+    v_out := v_out || (r.code || '/' || right(r.brand_id::text, 3));
+    v_code := r.code; v_id := r.till_product_id;
+  end loop;
+  return array_to_string(v_out, ' ');
+end
+$f$;
+
+select is(pg_temp.walk(),
+          (select string_agg(r.code || '/' || right(r.brand_id::text, 3), ' ')
+             from erp.till_products(pg_temp.u('907'), null, false, null, null, 500) r),
+          'CONTROL: pages of one list every product one page lists, two brands'' COLA included');
+select is(pg_temp.refusal($$select * from erp.till_products(pg_temp.u('907'), null, false, 'COLA', null, 1)$$),
+          '22023 till_products_cursor', 'a page starts after a code and an id together, never a code alone');
 
 select * from finish();
 rollback;

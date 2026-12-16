@@ -967,13 +967,16 @@ begin
 end;
 $$;
 
--- Every till product, by code, paged after a code: the mapping in force on p_on (today in
--- Riyadh when NULL), if any. p_unmapped_only lists only those with none.
+-- Every till product, by code, paged after a code and id: the mapping in force on p_on (today
+-- in Riyadh when NULL), if any. p_unmapped_only lists only those with none. A code is one
+-- brand's, so two brands may share it: the cursor is the pair (code, id), stated whole or not
+-- at all, or a page ending between them would skip the rest of that code for good.
 create or replace function erp.till_products(
   p_actor_id      uuid,
   p_on            date,
   p_unmapped_only boolean,
   p_after_code    text,
+  p_after_id      uuid,
   p_limit         integer
 )
 returns table (
@@ -993,6 +996,10 @@ begin
   if p_limit is null or p_limit not between 1 and 500 then
     raise exception 'a page holds 1 to 500 rows' using errcode = 'invalid_parameter_value', constraint = 'page_size';
   end if;
+  if (p_after_code is null) <> (p_after_id is null) then
+    raise exception 'a page starts after a product''s code and id together, or at the first'
+      using errcode = 'invalid_parameter_value', constraint = 'till_products_cursor';
+  end if;
 
   return query
   select p.till_product_id, p.brand_id, p.code, p.name, p.first_decision_id, d.decided_at,
@@ -1000,9 +1007,10 @@ begin
     from erp.till_product p
     join erp.till_sales_import_decision d on d.decision_id = p.first_decision_id
     left join erp.till_mapping_decision m on m.decision_id = erp.till_mapping_in_force(p.till_product_id, v_on)
-   where (p_after_code is null or p.code collate "C" > p_after_code collate "C")
+   where (p_after_code is null
+          or (p.code collate "C", p.till_product_id) > (p_after_code collate "C", p_after_id))
      and (not coalesce(p_unmapped_only, false) or m.decision_id is null)
-   order by p.code collate "C"
+   order by p.code collate "C", p.till_product_id
    limit p_limit;
 end;
 $$;
@@ -1192,7 +1200,7 @@ grant execute on function
   erp.set_till_product_mapping(uuid, uuid, date, jsonb, text, uuid, timestamptz),
   erp.clear_till_product_mapping(uuid, uuid, date, text, uuid, timestamptz),
   erp.till_sales_imports(uuid, uuid, bigint, integer),
-  erp.till_products(uuid, date, boolean, text, integer),
+  erp.till_products(uuid, date, boolean, text, uuid, integer),
   erp.till_product_mappings(uuid, uuid),
   erp.till_sales_by_branch(uuid, date, date),
   erp.till_sales_by_product(uuid, uuid, date, date),
