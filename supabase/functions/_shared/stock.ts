@@ -35,6 +35,9 @@
  *   A QUANTITY IS DECIMAL TEXT, as a factor and a coordinate are: "3.5", never the number
  *   3.5. It goes to a numeric column, and a float has no business on the way. Answers
  *   carry quantities the same way (./stock-db.ts).
+ *
+ * Since 0029 a waste, damage or expiry line may name the lot it takes from, `lot_id`; a line
+ * naming none takes first expiry first out (ADR-0037 §4, and its step 2 addendum).
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
@@ -57,9 +60,11 @@ export const DOCUMENT_LIMIT = 128 * 1024;
 
 /**
  * A document's lines: 1 to 500 objects, each naming a conversion by id, with a quantity
- * as decimal text and, on an adjustment, a direction. Only those three fields go on, so
- * nothing else a client puts on a line reaches the database. A malformed line names
- * itself: lines[2].quantity.
+ * as decimal text and, on an adjustment, a direction; and, since 0029, the lot a write-off
+ * takes from. Only those four fields go on, so nothing else a client puts on a line reaches
+ * the database. That only a waste, a damage or an expiry names its lot, and that the lot is
+ * the line's item's and holds enough, are 0029's rules (stock_line_lot_not_for_kind,
+ * stock_lot_exists, stock_lot_holds_less). A malformed line names itself: lines[2].quantity.
  */
 function lines(source: Source): StockLine[] {
   const v = source['lines'];
@@ -72,9 +77,18 @@ function lines(source: Source): StockLine[] {
     const quantity = l['quantity'];
     if (typeof quantity !== 'string' || !QUANTITY.test(quantity)) throw new Malformed(`lines[${i}].quantity`);
     const direction = l['direction'];
-    if (direction === undefined || direction === null) return { item_unit_id: itemUnitId, quantity };
-    if (direction !== 'in' && direction !== 'out') throw new Malformed(`lines[${i}].direction`);
-    return { item_unit_id: itemUnitId, quantity, direction };
+    if (direction !== undefined && direction !== null && direction !== 'in' && direction !== 'out') {
+      throw new Malformed(`lines[${i}].direction`);
+    }
+    const lotId = l['lot_id'];
+    if (lotId !== undefined && lotId !== null && (typeof lotId !== 'string' || !UUID.test(lotId))) {
+      throw new Malformed(`lines[${i}].lot_id`);
+    }
+    return {
+      item_unit_id: itemUnitId, quantity,
+      ...(direction === undefined || direction === null ? {} : { direction }),
+      ...(lotId === undefined || lotId === null ? {} : { lot_id: lotId }),
+    };
   });
 }
 
