@@ -124,6 +124,7 @@ export function StockList({ ctx }: { ctx: Ctx }) {
           <div className="actions">
             <a className="button primary" href="#current_stock/adjust">{t(lang, 'record_movement')}</a>
             <a className="button" href="#current_stock/count">{t(lang, 'record_count')}</a>
+            <a className="button" href="#current_stock/opening">{t(lang, 'opening_stock')}</a>
           </div>
         ) : null}
       </header>

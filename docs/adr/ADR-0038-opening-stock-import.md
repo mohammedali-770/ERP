@@ -126,3 +126,22 @@ count, its retry answers on the stock log's key, and its read is stock's.
   through `GET /stock/decisions/{id}`.
 - `GET /stock/openings?facility_id=` → `erp.opening_stock_imports()`: the imports there,
   newest first, each `seq` as text and its business day as calendar text.
+
+## Addendum — step 3, the screens (2026-12-16)
+
+One page, **Import opening stock**, under Current stock beside Record a count, offered only at
+a warehouse or factory where stock is written (`#current_stock/opening`).
+
+- The file is read in the browser: UTF-8, a header naming `item_code`, `unit_key` and
+  `quantity`, at most 500 rows. Its SHA-256 is taken from its bytes before decoding, and
+  shown, so a kept copy can be checked against the record. An `expiry` column is refused
+  before sending (O1).
+- Every cell is sent as the text in the file; nothing on the page turns a quantity into a
+  number. The database names each failing line, and the page shows them all.
+- The request is built once, at Upload. A lost answer offers Retry, which resends exactly
+  it, and Start over, which reads the count by its id. Choosing another file takes a new id,
+  and is locked while a request is out or in doubt.
+- Below the form, the imports made at the facility, newest first, each linked to its count.
+
+Run in a browser against a local database through the real edge handlers: a refused file
+named its three failing lines and saved nothing; a good one opened its count.

@@ -14,6 +14,8 @@ import {
 } from '../src/stock.ts';
 import type { Answer, StockBalance, StockList } from '../src/api.ts';
 import { toViewer } from '../src/viewer.ts';
+import { MAX_OPENING_ROWS, OPENING_COLUMNS, parseCsv, prepareOpening, sha256Hex } from '../src/csv.ts';
+import { openingBody } from '../src/stock.ts';
 
 const root = new URL('../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
@@ -313,7 +315,7 @@ test('CONTROL: a closed facility is offered no stock change; the screens that of
   assert.equal(writableHere(true, null), true, 'unknown: the database still refuses, in words the console has');
   assert.equal(writableHere(true, 'closed'), false);
   assert.equal(writableHere(false, 'open'), false);
-  for (const f of ['StockList.tsx', 'StockEntry.tsx', 'StockDecision.tsx']) {
+  for (const f of ['StockList.tsx', 'StockEntry.tsx', 'StockDecision.tsx', 'StockOpening.tsx']) {
     const src = readFileSync(new URL(`../src/screens/${f}`, import.meta.url), 'utf8');
     assert.match(src, /useFacilityStatus\(ctx, /, f);
     assert.match(src, /writableHere\(ctx\.stockWritable, status\)/, f);
@@ -355,4 +357,79 @@ test('CONTROL: leaving with lines typed asks first, by every way out; a save\'s 
   const entry = readFileSync(new URL('../src/screens/StockEntry.tsx', import.meta.url), 'utf8');
   assert.equal([...entry.matchAll(/setLeaveGuard\(\(\) => lines\.length > 0\);\s+return \(\) => setLeaveGuard\(null\);/g)].length, 2, 'both stock forms register');
   assert.equal([...entry.matchAll(/sent\.current = body;\s+if \(out\.current\) return;\s+out\.current = true;/g)].length, 2, 'one request at a time');
+});
+
+// --- the opening stock import (0030, module 17 step 3) --------------------------------
+
+const OPENING_MIGRATION = read('supabase/migrations/20261216001700_opening_stock_import.sql');
+
+test('an opening file becomes rows of text with their lines, its columns and limit 0030\'s', () => {
+  assert.deepEqual([...OPENING_COLUMNS], ['item_code', 'unit_key', 'quantity']);
+  for (const c of OPENING_COLUMNS) assert.match(OPENING_MIGRATION, new RegExp(`r\\.row ->> '${c}'`), `0030 reads ${c}`);
+  assert.match(OPENING_MIGRATION, /jsonb_array_length\(p_rows\) not between 1 and 500/);
+  assert.equal(MAX_OPENING_ROWS, 500);
+  // A quantity stays the text typed, a decimal comma included: 0030 names that line.
+  const csv = 'Item_Code;unit_key;quantity\nRM-RICE;bag;4\n\nrm-rice;kg;"2,5"\nRM-CHK-BREAST;carton;0\n';
+  const prepared = prepareOpening(parseCsv(csv));
+  assert.deepEqual(prepared, { ok: true, rows: [
+    { line: '2', item_code: 'RM-RICE', unit_key: 'bag', quantity: '4' },
+    { line: '4', item_code: 'rm-rice', unit_key: 'kg', quantity: '2,5' },
+    { line: '5', item_code: 'RM-CHK-BREAST', unit_key: 'carton', quantity: '0' },
+  ] });
+});
+
+test('CONTROL: an opening file missing a column, with one it does not know, or past 500 rows is refused before sending', () => {
+  assert.deepEqual(prepareOpening(parseCsv('item_code,quantity\nRM-RICE,4\n')),
+    { ok: false, problems: [{ kind: 'missing_column', column: 'unit_key' }] });
+  assert.deepEqual(prepareOpening(parseCsv('item_code,unit_key,quantity,expiry\nRM-RICE,kg,4,2027-01-01\n')),
+    { ok: false, problems: [{ kind: 'unknown_column', column: 'expiry' }] },
+    'an expiry column is refused: an opening cannot state one yet (O1)');
+  const big = ['item_code,unit_key,quantity', ...Array.from({ length: 501 }, (_, i) => `IT-${i},kg,1`)].join('\n');
+  assert.deepEqual(prepareOpening(parseCsv(big)), { ok: false, problems: [{ kind: 'too_many', rows: 501 }] });
+  const fits = ['item_code,unit_key,quantity', ...Array.from({ length: 500 }, (_, i) => `IT-${i},kg,1`)].join('\n');
+  assert.equal(prepareOpening(parseCsv(fits)).ok, true, '500 is a count\'s limit, and fits');
+});
+
+test('a file is named by the SHA-256 of its bytes, in lower-case hex, as 0030 and the edge require', async () => {
+  assert.equal(await sha256Hex(new TextEncoder().encode('abc')),
+    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  assert.match(OPENING_MIGRATION, /file_sha256 ~ '\^\[0-9a-f\]\{64\}\$'/);
+  assert.match(EDGE_STOCK, /\/\^\[0-9a-f\]\{64\}\$\/\.test\(v\)/);
+});
+
+test('CONTROL: an opening names no actor and no id on a row, and is sent to the facility worked at', async () => {
+  const f = fake();
+  const a = api(f);
+  const rows = [{ line: '2', item_code: 'RM-RICE', unit_key: 'kg', quantity: '2.5' }];
+  const body = openingBody({ decision_id: D }, {
+    facilityId: WAREHOUSE, countedAt: null, fileName: '  ', fileSha256: 'ab'.repeat(32), rows, reason: ' Day one. ',
+  });
+  assert.deepEqual(body, {
+    decision_id: D, facility_id: WAREHOUSE, counted_at: null, file_name: null, file_sha256: 'ab'.repeat(32), rows,
+    reason: 'Day one.',
+  });
+  await a.importOpeningStock(body);
+  await a.openingStockImports(WAREHOUSE);
+  assert.deepEqual(f.sent.map((s) => `${s.method} ${s.url.replace('https://edge.test/functions/v1', '')}`),
+    ['POST /stock/openings', `GET /stock/openings?facility_id=${WAREHOUSE}`]);
+  for (const k of keys(f.sent[0]!.body)) assert.doesNotMatch(k, /^(actor|person|employee|user|item_unit|item)(_id)?$/i, k);
+  assert.equal(openingBody({ decision_id: D }, {
+    facilityId: WAREHOUSE, countedAt: null, fileName: 'x'.repeat(300), fileSha256: 'ab'.repeat(32), rows, reason: 'r',
+  }).file_name?.length, 255, 'a long file name is cut to 0030\'s 255');
+});
+
+test('the opening page is a stock route, offered beside the count, and a refused file is worded in both languages', () => {
+  const r: Route = { screen: 'stock_opening' };
+  assert.equal(formatRoute(r), '#current_stock/opening');
+  assert.deepEqual(parseRoute('#current_stock/opening'), r);
+  assert.equal(navIdOf(r), 'current_stock');
+  assert.match(read('apps/console/src/screens/StockList.tsx'), /href="#current_stock\/opening"/);
+  assert.match(read('apps/console/src/App.tsx'), /case 'stock_opening': return <StockOpening ctx=\{ctx\} \/>;/);
+  for (const lang of ['en', 'ar'] as const) {
+    const m = failureMessage(lang, { ok: false, http: 422, status: 'invalid', message: 'refused', constraint: 'opening_stock_import_refused',
+      detail: 'line 3: no item X', field: null });
+    assert.notEqual(m.text, failureMessage(lang, { ok: false, http: 422, status: 'invalid', message: 'm', constraint: null, detail: null, field: null }).text);
+    assert.match(m.detail ?? '', /line 3: no item X/, `${lang}: every failing line reaches the person`);
+  }
+  assert.match(OPENING_MIGRATION, /constraint = 'opening_stock_import_refused'/);
 });

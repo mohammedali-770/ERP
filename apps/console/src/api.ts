@@ -705,6 +705,38 @@ export interface StockCountInput {
   readonly reason: string;
 }
 
+/** An opening stock file (0030): one count, its rows as the file has them, the file named by its digest. */
+export interface OpeningStockInput {
+  readonly decision_id: string;
+  readonly facility_id: string;
+  readonly counted_at: string | null;
+  readonly file_name: string | null;
+  readonly file_sha256: string;
+  readonly rows: readonly Readonly<Record<string, string | null>>[];
+  readonly reason: string;
+}
+
+/** What an import posted: the count, how many lines and how many items. */
+export interface OpeningStockSummary {
+  readonly decision_id: string;
+  readonly lines: number;
+  readonly items: number;
+}
+
+/** An import made at a facility (erp.opening_stock_imports()). */
+export interface OpeningImport {
+  readonly decision_id: string;
+  readonly seq: string;
+  readonly occurred_at: string;
+  readonly business_date: string;
+  readonly file_name: string | null;
+  readonly file_sha256: string;
+  readonly row_count: number;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly recorded_at: string;
+}
+
 /** A reversal names the decision it reverses in the path only. */
 export interface StockReversalInput {
   readonly decision_id: string;
@@ -1804,6 +1836,9 @@ export interface Api {
   recordStockCount(input: StockCountInput): Promise<Answer<{ decision_id: string }>>;
   /** The decision reversed is the one the path names; the body names the facility, as every stock write does. */
   reverseStockDecision(targetDecisionId: string, input: StockReversalInput): Promise<Answer<{ decision_id: string }>>;
+  /** One count from a file, at the facility the body names (0030). */
+  importOpeningStock(input: OpeningStockInput): Promise<Answer<OpeningStockSummary>>;
+  openingStockImports(facilityId: string): Promise<Answer<readonly OpeningImport[]>>;
   /** The bell is asked where the person works; it lists their notifications from every facility they may open. */
   listNotifications(facilityId: string | null, before?: string | null): Promise<Answer<NotificationPage>>;
   unreadNotifications(facilityId: string | null): Promise<Answer<number>>;
@@ -2044,6 +2079,11 @@ export function createApi(config: ApiConfig): Api {
     recordStockCount: (input) => call('POST', '/stock/counts', input, decision),
     reverseStockDecision: (targetDecisionId, input) =>
       call('POST', `/stock/decisions/${encodeURIComponent(targetDecisionId)}/reverse`, input, decision),
+    importOpeningStock: (input) => call('POST', '/stock/openings', input, (b) => ({
+      decision_id: String(b['decision_id']), lines: Number(b['lines']), items: Number(b['items']),
+    })),
+    openingStockImports: (facilityId) =>
+      call('GET', `/stock/openings${query({ facility_id: facilityId })}`, undefined, (b) => b['imports'] as OpeningImport[]),
 
     listNotifications: (facilityId, before = null) =>
       call('GET', `/notifications${query({ facility_id: facilityId, before })}`, undefined,

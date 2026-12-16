@@ -117,6 +117,8 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   stock_would_go_negative: 'rule_stock_negative',
   stock_backdated_before_count: 'rule_stock_backdated',
   stock_count_moment_taken: 'rule_stock_count_moment',
+  // 0030's: an opening file whose lines failed. Its detail names each line.
+  opening_stock_import_refused: 'rule_opening_refused',
   stock_reversal_counted_since: 'rule_stock_counted_since',
   stock_decision_is_not_reversible: 'rule_stock_not_reversible',
   stock_already_reversed: 'rule_stock_already_reversed',
