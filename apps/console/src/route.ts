@@ -58,6 +58,7 @@ export type Route =
   | { readonly screen: 'production' }
   | { readonly screen: 'production_recipe'; readonly itemId: string }
   | { readonly screen: 'production_batches' }
+  | { readonly screen: 'production_plan' }
   | { readonly screen: 'production_batch_new' }
   | { readonly screen: 'production_batch'; readonly batchId: string }
   | { readonly screen: 'till_sales' }
@@ -207,6 +208,7 @@ export function parseRoute(hash: string): Route {
       const id = path[2];
       return path.length === 3 && id !== undefined && UUID.test(id) ? { screen: 'production_recipe', itemId: id.toLowerCase() } : unknown;
     }
+    if (path[1] === 'plan') return path.length === 2 ? { screen: 'production_plan' } : unknown;
     if (path[1] === 'batches') {
       if (path.length === 2) return { screen: 'production_batches' };
       if (path.length === 3 && path[2] === 'new') return { screen: 'production_batch_new' };
@@ -285,6 +287,7 @@ export function formatRoute(route: Route): string {
     case 'production': return '#production';
     case 'production_recipe': return `#production/recipes/${route.itemId}`;
     case 'production_batches': return '#production/batches';
+    case 'production_plan': return '#production/plan';
     case 'production_batch_new': return '#production/batches/new';
     case 'production_batch': return `#production/batches/${route.batchId}`;
     case 'till_sales': return '#till_sales';

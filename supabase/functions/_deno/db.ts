@@ -35,11 +35,11 @@ import type { Facility } from '../_shared/facilities-db.ts';
 import type { OpeningStockSummary, StockBalance } from '../_shared/stock-db.ts';
 import type { Notification } from '../_shared/notifications-db.ts';
 import type { StockMinimum } from '../_shared/stock-alerts-db.ts';
-import type { PurchaseOrderRow } from '../_shared/purchase-orders-db.ts';
+import type { PurchaseOrderRow, SuggestionRow } from '../_shared/purchase-orders-db.ts';
 import type { OrderCutoff, ParLevel, ReplenishmentSource } from '../_shared/ordering-setup-db.ts';
-import type { BranchOrderRow, CatalogueRow } from '../_shared/branch-orders-db.ts';
+import type { BranchOrderRow, CatalogueRow, QuickFillRow } from '../_shared/branch-orders-db.ts';
 import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-reports-db.ts';
-import type { BatchRow, RecipeRow, RecipeVersion, RequirementRow, YieldRow } from '../_shared/production-db.ts';
+import type { BatchRow, PlanIngredientRow, PlanRow, RecipeRow, RecipeVersion, RequirementRow, YieldRow } from '../_shared/production-db.ts';
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
 import type { ChangeLogRow } from '../_shared/change-log-db.ts';
@@ -575,6 +575,26 @@ export function makeDb(sql: Sql): Db {
              as_of_decision_id
         from erp.production_batches(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date)`
     ) as unknown as BatchRow[]),
+    // 0041. Days pass as calendar text; quantities leave as text.
+    productionPlan: (actor, facilityId, day) => run(async () => ({
+      products: (await sql`
+        select item_id, code, name_en, name_ar, item_kind, base_unit_key, ordered, orders, on_hand, to_make, recipe_id
+          from erp.production_plan(${actor}::uuid, ${facilityId}::uuid, ${day}::date)`) as unknown as PlanRow[],
+      ingredients: (await sql`
+        select item_id, code, name_en, name_ar, item_kind, base_unit_key, needed, on_hand, short
+          from erp.production_plan_ingredients(${actor}::uuid, ${facilityId}::uuid, ${day}::date)`) as unknown as PlanIngredientRow[],
+    })),
+    purchaseSuggestions: (actor, facilityId, days) => run(async () => (await sql`
+      select item_id, code, name_en, name_ar, base_unit_key, used, days, daily_use, on_hand, on_order, cover_days, suggested,
+             supplier_item_id, supplier_id, supplier_code, supplier_name_en, supplier_name_ar, item_unit_id, unit_key, factor,
+             suggested_packs
+        from erp.purchase_suggestions(${actor}::uuid, ${facilityId}::uuid, ${days}::integer)`
+    ) as unknown as SuggestionRow[]),
+    branchOrderQuickFill: (actor, q) => run(async () => (await sql`
+      select item_unit_id, item_id, code, name_en, name_ar, unit_key, factor, quantity, orders_read
+        from erp.branch_order_quick_fill(${actor}::uuid, ${q.facilityId}::uuid, ${q.supplierId}::uuid, ${q.basis}::text,
+                                         ${q.forDate}::date)`
+    ) as unknown as QuickFillRow[]),
     productionYield: (actor, q) => run(async () => (await sql`
       select batch_id, business_date::text as business_date, produced_at, state, item_id, code, name_en, name_ar,
              base_unit_key, base_quantity, line_count, lines_off, unplanned_lines, worst_line_no, worst_item_code,

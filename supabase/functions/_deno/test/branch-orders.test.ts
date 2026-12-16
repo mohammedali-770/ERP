@@ -168,6 +168,13 @@ Deno.test('every branch-orders route, as erp_edge, through the router and the dr
         equal(other.http, 403, 'nor does a BR-001 worker read at BR-002');
       });
 
+      await t.step('0041: a quick fill from the last order BR-001 placed, never the rejected one', async () => {
+        const r = await send('GET', `/quick-fill?facility_id=${BRANCH_ONE}&supplier_id=${WAREHOUSE}&basis=last`, undefined, colleague.token);
+        equal(r.http, 200, 'quick fill read');
+        equal((r.body.lines as Row[]).map((l) => [l.code, l.unit_key, l.quantity, l.orders_read]),
+          [['PK-MEAL-BOX-M', 'carton', '1', 1], ['RM-CHK-BREAST', 'carton', '2', 1]], 'the pending order\'s lines, as text');
+      });
+
       await t.step('the order form lists what the supplier supplies, priced now, with the par', async () => {
         const form = await send('GET', `/catalogue?facility_id=${BRANCH_ONE}&branch_id=${BRANCH_ONE}&supplier_id=${WAREHOUSE}`,
           undefined, worker.token);

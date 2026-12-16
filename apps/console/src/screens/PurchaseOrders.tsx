@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type {
-  Failure, LimitDecision, LimitHistory, PurchaseOrder, PurchaseOrderRow, RaiseOrderInput, ReceiptRow, Supplier, SupplierDetail, Supply,
+  Failure, SuggestionRow, LimitDecision, LimitHistory, PurchaseOrder, PurchaseOrderRow, RaiseOrderInput, ReceiptRow, Supplier, SupplierDetail, Supply,
 } from '../api.ts';
 import type { Ctx } from '../context.ts';
 import { formatFactor, shortId } from '../format.ts';
@@ -14,6 +14,7 @@ import {
   type DraftOrderLine, type OrderDecision, type OrderLineProblem, type ReceiptProblem,
 } from '../purchase-orders.ts';
 import { goodsReceivedDoc, purchaseOrderDoc } from '../print.ts';
+import { SUGGESTION_DAYS, suggestionsShown } from '../ordering-help.ts';
 import { formatQuantity, stockMoment, writableHere } from '../stock.ts';
 import { formatMinor, formatRiyadh } from '../transfer-prices.ts';
 import type { Done } from '../write.ts';
@@ -47,6 +48,94 @@ function StateBadge({ lang, state }: { lang: Lang; state: PurchaseOrderRow['stat
  * with its supplier, state, what has arrived and its total; one state alone on asking.
  * An order is raised from here and opened from its number.
  */
+/**
+ * What to buy here (0041's erp.purchase_suggestions(), ADR-0051 §2): each item's use over the
+ * last whole days chosen, what is held and still to come, and what an order covering the
+ * database's cover days would add, in the preferred supplier's packs. It raises nothing: the
+ * order form does, and 0023 checks it.
+ */
+function Suggestions({ ctx, facilityId, raises }: { ctx: Ctx; facilityId: string; raises: boolean }) {
+  const { api, lang, data } = ctx;
+  const [days, setDays] = useState<number>(28);
+  const [toBuyOnly, setToBuyOnly] = useState(true);
+  const [rows, setRows] = useState<readonly SuggestionRow[] | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  useEffect(() => {
+    let live = true;
+    setRows(null);
+    setFailure(null);
+    void api.purchaseSuggestions(facilityId, days).then((answer) => {
+      if (!live) return;
+      if (answer.ok) setRows(answer.value);
+      else if (!ctx.onFailure(answer)) setFailure(answer);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, facilityId, days]);
+  const unit = (key: string) => unitName(lang, data.units, key);
+  const shown = rows === null ? null : suggestionsShown(rows, toBuyOnly);
+  const cover = rows !== null && rows.length > 0 ? rows[0]!.cover_days : 7;
+  return (
+    <>
+      <p className="muted">{t(lang, 'sg_hint', { cover })}</p>
+      <div className="filters">
+        <label>{t(lang, 'sg_days')}{' '}
+          <select value={String(days)} onChange={(e) => setDays(SUGGESTION_DAYS.find((d) => String(d) === e.target.value) ?? 28)}>
+            {SUGGESTION_DAYS.map((d) => <option key={d} value={d}>{t(lang, 'sg_days_n', { n: d })}</option>)}
+          </select>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={toBuyOnly} onChange={(e) => setToBuyOnly(e.target.checked)} />
+          {t(lang, 'sg_to_buy_only')}
+        </label>
+        {raises ? <a className="button" href="#purchase_orders/new">{t(lang, 'raise_order')}</a> : null}
+      </div>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {shown === null && failure === null ? <Loading lang={lang} /> : null}
+      {shown !== null && shown.length === 0 ? <p className="muted">{t(lang, 'sg_empty')}</p> : null}
+      {shown !== null && shown.length > 0 ? (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t(lang, 'item_code')}</th>
+              <th>{lang === 'ar' ? t(lang, 'name_ar') : t(lang, 'name_en')}</th>
+              <th>{t(lang, 'sg_used')}</th>
+              <th>{t(lang, 'sg_daily')}</th>
+              <th>{t(lang, 'on_hand')}</th>
+              <th>{t(lang, 'sg_on_order')}</th>
+              <th>{t(lang, 'sg_suggested')}</th>
+              <th>{t(lang, 'sg_supplier')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((r) => {
+              const u = unit(r.base_unit_key);
+              return (
+                <tr key={r.item_id}>
+                  <td className="code"><bdi dir="ltr">{r.code}</bdi></td>
+                  <td>{localName(lang, r)}</td>
+                  <td><bdi dir="ltr">{formatQuantity(r.used)}</bdi> {u}</td>
+                  <td><bdi dir="ltr">{formatQuantity(r.daily_use)}</bdi> {u}</td>
+                  <td><bdi dir="ltr">{formatQuantity(r.on_hand)}</bdi> {u}</td>
+                  <td><bdi dir="ltr">{formatQuantity(r.on_order)}</bdi> {u}</td>
+                  <td>
+                    <strong><bdi dir="ltr">{formatQuantity(r.suggested)}</bdi> {u}</strong>
+                    {r.suggested_packs !== null && r.unit_key !== null
+                      ? <> · {t(lang, 'sg_packs', { n: r.suggested_packs, unit: unit(r.unit_key) })}</> : null}
+                  </td>
+                  <td>{r.supplier_code === null ? <em>{t(lang, 'sg_no_supply')}</em>
+                    : <><bdi dir="ltr">{r.supplier_code}</bdi> — {lang === 'ar' ? r.supplier_name_ar : r.supplier_name_en}</>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : null}
+    </>
+  );
+}
+
 export function PurchaseOrdersList({ ctx }: { ctx: Ctx }) {
   const { api, lang } = ctx;
   const place = stockPlace(ctx);
@@ -54,6 +143,7 @@ export function PurchaseOrdersList({ ctx }: { ctx: Ctx }) {
   const status = useFacilityStatus(ctx, facilityId);
   const raises = writableHere(ctx.purchase.raises, status);
   const [state, setState] = useState<PurchaseOrderRow['state'] | ''>('');
+  const [view, setView] = useState<'orders' | 'suggested'>('orders');
   const [rows, setRows] = useState<readonly PurchaseOrderRow[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -119,6 +209,13 @@ export function PurchaseOrdersList({ ctx }: { ctx: Ctx }) {
         : !ctx.purchase.raises && !ctx.purchase.approves && !ctx.purchase.receives
           ? <Notice tone="info" text={t(lang, 'read_only_orders')} /> : null}
 
+      <p className="views">
+        {view === 'orders' ? <strong>{t(lang, 'sg_view_orders')}</strong>
+          : <button type="button" className="small" onClick={() => setView('orders')}>{t(lang, 'sg_view_orders')}</button>}{' '}
+        {view === 'suggested' ? <strong>{t(lang, 'sg_view_suggested')}</strong>
+          : <button type="button" className="small" onClick={() => setView('suggested')}>{t(lang, 'sg_view_suggested')}</button>}
+      </p>
+      {view === 'suggested' ? <Suggestions ctx={ctx} facilityId={place.facility.facility_id} raises={raises} /> : <>
       <div className="filters">
         <select aria-label={t(lang, 'status')} value={state} onChange={(e) => setState(e.target.value as PurchaseOrderRow['state'] | '')}>
           <option value="">{t(lang, 'po_state_all')}</option>
@@ -160,6 +257,7 @@ export function PurchaseOrdersList({ ctx }: { ctx: Ctx }) {
           {loadingMore ? t(lang, 'loading') : t(lang, 'older')}
         </button>
       ) : null}
+      </>}
     </section>
   );
 }

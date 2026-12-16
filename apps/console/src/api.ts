@@ -2348,6 +2348,79 @@ export interface SetCostInput {
   readonly reason: string;
 }
 
+// --- ordering help (0041, ADR-0051) ---------------------------------------------------
+
+/** A suggested line for a branch order (erp.branch_order_quick_fill()): a pack and a quantity as decimal TEXT. */
+export interface QuickFillRow {
+  readonly item_unit_id: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  readonly quantity: string;
+  readonly orders_read: number;
+}
+
+/** One item's suggested purchase (erp.purchase_suggestions()): quantities as decimal TEXT in the base unit. */
+export interface SuggestionRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly used: string;
+  readonly days: number;
+  readonly daily_use: string;
+  readonly on_hand: string;
+  readonly on_order: string;
+  readonly cover_days: number;
+  readonly suggested: string;
+  readonly supplier_item_id: string | null;
+  readonly supplier_id: string | null;
+  readonly supplier_code: string | null;
+  readonly supplier_name_en: string | null;
+  readonly supplier_name_ar: string | null;
+  readonly item_unit_id: string | null;
+  readonly unit_key: string | null;
+  readonly factor: string | null;
+  readonly suggested_packs: string | null;
+}
+
+/** A product ordered from a factory for a day (erp.production_plan()). */
+export interface PlanRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly ordered: string;
+  readonly orders: number;
+  readonly on_hand: string;
+  readonly to_make: string;
+  readonly recipe_id: string | null;
+}
+
+/** What a day's plan uses, per ingredient (erp.production_plan_ingredients()). */
+export interface PlanIngredientRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly needed: string;
+  readonly on_hand: string;
+  readonly short: string;
+}
+
+export interface ProductionPlan {
+  readonly products: readonly PlanRow[];
+  readonly ingredients: readonly PlanIngredientRow[];
+}
+
 export interface Api {
   signIn(employeeNumber: string, pin: string): Promise<Answer<SignInResult>>;
   session(facilityId: string | null): Promise<Answer<SessionData>>;
@@ -2444,6 +2517,12 @@ export interface Api {
   branchOrders(query: BranchOrderQuery): Promise<Answer<BranchOrderList>>;
   getBranchOrder(facilityId: string | null, branchOrderId: string): Promise<Answer<BranchOrder>>;
   branchOrderCatalogue(query: CatalogueQuery): Promise<Answer<readonly CatalogueRow[]>>;
+  /** Suggested lines from the branch's last order, or its usual for the weekday of `forDate`; orders nothing. */
+  branchOrderQuickFill(facilityId: string | null, supplierId: string, basis: 'last' | 'weekday', forDate: string | null): Promise<Answer<readonly QuickFillRow[]>>;
+  /** What to buy at a warehouse or factory, from the last `days` whole days' use; raises nothing. */
+  purchaseSuggestions(facilityId: string, days: number): Promise<Answer<readonly SuggestionRow[]>>;
+  /** What branches ordered from a factory for a stated day, and what it uses. */
+  productionPlan(facilityId: string, day: string): Promise<Answer<ProductionPlan>>;
   placeBranchOrder(input: PlaceBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
   /** The order and the decision are named in the path; the body carries neither. */
   changeBranchOrder(branchOrderId: string, input: ChangeBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
@@ -2777,6 +2856,15 @@ export function createApi(config: ApiConfig): Api {
     branchOrderCatalogue: (q) =>
       call('GET', `/branch-orders/catalogue${query({ facility_id: q.facilityId, branch_id: q.branchId, supplier_id: q.supplierId })}`,
         undefined, (b) => b['catalogue'] as CatalogueRow[]),
+    branchOrderQuickFill: (facilityId, supplierId, basis, forDate) =>
+      call('GET', `/branch-orders/quick-fill${query({ facility_id: facilityId, supplier_id: supplierId, basis, for_date: forDate })}`,
+        undefined, (b) => b['lines'] as QuickFillRow[]),
+    purchaseSuggestions: (facilityId, days) =>
+      call('GET', `/purchase-orders/suggestions${query({ facility_id: facilityId, days: String(days) })}`, undefined,
+        (b) => b['suggestions'] as SuggestionRow[]),
+    productionPlan: (facilityId, day) =>
+      call('GET', `/production/plan${query({ facility_id: facilityId, day })}`, undefined,
+        (b) => ({ products: b['products'] as PlanRow[], ingredients: b['ingredients'] as PlanIngredientRow[] })),
     placeBranchOrder: (input) => call('POST', '/branch-orders', input, decision),
     changeBranchOrder: (id, input) => call('POST', `/branch-orders/${encodeURIComponent(id)}/change`, input, decision),
     approveBranchOrder: (id, input) => call('POST', `/branch-orders/${encodeURIComponent(id)}/approve`, input, decision),
