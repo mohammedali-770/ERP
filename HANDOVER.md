@@ -177,6 +177,15 @@ that PR.
   console's Import opening stock page, and the staff testing pack `opening-stock`, which
   evidences INV-P10) are built on `claude/module-17-opening-stock-edge`, `-screens` and `-uat`.
   Next: the owner's answers to the pack's questions A to G, and a session with staff.
+- **Module 19, home dashboards, is under way (2026-12-16)**, in a thread of its own beside
+  modules 17 and 18. The owner chose H1 that day: one home made of cards by permission, not
+  the warehouse's five role homes. Step 1, the database layer, is on
+  `claude/module-19-home-dashboards`: migration `20261216001900_home_cards.sql`, pgTAP 270,
+  [ADR-0040](docs/adr/ADR-0040-home-cards.md), RPT-P02. `erp.home_cards()` asks each card's
+  list's own rights, so it adds no capability and switches nothing on. Step 2, the `home`
+  edge function (the eighteenth), is on `claude/module-19-home-dashboards-edge`; step 3, the console's
+  home page, on `-screens`; the staff testing pack (`docs/lab/uat/home.md` and its Arabic
+  copy), on `-uat`; each stacked on the one before. The owner answered all five of the pack's questions on 2026-12-16 (A to E), and asked for two more cards, which are built.
 - **Module 15, the daily factory sheet, is under way (2026-12-16).** The owner decided D1 to
   D3 that day ([ADR-0041](docs/adr/ADR-0041-cash-purchases-and-the-day.md)): the sheet is
   cash purchases and a day summary, not the warehouse's draft submitted once; a cash buy
@@ -333,7 +342,7 @@ project. Every step is the owner's. Values go in the dashboards, never in a file
   platform differences: PostgreSQL 17's `m` (MAINTAIN) privilege in owner ACLs,
   creator memberships, and roles being cluster-level.
 - Check the seed's rows exist.
-- Check the sixteen functions are listed.
+- Check the eighteen functions are listed.
 
 ---
 

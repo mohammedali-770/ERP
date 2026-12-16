@@ -16,6 +16,7 @@ import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { BatchRow, ProductionDb, RecipeRow, RequirementRow } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
+import type { HomeDb } from '../home-db.ts';
 import { production } from '../production.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
@@ -109,6 +110,7 @@ const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
   importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
   tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
 });
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
 
 const METHODS: readonly (keyof ProductionDb)[] = [
   'recipes', 'itemRecipes', 'productionRequirements', 'productionBatches', 'getProductionBatch', 'setRecipe',
@@ -151,6 +153,7 @@ function fakeDb(person: string | null, override: Partial<ProductionDb> = {}): Db
     ...lotsNotUsed,
     ...cashPurchasesNotUsed,
     ...tillSalesNotUsed,
+    ...homeNotUsed,
     ...Object.fromEntries(METHODS.map((m) => [m, record(m)])) as unknown as ProductionDb,
   };
 }

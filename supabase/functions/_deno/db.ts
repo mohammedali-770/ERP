@@ -25,7 +25,7 @@
  */
 import postgres from 'postgres';
 import {
-  asSessionAnswer, asSignInAnswer, asSignOutAnswer, asViewerAnswer,
+  asSessionAnswer, asSignInAnswer, asSignOutAnswer, asViewerAnswer, UnexpectedAnswer,
   type Db,
 } from '../_shared/db.ts';
 import type { ImportSummary, Item } from '../_shared/items-db.ts';
@@ -46,6 +46,7 @@ import type {
   TillBranchRow, TillMappingRow, TillProductRow, TillProductSalesRow, TillSalesImportRow, TillSalesImportSummary,
   TillUsageRow,
 } from '../_shared/till-sales-db.ts';
+import { HOME_CARDS, type HomeCard } from '../_shared/home-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -717,6 +718,16 @@ export function makeDb(sql: Sql): Db {
              difference_base_quantity
         from erp.till_sales_usage(${actor}::uuid, ${q.branchId}::uuid, ${q.from}::date, ${q.to}::date)`
     ) as unknown as TillUsageRow[]),
+    // 0037. The cards come back in 0037's order, and one this edge does not know is an
+    // error, not a card to pass on: a migration and an edge out of step. Values are bigints,
+    // which postgres.js answers as text; withMinor() makes each a number, or keeps null.
+    homeCards: (actor, q) => run(async () => (await sql`
+      select card, total, oldest_at, value_minor, currency
+        from erp.home_cards(${actor}::uuid, ${q.facilityId}::uuid, ${q.month}::date)`
+    ).map((row) => {
+      if (!(HOME_CARDS as readonly unknown[]).includes(row['card'])) throw new UnexpectedAnswer('erp.home_cards', { status: `card ${String(row['card'])}` });
+      return withMinor<HomeCard>('erp.home_cards', row, ['value_minor']);
+    })),
   };
 }
 

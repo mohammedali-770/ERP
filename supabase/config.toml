@@ -129,6 +129,7 @@ verify_jwt = false
 import_map = "./functions/deno.json"
 
 [functions.lots]
+[functions.home]
 verify_jwt = false
 import_map = "./functions/deno.json"
 

@@ -16,6 +16,7 @@ import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import type { LotsDb } from '../lots-db.ts';
+import type { HomeDb } from '../home-db.ts';
 import type {
   TillBranchRow, TillMappingRow, TillProductRow, TillProductSalesRow, TillSalesDb, TillSalesImportRow,
   TillSalesImportSummary, TillUsageRow,
@@ -121,6 +122,7 @@ const lotsNotUsed = notUsed<LotsDb>('lots', {
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
 });
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
 const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
@@ -160,6 +162,7 @@ function fakeDb(person: string | null, override: Partial<TillSalesDb> = {}): Db 
     ...transferPricesNotUsed,
     ...facilitiesNotUsed,
     ...stockNotUsed,
+    ...homeNotUsed,
     ...notificationsNotUsed,
     ...stockAlertsNotUsed,
     ...purchaseOrdersNotUsed,
