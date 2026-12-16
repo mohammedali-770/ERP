@@ -36,6 +36,8 @@ export type Route =
   | { readonly screen: 'notifications' }
   | { readonly screen: 'stock_alerts' }
   | { readonly screen: 'stock_alert_item'; readonly itemId: string }
+  | { readonly screen: 'costing' }
+  | { readonly screen: 'costing_item'; readonly itemId: string }
   | { readonly screen: 'purchase_orders' }
   | { readonly screen: 'purchase_order_new' }
   | { readonly screen: 'purchase_limits' }
@@ -117,6 +119,15 @@ export function parseRoute(hash: string): Route {
     const id = path[2];
     if (path.length === 3 && path[1] === 'items' && id !== undefined && UUID.test(id)) {
       return { screen: 'stock_alert_item', itemId: id.toLowerCase() };
+    }
+    return unknown;
+  }
+  // A value is the facility worked at's, or the organisation's (ADR-0042 C1): no route names a facility.
+  if (path[0] === 'costing') {
+    if (path.length === 1) return { screen: 'costing' };
+    const id = path[2];
+    if (path.length === 3 && path[1] === 'items' && id !== undefined && UUID.test(id)) {
+      return { screen: 'costing_item', itemId: id.toLowerCase() };
     }
     return unknown;
   }
@@ -223,6 +234,8 @@ export function formatRoute(route: Route): string {
     case 'notifications': return '#notifications';
     case 'stock_alerts': return '#stock_alerts';
     case 'stock_alert_item': return `#stock_alerts/items/${route.itemId}`;
+    case 'costing': return '#costing';
+    case 'costing_item': return `#costing/items/${route.itemId}`;
     case 'purchase_orders': return '#purchase_orders';
     case 'purchase_order_new': return '#purchase_orders/new';
     case 'purchase_limits': return '#purchase_limits';
@@ -251,6 +264,7 @@ export function formatRoute(route: Route): string {
 export function navIdOf(route: Route): string | null {
   if (route.screen === 'home' || route.screen === 'unknown') return null;
   if (route.screen === 'notifications') return 'notifications';
+  if (route.screen === 'costing' || route.screen === 'costing_item') return 'costing';
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';
   if (route.screen === 'purchase_limits') return 'purchase_limits';
   if (route.screen === 'replenishment_sources' || route.screen === 'replenishment_source') return 'replenishment_sources';

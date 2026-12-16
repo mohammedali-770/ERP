@@ -191,3 +191,25 @@ Four rules are the function's own:
 - Deno: `supabase/functions/_deno/test/costing.test.ts`, against a scratch database: a cashier
   is refused both; the accountant sets a cost, a retry and a stale stamp are 409, a waste
   through the `stock` function is costed at the average on the card.
+
+## Step 3 addendum (2026-12-16): the screens
+
+One menu entry, **Stock value**, under Finance: 0033's right with read on items (C4).
+
+- **The list** reads the valuation where the person works: a warehouse or factory, or
+  organisation-wide (one column more, the facility), as reports are read; nothing at a branch
+  or an office. Each item's balance, its cost per base unit in riyals, and its value; an item
+  with no cost is marked "No cost" (C3), counted, and listable alone; the total is summed in
+  BigInt. Organisation-wide it links no cost card, which 0033 reads only at a facility.
+- **The cost card** shows what is held and worth there, and every cost entry newest first:
+  in or out and its stock kind, where its value came from (its basis), the quantity, the value,
+  any revaluation, and what was held and worth after. Older entries page back from the last
+  entry's id.
+- **Set cost** is offered at a warehouse or factory that is open, to one who may write costs,
+  for an active item, in any current pack. The cost per pack is typed in riyals and sent as
+  whole halalas (as transfer prices are), with a reason, against the last cost set there as
+  the valuation names it, `null` where none was. A retry resends what was sent (ADR-0024's
+  addendum); a stale stamp reads the item again.
+
+**Verification.** `apps/console/test/costing.test.ts`, and `write.test.ts` holds the form to the
+shared write lifecycle.

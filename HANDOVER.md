@@ -176,7 +176,8 @@ that PR.
   every stock decision not yet costed when a costing read or a cost set runs, so
   `erp.post_stock()` and module 14's files are untouched. Step 2, the edge, is the `costing`
   function (the seventeenth): a price crosses as whole halalas in a JSON integer, every write
-  names its facility and states the cost it read. Steps 3 and 5 are stacked on it.
+  names its facility and states the cost it read. Step 3, the console's stock value page
+  and cost card, is stacked on it; step 5 comes next.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.

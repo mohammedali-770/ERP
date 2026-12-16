@@ -44,6 +44,10 @@ export interface Ctx {
   readonly stockAlertsWritable: boolean;
   /** Whether the person may read minimums here: the entry asks for read on stock and items too. */
   readonly seesStockAlerts: boolean;
+  /** Whether the person may read stock values here: the entry asks for read on items too (0033). */
+  readonly seesCosting: boolean;
+  /** Whether a cost may be set here: at a warehouse or factory only, by one who may read the values (costing.ts). */
+  readonly costingWritable: boolean;
   /** Whether the person may read orders here: the entry asks for read on suppliers and items too. Organisation-wide, the page asks for a facility. */
   readonly seesPurchaseOrders: boolean;
   /** Whether the person may read approval limits here: their own entry, as 0023's limit read asks limits alone. */

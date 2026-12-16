@@ -1,0 +1,108 @@
+/**
+ * The costing screens' logic (module 16, step 3), kept out of .tsx so test/costing.test.ts
+ * can read it.
+ *
+ * A VALUE IS A WAREHOUSE'S OR A FACTORY'S (C1). The valuation is read at the one worked at,
+ * or organisation-wide; an item's cost card, and a cost set, only at a warehouse or factory,
+ * where 0033 reads and writes them (branch-order-reports.ts, reportPlace, which says the same).
+ *
+ * MONEY IS NEVER A FLOAT. A value is whole halalas, shown from the integer and totalled in
+ * BigInt; a cost per base unit is decimal text of halalas, turned into riyals by moving its
+ * point, rounded half up in BigInt. A cost per pack is typed in riyals and sent as whole
+ * halalas (transfer-prices.ts, priceInput).
+ *
+ * THE STAMP IS THE LAST COST SET HERE. A set sends `expected_decision_id`: the valuation's
+ * `cost_decision_id` for the item, or null where the item has never had a cost set here
+ * (ADR-0042's step 2 addendum). A cost card's entries are the history, never the stamp: the
+ * last cost set may be pages back.
+ *
+ * WHAT IS CHECKED HERE IS A COURTESY. 0033 decides every rule.
+ *
+ * Requirements: INV-019 · INV-P11 · PRG-014
+ */
+import type { ItemUnit, SetCostInput, ValuationRow } from './api.ts';
+import type { Lang } from './i18n.ts';
+import { CURRENCY, priceInput } from './transfer-prices.ts';
+
+/** 0033's cap, stock_cost_decision_price_is_minor_units: 0 to 100,000,000,000 halalas per pack. */
+export const MAX_COST_MINOR = 100_000_000_000;
+
+/** A cost per pack as typed, in riyals, as whole halalas: nothing or more, within 0033's cap. */
+export function costInput(raw: string): { ok: true; value: number } | { ok: false } {
+  const p = priceInput(raw);
+  return p.ok && p.value <= MAX_COST_MINOR ? p : { ok: false };
+}
+
+/**
+ * A cost per base unit, decimal text of halalas ("816.666667"), as riyals to four places,
+ * rounded half up: "8.1667". Trailing zeros past the second place are dropped ("8.00").
+ * Never through a float.
+ */
+export function unitCostRiyals(halalas: string): string | null {
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(halalas);
+  if (m === null) return null;
+  // In millionths of a halala, then in ten-thousandths of a riyal: 1e-4 SAR = 1e-2 halala = 1e4 millionths.
+  const micro = BigInt(m[2]! + (m[3] ?? '').padEnd(6, '0').slice(0, 6));
+  const rest = (m[3] ?? '').slice(6);
+  const exact = micro * 10n + (rest === '' ? 0n : BigInt(rest[0]!));
+  const q = (exact + 50_000n) / 100_000n;
+  const whole = q / 10_000n;
+  let frac = String(q % 10_000n).padStart(4, '0');
+  while (frac.length > 2 && frac.endsWith('0')) frac = frac.slice(0, -1);
+  const sign = m[1] === '-' && q !== 0n ? '-' : '';
+  return `${sign}${whole}.${frac}`;
+}
+
+/** What the rows listed are worth together, in whole halalas, in BigInt. */
+export function totalValue(rows: readonly Pick<ValuationRow, 'value_minor'>[]): bigint {
+  return rows.reduce((sum, r) => sum + BigInt(r.value_minor), 0n);
+}
+
+/** Whole halalas, from a BigInt, as the riyals transfer-prices.ts formatMinor writes. */
+export function bigMinorText(minor: bigint): string {
+  const negative = minor < 0n;
+  const abs = negative ? -minor : minor;
+  const riyals = (abs / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return `${negative ? '-' : ''}${riyals}.${String(abs % 100n).padStart(2, '0')}`;
+}
+
+/** A BigInt of halalas as transfer-prices.ts formatMinor shows money: the currency in the reader's own language. */
+export function formatBigMinor(lang: Lang, minor: bigint): string {
+  return lang === 'ar' ? `${bigMinorText(minor)} ر.س` : `${CURRENCY} ${bigMinorText(minor)}`;
+}
+
+/** The rows with no cost (C3), or every row. Held items first is the database's order: by facility, then code. */
+export function valuationRows(rows: readonly ValuationRow[], noCostOnly: boolean): ValuationRow[] {
+  return noCostOnly ? rows.filter((r) => !r.has_cost) : [...rows];
+}
+
+/** The stamp a set is checked against: the last cost set for the item here, or null where none ever was. */
+export function costStamp(rows: readonly ValuationRow[], facilityId: string, itemId: string): string | null {
+  return rows.find((r) => r.facility_id === facilityId && r.item_id === itemId)?.cost_decision_id ?? null;
+}
+
+/** The packs a cost may be stated in: the item's current ones (0033 refuses a retired pack). */
+export function costPacks(units: readonly ItemUnit[]): ItemUnit[] {
+  return units.filter((u) => u.status === 'active');
+}
+
+/** A set's body: the id minted when the form opened, at the facility worked at, against the stamp read. */
+export function setCostBody(ids: { decision_id: string }, f: {
+  facilityId: string; itemUnitId: string; priceMinor: number; expectedDecisionId: string | null; reason: string;
+}): SetCostInput {
+  return {
+    decision_id: ids.decision_id,
+    facility_id: f.facilityId,
+    item_unit_id: f.itemUnitId,
+    price_minor: f.priceMinor,
+    // Stated, null included: the edge refuses a set that leaves it out (ADR-0042's step 2 addendum).
+    expected_decision_id: f.expectedDecisionId,
+    reason: f.reason.trim(),
+  };
+}
+
+/** Where a cost entry's value came from (0033, stock_cost_ledger.basis), for labels. */
+export const COST_BASES = ['purchase', 'production', 'dispatch', 'reversal', 'average', 'last_cost', 'none', 'cost_set'] as const;
+
+/** The size of a cost card's page: an older page is asked when one came back full. */
+export const COST_PAGE = 50;
