@@ -131,3 +131,11 @@ send-back states its new due day and why; a cancel states why. Every decision fo
 console's write lifecycle, and a lost answer is settled by the job's history.
 
 Verified by `apps/console/test/maintenance.test.ts` (and `write.test.ts`, which reads the screen).
+
+## Addendum, 2026-12-16: a job given to nobody (0101)
+
+Review of PR #148 found that `erp.get_maintenance_job()` answered a job with no technician to
+any technician: `technician_id = actor` is NULL for such a job, and `if not v_seen` never ran.
+0101 replaces the function so that a technician without `maintenance.jobs` read opens only a job
+given to them; a job waiting or cancelled before it was given out answers as missing. Verified by
+pgTAP `1010_maintenance_job_read_test.sql`, whose controls fail against 0100 alone.
