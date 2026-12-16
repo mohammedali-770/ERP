@@ -172,7 +172,7 @@ that PR.
   `claude/module-19-home-dashboards`: migration `20261216001900_home_cards.sql`, pgTAP 270,
   [ADR-0040](docs/adr/ADR-0040-home-cards.md), RPT-P02. `erp.home_cards()` asks each card's
   list's own rights, so it adds no capability and switches nothing on. Step 2, the `home`
-  edge function (the seventeenth), is on `claude/module-19-home-dashboards-edge`. Each later
+  edge function (the eighteenth), is on `claude/module-19-home-dashboards-edge`. Each later
   step is stacked on the one before: `-screens`, `-uat`.
 - **Module 15, the daily factory sheet, is under way (2026-12-16).** The owner decided D1 to
   D3 that day ([ADR-0041](docs/adr/ADR-0041-cash-purchases-and-the-day.md)): the sheet is
@@ -183,8 +183,9 @@ that PR.
   `procurement.cash_purchases` with its seed grants in `0030` and `0035`, pgTAP 280. A cash
   purchase is a stock decision of kind `receipt` posted through `erp.post_stock()`, called
   unchanged; db-check's receipt check now admits a cash purchase in place of an order.
-  `erp.stock_day()` reads the day from the ledger. Steps 2, 3 and 5 come next, each on its
-  own branch stacked on the last.
+  `erp.stock_day()` reads the day from the ledger. Step 2, the `cash-purchases` edge
+  function, is by PR from `claude/module-15-daily-sheet-edge`, stacked on step 1. Steps 3
+  and 5 come next, each on its own branch stacked on the last.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
@@ -329,7 +330,7 @@ project. Every step is the owner's. Values go in the dashboards, never in a file
   platform differences: PostgreSQL 17's `m` (MAINTAIN) privilege in owner ACLs,
   creator memberships, and roles being cluster-level.
 - Check the seed's rows exist.
-- Check the seventeen functions are listed.
+- Check the eighteen functions are listed.
 
 ---
 
