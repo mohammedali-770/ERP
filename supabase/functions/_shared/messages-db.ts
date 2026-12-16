@@ -74,6 +74,7 @@ export interface ConversationQuery extends ConversationsQuery {
 export interface MessagesDb {
   teams(actor: string): Promise<readonly Json[]>;
   getTeam(actor: string, teamId: string): Promise<Json>;
+  teamPeople(actor: string): Promise<readonly Json[]>;
   createTeam(actor: string, input: CreateTeamInput): Promise<void>;
   renameTeam(actor: string, input: RenameTeamInput): Promise<void>;
   changeTeamMember(actor: string, input: ChangeTeamMemberInput): Promise<void>;

@@ -3,7 +3,7 @@ import type { MessagesDb } from '../messages-db.ts';
 import { notUsed } from './not-used.ts';
 
 export const messagesNotUsed = notUsed<MessagesDb>('messages', {
-  teams: true, getTeam: true, createTeam: true, renameTeam: true, changeTeamMember: true, retireTeam: true,
+  teams: true, getTeam: true, teamPeople: true, createTeam: true, renameTeam: true, changeTeamMember: true, retireTeam: true,
   messageRecipients: true, myConversations: true, getConversation: true, startConversation: true,
   sendMessage: true, markConversationRead: true,
 });

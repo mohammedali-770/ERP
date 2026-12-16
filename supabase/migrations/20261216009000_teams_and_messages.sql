@@ -644,6 +644,26 @@ begin
 end;
 $$;
 
+-- The people a team may be given: every active person, by name and number, to whoever may change
+-- teams. Names only, as the identity screens show them.
+create or replace function erp.team_people(p_actor_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  perform erp.assert_permitted(p_actor_id, 'people.teams', 'write', null);
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'person_id', p.person_id, 'employee_number', p.employee_number,
+             'full_name_en', p.full_name_en, 'full_name_ar', p.full_name_ar)
+           order by lower(p.full_name_en), p.person_id)
+      from erp.person p where p.status = 'active'), '[]'::jsonb);
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- The message routes (T2) — people.messages, organisation-wide
 -- ---------------------------------------------------------------------------
@@ -1056,6 +1076,7 @@ grant execute on function
   erp.retire_team(uuid, uuid, uuid, timestamptz),
   erp.teams(uuid),
   erp.get_team(uuid, uuid),
+  erp.team_people(uuid),
   erp.start_conversation(uuid, uuid, text, uuid, uuid[], text, text, uuid, uuid, timestamptz),
   erp.send_message(uuid, uuid, text, uuid, uuid, timestamptz),
   erp.mark_conversation_read(uuid, uuid, uuid, uuid),

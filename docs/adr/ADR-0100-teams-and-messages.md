@@ -79,6 +79,7 @@ it. A conversation's unread messages are those after the mark that someone else 
 |---|---|
 | `erp.create_team`, `erp.rename_team`, `erp.change_team_member`, `erp.retire_team` | `people.teams` write, organisation-wide |
 | `erp.teams`, `erp.get_team` | `people.teams` read, organisation-wide |
+| `erp.team_people` (who a team may be given) | `people.teams` write, organisation-wide |
 | `erp.start_conversation`, `erp.send_message`, `erp.message_recipients` | `people.messages` write, where the person works |
 | `erp.my_conversations`, `erp.get_conversation`, `erp.mark_conversation_read` | `people.messages` read, where the person works |
 
@@ -121,7 +122,7 @@ Both capabilities ship **hidden**.
 
 Two edge functions serve 0090, every route signed in, the actor always the token's person:
 
-- **`teams`** — `GET /teams` (`erp.teams()`), `GET /teams/{team_id}` (`erp.get_team()`),
+- **`teams`** — `GET /teams` (`erp.teams()`), `GET /teams/people` (`erp.team_people()`), `GET /teams/{team_id}` (`erp.get_team()`),
   `POST /teams` (`erp.create_team()`: `decision_id`, `team_id`, `name_en`, `name_ar`), and
   `POST /teams/{team_id}/rename | add | remove | retire`. The team is the path, and whether a member
   is added or removed is the path too, so no body names a kind. Teams name no facility.

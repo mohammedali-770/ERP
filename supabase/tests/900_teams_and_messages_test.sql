@@ -17,7 +17,7 @@
 -- Fixture ids are …0e90NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(59);
+select plan(61);
 
 -- ---------------------------------------------------------------------------
 -- Helpers — pgTAP only
@@ -168,6 +168,9 @@ select is(jsonb_array_length(erp.get_team(pg_temp.u('900'), pg_temp.u('0e9910'))
   'a team is read with its members');
 select is(pg_temp.refusal($$select erp.teams(pg_temp.u('901'))$$),
   '23001 -', 'CONTROL: a cashier reads no teams');
+select ok(jsonb_array_length(erp.team_people(pg_temp.u('900'))) >= 7, 'who a team may be given: every active person');
+select is(pg_temp.refusal($$select erp.team_people(pg_temp.u('904'))$$),
+  '23001 -', 'asked only of someone who changes teams');
 
 -- ---------------------------------------------------------------------------
 -- Starting a conversation (T2)

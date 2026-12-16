@@ -140,6 +140,7 @@ function fakeDb(person: string | null, fail: Error | null = null): Db & { calls:
   const m: MessagesDb = {
     teams: async (actor) => { calls.push({ method: 'teams', actor, args: [] }); return [{ team_id: TEAM }]; },
     getTeam: async (actor, teamId) => { calls.push({ method: 'getTeam', actor, args: [teamId] }); return { team_id: teamId }; },
+    teamPeople: async (actor) => { calls.push({ method: 'teamPeople', actor, args: [] }); return [{ person_id: WORKER }]; },
     createTeam: record('createTeam'),
     renameTeam: record('renameTeam'),
     changeTeamMember: record('changeTeamMember'),
@@ -266,6 +267,7 @@ test('teams are read whole, and one by its id; an unknown path is 404 and asks n
   const db = fakeDb(ADMIN);
   assert.deepEqual(await json(await teams(get('teams', ''), deps(db))), { status: 'ok', teams: [{ team_id: TEAM }] });
   assert.deepEqual(await json(await teams(get('teams', `/${TEAM}`), deps(db))), { status: 'ok', team: { team_id: TEAM } });
+  assert.deepEqual(await json(await teams(get('teams', '/people'), deps(db))), { status: 'ok', people: [{ person_id: WORKER }] });
   const d = fakeDb(ADMIN);
   assert.equal((await teams(get('teams', `/${TEAM}/members`), deps(d))).status, 404);
   assert.equal((await teams(post('teams', `/${TEAM}/delete`, { decision_id: D1 }), deps(d))).status, 404);

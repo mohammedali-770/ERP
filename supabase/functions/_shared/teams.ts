@@ -2,6 +2,7 @@
  * The teams function: 0090's teams over HTTP (ADR-0100, T1).
  *
  *   GET   /teams                         erp.teams()
+ *   GET   /teams/people                  erp.team_people()
  *   GET   /teams/{team_id}               erp.get_team()
  *   POST  /teams                         erp.create_team()
  *   POST  /teams/{team_id}/rename        erp.rename_team()
@@ -39,6 +40,7 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
 
   if (request.method === 'GET') {
     if (path.length === 0) return ok({ teams: await deps.db.teams(actor) });
+    if (path.length === 1 && path[0] === 'people') return ok({ people: await deps.db.teamPeople(actor) });
     if (path.length === 1) return ok({ team: await deps.db.getTeam(actor, teamOf(path[0])) });
     return noSuchRoute;
   }

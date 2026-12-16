@@ -934,6 +934,10 @@ export function makeDb(sql: Sql): Db {
       const [row] = await sql`select erp.get_team(${actor}::uuid, ${teamId}::uuid) as t`;
       return (row as { t: Record<string, unknown> }).t;
     }),
+    teamPeople: (actor) => run(async () => {
+      const [row] = await sql`select erp.team_people(${actor}::uuid) as p`;
+      return (row as { p: Record<string, unknown>[] }).p;
+    }),
     createTeam: (actor, i) => run(async () => {
       await sql`select erp.create_team(${i.decisionId}::uuid, ${i.teamId}::uuid, ${i.nameEn}::text, ${i.nameAr}::text,
         ${actor}::uuid, now())`;
