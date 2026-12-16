@@ -152,18 +152,21 @@ that PR.
   - automatic first expiry first out, nothing expired dispatched or used;
   - the bell at the warning period and at expiry.
 
-  Step 1, the database layer, is on `claude/module-14-lots`, by PR. It includes migration
+  Step 1, the database layer, merged as PR #91. It includes migration
   `20261216000100_lots_and_expiry.sql`, seed `0089_lots.sql` and pgTAP 230. Every movement
   is allocated to lots inside `erp.post_stock()`, which is replaced whole a third time.
   Lots are read with stock, and rules set with the item master, so nothing new is switched
-  on. Next come step 1b, the bell's expiry alerts (§7 proposes a sweep when the bell is
-  read; the owner answers question 4), then steps 2, 3 and 5.
+  on. Step 1b, the bell's expiry alerts, is by PR from `claude/project-thread-y6nsd6`:
+  migration `20261216000200_lot_expiry_alerts.sql` and pgTAP 240. The bell sweeps when it
+  is read (§7's first means); the owner decided on 2026-12-16 that the next click is enough
+  (question 4).
+  Steps 2, 3 and 5 come next.
 - **Module 17, data import, is under way (2026-12-16).** Items and suppliers already come in
   from a file, so the module is opening stock. The owner decided O1 that day
   ([ADR-0038](docs/adr/ADR-0038-opening-stock-import.md)): an item that expires is refused by
   name until an opening can state an expiry per lot, which needs `erp.post_stock()` and is done
   with module 14. Step 1, the database layer (migration `20261216001700_opening_stock_import.sql`,
-  pgTAP 240, db:check's `opening-stock-imports-are-counts` and retry probe), is on
+  pgTAP 250, db:check's `opening-stock-imports-are-counts` and retry probe), is on
   `claude/project-thread-4layb6`, by PR. One import is one count through the seam as it stands;
   nothing new to switch on. Steps 2 to 4 (the edge routes `POST`/`GET /stock/openings`, the
   console's Import opening stock page, and the staff testing pack `opening-stock`, which
@@ -351,7 +354,7 @@ acting.** These are leads, not facts.
 | 20 | Three latent checker gaps. Dropping `tools/*/src/**/*.ts` from tsconfig leaves every tool's CLI, and several modules no test imports, untypechecked with all checks green. A second import on one line, or a dynamic `import()`, crosses a service boundary unseen (tried under node). Two console "latest check" tests read fixed migrations, so the next widened stock-decision or notification kind goes unnoticed | defect | S each | `tools/dep-policy/src/rules.ts:393`; `tools/ci-contract/test/ci-contract.test.ts:117-137`; `tools/boundary-check/src/rules.ts:72-73`; `apps/console/test/stock.test.ts:212-216`; `apps/console/test/notifications.test.ts:189-192` |
 | 21 | **Partly done.** A real database has no way to get its organisation: only the seed creates a company, brand or operating unit, so production could hold no facility or item, and no switch-on anchored on a warehouse can work. The plan's "Decided 2026-10-22" now lists it as needed before real use, "not yet an open question". Still to do: record it as Q-31. `main` ends at Q-28; Q-29 and Q-30 reach it with the docs branch | plan gap, owner decision | S to record | `docs/program/consolidation-plan.md:236-238`; `supabase/migrations/20260920000300_organisation_hierarchy.sql:17, 35, 44`; `supabase/seeds/0010_organisation.sql:7, 17, 23`; ADR-0028:240-248 |
 | 22 | Module 1's and both imports' refusals have no words of their own: `RULE_KEY` maps 7 of 0012's constraints. About 12 more fall back to "A value is not valid." with the database's English underneath, and about 6 to the generic "This change breaks a rule of the item." ADR-0024 makes wording a gate on staff testing | follow-up | M | `apps/console/src/messages.ts:45-52`; `apps/console/src/i18n.ts:157-158`; `supabase/functions/_shared/refusal.ts:148, 151`; ADR-0024:313-321 |
-| 23 | Phase 3 carry-overs (print, offline) have no plan; the plan's "before real use" list leaves them out. The warehouse's purchase-order print file was read but is in no "Not here" list. Language is kept per browser and never cleared at sign-out, so a shared computer keeps the last person's | plan gap | S to record | `docs/program/consolidation-plan.md:232-242, 249`; `docs/estate/process-mapping-purchase-orders.md:25, 89-93`; `apps/console/src/session.ts:68-83`; `apps/console/src/App.tsx:77, 80, 107` |
+| 23 | **Partly done:** print landed 2026-12-16 (`apps/console/src/print.ts`, `screens/Print.tsx`): an order's page prints the purchase order, each receipt's goods received note, the branch order and, once sent, its delivery note. Kitchen slips and cashier receipts (PRN-001 to PRN-013) are the POS's, not this. Still open: Phase 3 carry-over offline has no plan; the plan's "before real use" list leaves them out. The warehouse's purchase-order print file was read but is in no "Not here" list. Language is kept per browser and never cleared at sign-out, so a shared computer keeps the last person's | plan gap | S to record | `docs/program/consolidation-plan.md:232-242, 249`; `docs/estate/process-mapping-purchase-orders.md:25, 89-93`; `apps/console/src/session.ts:68-83`; `apps/console/src/App.tsx:77, 80, 107` |
 | 24 | Switch-ons for modules 1, 2 and 4 are not drafted, and module 4 is in no precondition list (the lists ask only that the warehouse exists). All held pilots need module 1. The plan now names switch-ons, "items first", as needed before real use, but drafts none. Drafting is engineering work; the scope is the owner's to confirm | plan | L | `docs/program/consolidation-plan.md:239-240, 274-277`; ADR-0029:544; ADR-0031:335, 349-351; ADR-0032:431, 444 |
 | 25 | "View as" (CAP-P11): the plan and ADR-0022 still say it waits on sessions, which shipped 2026-10-03 (ADR-0025:127 says it can now be built). It is in no next step, the 2026-10-22 section included. `preview` is hard-coded `false`, so the read-only banner never shows | follow-up | S docs / L build | ADR-0022:123; `docs/program/consolidation-plan.md:152-155`; `apps/console/src/viewer.ts:26`; `apps/console/src/App.tsx:370` |
 
@@ -496,7 +499,7 @@ This is what the owner has accepted and expects.
    after a big change.
 5. Then, one feature at a time and only as the owner directs. Ask first which branch the
    next step goes on (§0, rule 6). Then:
-   - module 14's steps 1b, 2, 3 and 5, after its step 1 merges;
+   - module 14's steps 2, 3 and 5, after its step 1b merges;
    - module 13's switch-on, once its pack is signed;
    - module 12's switch-on, once its pack is signed;
    - module 10's bell producers, once the owner words them (ADR-0034, question 4);

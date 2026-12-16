@@ -107,7 +107,7 @@ shows a kept copy to be the one imported.
 
 ## Addendum — step 1, the database layer (2026-12-16)
 
-Built in migration `20261216001700_opening_stock_import.sql` (0030), with pgTAP 240 (33 cases,
+Built in migration `20261216001700_opening_stock_import.sql` (0030, numbered alongside the lot expiry alerts' 0030), with pgTAP 250 (33 cases,
 two of them controls) and db:check's assertion and retry probe. No seed: an import is made by
 a person, and the probes and pgTAP make their own.
 
