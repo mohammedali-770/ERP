@@ -19,7 +19,7 @@
  *
  * Requirements: RPT-P02 · IAM-004 · RPT-006 · PRG-014
  */
-import type { HomeCard, HomeCardKey } from './api.ts';
+import type { HomeCard, HomeCardKey, ManagementFigure, ManagementFigureKey } from './api.ts';
 import type { Key } from './i18n.ts';
 import { monthOf, REPORT_TIME_ZONE } from './branch-order-reports.ts';
 
@@ -75,4 +75,62 @@ export function needsAttention(card: HomeCard): boolean {
 export function cardsInOrder(cards: readonly HomeCard[]): HomeCard[] {
   const known = cards.filter((c) => Object.hasOwn(CARD_VIEWS, c.card));
   return HOME_CARD_KEYS.flatMap((k) => known.filter((c) => c.card === k));
+}
+
+// --- the dashboard (0044, ADR-0053, gap 44) -------------------------------------------
+
+/** 0044's figures, in its order: test/home.test.ts reads them from the migration. */
+export const FIGURE_KEYS: readonly ManagementFigureKey[] = ['sales', 'branch_orders_received', 'purchases', 'losses', 'stock_value'];
+
+/** How each figure is worded and the page it opens, where the same total is read. */
+export const FIGURE_VIEWS: Readonly<Record<ManagementFigureKey, { readonly title: Key; readonly href: string }>> = {
+  sales: { title: 'fig_sales', href: '#till_sales' },
+  branch_orders_received: { title: 'fig_branch_orders_received', href: '#branch_order_reports' },
+  purchases: { title: 'fig_purchases', href: '#costing' },
+  losses: { title: 'fig_losses', href: '#costing' },
+  stock_value: { title: 'fig_stock_value', href: '#costing' },
+};
+
+/**
+ * The figures are read organisation-wide only (0044): working at one facility, a total for the
+ * whole organisation would read as that facility's. So they are asked only there.
+ */
+export function asksFigures(facilityId: string | null): boolean {
+  return facilityId === null;
+}
+
+/** The figures as the edge answered them, in 0044's order, any unknown one dropped. */
+export function figuresInOrder(figures: readonly ManagementFigure[]): ManagementFigure[] {
+  const known = figures.filter((f) => Object.hasOwn(FIGURE_VIEWS, f.figure));
+  return FIGURE_KEYS.flatMap((k) => known.filter((f) => f.figure === k));
+}
+
+export type Change =
+  | { readonly kind: 'same' }
+  /** Nothing last month to compare with. */
+  | { readonly kind: 'new' }
+  /** Whole percent, rounded half away from nought, signed. */
+  | { readonly kind: 'percent'; readonly percent: string };
+
+/**
+ * This month against last, in whole percent, worked out in BigInt so no float rounds a total of
+ * halalas: (this − last) × 100 ÷ |last|, rounded half away from nought.
+ */
+export function change(thisMinor: number, lastMinor: number): Change {
+  const a = BigInt(thisMinor);
+  const b = BigInt(lastMinor);
+  if (a === b) return { kind: 'same' };
+  if (b === 0n) return { kind: 'new' };
+  const num = (a - b) * 100n;
+  const den = b < 0n ? -b : b;
+  const mag = num < 0n ? -num : num;
+  const q = (mag * 2n + den) / (den * 2n);
+  return { kind: 'percent', percent: `${num < 0n ? '-' : '+'}${q}%` };
+}
+
+/** A period as its first and last day, 'YYYY-MM-DD', from 0044's [from, to). */
+export function periodDays(from: string, to: string): { first: string; last: string } {
+  const [y, m, d] = to.split('-').map(Number) as [number, number, number];
+  const last = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+  return { first: from, last };
 }
