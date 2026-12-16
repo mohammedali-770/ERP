@@ -282,6 +282,21 @@ Deno.test('every branch-orders route, as erp_edge, through the router and the dr
           'two and a half cartons arrived whole');
       });
 
+      await t.step('0045: the branch adds a photo of the damage; both sides read it back, byte for byte', async () => {
+        const photo = id();
+        const jpeg = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46));
+        const body = { photo_id: photo, facility_id: BRANCH_ONE, receipt_decision_id: received, content_type: 'image/jpeg', content_base64: jpeg };
+        equal((await send('POST', `/${fresh}/photos`, body, colleague.token)).http, 200, 'added');
+        const again = await send('POST', `/${fresh}/photos`, body, colleague.token);
+        equal([again.http, again.body.status], [409, 'already_recorded'], 'a retry is a retry');
+        const notImage = await send('POST', `/${fresh}/photos`, { ...body, photo_id: id(), content_type: 'image/png' }, colleague.token);
+        equal([notImage.http, notImage.body.constraint], [422, 'delivery_photo_is_an_image'], 'a JPEG is not a PNG');
+        const listed = await send('GET', `/${fresh}/photos?facility_id=${WAREHOUSE}`, undefined, manager.token);
+        equal((listed.body.photos as Row[]).map((p) => [p.seq, p.content_type, p.byte_size]), [[1, 'image/jpeg', 8]], 'the supplier sees it');
+        const one = await send('GET', `/${fresh}/photos/${photo}?facility_id=${WAREHOUSE}`, undefined, manager.token);
+        equal((one.body.photo as Row).content_base64, jpeg, 'its bytes, as sent');
+      });
+
       await t.step('a receipt and a dispatch are reversed, in that order, with the stock they moved', async () => {
         const early = await send('POST', `/${fresh}/dispatch/reverse`,
           { decision_id: id(), facility_id: WAREHOUSE, note, override_reason: null }, manager.token);
