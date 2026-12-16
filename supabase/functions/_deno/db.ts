@@ -51,6 +51,7 @@ import type {
   TillUsageRow,
 } from '../_shared/till-sales-db.ts';
 import { HOME_CARDS, MANAGEMENT_FIGURES, type HomeCard, type ManagementFigure } from '../_shared/home-db.ts';
+import type { RolesAnswer } from '../_shared/roles-db.ts';
 import type { CostEntryRow, LossRow, ValuationRow, ValueOnRow } from '../_shared/costing-db.ts';
 import type { OrderToInvoiceRow, SupplierInvoiceRow } from '../_shared/supplier-invoices-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
@@ -867,6 +868,49 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.set_stock_cost(
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.itemUnitId}::uuid, ${i.priceMinor}::bigint,
         ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0060 (ADR-0070). The reads answer jsonb whole; a permission list goes as jsonb, built by
+    // sql.json() from the objects the router built, never from a client's own text.
+    listRoles: (actor) => run(async () => {
+      const [row] = await sql`select erp.list_roles(${actor}::uuid) as r`;
+      return (row as { r: RolesAnswer }).r;
+    }),
+    roleHistory: (actor, roleKey) => run(async () => {
+      const [row] = await sql`select erp.role_history(${actor}::uuid, ${roleKey}::text) as h`;
+      return (row as { h: Record<string, unknown>[] }).h;
+    }),
+    createRole: (actor, i) => run(async () => {
+      await sql`select erp.create_role(
+        ${i.decisionId}::uuid, ${i.roleKey}::text, ${i.nameEn}::text, ${i.nameAr}::text,
+        ${sql.json(i.permissions as unknown as postgres.JSONValue)}::jsonb, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    renameRole: (actor, i) => run(async () => {
+      await sql`select erp.rename_role(
+        ${i.decisionId}::uuid, ${i.roleKey}::text, ${i.nameEn}::text, ${i.nameAr}::text, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
+    changeRolePermissions: (actor, i) => run(async () => {
+      await sql`select erp.change_role_permissions(
+        ${i.decisionId}::uuid, ${i.roleKey}::text,
+        ${sql.json(i.granted as unknown as postgres.JSONValue)}::jsonb,
+        ${sql.json(i.revoked as unknown as postgres.JSONValue)}::jsonb, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    retireRole: (actor, i) => run(async () => {
+      await sql`select erp.retire_role(${i.decisionId}::uuid, ${i.roleKey}::text, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    listPeople: (actor) => run(async () => {
+      const [row] = await sql`select erp.list_people(${actor}::uuid) as p`;
+      return (row as { p: Record<string, unknown>[] }).p;
+    }),
+    grantRole: (actor, i) => run(async () => {
+      await sql`select erp.grant_role(
+        ${i.decisionId}::uuid, ${i.personId}::uuid, ${i.roleKey}::text, ${i.facilityId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
+    revokeRole: (actor, i) => run(async () => {
+      await sql`select erp.revoke_role(
+        ${i.decisionId}::uuid, ${i.personId}::uuid, ${i.roleKey}::text, ${i.facilityId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
     }),
     // 0040. Days pass as calendar text; quantities leave as text, halalas through withMinor.
     stockLosses: (actor, q) => run(async () => (await sql`

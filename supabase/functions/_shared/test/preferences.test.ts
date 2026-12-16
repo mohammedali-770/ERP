@@ -23,6 +23,7 @@ import type { TillSalesDb } from '../till-sales-db.ts';
 import type { HomeDb } from '../home-db.ts';
 import type { CostingDb } from '../costing-db.ts';
 import type { ChangeLogDb } from '../change-log-db.ts';
+import type { RolesDb } from '../roles-db.ts';
 import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import { notUsed } from './not-used.ts';
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
@@ -48,6 +49,10 @@ const costingNotUsed = notUsed<CostingDb>('costing', {
   stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
 });
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
+const rolesNotUsed = notUsed<RolesDb>('roles', {
+  listRoles: true, roleHistory: true, createRole: true, renameRole: true, changeRolePermissions: true,
+  retireRole: true, listPeople: true, grantRole: true, revokeRole: true,
+});
 const itemsNotUsed = notUsed<ItemsDb>('items', {
   listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,
   changeItemStatus: true, addItemUnit: true, retireItemUnit: true, importItems: true,
@@ -125,6 +130,7 @@ function fakeDb(person: string | null, override: Partial<PreferencesDb> = {}): D
     viewer: async () => { throw new Error('not used'); },
     ...itemsNotUsed,
     ...changeLogNotUsed,
+    ...rolesNotUsed,
     ...supplierInvoicesNotUsed,
     ...costingNotUsed,
     ...homeNotUsed,
