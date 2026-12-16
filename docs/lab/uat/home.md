@@ -197,7 +197,7 @@ participant watches.
 | # | Task | Passes when |
 |---|---|---|
 | 5.1 | The first cashier signs in at BR-001 | **Three cards**: waiting for approval 0, to send 0, on their way **0**: BR-001's order was received in 4.4. Nothing about BR-002, purchase orders, stock, receipts or prices |
-| 5.2 | The factory manager signs in, working at the factory (FA-001) | **Ten cards**: the three branch order cards at **0**, the factory supplies no branch order; **POs awaiting approval 1, SAR 2,500.00**, "Oldest waiting: 1 Oct 2026, 09:00"; POs to receive 0; **Low stock 2**; both lot cards 0; **Batches today 0**, "Production batches recorded today at this factory."; Received this month 0; **Items branches cannot order 1**, chicken strips |
+| 5.2 | The factory manager signs in, working at the factory (FA-001) | **Eleven cards**: the three branch order cards at **0**, the factory supplies no branch order; **POs awaiting approval 1, SAR 2,500.00**, "Oldest waiting: 1 Oct 2026, 09:00"; POs to receive 0; **Low stock 2**; both lot cards 0; **Batches today 0**, "Production batches recorded today at this factory."; Received this month 0; **Items branches cannot order 1**, chicken strips |
 | 5.3 | The accountant signs in, working for the whole organisation | **One card**: **Received this month: 1, SAR 420.00**. The accountant holds no branch order, so none of their cards is shown, not even as 0 |
 | 5.4 | The accountant chooses BR-001 under "Where you are working" | "Nothing here is yours to follow yet. Choose another place to work, or open a page from the menu." **No cards** |
 
