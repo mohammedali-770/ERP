@@ -31,7 +31,7 @@ The pack evidences one requirement:
   line is named and nothing is saved unless all pass; the file is named by its SHA-256 and
   recorded with who loaded it.
 
-Some of ADR-0038's rules are not shown here, and the database's tests hold them (pgTAP 240,
+Some of ADR-0038's rules are not shown here, and the database's tests hold them (pgTAP 250,
 db:check and the edge function's tests):
 - **A file of more than 500 rows** is refused before sending, and told to be split. Nobody
   in this session has one.

@@ -896,7 +896,7 @@ requirements:
   # Owner decision, 2026-12-16 (ADR-0038 O1). ADR-0011 asks that opening balances come from a
   # source that is checksummed and labelled, and PRG-013 that historical migration be assessed apart; the
   # PRD does not say how a store's first stock is entered. An opening is a count, so INV-009's
-  # counting is not evidenced here. pgTAP 240 and db-check exercise it; the staff testing pack
+  # counting is not evidenced here. pgTAP 250 and db-check exercise it; the staff testing pack
   # (UAT-opening-stock) evidences it whole.
   # ---------------------------------------------------------------------------
 
