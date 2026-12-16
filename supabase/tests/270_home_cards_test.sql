@@ -1,6 +1,6 @@
 -- pgTAP · home cards: what is waiting for each person, where they work
 --
--- 0032 is module 19: one home, made of cards, each shown only to someone who may open what it
+-- 0037 is module 19: one home, made of cards, each shown only to someone who may open what it
 -- counts at the facility worked at, and asked exactly as the page it links to asks (ADR-0040,
 -- H1 to H3). Cases marked CONTROL are why the suite exists.
 --
