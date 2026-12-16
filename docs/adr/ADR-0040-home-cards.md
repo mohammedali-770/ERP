@@ -156,7 +156,7 @@ console signed in, as the bell would (ADR-0030's step 3 addendum).
 
 ## Addendum, 2026-12-16 — step 2, the data layer
 
-The `home` edge function, the seventeenth, serves `erp.home_cards()` as one read:
+The `home` edge function, the eighteenth, serves `erp.home_cards()` as one read:
 
 - `GET /home?facility_id=…&month=YYYY-MM-DD`. The actor is the person the token resolves to
   (ADR-0025); no field of the query names one.
