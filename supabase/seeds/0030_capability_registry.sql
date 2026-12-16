@@ -119,6 +119,11 @@ insert into erp.capability_decision (
   ('01936f00-0000-7000-8000-00000000c018', 'sales.till_sales', null, 'pilot',
    'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
    '01936f00-0000-7000-8000-000000000900', 'administrator',
+   timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00'),
+  -- procurement.cash_purchases (0034): the same, for module 15.
+  ('01936f00-0000-7000-8000-00000000c021', 'procurement.cash_purchases', null, 'pilot',
+   'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
+   '01936f00-0000-7000-8000-000000000900', 'administrator',
    timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00');
 
 -- The projection, stamped with the decision each row was computed through (I-8).
@@ -157,4 +162,6 @@ insert into erp.capability_state (capability_key, facility_id, state, as_of_deci
   ('ordering.branch_order_reports', erp.capability_org_scope(), 'pilot',
    '01936f00-0000-7000-8000-00000000c016', timestamptz '2026-09-20 00:00:00+00'),
   ('sales.till_sales',          erp.capability_org_scope(), 'pilot',
-   '01936f00-0000-7000-8000-00000000c018', timestamptz '2026-09-20 00:00:00+00');
+   '01936f00-0000-7000-8000-00000000c018', timestamptz '2026-09-20 00:00:00+00'),
+  ('procurement.cash_purchases', erp.capability_org_scope(), 'pilot',
+   '01936f00-0000-7000-8000-00000000c021', timestamptz '2026-09-20 00:00:00+00');

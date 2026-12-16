@@ -67,3 +67,4 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0035](./ADR-0035-branch-order-reports.md) | Branch order reports: what each branch received, and what it came to |
 | [ADR-0036](./ADR-0036-recipes-and-production.md) | Recipes and production: what a factory item is made of, and what a batch made and used |
 | [ADR-0039](./ADR-0039-till-sales.md) | Till sales: what each branch sold, imported from its tills, and what it should have used |
+| [ADR-0041](./ADR-0041-cash-purchases-and-the-day.md) | The daily factory sheet: cash purchases, and the day read from the ledger |

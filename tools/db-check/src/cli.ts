@@ -519,6 +519,14 @@ try {
     ['clear_till_product_mapping', (d) => `select erp.clear_till_product_mapping(${d},
        erp.till_product_id(${id('000000000201')}, 'SW-01'), (now() at time zone 'Asia/Riyadh')::date,
        'db-check retry probe', ${id('000000000907')}, now())`, 'till_mapping_decision_pkey'],
+    // 0034's two write routes, against 0070's seed: the same lock, under the stock log. The
+    // administrator buys 5 kg of rice for cash at WH-001 from the seeded supplier, then reverses
+    // it. Both are stock decisions, so they answer on stock_decision_pkey.
+    ['record_cash_purchase', (d) => `select erp.record_cash_purchase(${d}, ${id('000000000403')}, ${id('000000005101')},
+       null, '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "5", "amount_minor": 2250}]'::jsonb,
+       'SLIP-RETRY', ${admin}, now())`, 'stock_decision_pkey'],
+    ['reverse_cash_purchase', (d) => `select erp.reverse_cash_purchase(${d}, ${id('000000000403')}, ${decisionOf('record_cash_purchase')},
+       'db-check retry probe', null, ${admin}, now())`, 'stock_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {

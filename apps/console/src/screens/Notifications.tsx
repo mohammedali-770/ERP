@@ -3,7 +3,7 @@ import type { Failure, Notification } from '../api.ts';
 import type { Ctx } from '../context.ts';
 import { localName, t } from '../i18n.ts';
 import { unitName } from '../items.ts';
-import { kindKey, markOf, openTarget, unreadIds } from '../notifications.ts';
+import { kindKey, kindVars, markOf, openTarget, unreadIds } from '../notifications.ts';
 import { formatQuantity, isNegative } from '../stock.ts';
 import { formatRiyadh } from '../transfer-prices.ts';
 import { FailureNotice, Loading, Notice } from './ui.tsx';
@@ -117,7 +117,7 @@ export function Notifications({ ctx }: { ctx: Ctx }) {
             return (
               <li key={n.notification_id} className={n.read_at === null ? 'unread' : undefined}>
                 <div className="notification-head">
-                  <strong>{kind === null ? n.kind : t(lang, kind, { code: n.facility_code })}</strong>
+                  <strong>{kind === null ? n.kind : t(lang, kind, kindVars(n))}</strong>
                   {n.read_at === null ? <span className="pill">{t(lang, 'notif_unread')}</span> : null}
                   <span className="muted">{formatRiyadh(lang, n.created_at)}</span>
                 </div>
