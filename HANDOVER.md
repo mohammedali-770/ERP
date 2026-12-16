@@ -167,8 +167,9 @@ that PR.
   `claude/module-19-home-dashboards`: migration `20261216001900_home_cards.sql`, pgTAP 270,
   [ADR-0040](docs/adr/ADR-0040-home-cards.md), RPT-P02. `erp.home_cards()` asks each card's
   list's own rights, so it adds no capability and switches nothing on. Step 2, the `home`
-  edge function (the sixteenth), is on `claude/module-19-home-dashboards-edge`. Each later
-  step is stacked on the one before: `-screens`, `-uat`.
+  edge function (the sixteenth), is on `claude/module-19-home-dashboards-edge`; step 3, the console's
+  home page, on `-screens`; each stacked on the one before. The staff testing pack, `-uat`,
+  comes next.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.

@@ -1500,6 +1500,29 @@ export interface BranchOrderSummaryRow {
   readonly currency: string;
 }
 
+/** 0032's cards (ADR-0040), in its order. */
+export type HomeCardKey =
+  | 'branch_orders_pending' | 'branch_orders_approved' | 'branch_orders_dispatched'
+  | 'purchase_orders_pending' | 'purchase_orders_approved' | 'stock_low' | 'lots_due' | 'lots_expired'
+  | 'production_today' | 'branch_orders_received' | 'items_unorderable';
+
+/** One home card (erp.home_cards()): a count, the oldest of what it counts, and its value in halalas. */
+export interface HomeCard {
+  readonly card: HomeCardKey;
+  readonly total: number;
+  /** A moment with its offset, or null where the card has none. */
+  readonly oldest_at: string | null;
+  /** Whole halalas, or null where the card has no value. */
+  readonly value_minor: number | null;
+  readonly currency: string | null;
+}
+
+/** Where the home is read from (null: the organisation), and the month, its first day, or null to leave receipts out. */
+export interface HomeQuery {
+  readonly facilityId: string | null;
+  readonly month: string | null;
+}
+
 /** One branch's orders received in a period (0027, erp.branch_order_branch_totals()). */
 export interface BranchOrderTotalRow {
   readonly branch_id: string;
@@ -1857,6 +1880,7 @@ export interface Api {
   reverseBranchOrderReceipt(branchOrderId: string, input: ReverseBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
   branchOrderItemSummary(query: BranchOrderSummaryQuery): Promise<Answer<readonly BranchOrderSummaryRow[]>>;
   branchOrderBranchTotals(query: BranchOrderReportQuery): Promise<Answer<readonly BranchOrderTotalRow[]>>;
+  homeCards(query: HomeQuery): Promise<Answer<readonly HomeCard[]>>;
   recipes(facilityId: string | null): Promise<Answer<readonly RecipeRow[]>>;
   itemRecipes(facilityId: string | null, itemId: string): Promise<Answer<readonly RecipeVersion[]>>;
   productionRequirements(query: RequirementsQuery): Promise<Answer<readonly RequirementRow[]>>;
@@ -2148,6 +2172,8 @@ export function createApi(config: ApiConfig): Api {
     branchOrderBranchTotals: (q) =>
       call('GET', `/branch-order-reports/totals${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`,
         undefined, (b) => b['totals'] as BranchOrderTotalRow[]),
+    homeCards: (q) =>
+      call('GET', `/home${query({ facility_id: q.facilityId, month: q.month })}`, undefined, (b) => b['cards'] as HomeCard[]),
 
     recipes: (facilityId) =>
       call('GET', `/production/recipes${query({ facility_id: facilityId })}`, undefined, (b) => b['recipes'] as RecipeRow[]),
