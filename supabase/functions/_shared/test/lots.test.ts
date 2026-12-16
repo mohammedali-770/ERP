@@ -56,7 +56,7 @@ const facilitiesNotUsed = notUsed<FacilitiesDb>('facilities', {
 });
 const stockNotUsed = notUsed<StockDb>('stock', {
   stockOnHand: true, stockHistory: true, getStockDecision: true, recordStockAdjustment: true, recordStockCount: true,
-  reverseStockDecision: true,
+  reverseStockDecision: true, importOpeningStock: true, openingStockImports: true,
 });
 const notificationsNotUsed = notUsed<NotificationsDb>('notifications', {
   listNotifications: true, countUnreadNotifications: true, markNotificationsRead: true,
