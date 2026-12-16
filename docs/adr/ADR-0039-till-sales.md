@@ -1,9 +1,8 @@
 # ADR-0039 — Till sales: what each branch sold, and what it should have used
 
 - **Status:** Proposed. Built as module 18's database layer on 2026-12-16, on the eight
-  recommendations put to the owner that day (S1 to S8, §1). The owner's answers, and a
-  sample of the tills' export, are awaited; a different answer changes a route, not the
-  history
+  recommendations put to the owner that day (S1 to S8, §1), which the owner answered the
+  same day (§1a). A sample of the tills' export is still awaited
 - **Date:** 2026-12-16
 - **Requirements:** INV-010 · RPT-010 · IAM-003 · IAM-006 · IAM-008 · CAP-P02 · CAP-P04 ·
   PRG-014 · POS-P01
@@ -50,6 +49,19 @@ recommended answer to each.
 | S6 | A branch the file names that we do not know? | **Matched by the person, or deliberately left out and recorded.** Never skipped unseen |
 | S7 | Food cost? | **In quantities for now:** what sales should have used beside what arrived. Valued by module 16 |
 | S8 | Who? | **A right of its own, organisation-wide:** the accountant imports and maps, the general manager reads |
+
+### 1a. The owner's answers (2026-12-16)
+
+| | Answer |
+|---|---|
+| S1 | **Uploaded by hand now, pulled from Lazywait automatically later.** The pull, once Lazywait's access is confirmed, feeds the same import route, so an automatic file is recorded and replaced exactly as an uploaded one |
+| S2 | **Both kept:** the amount as the file stated it and the amount without VAT, as built |
+| S3 | **Replaced, history kept**, as recommended |
+| S4 | **Designed for, kept off.** Sales move no stock now; deducting a branch's stock later is a switch, not a rebuild (§7) |
+| S5 | **A mapping in force from a sale day**, as recommended |
+| S6 | **Matched or left out, recorded**, as recommended |
+| S7 | **Quantities now, money later** through module 16, as recommended |
+| S8 | **The accountant imports and maps, the general manager reads**, as recommended |
 
 ### 2. An import is a decision, and the day stands on the latest
 
@@ -111,6 +123,23 @@ administrator alone; the seed gives the accountant read and write and the genera
 read. Everything is read and written organisation-wide: the figures are finance's, not a
 branch's (as module 12's, ADR-0035 R3).
 
+### 7. Deducting branch stock later (S4: designed for, off)
+
+Nothing here posts stock. When the owner turns deduction on, it is added without changing
+what is recorded:
+
+- **What to deduct is already worked out.** `till_sales_usage()`'s expected use, per branch,
+  day and item, from the standing import and the mapping in force on each day, is exactly
+  the quantity to take out.
+- **One stock decision per standing branch day**, posted through 0020's stock route (as
+  amended by module 14's lots) with a kind of its own, naming the import it came from. A day
+  imported again reverses the earlier day's decision and posts the new one, so the stock
+  ledger follows the projection `till_sales_day` the way the reads already do.
+- **A switch, off by default:** a recorded setting per branch, with the day it starts from;
+  days before it are never posted, so turning it on does not rewrite history.
+- **It waits on** a branch holding a stock record at all (Q-06, ADR-0029 §7) and on module
+  14's change to the stock route merging. Until then the switch cannot be turned on.
+
 ## Consequences
 
 - An import holds every file ever imported, in full. A year of one brand's tills is in the
@@ -136,6 +165,7 @@ branch's (as module 12's, ADR-0035 R3).
 
 ## Open
 
-- The answers to S1 to S8, and a sample export, which fix the console's column matching.
-- Whether a branch's manager should read their own branch's sales (S8 says no).
+- A sample export, which fixes the console's column matching.
+- Lazywait's access for the automatic pull (S1).
+- Turning on branch stock deduction (§7), after Q-06.
 - A branch's business day (Q-06), which decides whether a till's day stays the file's.
