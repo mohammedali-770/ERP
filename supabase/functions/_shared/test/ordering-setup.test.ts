@@ -13,6 +13,7 @@ import type { PurchaseOrdersDb } from '../purchase-orders-db.ts';
 import type { OrderCutoff, OrderingSetupDb, ParLevel, ReplenishmentSource } from '../ordering-setup-db.ts';
 import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
+import type { ProductionDb } from '../production-db.ts';
 import { orderingSetup } from '../ordering-setup.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
@@ -85,6 +86,10 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
   branchOrderItemSummary: true, branchOrderBranchTotals: true,
 });
+const productionNotUsed = notUsed<ProductionDb>('production', {
+  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, getProductionBatch: true,
+  setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
+});
 
 const METHODS: readonly (keyof OrderingSetupDb)[] = [
   'replenishmentSources', 'replenishmentSourceHistory', 'orderCutoffs', 'orderCutoffHistory', 'parLevels',
@@ -124,6 +129,7 @@ function fakeDb(person: string | null, override: Partial<OrderingSetupDb> = {}):
     ...purchaseOrdersNotUsed,
     ...branchOrdersNotUsed,
     ...branchOrderReportsNotUsed,
+    ...productionNotUsed,
     ...routes,
   };
 }
