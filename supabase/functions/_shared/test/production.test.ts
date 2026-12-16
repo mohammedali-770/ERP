@@ -15,6 +15,7 @@ import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { BatchRow, ProductionDb, RecipeRow, RequirementRow } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
+import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import type { CostingDb } from '../costing-db.ts';
 import { production } from '../production.ts';
 import { Refusal } from '../refusal.ts';
@@ -101,6 +102,9 @@ const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order re
 const lotsNotUsed = notUsed<LotsDb>('lots', {
   stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
 });
+const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
+  cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
+});
 const costingNotUsed = notUsed<CostingDb>('costing', {
   stockValuation: true, stockCostHistory: true, setStockCost: true,
 });
@@ -144,6 +148,7 @@ function fakeDb(person: string | null, override: Partial<ProductionDb> = {}): Db
     ...branchOrdersNotUsed,
     ...branchOrderReportsNotUsed,
     ...lotsNotUsed,
+    ...cashPurchasesNotUsed,
     ...costingNotUsed,
     ...Object.fromEntries(METHODS.map((m) => [m, record(m)])) as unknown as ProductionDb,
   };

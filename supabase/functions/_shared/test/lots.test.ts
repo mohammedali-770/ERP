@@ -15,6 +15,7 @@ import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotRow, LotsDb } from '../lots-db.ts';
+import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import type { CostingDb } from '../costing-db.ts';
 import { lots } from '../lots.ts';
 import { Refusal } from '../refusal.ts';
@@ -91,6 +92,10 @@ const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
   stockMinimums: true, stockMinimumHistory: true, setStockMinimum: true, clearStockMinimum: true,
 });
 
+const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
+  cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
+});
+
 /** A lots database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<LotsDb> = {}): Db & { calls: Call[] } {
   const calls: Call[] = [];
@@ -123,6 +128,7 @@ function fakeDb(person: string | null, override: Partial<LotsDb> = {}): Db & { c
     ...branchOrdersNotUsed,
     ...branchOrderReportsNotUsed,
     ...productionNotUsed,
+    ...cashPurchasesNotUsed,
     ...costingNotUsed,
     stockLots: record('stockLots') as LotsDb['stockLots'],
     lotTrace: record('lotTrace') as LotsDb['lotTrace'],

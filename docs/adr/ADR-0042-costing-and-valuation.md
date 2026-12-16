@@ -161,7 +161,7 @@ sweep reached it. pgTAP 290 holds both, with the rule undone each case fails.
 
 ## Step 2 addendum (2026-12-16): the edge
 
-0033's reads and route are served by a seventeenth edge function, `costing`:
+0033's reads and route are served by an eighteenth edge function, `costing`:
 
 | Route | Calls |
 |---|---|
