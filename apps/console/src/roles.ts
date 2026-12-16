@@ -28,6 +28,12 @@ export type RoleAction = (typeof ACTIONS)[number];
 
 /** 0060's erp.role_key_is_well_formed(), read from the migration by test/roles.test.ts. */
 export const ROLE_KEY = /^[a-z][a-z0-9_]{1,39}$/;
+/** The one key the pattern admits that 0060 refuses: `#roles/new` is the creation page. */
+export const RESERVED_ROLE_KEY = 'new';
+/** A key 0060 would take: its pattern, and not the creation page's name. */
+export function roleKeyOk(key: string): boolean {
+  return ROLE_KEY.test(key) && key !== RESERVED_ROLE_KEY;
+}
 
 /** A role's names: 1 to 80 characters each, as 0060's role_decision_names_are_short. */
 export const NAME_MAX = 80;
@@ -92,7 +98,7 @@ export function retireOffered(role: RoleRow): boolean {
 export function suggestRoleKey(nameEn: string): string {
   const key = nameEn.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+/, '').replace(/_+$/, '').slice(0, 40)
     .replace(/_+$/, '');
-  return ROLE_KEY.test(key) ? key : '';
+  return roleKeyOk(key) ? key : '';
 }
 
 /** The capabilities, grouped by the module their key begins with, in key order. */

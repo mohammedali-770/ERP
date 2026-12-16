@@ -14,7 +14,7 @@
 -- Fixture ids are …0e60NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(44);
+select plan(45);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -149,6 +149,8 @@ select is(pg_temp.refusal($$ select pg_temp.make('e6001', 'shift_lead') $$, $$ s
   '23001 -', 'nor changes one');
 select is(pg_temp.refusal($$ select pg_temp.make('e6001', 'Shift Lead') $$),
   '23514 role_key_is_well_formed', 'a key is lower case, a letter first');
+select is(pg_temp.refusal($$ select pg_temp.make('e6001', 'new') $$),
+  '23514 role_key_is_well_formed', 'no role is called new, the console''s creation page');
 select is(pg_temp.refusal($$ select pg_temp.make('e6001', 'accountant') $$),
   '23505 role_key_is_taken', 'a key is used once');
 select is(pg_temp.refusal($$ select pg_temp.make('e6001', 'shift_lead', 'inventory.nothing:read') $$),

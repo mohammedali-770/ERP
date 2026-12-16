@@ -60,7 +60,9 @@ returns boolean
 language sql
 immutable
 set search_path = pg_catalog, pg_temp
-as $$ select p_role_key ~ '^[a-z][a-z0-9_]{1,39}$' $$;
+-- 'new' is the console's creation page (#roles/new), so no role may be called it (found in
+-- review: a role keyed new could never be opened).
+as $$ select p_role_key ~ '^[a-z][a-z0-9_]{1,39}$' and p_role_key <> 'new' $$;
 
 -- ---------------------------------------------------------------------------
 -- The decision log — append-only
@@ -329,7 +331,7 @@ begin
   perform erp.assert_permitted(p_actor_id, 'platform.identity_admin', 'write', null);
 
   if p_role_key is null or not erp.role_key_is_well_formed(p_role_key) then
-    raise exception 'a role key is 2 to 40 lower-case letters, digits or underscores, a letter first'
+    raise exception 'a role key is 2 to 40 lower-case letters, digits or underscores, a letter first, and not new'
       using errcode = 'check_violation', constraint = 'role_key_is_well_formed';
   end if;
   perform erp.assert_role_names(p_name_en, p_name_ar);

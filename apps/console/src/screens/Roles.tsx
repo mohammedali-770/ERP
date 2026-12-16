@@ -4,7 +4,7 @@ import type { Ctx } from '../context.ts';
 import { formIds } from '../ids.ts';
 import { label, localName, t } from '../i18n.ts';
 import {
-  ACTIONS, boxLocked, capabilityGroups, heldKeys, NAME_MAX, permissionChange, permissionKey, retireOffered, ROLE_KEY,
+  ACTIONS, boxLocked, capabilityGroups, heldKeys, NAME_MAX, permissionChange, permissionKey, retireOffered, roleKeyOk,
   rolesRights, suggestRoleKey,
 } from '../roles.ts';
 import { formatRiyadh } from '../transfer-prices.ts';
@@ -141,7 +141,7 @@ function PermissionGrid({ ctx, capabilities, ticked, held, role, disabled, onTog
 export function RoleNew({ ctx }: { ctx: Ctx }) {
   const { api, lang } = ctx;
   const { data, failure } = useRoles(ctx);
-  const [ids] = useState(() => formIds(['decision_id'] as const));
+  const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
   const [nameEn, setNameEn] = useState('');
   const [nameAr, setNameAr] = useState('');
   const [key, setKey] = useState('');
@@ -150,9 +150,15 @@ export function RoleNew({ ctx }: { ctx: Ctx }) {
   const [startFrom, setStartFrom] = useState('');
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [reason, setReason] = useState('');
-  const done: Done = () => ctx.navigate({ screen: 'role', roleKey: key }, t(lang, 'role_created'));
-  const w = useWrite(ctx, () => api.roleHistory(key), done, () => undefined,
-    (seen) => (seen as readonly RoleDecision[]).some((d) => d.decision_id === ids.decision_id));
+  // Start over reads the list, which answers whether or not the role was made: its own page
+  // answers 404 for a role never made, which would keep the doubt for ever (found in review).
+  // Checked and not made, the form stays as typed under a new decision id.
+  const done: Done = (outcome) => {
+    if (outcome === 'checked' || outcome === 'stale') return;
+    ctx.navigate({ screen: 'role', roleKey: key }, t(lang, outcome === 'already' ? 'role_already_recorded' : 'role_created'));
+  };
+  const w = useWrite(ctx, () => api.listRoles(), done, () => setIds(formIds(['decision_id'] as const)),
+    (seen) => (seen as RolesData).roles.some((r) => r.role_key === key && r.last_decision_id === ids.decision_id));
 
   if (!rolesRights(ctx.viewer).writes) return <Notice tone="info" text={t(lang, 'roles_read_only')} />;
   if (data === null) {
@@ -183,7 +189,7 @@ export function RoleNew({ ctx }: { ctx: Ctx }) {
     void w.run(() => api.createRole(body));
   }
 
-  const keyOk = ROLE_KEY.test(key);
+  const keyOk = roleKeyOk(key);
   return (
     <section>
       <a href="#roles">{t(lang, 'back')}</a>

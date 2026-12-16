@@ -6,7 +6,7 @@ import { STRINGS } from '../src/i18n.ts';
 import { NAVIGATION, type Viewer } from '../src/navigation.ts';
 import {
   ACTIONS, assignmentBody, boxLocked, capabilityGroups, grantableRoles, heldKeys, NAME_MAX, permissionChange, retireOffered,
-  ROLE_KEY, rolesRights, suggestRoleKey,
+  RESERVED_ROLE_KEY, ROLE_KEY, roleKeyOk, rolesRights, suggestRoleKey,
 } from '../src/roles.ts';
 import { formatRoute, navIdOf, parseRoute } from '../src/route.ts';
 
@@ -25,7 +25,7 @@ const viewer = (permissions: string[], preview = false): Viewer => ({
 });
 
 test('the key, the actions and the name length are 0060\'s and 0011\'s', () => {
-  assert.ok(MIGRATION.includes(`select p_role_key ~ '${ROLE_KEY.source}'`), 'the key pattern is erp.role_key_is_well_formed()\'s');
+  assert.ok(MIGRATION.includes(`select p_role_key ~ '${ROLE_KEY.source}' and p_role_key <> '${RESERVED_ROLE_KEY}'`), 'the key pattern is erp.role_key_is_well_formed()\'s');
   assert.ok(IDENTITY.includes(`action in (${ACTIONS.map((a) => `'${a}'`).join(', ')})`), 'the actions are role_permission\'s');
   assert.ok(MIGRATION.includes(`between 1 and ${NAME_MAX}`), 'a name is at most 80 characters');
 });
@@ -61,6 +61,9 @@ test('a key is suggested from the English name, and only a well-formed one', () 
   assert.equal(suggestRoleKey('  HR / Payroll officer '), 'hr_payroll_officer');
   assert.equal(suggestRoleKey('2nd shift'), 'nd_shift');
   assert.equal(suggestRoleKey('مشرف'), '');
+  assert.equal(suggestRoleKey('New'), '', 'new is the creation page, never a role');
+  assert.equal(roleKeyOk('new'), false);
+  assert.equal(roleKeyOk('new_hire'), true);
   assert.equal(suggestRoleKey('x'.repeat(60)).length, 40);
 });
 
