@@ -937,6 +937,61 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.personId}::uuid, ${i.roleKey}::text, ${i.facilityId}::uuid, ${i.reason}::text,
         ${actor}::uuid, now())`;
     }),
+    // 0090 (ADR-0100). The reads answer jsonb whole; a list of people goes as a uuid array.
+    teams: (actor) => run(async () => {
+      const [row] = await sql`select erp.teams(${actor}::uuid) as t`;
+      return (row as { t: Record<string, unknown>[] }).t;
+    }),
+    getTeam: (actor, teamId) => run(async () => {
+      const [row] = await sql`select erp.get_team(${actor}::uuid, ${teamId}::uuid) as t`;
+      return (row as { t: Record<string, unknown> }).t;
+    }),
+    teamPeople: (actor) => run(async () => {
+      const [row] = await sql`select erp.team_people(${actor}::uuid) as p`;
+      return (row as { p: Record<string, unknown>[] }).p;
+    }),
+    createTeam: (actor, i) => run(async () => {
+      await sql`select erp.create_team(${i.decisionId}::uuid, ${i.teamId}::uuid, ${i.nameEn}::text, ${i.nameAr}::text,
+        ${actor}::uuid, now())`;
+    }),
+    renameTeam: (actor, i) => run(async () => {
+      await sql`select erp.rename_team(${i.decisionId}::uuid, ${i.teamId}::uuid, ${i.nameEn}::text, ${i.nameAr}::text,
+        ${actor}::uuid, now())`;
+    }),
+    changeTeamMember: (actor, i) => run(async () => {
+      await sql`select erp.change_team_member(${i.decisionId}::uuid, ${i.teamId}::uuid, ${i.personId}::uuid,
+        ${i.kind}::text, ${actor}::uuid, now())`;
+    }),
+    retireTeam: (actor, i) => run(async () => {
+      await sql`select erp.retire_team(${i.decisionId}::uuid, ${i.teamId}::uuid, ${actor}::uuid, now())`;
+    }),
+    messageRecipients: (actor, facilityId) => run(async () => {
+      const [row] = await sql`select erp.message_recipients(${actor}::uuid, ${facilityId}::uuid) as r`;
+      return (row as { r: Record<string, unknown> }).r;
+    }),
+    myConversations: (actor, q) => run(async () => {
+      const [row] = await sql`select erp.my_conversations(${actor}::uuid, ${q.facilityId}::uuid, ${q.before}::bigint,
+        ${q.limit}::integer) as c`;
+      return (row as { c: Record<string, unknown> }).c;
+    }),
+    getConversation: (actor, q) => run(async () => {
+      const [row] = await sql`select erp.get_conversation(${actor}::uuid, ${q.facilityId}::uuid, ${q.conversationId}::uuid,
+        ${q.before}::bigint, ${q.limit}::integer) as c`;
+      return (row as { c: Record<string, unknown> }).c;
+    }),
+    startConversation: (actor, i) => run(async () => {
+      await sql`select erp.start_conversation(${i.conversationId}::uuid, ${i.messageId}::uuid, ${i.kind}::text,
+        ${i.teamId}::uuid, ${i.personIds as string[] | null}::uuid[], ${i.subject}::text,
+        ${i.body}::text, ${actor}::uuid, ${i.facilityId}::uuid, now())`;
+    }),
+    sendMessage: (actor, i) => run(async () => {
+      await sql`select erp.send_message(${i.messageId}::uuid, ${i.conversationId}::uuid, ${i.body}::text, ${actor}::uuid,
+        ${i.facilityId}::uuid, now())`;
+    }),
+    markConversationRead: (actor, i) => run(async () => {
+      await sql`select erp.mark_conversation_read(${actor}::uuid, ${i.facilityId}::uuid, ${i.conversationId}::uuid,
+        ${i.messageId}::uuid)`;
+    }),
     // 0040. Days pass as calendar text; quantities leave as text, halalas through withMinor.
     stockLosses: (actor, q) => run(async () => (await sql`
       select facility_id, facility_code, item_id, code, name_en, name_ar, base_unit_key, reason, entries,

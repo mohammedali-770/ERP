@@ -64,6 +64,9 @@ import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
 import { Home } from './screens/Home.tsx';
 import { BranchClosings } from './screens/BranchClosings.tsx';
+import { ConversationScreen, MessageNew, MessagesList } from './screens/Messages.tsx';
+import { TeamPage, TeamsList } from './screens/Teams.tsx';
+import { messageRights, teamRights } from './messaging.ts';
 import { seesClosings } from './branch-stock.ts';
 import { ScreenSearch } from './screens/ScreenSearch.tsx';
 import { entriesFor, opensScreenSearch, recentStore, screenEntries, visit } from './screen-search.ts';
@@ -693,6 +696,23 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
     switch (route.screen) {
       case 'costing': return <CostingList ctx={ctx} />;
       case 'costing_item': return <CostingItem ctx={ctx} itemId={route.itemId} />;
+    }
+  }
+  if (navIdOf(route) === 'messages') {
+    // Asked where the person works (0090); a conversation is its people's, wherever they work.
+    if (!messageRights(ctx.viewer).sees) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'messages': return <MessagesList ctx={ctx} />;
+      case 'message_new': return <MessageNew ctx={ctx} />;
+      case 'conversation': return <ConversationScreen ctx={ctx} conversationId={route.conversationId} />;
+    }
+  }
+  if (navIdOf(route) === 'teams') {
+    // Teams are their own right (T1), changed organisation-wide only, which the pages decide.
+    if (!teamRights(ctx.viewer, ctx.facilityId).sees) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'teams': return <TeamsList ctx={ctx} />;
+      case 'team': return <TeamPage ctx={ctx} teamId={route.teamId} />;
     }
   }
   if (navIdOf(route) === 'branch_closings') {

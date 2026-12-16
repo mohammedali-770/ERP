@@ -28,6 +28,7 @@ import type { RolesDb, RolesAnswer } from '../roles-db.ts';
 import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import { notUsed } from './not-used.ts';
+import { messagesNotUsed } from './messages-not-used.ts';
 import { maintenanceNotUsed } from './maintenance-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', { branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true });
@@ -144,6 +145,7 @@ function fakeDb(person: string | null, override: Partial<RolesDb> = {}): Db & { 
     ...itemsNotUsed,
     ...changeLogNotUsed,
     ...branchStockNotUsed,
+    ...messagesNotUsed,
     ...supplierInvoicesNotUsed,
     ...paymentRequestsNotUsed,
     ...preferencesNotUsed,
