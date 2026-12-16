@@ -19,6 +19,7 @@ import type { LotsDb } from '../lots-db.ts';
 import type { HomeDb } from '../home-db.ts';
 import type { CostingDb } from '../costing-db.ts';
 import type { PreferencesDb } from '../preferences-db.ts';
+import type { RolesDb } from '../roles-db.ts';
 import type { ChangeLogDb } from '../change-log-db.ts';
 import type { CashPurchaseRow, CashPurchasesDb } from '../cash-purchases-db.ts';
 import { cashPurchases } from '../cash-purchases.ts';
@@ -109,6 +110,10 @@ const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
 const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
   myPreferences: true, saveMyPreference: true,
 });
+const rolesNotUsed = notUsed<RolesDb>('roles', {
+  listRoles: true, roleHistory: true, createRole: true, renameRole: true, changeRolePermissions: true,
+  retireRole: true, listPeople: true, grantRole: true, revokeRole: true,
+});
 
 
 /** A cash purchases database that records every call, signed in as `person`. */
@@ -151,6 +156,7 @@ function fakeDb(person: string | null, override: Partial<CashPurchasesDb> = {}):
     ...lotsNotUsed,
     ...homeNotUsed,
     ...preferencesNotUsed,
+    ...rolesNotUsed,
     ...changeLogNotUsed,
     cashPurchases: record('cashPurchases') as CashPurchasesDb['cashPurchases'],
     getCashPurchase: record('getCashPurchase') as CashPurchasesDb['getCashPurchase'],
