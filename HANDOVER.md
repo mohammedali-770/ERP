@@ -164,11 +164,11 @@ that PR.
   Steps 3 and 5 come next.
 - **Module 16, costing and stock valuation, is under way (2026-12-16)**, in parallel with
   modules 15, 17, 18 and 19. The owner decided C1 to C3 that day
-  ([ADR-0041](docs/adr/ADR-0041-costing-and-valuation.md)): moving average per
+  ([ADR-0042](docs/adr/ADR-0042-costing-and-valuation.md)): moving average per
   warehouse or factory and item; a batch costs what it used; stock with no price is listed
   as having no cost until the accountant sets one per pack. C4 (who reads and sets) was
   asked, and is built as recommended. Step 1, the database layer, is migration
-  `20261216001600_costing.sql` and pgTAP 280. Costs are **pulled**: `erp.cost_stock()` costs
+  `20261216001600_costing.sql` and pgTAP 290. Costs are **pulled**: `erp.cost_stock()` costs
   every stock decision not yet costed when a costing read or a cost set runs, so
   `erp.post_stock()` and module 14's files are untouched. Step 2, the edge, is the `costing`
   function (the seventeenth): a price crosses as whole halalas in a JSON integer, every write

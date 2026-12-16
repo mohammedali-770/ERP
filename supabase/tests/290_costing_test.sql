@@ -1,8 +1,8 @@
 -- pgTAP · costing and stock valuation: what each item's stock is worth, at its moving average
 --
--- 0034 is module 16: a value in halalas per warehouse or factory and item, re-averaged as stock
+-- 0033 is module 16: a value in halalas per warehouse or factory and item, re-averaged as stock
 -- comes in with a price and taken at the average as it goes out; a batch worth what it used; and
--- stock with no price at nothing until the accountant sets a cost (ADR-0041, C1–C4). Cases marked
+-- stock with no price at nothing until the accountant sets a cost (ADR-0042, C1–C4). Cases marked
 -- CONTROL are why the suite exists.
 --
 -- ORDER MATTERS, as in 150 to 270: every stateful case runs inside pg_temp.after() or

@@ -920,10 +920,10 @@ requirements:
   # ---------------------------------------------------------------------------
   # Costing and stock valuation: what each item's stock is worth
   #
-  # Owner decisions, 2026-12-16 (ADR-0041 C1 to C3). INV-019 asks for valuation "using the
+  # Owner decisions, 2026-12-16 (ADR-0042 C1 to C3). INV-019 asks for valuation "using the
   # approved costing policy" without one having been approved. The warehouse averaged a
   # column in place, priced a batch at its recipe, and had no record of how a cost came to
-  # be. pgTAP 280 exercises it; the staff testing pack is module 16's step 5, so no test
+  # be. pgTAP 290 exercises it; the staff testing pack is module 16's step 5, so no test
   # reference is named yet.
   # ---------------------------------------------------------------------------
 

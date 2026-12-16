@@ -1,9 +1,9 @@
--- 0034 · Costing and stock valuation — what each item's stock at a warehouse or factory is worth,
+-- 0033 · Costing and stock valuation — what each item's stock at a warehouse or factory is worth,
 -- at its moving average, and who set a cost where nothing priced it
 --
 -- Requirements: INV-019 · INV-006 · INV-007 · MFG-006 · IAM-006 · IAM-008 · CAP-P02 · CAP-P04 ·
 -- PRG-014 · INV-P11 (proposed)
--- ADR-0029 · ADR-0032 · ADR-0034 · ADR-0036 · ADR-0041 (proposed) · invariants I-6, I-7, I-8
+-- ADR-0029 · ADR-0032 · ADR-0034 · ADR-0036 · ADR-0042 (proposed) · invariants I-6, I-7, I-8
 --
 -- Phase 4, module 16. The warehouse kept a moving-average cost in a column beside each stock
 -- counter (warehouse_stock.avg_cost, factory_stock.avg_cost, raw_materials.avg_cost), re-averaged
@@ -11,7 +11,7 @@
 -- recipe rather than what it used, and let the accountant overwrite a cost with a reason
 -- (docs/estate/process-mapping-costing.md). Written fresh here.
 --
--- The owner's decisions of 2026-12-16 (ADR-0041):
+-- The owner's decisions of 2026-12-16 (ADR-0042):
 --   C1  MOVING AVERAGE, per warehouse or factory and item. Stock coming in with a price is
 --       averaged in; stock going out takes the average.
 --   C2  A BATCH COSTS WHAT IT USED: the value its ingredients took out, at their averages, is
@@ -20,7 +20,7 @@
 --       nothing and is listed as having no cost until the accountant sets one per pack, with a
 --       reason, which revalues what is on hand.
 --   C4  WHO: asked as the module's capability, inventory.costing. In a real database the
---       administrator alone holds it until the owner records otherwise (see ADR-0041 C4).
+--       administrator alone holds it until the owner records otherwise (see ADR-0042 C4).
 --
 -- THE STOCK LEDGER IS NOT TOUCHED. Costs are PULLED, never pushed: no trigger is added to 0020's
 -- tables and erp.post_stock() is not replaced. erp.cost_stock() costs every stock decision not
@@ -70,7 +70,7 @@ create table erp.stock_cost_decision (
 );
 
 comment on table erp.stock_cost_decision is
-  'Append-only record of every cost a person set for an item at a warehouse or factory (ADR-0041 C3): per pack, in halalas, who, when and why. It revalues what is on hand at that moment.';
+  'Append-only record of every cost a person set for an item at a warehouse or factory (ADR-0042 C3): per pack, in halalas, who, when and why. It revalues what is on hand at that moment.';
 
 create index ix_stock_cost_decision_item on erp.stock_cost_decision (facility_id, item_id, seq);
 
@@ -88,7 +88,7 @@ create table erp.stock_costing_log (
 );
 
 comment on table erp.stock_costing_log is
-  'Every stock decision erp.cost_stock() has costed, once (ADR-0041). A decision missing here has not yet been costed; the next costing read costs it.';
+  'Every stock decision erp.cost_stock() has costed, once (ADR-0042). A decision missing here has not yet been costed; the next costing read costs it.';
 
 -- ---------------------------------------------------------------------------
 -- The cost ledger (INV-019) — append-only, one row per stock entry and per cost set
@@ -141,7 +141,7 @@ create table erp.stock_cost_ledger (
 );
 
 comment on table erp.stock_cost_ledger is
-  'What each stock entry was worth, and each cost a person set (INV-019, ADR-0041): the value that moved, where it came from, and the value and average it left. Never updated or deleted; db-check holds that every value follows from the one before it.';
+  'What each stock entry was worth, and each cost a person set (INV-019, ADR-0042): the value that moved, where it came from, and the value and average it left. Never updated or deleted; db-check holds that every value follows from the one before it.';
 
 create index ix_stock_cost_ledger_item on erp.stock_cost_ledger (facility_id, item_id, cost_entry_id);
 
@@ -198,7 +198,7 @@ create table erp.stock_value (
 );
 
 comment on table erp.stock_value is
-  'What each item''s stock at a warehouse or factory is worth, in halalas, and its moving average per base unit (ADR-0041): the latest erp.stock_cost_ledger entry for it (I-8). unit_cost null: never costed here.';
+  'What each item''s stock at a warehouse or factory is worth, in halalas, and its moving average per base unit (ADR-0042): the latest erp.stock_cost_ledger entry for it (I-8). unit_cost null: never costed here.';
 
 create or replace function erp.stock_value_is_fixed()
 returns trigger
@@ -705,7 +705,7 @@ insert into erp.capability (capability_key, name_en, name_ar, requirement_refs, 
    array['INV-019', 'INV-006', 'MFG-006', 'IAM-006', 'PRG-014'], false, timestamptz '2026-12-16 00:00:00+00');
 
 -- A real database's only role is the administrator (0011). Who else reads and sets costs is the
--- seed's business (0035) and, in a real one, the owner's (ADR-0041 C4).
+-- seed's business (0035) and, in a real one, the owner's (ADR-0042 C4).
 insert into erp.role_permission (role_key, capability_key, action) values
   ('administrator', 'inventory.costing', 'read'),
   ('administrator', 'inventory.costing', 'write');

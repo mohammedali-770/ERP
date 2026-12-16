@@ -1,5 +1,5 @@
 /**
- * The costing function: 0034's one write route and two reads over HTTP (module 16, step 2).
+ * The costing function: 0033's one write route and two reads over HTTP (module 16, step 2).
  *
  *   GET   /costing                     erp.stock_valuation()
  *   GET   /costing/items/{item_id}     erp.stock_cost_history()
@@ -11,11 +11,11 @@
  *   as its own argument (ADR-0025). No field of any body or query is read as an actor.
  *
  *   SHAPE ONLY is checked here (./fields.ts). Whether the pack is the brand's and active,
- *   whether the facility holds stock, whether the cost is in range — every rule is 0034's,
+ *   whether the facility holds stock, whether the cost is in range — every rule is 0033's,
  *   and its refusal comes back through ./refusal.ts.
  *
  *   A COST NAMES ITS FACILITY. `facility_id` is required and never null: a cost is a
- *   warehouse's or a factory's own (ADR-0041 §1), never organisation-wide.
+ *   warehouse's or a factory's own (ADR-0042 §1), never organisation-wide.
  *
  *   MONEY IS WHOLE HALALAS. `price_minor` is a JSON integer: text, a fraction or a float is a
  *   400, never rounded or guessed at. A unit cost is answered as decimal text.
@@ -27,13 +27,13 @@
  *   stale on stock_cost_stale.
  *
  * WHAT IS ANSWERED: the valuation at one facility, or organisation-wide with no facility_id;
- * a cost card at one facility, which 0034 refuses organisation-wide.
+ * a cost card at one facility, which 0033 refuses organisation-wide.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
 import { facilityOf, form, listLimit, Malformed, noSuchRoute, ok, routeOf, shaped, text, uuid, type Source } from './fields.ts';
 
-/** Whole halalas, as JSON's number: never text, never a fraction. Its range is 0034's. */
+/** Whole halalas, as JSON's number: never text, never a fraction. Its range is 0033's. */
 function minor(source: Source, field: string): number {
   const v = source[field];
   if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw new Malformed(field);

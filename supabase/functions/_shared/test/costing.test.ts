@@ -225,7 +225,7 @@ test('the valuation is read at a facility or organisation-wide; the cost card pa
   const first = fakeDb(ACCOUNTANT);
   await costing(get(`/items/${ITEM}`), deps(first));
   assert.deepEqual(first.calls[0]!.args, [{ facilityId: null, itemId: ITEM, beforeEntryId: null, limit: 100 }],
-    'with no facility the edge asks with none, and 0034 refuses it');
+    'with no facility the edge asks with none, and 0033 refuses it');
 });
 
 test('a path that is no route is 404 before any field is read, and nothing is deleted', async () => {

@@ -1,5 +1,5 @@
 /**
- * What the costing function asks the database: 0034's one write route and two reads, one
+ * What the costing function asks the database: 0033's one write route and two reads, one
  * method each.
  *
  * As ./lots-db.ts: every method takes the actor FIRST and as its own argument, never inside an
@@ -65,7 +65,7 @@ export interface CostEntryRow {
 }
 
 export interface CostHistoryQuery {
-  /** 0034 refuses null: a cost card is one facility's. */
+  /** 0033 refuses null: a cost card is one facility's. */
   readonly facilityId: string | null;
   readonly itemId: string;
   /** Decimal text of an int8, or null for the newest. */
@@ -79,7 +79,7 @@ export interface SetStockCost {
   readonly facilityId: string;
   /** The pack the cost is per. */
   readonly itemUnitId: string;
-  /** Whole halalas per pack, before VAT; 0034's range. */
+  /** Whole halalas per pack, before VAT; 0033's range. */
   readonly priceMinor: number;
   /** The latest cost set here the form read, or null where none ever was. */
   readonly expectedDecisionId: string | null;

@@ -1,5 +1,5 @@
 /**
- * The costing function end to end: the real router, the real driver, 0034's routes, as the
+ * The costing function end to end: the real router, the real driver, 0033's routes, as the
  * accountant values WH-001's stock, sets the rice's cost, and reads its cost card.
  *
  *   eval "$(supabase status -o env)"

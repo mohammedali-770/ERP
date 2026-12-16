@@ -504,7 +504,7 @@ try {
        'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
     ['clear_lot_rule', (d) => `select erp.clear_lot_rule(${d}, ${id('000000004110')}, ${decisionOf('set_lot_rule')},
        'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
-    // 0034's one write route, against the seed: the same lock, under its own log. The accountant
+    // 0033's one write route, against the seed: the same lock, under its own log. The accountant
     // sets WH-001's rice at 40.00 a bag, where it never had a cost.
     ['set_stock_cost', (d) => `select erp.set_stock_cost(${d}, ${id('000000000403')}, ${id('000000004226')}, 4000, null,
        'db-check retry probe', ${id('000000000907')}, now())`, 'stock_cost_decision_pkey'],
@@ -1120,7 +1120,7 @@ try {
         `and the lot was told "${told}"` + (held.status === 0 ? '' : `; the held sweep failed too: ${errorOf(held)}`));
   }
 
-  // COSTING (0034). A cost set while a movement of its item is in flight must wait for it, and
+  // COSTING (0033). A cost set while a movement of its item is in flight must wait for it, and
   // price the stock that movement left: erp.set_stock_cost() takes the item's stock key before
   // it sweeps. Without it, the cost read the quantity before the waste, the waste was costed
   // after it at the new average, and the cost entry named a quantity the item never held

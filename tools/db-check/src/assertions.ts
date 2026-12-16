@@ -745,8 +745,8 @@ export const ASSERTIONS: readonly Assertion[] = [
     id: 'stock-value-guard-triggers-exist',
     title: 'erp.stock_value carries its guards',
     because:
-      'I-8, ADR-0041: a value stays the value of its facility and item, moves only forward through ' +
-      'its cost ledger, and is never deleted or truncated — only because 0034\'s triggers say so, ' +
+      'I-8, ADR-0042: a value stays the value of its facility and item, moves only forward through ' +
+      'its cost ledger, and is never deleted or truncated — only because 0033\'s triggers say so, ' +
       'binding the owner too. Its three logs, stock_cost_decision, stock_costing_log and ' +
       'stock_cost_ledger, are covered by every-decision-log-is-append-only; this is not a log by ' +
       'name, so it is named here. A consistent seed passes with either gone.',
@@ -1713,7 +1713,7 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
     id: 'stock-values-match-their-cost-ledger',
     title: 'every stock value is its cost ledger\'s latest entry, each entry follows from the one before, and a costed item holds its balance',
     because:
-      'ADR-0041, I-8: a value in halalas per warehouse or factory and item, worked out entry by entry ' +
+      'ADR-0042, I-8: a value in halalas per warehouse or factory and item, worked out entry by entry ' +
       'in the order of its decisions. Each cost entry\'s quantity and value follow from the one before ' +
       'it (in adds, out takes away, the adjustment is the rest); each costs its stock entry\'s own ' +
       'facility, item, direction and quantity, once, and every entry of a decision costed is costed; ' +

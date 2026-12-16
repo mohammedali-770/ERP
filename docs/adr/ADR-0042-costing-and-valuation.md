@@ -1,4 +1,4 @@
-# ADR-0041 — Costing and valuation: what each item's stock is worth, at its moving average
+# ADR-0042 — Costing and valuation: what each item's stock is worth, at its moving average
 
 - **Status:** Proposed. The owner decided C1 to C3 (§1) on 2026-12-16, and module 16's
   database layer was built under them the same day (step 1 addendum). C4, who reads and sets
@@ -136,7 +136,7 @@ or a watermark can be added without changing what is recorded.
 
 ## Verification
 
-pgTAP 280 (39 cases) and db:check: `stock-value-guard-triggers-exist`,
+pgTAP 290 (39 cases) and db:check: `stock-value-guard-triggers-exist`,
 `stock-values-match-their-cost-ledger` (asked of the seed and again after the probes, costed
 first), the three logs found by name, a retry probe on `set_stock_cost`, and a two-session probe:
 a cost set while a waste of its item is held open must wait and price what the waste left.
@@ -144,7 +144,7 @@ Without the stock key in the route the probe fails (checked by hand, 2026-12-16)
 
 ## Step 1 addendum (2026-12-16): the database layer
 
-Migration 0034 (`20261216001600_costing.sql`): `erp.stock_cost_decision`,
+Migration 0033 (`20261216001600_costing.sql`): `erp.stock_cost_decision`,
 `erp.stock_costing_log`, `erp.stock_cost_ledger` (all append-only) and the projection
 `erp.stock_value`; the sweep and its rules; the route and the two reads; the capability
 `inventory.costing`, hidden, the administrator's in a real database. The seed grants the
@@ -154,7 +154,7 @@ list until pgTAP or a person sets one.
 
 ## Step 2 addendum (2026-12-16): the edge
 
-0034's reads and route are served by a seventeenth edge function, `costing`:
+0033's reads and route are served by a seventeenth edge function, `costing`:
 
 | Route | Calls |
 |---|---|
@@ -163,12 +163,12 @@ list until pgTAP or a person sets one.
 | `POST /costing/costs` | `erp.set_stock_cost()` |
 
 As every module's function: the actor is the token's person (ADR-0025), the edge checks shape
-only, and a database refusal reaches the person in 0034's words.
+only, and a database refusal reaches the person in 0033's words.
 
 Four rules are the function's own:
 
 - **A price is whole halalas in a JSON integer.** `price_minor` sent as text, a fraction or
-  beyond a safe integer is refused, never guessed at; its range is 0034's. Values answer as
+  beyond a safe integer is refused, never guessed at; its range is 0033's. Values answer as
   whole halalas too, a unit cost and a quantity as decimal text.
 - **A cost set names its facility.** `facility_id` absent, empty or `null` is a 400, never read
   as organisation-wide: a value is a warehouse's or a factory's (C1).
@@ -177,7 +177,7 @@ Four rules are the function's own:
   `already_recorded` on `stock_cost_decision_pkey`; a cost that moved is 409 `stale` on
   `stock_cost_stale`.
 - **A cost card names its facility and item.** The item is the path; the facility is
-  required, and its absence is 0034's `stock_facility_required`. A page goes back from
+  required, and its absence is 0033's `stock_facility_required`. A page goes back from
   `before`, a cost entry's id sent as text; the limit is 1 to 500.
 
 **Verification.**

@@ -616,7 +616,7 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.itemId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
 
-    // 0034. Amounts are int8, which postgres.js answers as text: withMinor makes each a number,
+    // 0033. Amounts are int8, which postgres.js answers as text: withMinor makes each a number,
     // or refuses an answer past 2^53. A unit cost and a quantity are numeric, answered as text;
     // a cost entry's id is an int8, kept as text.
     stockValuation: (actor, facilityId) => run(async () => (await sql`
