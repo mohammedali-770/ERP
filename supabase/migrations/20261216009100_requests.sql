@@ -446,7 +446,7 @@ begin
   perform erp.assert_request_is_open(r);
   if p_actor_id <> r.owner_id then
     raise exception 'only the request''s owner marks it done'
-      using errcode = 'insufficient_privilege', constraint = 'request_done_by_its_owner';
+      using errcode = 'restrict_violation', constraint = 'request_done_by_its_owner';
   end if;
 
   insert into erp.request_decision (decision_id, kind, request_id, reason, facility_id, actor_id, decided_at)
@@ -483,7 +483,7 @@ begin
   end if;
   if p_actor_id <> r.raised_by then
     raise exception 'only whoever raised the request reopens it'
-      using errcode = 'insufficient_privilege', constraint = 'request_decided_by_its_raiser';
+      using errcode = 'restrict_violation', constraint = 'request_decided_by_its_raiser';
   end if;
 
   insert into erp.request_decision (decision_id, kind, request_id, reason, facility_id, actor_id, decided_at)
@@ -516,7 +516,7 @@ begin
   perform erp.assert_request_is_open(r);
   if p_actor_id <> r.raised_by then
     raise exception 'only whoever raised the request cancels it'
-      using errcode = 'insufficient_privilege', constraint = 'request_decided_by_its_raiser';
+      using errcode = 'restrict_violation', constraint = 'request_decided_by_its_raiser';
   end if;
 
   insert into erp.request_decision (decision_id, kind, request_id, reason, facility_id, actor_id, decided_at)

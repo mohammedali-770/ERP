@@ -127,7 +127,7 @@ select is(pg_temp.refusal($$select erp.change_request_due(pg_temp.u('0e9111'), p
 
 -- Done, reopened, cancelled (R1)
 select is(pg_temp.refusal($$select erp.finish_request(pg_temp.u('0e9112'), pg_temp.u('0e9940'), null, pg_temp.u('904'), null, now())$$),
-  '42501 request_done_by_its_owner', 'CONTROL: the raiser does not mark it done for its owner');
+  '23001 request_done_by_its_owner', 'CONTROL: the raiser does not mark it done for its owner');
 select is(pg_temp.after($$select r.status from erp.request r where r.request_id = pg_temp.u('0e9940')$$,
                         $$select erp.finish_request(pg_temp.u('0e9112'), pg_temp.u('0e9940'), '  Counted: 14 boxes ', pg_temp.u('901'), pg_temp.u('401'), now())$$),
   'done', 'its owner marks it done, and it is closed');
@@ -139,7 +139,7 @@ select is(pg_temp.refusal($$select erp.finish_request(pg_temp.u('0e9112'), pg_te
   '23001 request_is_open', 'a done request is not handed on');
 select is(pg_temp.refusal($$select erp.finish_request(pg_temp.u('0e9112'), pg_temp.u('0e9940'), null, pg_temp.u('901'), pg_temp.u('401'), now())$$,
                           $$select erp.reopen_request(pg_temp.u('0e9113'), pg_temp.u('0e9940'), 'Not all', pg_temp.u('901'), pg_temp.u('401'), now())$$),
-  '42501 request_decided_by_its_raiser', 'CONTROL: its owner does not reopen it');
+  '23001 request_decided_by_its_raiser', 'CONTROL: its owner does not reopen it');
 select is(pg_temp.refusal($$select erp.finish_request(pg_temp.u('0e9112'), pg_temp.u('0e9940'), null, pg_temp.u('901'), pg_temp.u('401'), now())$$,
                           $$select erp.reopen_request(pg_temp.u('0e9113'), pg_temp.u('0e9940'), '  ', pg_temp.u('904'), null, now())$$),
   '23514 request_decision_reason_is_stated', 'a reopening states why');
@@ -150,7 +150,7 @@ select is(pg_temp.after($$select r.status || '/' || r.owner_id from erp.request 
 select is(pg_temp.refusal($$select erp.reopen_request(pg_temp.u('0e9113'), pg_temp.u('0e9940'), 'Why', pg_temp.u('904'), null, now())$$),
   '23001 request_is_done', 'only a done request is reopened');
 select is(pg_temp.refusal($$select erp.cancel_request(pg_temp.u('0e9114'), pg_temp.u('0e9940'), 'No longer needed', pg_temp.u('901'), pg_temp.u('401'), now())$$),
-  '42501 request_decided_by_its_raiser', 'its owner does not cancel it');
+  '23001 request_decided_by_its_raiser', 'its owner does not cancel it');
 select is(pg_temp.refusal($$select erp.cancel_request(pg_temp.u('0e9114'), pg_temp.u('0e9940'), 'No longer needed', pg_temp.u('904'), null, now())$$,
                           $$select erp.change_request_due(pg_temp.u('0e9115'), pg_temp.u('0e9940'), pg_temp.today() + 3, pg_temp.u('904'), null, now())$$),
   '23001 request_is_open', 'a cancelled request moves no more');

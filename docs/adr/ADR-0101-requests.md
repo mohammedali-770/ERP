@@ -71,3 +71,24 @@ its raiser's.
   cancelled, the guards; each rule collided with, controls marked.
 - **db:check** — `requests-match-their-decisions`, `request-guard-triggers-exist`; the log found by
   name as append-only; a retry overlapping its original on all six write routes.
+
+## Edge addendum (2026-12-16)
+
+The `requests` function (`supabase/functions/_shared/requests.ts`) carries 0091's routes over HTTP,
+as every module's function does:
+
+- **The actor** is the person the token resolves to (ADR-0025). The only person a body names is
+  the owner a request is given to, on a raise or a hand-on.
+- **Where the right is asked** is `facility_id`: absent from a read's query for the organisation;
+  stated in a write's body, `null` for the organisation, so a write that lost it is a 400.
+- **The request and its step are the path**: reassign, due, done, reopen and cancel are five
+  paths, and no body names a kind or a state.
+- **A day is calendar text**, `'YYYY-MM-DD'`, never a moment. A hand-on's reason and a done's note
+  are **stated**, `null` for none; a reopening's or cancellation's reason is required.
+- Who may move a request is 0091's to refuse: a done by anyone but its owner, or a reopening or
+  cancellation by anyone but its raiser, is a 422 naming `request_done_by_its_owner` or
+  `request_decided_by_its_raiser`, so the console can word it.
+- **A retry** is 409 `already_recorded` on `request_decision_pkey`.
+
+Held by the Node tests (`supabase/functions/_shared/test/messages.test.ts`) and the Deno requests
+test (`supabase/functions/_deno/test/requests.test.ts`).
