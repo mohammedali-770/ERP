@@ -1,5 +1,6 @@
 /**
- * What the stock function asks the database: 0020's six runtime routes, one method each.
+ * What the stock function asks the database: 0020's six runtime routes and 0030's opening
+ * stock import and its read, one method each.
  *
  * As ./facilities-db.ts: every method takes the actor FIRST and as its own argument, never
  * inside an input object. The only caller is ./stock.ts, which passes `session.personId`
@@ -87,6 +88,38 @@ export interface ReverseStockDecision {
   readonly overrideReason: string | null;
 }
 
+/** One row of an opening stock file, as 0030 reads it: every field text, as the file has it. */
+export interface OpeningStockRow {
+  /** The file's own line number, for the answer. */
+  readonly line?: string;
+  readonly item_code?: string;
+  /** The pack it was counted in, by its key: kg, carton, bag. */
+  readonly unit_key?: string;
+  /** Decimal text. Its pattern, exactness and range are 0030's to judge, line by line. */
+  readonly quantity?: string;
+}
+
+export interface ImportOpeningStock {
+  readonly decisionId: string;
+  readonly facilityId: string;
+  /** With its offset, or null for now. */
+  readonly countedAt: string | null;
+  readonly fileName: string | null;
+  /** 64 lower-case hex digits; that it is is 0030's rule too. */
+  readonly fileSha256: string;
+  readonly rows: readonly OpeningStockRow[];
+  readonly reason: string;
+}
+
+/** What 0030 answers an import: the count it was posted as. */
+export interface OpeningStockSummary {
+  readonly decision_id: string;
+  /** How many lines the count holds; each is a row of the file. */
+  readonly lines: number;
+  /** How many items, an item counted in two packs once. */
+  readonly items: number;
+}
+
 export interface StockDb {
   stockOnHand(actor: string, query: StockQuery): Promise<readonly StockBalance[]>;
   stockHistory(actor: string, query: StockHistoryQuery): Promise<readonly Record<string, unknown>[]>;
@@ -94,4 +127,6 @@ export interface StockDb {
   recordStockAdjustment(actor: string, input: RecordStockAdjustment): Promise<void>;
   recordStockCount(actor: string, input: RecordStockCount): Promise<void>;
   reverseStockDecision(actor: string, input: ReverseStockDecision): Promise<void>;
+  importOpeningStock(actor: string, input: ImportOpeningStock): Promise<OpeningStockSummary>;
+  openingStockImports(actor: string, facilityId: string | null): Promise<readonly Record<string, unknown>[]>;
 }

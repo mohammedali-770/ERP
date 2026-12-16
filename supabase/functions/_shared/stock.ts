@@ -1,5 +1,6 @@
 /**
- * The stock function: 0020's six runtime routes over HTTP (module 5, step 2).
+ * The stock function: 0020's six runtime routes over HTTP (module 5, step 2), and 0030's
+ * opening stock import and its read (module 17, step 2).
  *
  *   GET   /stock                                    erp.stock_on_hand()
  *   GET   /stock/items/{item_id}                    erp.stock_history()
@@ -7,6 +8,8 @@
  *   POST  /stock/adjustments                        erp.record_stock_adjustment()
  *   POST  /stock/counts                             erp.record_stock_count()
  *   POST  /stock/decisions/{decision_id}/reverse    erp.reverse_stock_decision()
+ *   GET   /stock/openings                           erp.opening_stock_imports()
+ *   POST  /stock/openings                           erp.import_opening_stock()
  *
  * As ./facilities.ts, line for line where the routes allow:
  *
@@ -41,7 +44,7 @@ import type { Session } from './handlers.ts';
 import {
   facilityOf, form, listLimit, Malformed, moment, noSuchRoute, ok, optionalText, routeOf, shaped, text, uuid, type Source,
 } from './fields.ts';
-import type { StockLine } from './stock-db.ts';
+import type { OpeningStockRow, StockLine } from './stock-db.ts';
 
 /** Decimal text: digits, and a point with digits after it. How many of each is 0020's rule. */
 const QUANTITY = /^\d{1,40}(\.\d{1,40})?$/;
@@ -76,6 +79,37 @@ function lines(source: Source): StockLine[] {
     if (direction !== 'in' && direction !== 'out') throw new Malformed(`lines[${i}].direction`);
     return { item_unit_id: itemUnitId, quantity, direction };
   });
+}
+
+/**
+ * An opening stock file's rows (0030): 1 to 500 objects, a count's limit. Each carries on
+ * only its line, item code, pack and quantity, and each of those only as text: a quantity
+ * the file held as a JSON number has already been through a float, and is refused here,
+ * naming itself (rows[2].quantity). That a code is an item, a pack is in use and a quantity
+ * is exact are 0030's to say, every failing line at once.
+ */
+function openingRows(source: Source): OpeningStockRow[] {
+  const v = source['rows'];
+  if (!Array.isArray(v) || v.length < 1 || v.length > 500) throw new Malformed('rows');
+  return v.map((row: unknown, i: number) => {
+    if (typeof row !== 'object' || row === null || Array.isArray(row)) throw new Malformed(`rows[${i}]`);
+    const r = row as Source;
+    const out: Record<string, string> = {};
+    for (const field of ['line', 'item_code', 'unit_key', 'quantity'] as const) {
+      const value = r[field];
+      if (value === undefined || value === null) continue;
+      if (typeof value !== 'string' || value.length > 64) throw new Malformed(`rows[${i}].${field}`);
+      out[field] = value;
+    }
+    return out as OpeningStockRow;
+  });
+}
+
+/** A file's SHA-256: 64 lower-case hex digits, as crypto.subtle's digest is written. */
+function sha256(source: Source): string {
+  const v = source['file_sha256'];
+  if (typeof v !== 'string' || !/^[0-9a-f]{64}$/.test(v)) throw new Malformed('file_sha256');
+  return v;
 }
 
 /** A history page ends before a seq: decimal text of a positive int8. */
@@ -128,6 +162,9 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   if (request.method === 'GET') {
     if (path.length === 0) return onHand(request, s, deps);
     if (path.length === 2 && path[0] === 'items') return history(request, s, deps, uuid({ item_id: path[1] }, 'item_id'));
+    if (path.length === 1 && path[0] === 'openings') {
+      return ok({ imports: await deps.db.openingStockImports(actor, facilityOf(request)) });
+    }
     if (path.length === 2 && path[0] === 'decisions') {
       const decisionId = uuid({ decision_id: path[1] }, 'decision_id');
       return ok({ decision: await deps.db.getStockDecision(actor, facilityOf(request), decisionId) });
@@ -161,6 +198,20 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
       reason: text(b, 'reason', 500),
     });
     return ok({ decision_id: decisionId });
+  }
+  if (path.length === 1 && path[0] === 'openings') {
+    const b = await form(request, DOCUMENT_LIMIT);
+    const decisionId = uuid(b, 'decision_id');
+    const summary = await deps.db.importOpeningStock(actor, {
+      decisionId,
+      facilityId: uuid(b, 'facility_id'),
+      countedAt: moment(b, 'counted_at'),
+      fileName: optionalText(b, 'file_name', 255),
+      fileSha256: sha256(b),
+      rows: openingRows(b),
+      reason: text(b, 'reason', 500),
+    });
+    return ok({ decision_id: decisionId, lines: summary.lines, items: summary.items });
   }
   if (path.length === 3 && path[0] === 'decisions' && path[2] === 'reverse') {
     const targetDecisionId = uuid({ target_decision_id: path[1] }, 'target_decision_id');

@@ -107,3 +107,22 @@ shows a kept copy to be the one imported.
 Built in migration `20261216001700_opening_stock_import.sql` (0030), with pgTAP 240 (33 cases,
 two of them controls) and db:check's assertion and retry probe. No seed: an import is made by
 a person, and the probes and pgTAP make their own.
+
+## Addendum — step 2, the data layer (2026-12-16)
+
+Two routes on the `stock` edge function, rather than a function of its own: an opening is a
+count, its retry answers on the stock log's key, and its read is stock's.
+
+- `POST /stock/openings` → `erp.import_opening_stock()`. The body states `decision_id`,
+  `facility_id`, `counted_at` (with its offset, or null for now), `file_name` (optional),
+  `file_sha256` (64 lower-case hex digits) and `reason`, and 1 to 500 `rows`.
+- **A row carries on only `line`, `item_code`, `unit_key` and `quantity`, each as text.**
+  Anything else on a row, an id, a factor or an expiry, is dropped, so a file cannot name a
+  conversion or a lot. A field sent as anything but text is a 400 naming its row
+  (`rows[2].quantity`): a quantity read from JSON as a number has been through a float.
+  Whether a code is an item, a pack is in use, or a quantity is exact is the database's to
+  say, every failing line at once; that refusal is a 422 `invalid` whose `detail` lists them.
+- **A retry** is a 409 `already_recorded` on `stock_decision_pkey`, confirmed as a count's
+  through `GET /stock/decisions/{id}`.
+- `GET /stock/openings?facility_id=` → `erp.opening_stock_imports()`: the imports there,
+  newest first, each `seq` as text and its business day as calendar text.
