@@ -166,6 +166,17 @@ that PR.
   (question 4). Step 2, the edge, is by PR from `claude/project-thread-y6nsd6`: the `lots`
   function (the sixteenth), a write-off line's `lot_id` and a receipt line's `expiry_date`.
   Steps 3 and 5 come next.
+- **Module 15, the daily factory sheet, is under way (2026-12-16).** The owner decided D1 to
+  D3 that day ([ADR-0041](docs/adr/ADR-0041-cash-purchases-and-the-day.md)): the sheet is
+  cash purchases and a day summary, not the warehouse's draft submitted once; a cash buy
+  names an active supplier and any pack of an active item; it is recorded at any warehouse
+  or factory. Step 1, the database layer, is by PR from `claude/module-15-daily-sheet`:
+  migration `20261216001500_cash_purchases.sql` (0034), the capability
+  `procurement.cash_purchases` with its seed grants in `0030` and `0035`, pgTAP 280. A cash
+  purchase is a stock decision of kind `receipt` posted through `erp.post_stock()`, called
+  unchanged; db-check's receipt check now admits a cash purchase in place of an order.
+  `erp.stock_day()` reads the day from the ledger. Steps 2, 3 and 5 come next, each on its
+  own branch stacked on the last.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
