@@ -175,8 +175,9 @@ that PR.
   `procurement.cash_purchases` with its seed grants in `0030` and `0035`, pgTAP 280. A cash
   purchase is a stock decision of kind `receipt` posted through `erp.post_stock()`, called
   unchanged; db-check's receipt check now admits a cash purchase in place of an order.
-  `erp.stock_day()` reads the day from the ledger. Steps 2, 3 and 5 come next, each on its
-  own branch stacked on the last.
+  `erp.stock_day()` reads the day from the ledger. Step 2, the `cash-purchases` edge
+  function, is by PR from `claude/module-15-daily-sheet-edge`, stacked on step 1. Steps 3
+  and 5 come next, each on its own branch stacked on the last.
 - **Module 16, costing and stock valuation, is under way (2026-12-16)**, in parallel with
   modules 15, 17, 18 and 19. The owner decided C1 to C3 that day
   ([ADR-0042](docs/adr/ADR-0042-costing-and-valuation.md)): moving average per
@@ -186,7 +187,7 @@ that PR.
   `20261216001600_costing.sql` and pgTAP 290. Costs are **pulled**: `erp.cost_stock()` costs
   every stock decision not yet costed when a costing read or a cost set runs, so
   `erp.post_stock()` and module 14's files are untouched. Step 2, the edge, is the `costing`
-  function (the seventeenth): a price crosses as whole halalas in a JSON integer, every write
+  function (the eighteenth): a price crosses as whole halalas in a JSON integer, every write
   names its facility and states the cost it read. Step 3, the console's stock value page
   and cost card, is stacked on it; step 5 comes next.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
@@ -333,7 +334,7 @@ project. Every step is the owner's. Values go in the dashboards, never in a file
   platform differences: PostgreSQL 17's `m` (MAINTAIN) privilege in owner ACLs,
   creator memberships, and roles being cluster-level.
 - Check the seed's rows exist.
-- Check the seventeen functions are listed.
+- Check the eighteen functions are listed.
 
 ---
 
