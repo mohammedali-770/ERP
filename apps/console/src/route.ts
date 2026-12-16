@@ -41,6 +41,9 @@ export type Route =
   | { readonly screen: 'invoices' }
   | { readonly screen: 'invoice_new' }
   | { readonly screen: 'invoice'; readonly supplierInvoiceId: string }
+  | { readonly screen: 'payment_requests' }
+  | { readonly screen: 'payment_request_new' }
+  | { readonly screen: 'payment_request'; readonly paymentRequestId: string }
   | { readonly screen: 'costing_item'; readonly itemId: string }
   | { readonly screen: 'purchase_orders' }
   | { readonly screen: 'purchase_order_new' }
@@ -151,6 +154,13 @@ export function parseRoute(hash: string): Route {
     if (path.length === 2 && path[1] === 'new') return { screen: 'invoice_new' };
     const id = path[1];
     if (path.length === 2 && id !== undefined && UUID.test(id)) return { screen: 'invoice', supplierInvoiceId: id.toLowerCase() };
+    return unknown;
+  }
+  if (path[0] === 'payment_requests') {
+    if (path.length === 1) return { screen: 'payment_requests' };
+    if (path.length === 2 && path[1] === 'new') return { screen: 'payment_request_new' };
+    const id = path[1];
+    if (path.length === 2 && id !== undefined && UUID.test(id)) return { screen: 'payment_request', paymentRequestId: id.toLowerCase() };
     return unknown;
   }
   // An order goes to the facility worked at (ADR-0032 P1): no route names a facility.
@@ -282,6 +292,9 @@ export function formatRoute(route: Route): string {
     case 'invoices': return '#supplier_invoices';
     case 'invoice_new': return '#supplier_invoices/new';
     case 'invoice': return `#supplier_invoices/${route.supplierInvoiceId}`;
+    case 'payment_requests': return '#payment_requests';
+    case 'payment_request_new': return '#payment_requests/new';
+    case 'payment_request': return `#payment_requests/${route.paymentRequestId}`;
     case 'purchase_orders': return '#purchase_orders';
     case 'purchase_order_new': return '#purchase_orders/new';
     case 'purchase_limits': return '#purchase_limits';
@@ -321,6 +334,7 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'notifications') return 'notifications';
   if (route.screen === 'costing' || route.screen === 'costing_item') return 'costing';
   if (route.screen === 'invoices' || route.screen === 'invoice_new' || route.screen === 'invoice') return 'supplier_invoices';
+  if (route.screen === 'payment_requests' || route.screen === 'payment_request_new' || route.screen === 'payment_request') return 'payment_requests';
   if (route.screen === 'change_log') return 'change_log';
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';
   if (route.screen === 'till_sales' || route.screen.startsWith('till_sales_')) return 'till_sales';

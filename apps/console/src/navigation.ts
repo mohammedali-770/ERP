@@ -208,6 +208,10 @@ export const NAVIGATION: readonly NavGroup[] = [
       // an invoice bills an order's lines (ADR-0060 §3).
       { id: 'supplier_invoices', labelKey: 'supplier_invoices', capability: 'finance.supplier_invoices', action: 'read',
         alsoReads: ['procurement.purchase_orders', 'procurement.suppliers', 'inventory.items'] },
+      // Every 0051 route asks read on supplier invoices and suppliers too, organisation-wide:
+      // a request pays an invoice (ADR-0061 §4).
+      { id: 'payment_requests', labelKey: 'payment_requests', capability: 'finance.payment_requests', action: 'read',
+        alsoReads: ['finance.supplier_invoices', 'procurement.suppliers'] },
       { id: 'month_end', labelKey: 'month_end', capability: 'finance.month_close', action: 'read' },
       { id: 'payroll', labelKey: 'payroll', capability: 'hr.payroll', action: 'read' },
     ],

@@ -2585,6 +2585,106 @@ export interface SupplierInvoiceQuery {
   readonly limit: number;
 }
 
+/** A payment request as raised (0051): one invoice, an amount in halalas, a day to pay by or null for the invoice's due day. */
+export interface RaisePaymentRequestInput {
+  readonly decision_id: string;
+  readonly payment_request_id: string;
+  readonly supplier_invoice_id: string;
+  readonly amount_minor: number;
+  readonly pay_by: string | null;
+  readonly reason: string;
+}
+
+/** Approve, reject or cancel: the request and the decision are the path. */
+export interface DecidePaymentRequestInput {
+  readonly decision_id: string;
+  readonly reason: string;
+}
+
+/** A payment made by hand, marked paid: its day, its way, its reference or null. Nothing is sent anywhere. */
+export interface MarkPaymentRequestPaidInput {
+  readonly decision_id: string;
+  readonly paid_on: string;
+  readonly method: string;
+  readonly reference: string | null;
+  readonly reason: string;
+}
+
+/** An invoice a request may be raised for (erp.supplier_invoices_to_pay()). */
+export interface InvoiceToPay {
+  readonly supplier_invoice_id: string;
+  readonly number: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly invoice_date: string;
+  readonly due_date: string;
+  readonly currency: string;
+  readonly total_minor: number;
+  readonly requested_minor: number;
+  readonly left_minor: number;
+  readonly state: string;
+}
+
+/** One request as erp.payment_requests() lists it, newest first. */
+export interface PaymentRequestRow {
+  readonly payment_request_id: string;
+  readonly seq: string;
+  readonly supplier_invoice_id: string;
+  readonly invoice_number: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly currency: string;
+  readonly amount_minor: number;
+  readonly pay_by: string;
+  readonly state: string;
+  readonly requested_by: string;
+  readonly requested_at: string;
+  readonly paid_on: string | null;
+}
+
+export interface PaymentRequestDecision {
+  readonly decision_id: string;
+  readonly kind: string;
+  readonly state: string;
+  readonly reason: string;
+  readonly paid_on: string | null;
+  readonly method: string | null;
+  readonly reference: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+}
+
+/** One request whole (erp.get_payment_request()). */
+export interface PaymentRequest {
+  readonly payment_request_id: string;
+  readonly supplier_invoice_id: string;
+  readonly invoice_number: string;
+  readonly invoice_total_minor: number;
+  readonly invoice_due_date: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly currency: string;
+  readonly amount_minor: number;
+  readonly pay_by: string;
+  readonly state: string;
+  readonly requested_by: string;
+  readonly requested_at: string;
+  readonly as_of_decision_id: string;
+  readonly history: readonly PaymentRequestDecision[];
+}
+
+export interface PaymentRequestQuery {
+  readonly state: string | null;
+  readonly before: string | null;
+  readonly limit: number;
+}
+
 export interface Api {
   signIn(employeeNumber: string, pin: string): Promise<Answer<SignInResult>>;
   session(facilityId: string | null): Promise<Answer<SessionData>>;
@@ -2758,6 +2858,15 @@ export interface Api {
   approveSupplierInvoice(supplierInvoiceId: string, input: DecideSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
   rejectSupplierInvoice(supplierInvoiceId: string, input: DecideSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
   voidSupplierInvoice(supplierInvoiceId: string, input: DecideSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
+  paymentRequests(query: PaymentRequestQuery): Promise<Answer<{ requests: readonly PaymentRequestRow[]; next_before: string | null }>>;
+  getPaymentRequest(paymentRequestId: string): Promise<Answer<PaymentRequest>>;
+  invoicesToPay(): Promise<Answer<readonly InvoiceToPay[]>>;
+  raisePaymentRequest(input: RaisePaymentRequestInput): Promise<Answer<{ decision_id: string }>>;
+  /** Approve, reject, cancel and paid are four paths: no body names a decision. */
+  approvePaymentRequest(paymentRequestId: string, input: DecidePaymentRequestInput): Promise<Answer<{ decision_id: string }>>;
+  rejectPaymentRequest(paymentRequestId: string, input: DecidePaymentRequestInput): Promise<Answer<{ decision_id: string }>>;
+  cancelPaymentRequest(paymentRequestId: string, input: DecidePaymentRequestInput): Promise<Answer<{ decision_id: string }>>;
+  markPaymentRequestPaid(paymentRequestId: string, input: MarkPaymentRequestPaidInput): Promise<Answer<{ decision_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -3160,5 +3269,16 @@ export function createApi(config: ApiConfig): Api {
     approveSupplierInvoice: (id, input) => call('POST', `/supplier-invoices/${encodeURIComponent(id)}/approve`, input, decision),
     rejectSupplierInvoice: (id, input) => call('POST', `/supplier-invoices/${encodeURIComponent(id)}/reject`, input, decision),
     voidSupplierInvoice: (id, input) => call('POST', `/supplier-invoices/${encodeURIComponent(id)}/void`, input, decision),
+    paymentRequests: (q) =>
+      call('GET', `/payment-requests${query({ state: q.state, before: q.before, limit: q.limit })}`, undefined,
+        (b) => ({ requests: b['requests'] as PaymentRequestRow[], next_before: text(b['next_before']) })),
+    getPaymentRequest: (id) =>
+      call('GET', `/payment-requests/${encodeURIComponent(id)}`, undefined, (b) => b['request'] as PaymentRequest),
+    invoicesToPay: () => call('GET', '/payment-requests/invoices', undefined, (b) => b['invoices'] as InvoiceToPay[]),
+    raisePaymentRequest: (input) => call('POST', '/payment-requests', input, decision),
+    approvePaymentRequest: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/approve`, input, decision),
+    rejectPaymentRequest: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/reject`, input, decision),
+    cancelPaymentRequest: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/cancel`, input, decision),
+    markPaymentRequestPaid: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/paid`, input, decision),
   };
 }

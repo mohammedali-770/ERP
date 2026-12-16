@@ -206,8 +206,10 @@ test('every constraint 0050 raises for a person to act on is worded in both lang
   }
   const messages = read('apps/console/src/messages.ts');
   assert.doesNotMatch(messages, /supplier_invoice_decision_pkey:|supplier_invoice_pkey:/, 'a native collision is no "already saved"');
+  // supplier_invoice_has_payment_requests is 0051's, raised on the invoice (test/payment-requests.test.ts).
+  const requests = read('supabase/migrations/20261216005100_payment_requests.sql');
   for (const c of [...messages.matchAll(/^\s+(supplier_invoice_\w+): '/gm)].map((m) => m[1]!)) {
-    assert.ok(MIGRATION.includes(`constraint = '${c}'`), `${c} is one 0050 raises`);
+    assert.ok(MIGRATION.includes(`constraint = '${c}'`) || requests.includes(`constraint = '${c}'`), `${c} is one 0050 or 0051 raises`);
   }
 });
 

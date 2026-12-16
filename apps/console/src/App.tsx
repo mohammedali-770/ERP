@@ -46,6 +46,8 @@ import { BatchNew, BatchPage, BatchesList, ProductionPlan, RecipeItem, RecipesLi
 import { tillSalesRights } from './till-sales.ts';
 import { supplierInvoiceRights } from './supplier-invoices.ts';
 import { InvoiceNew, InvoicePage, InvoicesList } from './screens/SupplierInvoices.tsx';
+import { paymentRequestRights } from './payment-requests.ts';
+import { RequestNew, RequestPage, RequestsList } from './screens/PaymentRequests.tsx';
 import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
 import { cashPurchaseRights } from './cash-purchases.ts';
 import { CashPurchaseNew, CashPurchasePage, CashPurchasesList, StockDay } from './screens/CashPurchases.tsx';
@@ -97,6 +99,7 @@ const CASH = {
   day: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'stock_day')!,
 };
 const SUPPLIER_INVOICES: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'supplier_invoices')!;
+const PAYMENT_REQUESTS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'payment_requests')!;
 const CHANGE_LOG: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'change_log')!;
 
 function storage(kind: 'sessionStorage' | 'localStorage'): StorageLike | null {
@@ -456,6 +459,7 @@ export function App() {
     cashPurchases: cashPurchaseRights(workingFacility(data.facilities, facilityId), viewer, CASH, itemIsVisible),
     // Organisation-wide only: every 0050 route asks its rights with no facility (ADR-0060 F4).
     supplierInvoices: supplierInvoiceRights(facilityId, viewer, SUPPLIER_INVOICES, itemIsVisible),
+    paymentRequests: paymentRequestRights(facilityId, viewer, PAYMENT_REQUESTS, itemIsVisible),
     navigate: (r, notice) => {
       setArrival(notice === undefined ? null : { hash: formatRoute(r), text: notice });
       // A form's own way out after a save asks nothing; only a real change of hash uses the pass.
@@ -745,6 +749,16 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'invoices': return <InvoicesList ctx={ctx} />;
       case 'invoice_new': return <InvoiceNew ctx={ctx} />;
       case 'invoice': return <InvoicePage ctx={ctx} supplierInvoiceId={route.supplierInvoiceId} />;
+    }
+  }
+  if (navIdOf(route) === 'payment_requests') {
+    // Refused without the right; with it, at a facility the page says finance is the organisation's.
+    if (!ctx.paymentRequests.holds) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    if (!ctx.paymentRequests.sees) return <Notice tone="info" text={t(lang, 'pay_choose_org')} />;
+    switch (route.screen) {
+      case 'payment_requests': return <RequestsList ctx={ctx} />;
+      case 'payment_request_new': return <RequestNew ctx={ctx} />;
+      case 'payment_request': return <RequestPage ctx={ctx} paymentRequestId={route.paymentRequestId} />;
     }
   }
   if (navIdOf(route) === 'cash_purchases') {

@@ -135,3 +135,29 @@ end, against a local database. The Deno test raises part of a matched invoice an
 than is left. It shows that the accountant cannot approve, then the CFO approves and the
 accountant marks the request paid. It reads the list and history in halalas, then asks for the
 rest and cancels it.
+
+## Addendum, 2026-12-16: step 3, the console's payment request screens
+
+Under Finance, **Payment requests**, hidden with its capability. Its routes are
+`#payment_requests`, `#payment_requests/new` and `#payment_requests/{id}`. It is read only
+organisation-wide (F4): at a facility the page asks you to choose the organisation.
+
+- **The list** is newest first and can be filtered by state. Someone who can approve but not
+  raise, such as the CFO, opens on the requests waiting for approval.
+- **Request payment** first lists the invoices with something left to request. Once one is
+  chosen, the amount starts at what is left and the pay-by day at the invoice's due day. The
+  amount is typed in riyals and read into halalas by its digits. It is refused before sending
+  if it is more than is left, and 0051 checks it again under the invoice's lock.
+- **One request** shows the invoice it pays, the amount and the pay-by day. Its history shows
+  each payment's day, way and reference. What it offers:
+  - **Approve and reject** appear only on a waiting request that someone else raised, and only
+    to someone who holds approve.
+  - **Mark paid** appears only on an approved request, to someone who holds write. It records
+    the day, the way (bank transfer, cheque or cash) and the reference. Nothing is sent
+    anywhere (F3).
+  - **Cancel** appears until the request is paid.
+- A lost write is known by its own id, as on every page.
+- **Not yet**: the printed request for signature (gap 68's print). It comes with the print
+  module's next change.
+
+New Arabic strings (`pay_*`, `rule_pay_*`) await native review.
