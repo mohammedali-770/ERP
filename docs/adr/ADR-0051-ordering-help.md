@@ -47,8 +47,8 @@ used and ordered. Everything they need is recorded already: branch orders and th
 
 ## Questions for the owner
 
-- **Q1. How many days should a suggested purchase order cover?** Built at 7. Asked 2026-12-16,
-  after ADR-0050 Q1 was answered.
+- **Q1. How many days should a suggested purchase order cover?** Answered by the owner
+  2026-12-16: 7 days, as built. Nothing changes.
 
 ## Consequences
 

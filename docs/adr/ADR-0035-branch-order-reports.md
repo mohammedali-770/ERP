@@ -294,3 +294,14 @@ this ADR's three (A to C), and four the session's staff will meet (D to G):
 - G: where the reports are switched on.
 
 The pack evidences RPT-P01, which now names it.
+
+## Wave 2 addendum (2026-12-16): the monthly branch statement on paper
+
+Gap 42 of `docs/program/feature-gap-plan.md` asked for a printable monthly branch statement. It is
+this report's items view for one branch and period, printed: no new read, no migration. The
+console offers "Print statement" only once a single branch's rows are on the page, so the paper
+shows exactly what the screen does: each supplier, item and pack, the orders counted, what arrived
+usable (R2) and its value at each line's own price, before VAT. Its total is the BigInt sum of
+those rows (`totalMinor`), and lines with no price are said, as the page says them. Signed by hand
+by whoever prepared it and the branch manager. `apps/console/src/print.ts` (`branchStatementDoc`),
+tested in `apps/console/test/print.test.ts`.

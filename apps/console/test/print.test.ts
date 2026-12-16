@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import type { BranchOrder, PurchaseOrder, ViewerFacility, ViewerUnit } from '../src/api.ts';
+import type { BranchOrder, BranchOrderSummaryRow, PurchaseOrder, ViewerFacility, ViewerUnit } from '../src/api.ts';
 import { STRINGS } from '../src/i18n.ts';
 import {
-  branchOrderDoc, deliveryNoteDoc, dispatchedAt, goodsReceivedDoc, hasDeliveryNote, orderStamp, PRINT_KINDS, printTitle,
+  branchOrderDoc, branchStatementDoc, deliveryNoteDoc, dispatchedAt, goodsReceivedDoc, hasDeliveryNote, orderStamp, PRINT_KINDS, printTitle,
   purchaseOrderDoc, type Cell, type PrintDoc,
 } from '../src/print.ts';
 
@@ -215,7 +215,7 @@ test('a document is stamped with the moment it was printed, in Riyadh', () => {
 test('a saved PDF is named by what it is, in characters every file system takes', () => {
   assert.equal(printTitle({ kind: 'delivery_note', number: 'BO-WH01-000034' }), 'delivery-note-BO-WH01-000034');
   assert.equal(printTitle({ kind: 'purchase_order', number: 'PO/1 2' }), 'purchase-order-PO_1_2');
-  assert.deepEqual([...PRINT_KINDS], ['purchase_order', 'goods_received', 'branch_order', 'delivery_note']);
+  assert.deepEqual([...PRINT_KINDS], ['purchase_order', 'goods_received', 'branch_order', 'delivery_note', 'branch_statement']);
 });
 
 test('the print stylesheet hides the document on screen, and the console on paper while printing', () => {
@@ -251,4 +251,39 @@ test('both order pages print, and a delivery note is offered only where one exis
   assert.match(BO_SCREEN, /\{printer\.sheet\}/);
   // A document is built on the press, so "printed at" is the moment of printing.
   for (const src of [PO_SCREEN, BO_SCREEN]) assert.match(src, /now: new Date\(\)\.toISOString\(\)/);
+});
+
+// --- the monthly branch statement (Wave 2, gap 42) ----------------------------------
+
+function summaryRow(over: Partial<BranchOrderSummaryRow>): BranchOrderSummaryRow {
+  return {
+    branch_id: '01936f00-0000-7000-8000-000000000401', branch_code: 'BR01', branch_name_en: 'Olaya', branch_name_ar: 'العليا',
+    supplier_id: warehouse.facility_id, supplier_code: 'WH01', supplier_name_en: 'Central warehouse', supplier_name_ar: 'المستودع المركزي',
+    item_id: '01936f00-0000-7000-8000-000000004101', item_code: 'RM-CHK', item_name_en: 'Chicken', item_name_ar: 'دجاج',
+    base_unit_key: 'kg', item_unit_id: '01936f00-0000-7000-8000-000000004203', unit_key: 'box', factor: '10.000',
+    order_count: 3, received_quantity: '7.500', received_base_quantity: '75', value_minor: 4_503_000_000_000_001, currency: 'SAR',
+    ...over,
+  };
+}
+
+test('a branch statement prints the items report\'s rows for one branch, totalled in BigInt, and says what is unpriced', () => {
+  const rows = [summaryRow({}), summaryRow({ item_code: 'PK-BOX', item_name_en: 'Box', value_minor: 4_503_000_000_000_001 })];
+  const doc = branchStatementDoc(en, { code: 'BR01', name: 'Olaya' }, { from: '2026-11-01', to: '2026-12-01' }, rows, warehouse, 2);
+  assert.equal(doc.kind, 'branch_statement');
+  assert.equal(doc.title, 'Branch statement');
+  assert.equal(doc.titleOther, STRINGS.ar.print_branch_statement);
+  assert.equal(doc.number, 'BR01-2026-11-01');
+  assert.equal(doc.rows.length, 2);
+  assert.deepEqual(doc.facts[1]!.value.map((r) => r.text).join(''), '2026-11-01 – 2026-11-30', 'the last day counted, never the day after');
+  // 2 × 4,503,000,000,000,001 is past 2^53: a float would lose its last halala.
+  assert.match(doc.totals[0]!.value, /90,060,000,000,000\.02/);
+  assert.equal(doc.notes.length, 2, 'the rule, and the unpriced lines');
+  assert.equal(branchStatementDoc(en, { code: 'BR01', name: 'Olaya' }, { from: '2026-11-01', to: '2026-12-01' }, rows, null, 0).notes.length, 1);
+  assert.equal(doc.stamp, null);
+});
+
+test('the reports page offers the statement only for one branch whose rows are shown', () => {
+  const page = read('apps/console/src/screens/BranchOrderReports.tsx');
+  assert.match(page, /view === 'items' && chosen !== null && period !== null && summary !== null && summary\.length > 0/);
+  assert.match(page, /const printer = usePrint\(lang\);/);
 });
