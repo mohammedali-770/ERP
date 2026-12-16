@@ -164,13 +164,13 @@ The `home` edge function, the seventeenth, serves `erp.home_cards()` as one read
   organisation.
 - **The month is sent or left out.** When sent, it is a calendar day as text, and a day off
   the calendar is a 400 naming `month` before anything reaches the database. Which day it is
-  — the first of a month — is 0032's to judge, and its refusal comes back as 422
+  — the first of a month — is 0037's to judge, and its refusal comes back as 422
   `home_month`. When it is not sent, the month's receipts are left out. The edge never
   defaults it: its clock is UTC, and for three hours each month UTC is still in the month
   before Riyadh's.
-- **The cards pass as 0032 answered them**, in its order. A card the edge does not know is
+- **The cards pass as 0037 answered them**, in its order. A card the edge does not know is
   an error, not a card: the Deno test reads the whole list over the seed, so a card added
-  to 0032 and not to `HOME_CARDS` fails there. (An edge source may import nothing but
+  to 0037 and not to `HOME_CARDS` fails there. (An edge source may import nothing but
   relative paths, so its Node tests cannot read the migration themselves.)
 - Amounts are whole halalas or null; the oldest moment is a moment with its offset.
 

@@ -616,7 +616,7 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.clear_lot_rule(
         ${i.decisionId}::uuid, ${i.itemId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
-    // 0032. The cards come back in 0032's order, and one this edge does not know is an
+    // 0037. The cards come back in 0037's order, and one this edge does not know is an
     // error, not a card to pass on: a migration and an edge out of step. Values are bigints,
     // which postgres.js answers as text; withMinor() makes each a number, or keeps null.
     homeCards: (actor, q) => run(async () => (await sql`
