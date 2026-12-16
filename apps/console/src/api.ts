@@ -2356,6 +2356,110 @@ export interface ChangeLogQuery {
   readonly limit: number;
 }
 
+// --- roles and people (0060, ADR-0070) ------------------------------------------------
+
+/** One permission: an action on a capability. */
+export interface RolePermission {
+  readonly capability_key: string;
+  readonly action: string;
+}
+
+/** A role as erp.list_roles() answers it. */
+export interface RoleRow {
+  readonly role_key: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly protected: boolean;
+  readonly status: 'active' | 'retired';
+  /** Active people holding it anywhere. */
+  readonly holders: number;
+  /** Every assignment of it, whatever its holder's status: a role is retired only at none (R3). */
+  readonly assignments: number;
+  readonly permissions: readonly RolePermission[];
+  /** Its latest decision; null for a role a migration or the seed made, never changed here. */
+  readonly last_decision_id: string | null;
+}
+
+/** A capability a role's permissions are ticked against, with its state organisation-wide. */
+export interface CapabilityRow {
+  readonly capability_key: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly protected: boolean;
+  readonly state: string;
+}
+
+export interface RolesData {
+  readonly roles: readonly RoleRow[];
+  readonly capabilities: readonly CapabilityRow[];
+}
+
+export interface RoleDecision {
+  readonly decision_id: string;
+  readonly kind: 'role_created' | 'role_renamed' | 'permissions_changed' | 'role_retired';
+  readonly name_en: string | null;
+  readonly name_ar: string | null;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly actor_name_en: string;
+  readonly actor_name_ar: string;
+  readonly decided_at: string;
+  readonly changes: readonly (RolePermission & { readonly change: 'granted' | 'revoked' })[];
+}
+
+/** A role a person holds: organisation-wide where facility_id is null. */
+export interface PersonRole {
+  readonly role_key: string;
+  readonly facility_id: string | null;
+  readonly as_of_decision_id: string;
+}
+
+export interface PersonRow {
+  readonly person_id: string;
+  readonly employee_number: string;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
+  readonly status: 'active' | 'suspended' | 'terminated';
+  readonly primary_facility_id: string | null;
+  readonly roles: readonly PersonRole[];
+}
+
+export interface CreateRoleInput {
+  readonly decision_id: string;
+  readonly role_key: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly permissions: readonly RolePermission[];
+  readonly reason: string;
+}
+
+export interface RenameRoleInput {
+  readonly decision_id: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly reason: string;
+}
+
+export interface ChangeRolePermissionsInput {
+  readonly decision_id: string;
+  readonly granted: readonly RolePermission[];
+  readonly revoked: readonly RolePermission[];
+  readonly reason: string;
+}
+
+export interface RetireRoleInput {
+  readonly decision_id: string;
+  readonly reason: string;
+}
+
+/** A role given or taken: `facility_id` is always stated, null for organisation-wide. */
+export interface RoleAssignmentInput {
+  readonly decision_id: string;
+  readonly role_key: string;
+  readonly facility_id: string | null;
+  readonly reason: string;
+}
+
 export interface ApiConfig {
   /** The functions' base, e.g. `http://127.0.0.1:54321/functions/v1`. No trailing slash needed. */
   readonly base: string;
@@ -3068,6 +3172,18 @@ export interface Api {
   setLotRule(itemId: string, input: SetLotRuleInput): Promise<Answer<{ decision_id: string }>>;
   clearLotRule(itemId: string, input: ClearLotRuleInput): Promise<Answer<{ decision_id: string }>>;
   changeLog(query: ChangeLogQuery): Promise<Answer<readonly ChangeLogRow[]>>;
+  /** Every role and the capabilities they are ticked against (0060): identity administration's read. */
+  listRoles(): Promise<Answer<RolesData>>;
+  roleHistory(roleKey: string): Promise<Answer<readonly RoleDecision[]>>;
+  createRole(input: CreateRoleInput): Promise<Answer<{ decision_id: string }>>;
+  /** The role changed is the one the path names. */
+  renameRole(roleKey: string, input: RenameRoleInput): Promise<Answer<{ decision_id: string }>>;
+  changeRolePermissions(roleKey: string, input: ChangeRolePermissionsInput): Promise<Answer<{ decision_id: string }>>;
+  retireRole(roleKey: string, input: RetireRoleInput): Promise<Answer<{ decision_id: string }>>;
+  listPeople(): Promise<Answer<readonly PersonRow[]>>;
+  /** The person is the one the path names. */
+  grantRole(personId: string, input: RoleAssignmentInput): Promise<Answer<{ decision_id: string }>>;
+  revokeRole(personId: string, input: RoleAssignmentInput): Promise<Answer<{ decision_id: string }>>;
   supplierInvoices(query: SupplierInvoiceQuery): Promise<Answer<{ invoices: readonly SupplierInvoiceRow[]; next_before: string | null }>>;
   getSupplierInvoice(supplierInvoiceId: string): Promise<Answer<SupplierInvoice>>;
   ordersToInvoice(supplierId: string | null): Promise<Answer<readonly InvoiceOrderRow[]>>;
@@ -3497,6 +3613,18 @@ export function createApi(config: ApiConfig): Api {
         facility_id: q.facilityId, source: q.source, from: q.from, to: q.to, search: q.search,
         mine: q.mineOnly ? 'true' : null, before_at: q.before?.at, before_id: q.before?.id, limit: q.limit,
       })}`, undefined, (b) => b['changes'] as ChangeLogRow[]),
+    listRoles: () => call('GET', '/roles', undefined, (b) => ({
+      roles: b['roles'] as RoleRow[], capabilities: b['capabilities'] as CapabilityRow[],
+    })),
+    roleHistory: (roleKey) => call('GET', `/roles/${encodeURIComponent(roleKey)}/history`, undefined,
+      (b) => b['decisions'] as RoleDecision[]),
+    createRole: (input) => call('POST', '/roles', input, decision),
+    renameRole: (roleKey, input) => call('POST', `/roles/${encodeURIComponent(roleKey)}/rename`, input, decision),
+    changeRolePermissions: (roleKey, input) => call('POST', `/roles/${encodeURIComponent(roleKey)}/permissions`, input, decision),
+    retireRole: (roleKey, input) => call('POST', `/roles/${encodeURIComponent(roleKey)}/retire`, input, decision),
+    listPeople: () => call('GET', '/people', undefined, (b) => b['people'] as PersonRow[]),
+    grantRole: (personId, input) => call('POST', `/people/${encodeURIComponent(personId)}/roles/grant`, input, decision),
+    revokeRole: (personId, input) => call('POST', `/people/${encodeURIComponent(personId)}/roles/revoke`, input, decision),
 
     // Finance is organisation-wide (ADR-0060 F4): no call names a facility.
     supplierInvoices: (q) =>

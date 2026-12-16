@@ -25,6 +25,7 @@ import { paymentRequests } from '../payment-requests.ts';
 import { Refusal } from '../refusal.ts';
 import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import type { PaymentRequestRow, PaymentRequestsDb } from '../payment-requests-db.ts';
+import type { RolesDb } from '../roles-db.ts';
 import { notUsed } from './not-used.ts';
 
 const TOKEN = 'ef'.repeat(32);
@@ -107,6 +108,10 @@ const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
 });
 
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
+const rolesNotUsed = notUsed<RolesDb>('roles', {
+  listRoles: true, roleHistory: true, createRole: true, renameRole: true, changeRolePermissions: true, retireRole: true,
+  listPeople: true, grantRole: true, revokeRole: true,
+});
 const lotsNotUsed = notUsed<LotsDb>('lots', {
   stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
 });
@@ -163,6 +168,7 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     ...homeNotUsed,
     ...preferencesNotUsed,
     ...changeLogNotUsed,
+    ...rolesNotUsed,
     ...cashPurchasesNotUsed,
     ...supplierInvoicesNotUsed,
     paymentRequests: record('paymentRequests') as PaymentRequestsDb['paymentRequests'],

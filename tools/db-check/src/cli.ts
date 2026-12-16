@@ -542,6 +542,24 @@ try {
     // permission (ADR-0043), so the retry's answer comes from the same lock as everyone's.
     ['save_my_preference', (d) => `select erp.save_my_preference(${d}, ${admin}, 'language_set', 'en', null, now())`,
      'person_preference_decision_pkey'],
+    // 0060's four role routes and 0011's two assignment routes, made retry-safe by 0060, as the
+    // seed's administrator: a role made with one permission, renamed, given write and losing
+    // read, given to a cashier organisation-wide and taken back, then retired, held by nobody.
+    ['create_role', (d) => `select erp.create_role(${d}, 'db_check_role', 'DB check role', 'دور الفحص',
+       '[{"capability_key": "inventory.items", "action": "read"}]'::jsonb, 'db-check retry probe', ${admin}, now())`,
+     'role_decision_pkey'],
+    ['rename_role', (d) => `select erp.rename_role(${d}, 'db_check_role', 'DB check role, renamed', 'دور الفحص المعدل',
+       'db-check retry probe', ${admin}, now())`, 'role_decision_pkey'],
+    ['change_role_permissions', (d) => `select erp.change_role_permissions(${d}, 'db_check_role',
+       '[{"capability_key": "inventory.items", "action": "write"}]'::jsonb,
+       '[{"capability_key": "inventory.items", "action": "read"}]'::jsonb, 'db-check retry probe', ${admin}, now())`,
+     'role_decision_pkey'],
+    ['grant_role', (d) => `select erp.grant_role(${d}, ${id('000000000901')}, 'db_check_role', null,
+       'db-check retry probe', ${admin}, now())`, 'identity_decision_pkey'],
+    ['revoke_role', (d) => `select erp.revoke_role(${d}, ${id('000000000901')}, 'db_check_role', null,
+       'db-check retry probe', ${admin}, now())`, 'identity_decision_pkey'],
+    ['retire_role', (d) => `select erp.retire_role(${d}, 'db_check_role', 'db-check retry probe', ${admin}, now())`,
+     'role_decision_pkey'],
     // 0050's two write routes, against the order the purchase-order probes raised at WH-001
     // (…d0801), approved by its limit, whose 4 kg were received and reversed above. 3 kg more
     // arrive first, through 0023's route again; the accountant bills them at the order's price,
@@ -677,6 +695,45 @@ try {
     } else {
       failures++;
       console.log(`  FAIL  transfer_price_at: an order priced while its pack was retired was answered "${errorOf(priced)}"` +
+        (retired.status === 0 ? '' : `; the retirement failed too: ${errorOf(retired)}`));
+    }
+  }
+
+  // A role given to someone while it is being retired must wait for the retirement and then be
+  // refused (ADR-0070 R3): erp.grant_role() reads the role under a share lock, which
+  // erp.retire_role() takes for update. Read without it, the grant saw the role active, the
+  // retirement found nobody holding it and committed, and a retired role was held.
+  {
+    cluster.sql(`select erp.create_role(${id('0000000d6001')}, 'db_check_race', 'DB check race', 'سباق الفحص',
+      '[]'::jsonb, 'db-check role probe', ${admin}, now())`);
+    const retirement = cluster.sqlConcurrently(`begin;
+      select erp.retire_role(${id('0000000d6002')}, 'db_check_race', 'db-check role probe', ${admin}, now());
+      do $wait$ begin
+        for i in 1..400 loop
+          perform pg_stat_clear_snapshot();
+          exit when exists (select 1 from pg_stat_activity
+                            where application_name = 'erp_role_grant' and wait_event_type = 'Lock');
+          perform pg_sleep(0.025);
+        end loop;
+      end $wait$;
+      commit;`, 'erp_role_retirement');
+    for (let i = 0; i < 400; i++) {
+      const written = cluster.sql(`select exists (select 1 from pg_stat_activity a join pg_locks l on l.pid = a.pid
+                                    where a.application_name = 'erp_role_retirement'
+                                      and l.locktype = 'transactionid' and l.granted)`).trim() === 't';
+      if (written) break;
+      await pause(25);
+    }
+    const grant = cluster.sqlConcurrently(`select erp.grant_role(${id('0000000d6003')}, ${id('000000000901')}, 'db_check_race',
+      null, 'db-check role probe', ${admin}, now())`, 'erp_role_grant');
+    const [retired, granted] = await Promise.all([retirement, grant]);
+    const refused = /ERROR:\s+23001:/.test(granted.stderr)
+      && /CONSTRAINT NAME:\s+role_is_retired(\s|$)/m.test(granted.stderr);
+    if (retired.status === 0 && refused) {
+      console.log('  pass  grant_role: a role given while it is retired waits, and is refused');
+    } else {
+      failures++;
+      console.log(`  FAIL  grant_role: a role given while it was retired was answered "${errorOf(granted)}"` +
         (retired.status === 0 ? '' : `; the retirement failed too: ${errorOf(retired)}`));
     }
   }

@@ -2205,6 +2205,75 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
                   else d.branch_id end`,
   },
   {
+    id: 'role-permissions-match-their-decisions',
+    title: 'every permission a role decision spoke of is held or not as its latest decision left it, and every role made by one has its names',
+    because:
+      'ADR-0070. erp.role_permission carries no stamp, because every module migration and the ' +
+      'seed go on inserting the permissions their routes need, and none of those is a decision. ' +
+      'So the log is held where it has spoken: for each role, capability and action named by ' +
+      'erp.role_permission_log, the permission is held if and only if its latest entry granted ' +
+      'it; each role created, renamed or retired by a decision has the names and the status its ' +
+      'latest such decision left; and a retired role is held by nobody (R3). The protected ' +
+      'administrator holds every action it was ever given on a protected capability (R2, ' +
+      'CAP-P08). Asked of the seed and again after the probes, which create, change and retire ' +
+      'roles through the routes.',
+    sql: `select 'role ' || l.role_key || ' ' || l.capability_key || ' ' || l.action || ' should be ' || l.change as violation
+          from (select distinct on (d.role_key, x.capability_key, x.action) d.role_key, x.capability_key, x.action, x.change
+                from erp.role_permission_log x
+                join erp.role_decision d on d.decision_id = x.decision_id
+                order by d.role_key, x.capability_key, x.action, d.seq desc) l
+          where (l.change = 'granted') <> exists (
+                  select 1 from erp.role_permission rp
+                  where rp.role_key = l.role_key and rp.capability_key = l.capability_key and rp.action = l.action)
+          union all
+          select 'role ' || n.role_key || ' does not have the names its latest decision gave it'
+          from (select distinct on (d.role_key) d.role_key, d.name_en, d.name_ar
+                from erp.role_decision d where d.kind in ('role_created', 'role_renamed')
+                order by d.role_key, d.seq desc) n
+          join erp.role r on r.role_key = n.role_key
+          where (r.name_en, r.name_ar) is distinct from (n.name_en, n.name_ar)
+          union all
+          select 'role ' || r.role_key || ' is ' || r.status || ', not as its decisions left it'
+          from erp.role r
+          where (r.status = 'retired') <> exists (select 1 from erp.role_decision d
+                                                   where d.role_key = r.role_key and d.kind = 'role_retired')
+          union all
+          select 'role ' || r.role_key || ' is created by a decision, but was not new then'
+          from erp.role r
+          where (select count(*) from erp.role_decision d where d.role_key = r.role_key and d.kind = 'role_created') > 1
+             or exists (select 1 from erp.role_decision d where d.role_key = r.role_key and d.kind = 'role_created'
+                          and exists (select 1 from erp.role_decision e where e.role_key = r.role_key and e.seq < d.seq))
+          union all
+          select 'retired role ' || pr.role_key || ' is held by ' || pr.person_id
+          from erp.person_role pr join erp.role r on r.role_key = pr.role_key
+          where r.status = 'retired'
+          union all
+          select 'protected role ' || r.role_key || ' lost ' || x.capability_key || ' ' || x.action
+          from erp.role r
+          join erp.role_decision d on d.role_key = r.role_key
+          join erp.role_permission_log x on x.decision_id = d.decision_id and x.change = 'revoked'
+          join erp.capability c on c.capability_key = x.capability_key and c.protected
+          where r.protected`,
+  },
+  {
+    id: 'role-guard-triggers-exist',
+    title: 'erp.role carries its enabled guard triggers, TRUNCATE included',
+    because:
+      'ADR-0070 R3: a role keeps its key and protection, is retired and never deleted, and a ' +
+      'retirement is final, binding the owner too. The logs are covered by ' +
+      'every-decision-log-is-append-only; the role is held here.',
+    sql: `select x.what || ' on ' || x.rel::text as violation
+          from (values
+                  ('erp.role'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.role_is_fixed()'::regprocedure),
+                  ('erp.role'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.role_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'supplier-invoices-match-their-decisions',
     title: 'every supplier invoice equals its record and its latest decision, totals its lines, and kept its check',
     because:
