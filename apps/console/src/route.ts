@@ -51,6 +51,7 @@ export type Route =
   | { readonly screen: 'purchase_orders' }
   | { readonly screen: 'purchase_order_new' }
   | { readonly screen: 'purchase_limits' }
+  | { readonly screen: 'branch_closings' }
   | { readonly screen: 'purchase_order'; readonly purchaseOrderId: string }
   | { readonly screen: 'replenishment_sources' }
   | { readonly screen: 'replenishment_source'; readonly itemId: string }
@@ -282,6 +283,7 @@ export function parseRoute(hash: string): Route {
   }
   // A facility's approval limit: its own entry, read without orders (0023).
   if (path[0] === 'purchase_limits') return path.length === 1 ? { screen: 'purchase_limits' } : unknown;
+  if (path[0] === 'branch_closings') return path.length === 1 ? { screen: 'branch_closings' } : unknown;
   // The bell's page: the person's own, from every facility they may open.
   if (path[0] === 'notifications') return path.length === 1 ? { screen: 'notifications' } : unknown;
   if (path[0] === 'transfer_prices') {
@@ -337,6 +339,7 @@ export function formatRoute(route: Route): string {
     case 'purchase_orders': return '#purchase_orders';
     case 'purchase_order_new': return '#purchase_orders/new';
     case 'purchase_limits': return '#purchase_limits';
+    case 'branch_closings': return '#branch_closings';
     case 'purchase_order': return `#purchase_orders/${route.purchaseOrderId}`;
     case 'replenishment_sources': return '#replenishment_sources';
     case 'replenishment_source': return `#replenishment_sources/${route.itemId}`;
@@ -386,6 +389,8 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';
   if (route.screen === 'till_sales' || route.screen.startsWith('till_sales_')) return 'till_sales';
   if (route.screen === 'purchase_limits') return 'purchase_limits';
+  // Before branch orders': both begin `branch_`.
+  if (route.screen === 'branch_closings') return 'branch_closings';
   if (route.screen === 'cash_purchases' || route.screen === 'cash_purchase_new' || route.screen === 'cash_purchase') return 'cash_purchases';
   // Before stock's: both begin `stock_`.
   if (route.screen === 'stock_day') return 'stock_day';

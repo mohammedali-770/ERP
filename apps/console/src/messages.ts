@@ -175,7 +175,21 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   stock_reversal_counted_since: 'rule_stock_counted_since',
   stock_decision_is_not_reversible: 'rule_stock_not_reversible',
   stock_already_reversed: 'rule_stock_already_reversed',
+  // Still raised by the routes 0070 left: a receipt or a lot read is a warehouse's or factory's.
   stock_branch_business_day_undecided: 'rule_stock_branch',
+  // 0070's (ADR-0080): a branch holds stock only once it has a closing time, and only for
+  // counts, adjustments, write-offs and their reversals.
+  branch_closing_time_unset: 'rule_branch_closing_unset',
+  stock_kind_not_at_branch: 'rule_stock_kind_branch',
+  // 0070's closing times. Not branch_closing_decision_pkey, for the reason given above for
+  // supplier_decision_pkey.
+  branch_closing_facility_required: 'rule_branch_closing_facility',
+  branch_closing_is_a_branchs: 'rule_branch_closing_branch',
+  branch_closing_is_valid: 'rule_branch_closing_valid',
+  branch_closing_reason_is_stated: 'rule_reason_required',
+  branch_closing_stale: 'rule_branch_closing_stale',
+  branch_closing_unchanged: 'rule_branch_closing_unchanged',
+  branch_closing_moves_the_day: 'rule_branch_closing_moves_day',
   stock_facility_holds_no_stock: 'rule_stock_office',
   stock_facility_required: 'rule_stock_facility_required',
   stock_quantity_is_valid: 'rule_stock_quantity',

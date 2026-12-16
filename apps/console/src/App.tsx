@@ -59,10 +59,12 @@ import { rolesRights } from './roles.ts';
 import { changeLogSources, type ChangeLogSource } from './change-log.ts';
 import { SUPPLYING_TYPES } from './ordering-setup.ts';
 import { STOCK_FACILITY_TYPES } from './stock.ts';
-import { holdsOverride, stockWritable, workingFacility } from './stock.ts';
+import { holdsOverride, stockMovesHere, stockWritable, workingFacility } from './stock.ts';
 import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
 import { Home } from './screens/Home.tsx';
+import { BranchClosings } from './screens/BranchClosings.tsx';
+import { seesClosings } from './branch-stock.ts';
 import { ScreenSearch } from './screens/ScreenSearch.tsx';
 import { entriesFor, opensScreenSearch, recentStore, screenEntries, visit } from './screen-search.ts';
 import { alreadySo, canStarMore, preferenceWrites, signedInLanguage, withStar } from './preferences.ts';
@@ -427,8 +429,8 @@ export function App() {
     facilitiesWritable: facilitiesWritable(viewer, facilityId, (v) => itemIsWritable(FACILITIES, v)),
     seesFacilities: itemIsVisible(FACILITIES, viewer),
     // The masters' inverse: stock changes only AT a warehouse or a factory, where 0020 asks.
-    stockWritable: stockWritable(workingFacility(data.facilities, facilityId), viewer, (v) => itemIsWritable(STOCK, v)),
-    stockOverride: holdsOverride(viewer),
+    stockWritable: stockMovesHere(workingFacility(data.facilities, facilityId), viewer, (v) => itemIsWritable(STOCK, v)),
+    stockOverride: holdsOverride(viewer, workingFacility(data.facilities, facilityId)),
     seesStock: itemIsVisible(STOCK, viewer),
     // As stock: minimums change only AT a warehouse or a factory, where 0022 asks, and only
     // for one who may also read the list the change is made from.
@@ -692,6 +694,10 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'costing': return <CostingList ctx={ctx} />;
       case 'costing_item': return <CostingItem ctx={ctx} itemId={route.itemId} />;
     }
+  }
+  if (navIdOf(route) === 'branch_closings') {
+    // Read where the person works (0070); set only organisation-wide, which the page decides.
+    return seesClosings(ctx.viewer) ? <BranchClosings ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
   }
   if (navIdOf(route) === 'purchase_limits') {
     return ctx.seesPurchaseLimits ? <PurchaseLimits ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;

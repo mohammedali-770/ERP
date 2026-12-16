@@ -9,8 +9,8 @@
  * inverse: the item, supplier, price and facility screens change things only while
  * working organisation-wide, and these only while working AT a warehouse or a factory,
  * where 0020 asks permission (erp.assert_permitted(…, 'inventory.stock', 'write', the
- * facility)). A branch holds no stock until its business day is decided (Q-06), and an
- * office none at all.
+ * facility)). Since 0070 a branch holds counts, adjustments and write-offs too, under
+ * inventory.branch_stock, dated by its closing time (ADR-0080); an office holds none.
  *
  * WHAT IS CHECKED HERE IS A COURTESY. 0020 decides every rule: that stock does not go
  * below zero without an override, that nothing is dated at or before a count, that a
@@ -46,8 +46,28 @@ export const STOCK_KINDS = [
 /** The kinds the stock route reverses: the write-offs and adjustments, and 0042's returns to a supplier. */
 const REVERSIBLE_KINDS: ReadonlySet<string> = new Set([...ADJUSTMENT_KINDS, 'supplier_return']);
 
-/** The facility types that hold stock (0020: stock_branch_business_day_undecided, stock_facility_holds_no_stock). */
+/**
+ * The facility types that hold stock for purchasing, minimums and costing (0020:
+ * stock_facility_holds_no_stock; 0070: stock_kind_not_at_branch). A branch holds counts,
+ * adjustments and write-offs only, under a right of its own: BRANCH_STOCK_TYPES.
+ */
 export const STOCK_FACILITY_TYPES: ReadonlySet<string> = new Set(['warehouse', 'factory']);
+
+/** Where the stock screens themselves read and record: 0070 admits a branch (ADR-0080). */
+export const BRANCH_STOCK_TYPES: ReadonlySet<string> = new Set(['warehouse', 'factory', 'branch']);
+
+/** 0070's capability: a branch's stock is its own right, so a branch worker records it without the warehouse's. */
+export const BRANCH_STOCK = 'inventory.branch_stock';
+
+/**
+ * Whether the stock screens offer movements here. At a warehouse or a factory, as
+ * stockWritable; at a branch, write on branch stock there (erp.stock_right_at(), 0070), never
+ * in a preview. 0070 refuses a branch with no closing time, and that refusal is worded.
+ */
+export function stockMovesHere(facility: ViewerFacility | undefined, viewer: Viewer, writable: (v: Viewer) => boolean): boolean {
+  if (facility?.facility_type === 'branch') return !viewer.preview && holds(viewer, BRANCH_STOCK, 'write');
+  return stockWritable(facility, viewer, writable);
+}
 
 /** 0020's line limit (stock_lines_are_stated). */
 export const MAX_LINES = 500;
@@ -147,8 +167,9 @@ export async function findBalance(
  * Whether the person may let stock go below zero here (D1): approve on the capability at
  * this facility, which 0020 asks only when a movement would. Never in a preview.
  */
-export function holdsOverride(viewer: Viewer): boolean {
-  return !viewer.preview && holds(viewer, 'inventory.stock', 'approve');
+export function holdsOverride(viewer: Viewer, facility?: ViewerFacility): boolean {
+  // 0070: at a branch the override is branch stock's approve.
+  return !viewer.preview && holds(viewer, facility?.facility_type === 'branch' ? BRANCH_STOCK : 'inventory.stock', 'approve');
 }
 
 /** Whether a decision is offered for reversal: a movement, not a count or a reversal, not reversed yet. */

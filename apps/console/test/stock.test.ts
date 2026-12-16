@@ -9,7 +9,7 @@ import { formatRoute, navIdOf, parseRoute, type Route } from '../src/route.ts';
 import { leaveGuard } from '../src/leave.ts';
 import {
   adjustmentBody, ADJUSTMENT_KINDS, countBody, findBalance, formatQuantity, holdsOverride, isNegative, isZero, MAX_BALANCE_PAGES,
-  LOT_KINDS, MAX_LINES, quantityInput, reversalBody, reversible, STOCK_KINDS, stockLines, stockMoment, stockWritable, workingFacility,
+  LOT_KINDS, MAX_LINES, quantityInput, reversalBody, reversible, STOCK_KINDS, stockLines, stockMoment, stockMovesHere, stockWritable, workingFacility,
   writableHere, type DraftLine,
 } from '../src/stock.ts';
 import type { Answer, StockBalance, StockList } from '../src/api.ts';
@@ -197,7 +197,7 @@ test('CONTROL: stock changes are offered only AT a warehouse or a factory, the m
   assert.equal(stockWritable(workingFacility(facilities, WAREHOUSE), writer, writes), true);
   assert.equal(stockWritable(workingFacility(facilities, 'fa'), writer, writes), true);
   assert.equal(stockWritable(workingFacility(facilities, null), writer, writes), false, 'organisation-wide there is no one facility');
-  assert.equal(stockWritable(workingFacility(facilities, BRANCH), writer, writes), false, 'a branch holds no stock yet (Q-06)');
+  assert.equal(stockWritable(workingFacility(facilities, BRANCH), writer, writes), false, 'the warehouse\'s right moves nothing at a branch (0070: branch stock\'s own)');
   assert.equal(stockWritable(workingFacility(facilities, 'of'), writer, writes), false, 'an office holds none');
   assert.equal(stockWritable(workingFacility(facilities, 'elsewhere'), writer, writes), false, 'a facility not in the session');
   const reader = viewerWith(['inventory.stock:read', 'inventory.items:read']);
@@ -209,6 +209,31 @@ test('CONTROL: stock changes are offered only AT a warehouse or a factory, the m
   // And only a warehouse or a factory holds stock: the types STOCK_FACILITY_TYPES names.
   assert.match(STOCK_MIGRATION, /if f\.facility_type = 'branch' then\s+raise exception[^;]+constraint = 'stock_branch_business_day_undecided'/);
   assert.match(STOCK_MIGRATION, /elsif f\.facility_type not in \('warehouse', 'factory'\) then\s+raise exception[^;]+constraint = 'stock_facility_holds_no_stock'/);
+});
+
+test('at a branch the stock screens move stock under branch stock\'s own right, and the override is its approve (0070)', () => {
+  const writes = (v: Parameters<typeof itemIsWritable>[1]) => itemIsWritable(STOCK, v);
+  const facilities = [facility(WAREHOUSE, 'warehouse'), facility(BRANCH, 'branch'), facility('of', 'office')];
+  const branchWorker = viewerWith(['inventory.stock:read', 'inventory.items:read', 'inventory.branch_stock:read', 'inventory.branch_stock:write']);
+  assert.equal(stockMovesHere(workingFacility(facilities, BRANCH), branchWorker, writes), true);
+  assert.equal(stockMovesHere(workingFacility(facilities, WAREHOUSE), branchWorker, writes), false, 'branch stock moves nothing at a warehouse');
+  assert.equal(stockMovesHere(workingFacility(facilities, 'of'), branchWorker, writes), false, 'an office holds none');
+  assert.equal(stockMovesHere(workingFacility(facilities, null), branchWorker, writes), false, 'organisation-wide there is no one facility');
+  assert.equal(stockMovesHere(workingFacility(facilities, BRANCH), { ...branchWorker, preview: true }, writes), false, 'a preview records nothing');
+  const warehouseWriter = viewerWith(['inventory.stock:read', 'inventory.stock:write', 'inventory.items:read']);
+  assert.equal(stockMovesHere(workingFacility(facilities, BRANCH), warehouseWriter, writes), false, 'the warehouse\'s right is not a branch\'s');
+  assert.equal(stockMovesHere(workingFacility(facilities, WAREHOUSE), warehouseWriter, writes), true);
+  assert.equal(holdsOverride(viewerWith(['inventory.branch_stock:approve']), workingFacility(facilities, BRANCH)), true);
+  assert.equal(holdsOverride(viewerWith(['inventory.stock:approve']), workingFacility(facilities, BRANCH)), false);
+  assert.equal(holdsOverride(viewerWith(['inventory.branch_stock:approve']), workingFacility(facilities, WAREHOUSE)), false);
+  // 0070 asks the right erp.stock_right_at() names, at the facility, on every write route and the override.
+  const m = read('supabase/migrations/20261216007000_branch_closing_and_stock.sql');
+  assert.match(m, /f\.facility_type = 'branch'\)\s+then 'inventory\.branch_stock' else 'inventory\.stock' end/);
+  assert.equal([...m.matchAll(/assert_permitted\(p_actor_id, erp\.stock_right_at\(p_facility_id\), 'write', p_facility_id\)/g)].length, 3);
+  assert.match(m, /assert_permitted\(p_actor_id, erp\.stock_right_at\(f\.facility_id\), 'approve', f\.facility_id\)/);
+  // And at a branch only what the adjustment form offers, a count and a reversal.
+  const kinds = /if f\.facility_type = 'branch' then\s+perform erp\.assert_permitted\(p_actor_id, 'inventory\.branch_stock', 'write', f\.facility_id\);\s+if p_kind is not null and p_kind not in \(([^)]+)\)/.exec(m)![1]!.match(/'(\w+)'/g)!.map((k) => k.slice(1, -1));
+  assert.deepEqual(kinds.sort(), [...ADJUSTMENT_KINDS, 'count', 'reversal'].sort());
 });
 
 test('the override (D1) is offered only to those who hold approve here, and never in a preview', () => {
@@ -226,7 +251,9 @@ test('CONTROL: stock is shown, in the menu and on screen, only where items may b
   assert.equal(itemIsVisible(STOCK, viewerWith(['inventory.stock:read'])), false, 'an entry that would lead to "forbidden" is not shown');
   const app = read('apps/console/src/App.tsx');
   assert.match(app, /seesStock: itemIsVisible\(STOCK, viewer\)/, 'the screens use the same rule as the menu');
-  assert.match(app, /stockWritable: stockWritable\(workingFacility\(data\.facilities, facilityId\), viewer, \(v\) => itemIsWritable\(STOCK, v\)\)/);
+  // 0070 (ADR-0080): the stock screens move stock at a branch too, under branch stock's right.
+  assert.match(app, /stockWritable: stockMovesHere\(workingFacility\(data\.facilities, facilityId\), viewer, \(v\) => itemIsWritable\(STOCK, v\)\)/);
+  assert.match(app, /stockOverride: holdsOverride\(viewer, workingFacility\(data\.facilities, facilityId\)\)/);
   const reads = [...STOCK_MIGRATION.matchAll(/assert_permitted\(p_actor_id, '([\w.]+)', 'read', p_facility_id\)/g)].map((m) => m[1]);
   assert.deepEqual(reads, Array(3).fill(['inventory.stock', 'inventory.items']).flat());
 });
@@ -259,7 +286,8 @@ test('every constraint the console words for stock is one 0020, 0022, 0023, 0026
     read('supabase/migrations/20261215000300_recipes_and_production.sql'),
     read('supabase/migrations/20261216000100_lots_and_expiry.sql'),
     read('supabase/migrations/20261216001500_cash_purchases.sql'),
-    read('supabase/migrations/20261216001600_costing.sql')].join('\n');
+    read('supabase/migrations/20261216001600_costing.sql'),
+    read('supabase/migrations/20261216007000_branch_closing_and_stock.sql')].join('\n');
   for (const c of worded) assert.match(raised, new RegExp(`constraint = '${c}'|constraint ${c} check`), c);
   assert.doesNotMatch(messages, /stock_decision_pkey:/, 'a native collision is no "already saved"');
   for (const c of ['stock_would_go_negative', 'stock_backdated_before_count', 'stock_reversal_counted_since', 'stock_already_reversed']) {

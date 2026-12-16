@@ -130,3 +130,16 @@ facility's, at no basis where none applies, so the valuation's own checks hold.
 A branch's counts, adjustments, write-offs and reversals need no new route: the stock function
 already names its facility, and 0070 answers at a branch as at a warehouse. The Deno stock test
 now expects `branch_closing_time_unset` at BR-002, which has no closing time.
+
+## Addendum — 2026-12-16: the console (step 1)
+
+- **Branch closing times** (menu: Inventory), read with read on `inventory.branch_stock`: every
+  branch with its closing time, whether it is after midnight, and the business day it is in
+  now. Organisation-wide, with write and not in a preview, an open branch offers a form: the time
+  typed on the 24-hour clock and sent as `'HH:MM'`, checked by 0070's own pattern, against the
+  row's `as_of_decision_id`. A lost answer is settled by reading the list again.
+- **The stock screens at a branch.** The stock list, a stock card, a decision, the count and
+  the adjustment forms now open at a branch too. Movements are offered with write on
+  `inventory.branch_stock` there, and the override with its approve, as `erp.stock_right_at()`
+  asks. The opening import, purchasing, cash purchases, minimums and costing stay a warehouse's
+  or a factory's, and say so at a branch.
