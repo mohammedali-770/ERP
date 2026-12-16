@@ -891,6 +891,30 @@ requirements:
       - INV-P01
 
   # ---------------------------------------------------------------------------
+  # Opening stock: what a warehouse or factory holds on its first day, from a file
+  #
+  # Owner decision, 2026-12-16 (ADR-0038 O1). ADR-0011 asks that opening balances come from a
+  # source that is checksummed and labelled, and PRG-013 that historical migration be assessed apart; the
+  # PRD does not say how a store's first stock is entered. An opening is a count, so INV-009's
+  # counting is not evidenced here. pgTAP 250 and db-check exercise it; the staff testing pack
+  # (UAT-opening-stock) evidences it whole.
+  # ---------------------------------------------------------------------------
+
+  - id: "INV-P10"
+    module: "INV"
+    proposed_phase: "F1"
+    proposed_priority: "P1"
+    origin: "Owner decision, 2026-12-16"
+    status: "proposed"
+    text_en: "A permitted person at a warehouse or a factory shall be able to load what was found there from a file, one line per item code and pack, as one count of the items it lists, leaving every other item as it is; every failing line shall be named at once and nothing saved unless every line passes; an item that expires shall be refused by name until an opening can state its expiry; and the file shall be recorded by its SHA-256, its name and its number of rows, with who loaded it."
+    text_ar: "يجب أن يتمكن الشخص المخوَّل في مستودع أو مصنع من إدخال ما وُجد فيه من ملف، سطراً لكل رمز صنف وعبوة، جرداً واحداً للأصناف التي يذكرها، مع إبقاء كل صنف آخر كما هو؛ وتُذكر كل الأسطر الفاشلة دفعة واحدة ولا يُحفظ شيء ما لم تنجح كل الأسطر؛ ويُرفض الصنف الذي له تاريخ انتهاء باسمه حتى يمكن ذكر تاريخ انتهائه في الرصيد الافتتاحي؛ ويُسجَّل الملف ببصمته SHA-256 واسمه وعدد صفوفه، مع من أدخله."
+    test_refs:
+      - UAT-opening-stock
+    relates_to:
+      - INV-009
+      - INV-P01
+
+  # ---------------------------------------------------------------------------
   # Branch order reports: what each branch received, and what it came to
   #
   # Owner decisions, 2026-12-15 (ADR-0035 R1 to R4). RPT-001 asks for standard inventory

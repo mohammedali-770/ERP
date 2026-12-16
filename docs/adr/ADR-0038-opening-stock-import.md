@@ -1,8 +1,8 @@
 # ADR-0038 — Opening stock import: what a warehouse or factory holds on its first day, from a file
 
 - **Status:** Proposed. The owner decided O1 (§1) on 2026-12-16, and module 17's database
-  layer was built under it the same day (step 1 addendum). The questions in §6 are decided
-  before the module is switched on
+  layer was built under it the same day (step 1 addendum). The questions in §6, and the
+  staff pack's three, were answered by the owner the same day (answers addendum)
 - **Date:** 2026-12-16
 - **Requirements:** PRG-013 · INV-006 · INV-007 · IAM-006 · IAM-008 · CAP-P04 · PRG-014
 - **Related:** ADR-0011 · ADR-0024 · ADR-0026 · ADR-0029 · ADR-0037 · invariants I-6, I-7, I-8 ·
@@ -152,3 +152,32 @@ a warehouse or factory where stock is written (`#current_stock/opening`).
 
 Run in a browser against a local database through the real edge handlers: a refused file
 named its three failing lines and saved nothing; a good one opened its count.
+
+## Addendum — step 4, the staff testing pack (2026-12-16)
+
+[`docs/lab/uat/opening-stock.md`](../lab/uat/opening-stock.md), with its Arabic copy, is run by
+the warehouse manager, with the factory manager and a branch worker. It evidences **INV-P10**,
+proposed from O1: a count sheet made into a file, a file with six failing lines refused whole,
+a good file loaded as one count, the SHA-256 checked against a kept copy, a second file
+counting only what it lists, a retry after a lost connection, and where opening stock is not
+loaded. Every figure in it was replayed against a database rebuilt from the repository. It
+adds three questions for the owner to §6's four: whether the failing lines, in the database's
+English today, should be translated; where a loaded file is kept; and which roles import.
+
+## Addendum — the owner's answers (2026-12-16)
+
+The owner answered §6's four questions and the pack's three, one at a time, the same day:
+
+- **A.** Kept: whoever may record a count imports (stock `write`), as built.
+- **B.** Kept: a second file is a recount of the items it lists, as built.
+- **C.** Next, with the lots work: the file gains an optional expiry column, one line per lot,
+  built after module 14's remaining steps and agreed with that work before the seam is used.
+  O1 stands until then.
+- **D.** Not now: transfer prices and supplier packs stay one at a time.
+- **E.** Translate: the console reads each of 0030's failing-line reasons back into the
+  reader's language (step 3 addendum). The database's words are unchanged.
+- **F.** Each loaded file is saved to one agreed shared company folder after it is loaded. The
+  system keeps its name and SHA-256 only, as built; the folder is a working rule, not code.
+- **G.** In a real database the warehouse manager imports at the warehouse, the factory
+  manager at the factory, and the administrator anywhere, as the test data assigns. Nothing
+  changes in the capability; it is who holds stock `write` where.
