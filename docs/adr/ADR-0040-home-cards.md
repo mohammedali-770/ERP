@@ -179,3 +179,52 @@ month CONTROLs among them) and `_deno/test/home.test.ts`, end to end as
 `erp_edge` over the seed: a BR-001 cashier is shown BR-001's orders and nothing at the
 warehouse or organisation-wide; the warehouse manager is shown WH-001's ten cards with their
 amounts, and the refusals come back by name.
+
+## Addendum, 2026-12-16 — step 3, the console's home
+
+The console's `#` route, where every signed-in person lands, is now the home
+(`apps/console/src/screens/Home.tsx`, logic in `src/home.ts`), in place of a welcome line.
+
+- **It shows what 0037 answers, and decides nothing about who sees what.** Each card is
+  worded, links to the list it counts, and shows its count, its value in riyals from
+  halalas where there is one, and the oldest waiting in Riyadh's time. A card counting work
+  is marked when something is waiting; the month's receipts and today's batches are not
+  work and never are. When no card comes back, the page says there is nothing here to
+  follow and points to the menu and the facility picker.
+- **Where each card leads:** branch orders to `#branch_orders`; purchase orders to
+  `#purchase_orders`; low stock to `#stock_alerts`; lots to `#current_stock`, until module
+  14's lot pages exist; batches to `#production/batches`; the month's receipts to
+  `#branch_order_reports`; items branches cannot order to `#transfer_prices`, where a pack
+  is priced. Orders placed today open `#branch_orders`, and items no one supplies
+  `#replenishment_sources`, where a source is set. Orders placed today are news, not
+  work waiting, so that card is never marked.
+- **Home is the menu's first entry**, above the groups, marked while it is shown, so the
+  home is reached again from every page without typing its address.
+- **The month is Riyadh's first day**, read off the clock when the home is asked, as the
+  report page reads it.
+- **Asked on the person's doing, never on a timer**: when the page opens, when the facility
+  worked at changes, and when they press Refresh. A polling home would keep an unattended
+  console signed in, as a polling bell would (0014; ADR-0030's step 3 addendum).
+- **No new piece of the shared layer.** The page is the lists' own shape — the page
+  header, the muted hint, the shared notices and loading line — and the cards are one new
+  rule set in `style.css`, written with the theme's own colours and radius. The count is
+  in the body face: the display face draws Western digits as Arabic-Indic (HANDOVER,
+  module 10's note; Q-31).
+
+Verified by `apps/console/test/home.test.ts` (8 cases), and by eye in both languages
+against a local stack: the seed's warehouse manager at WH-001 is shown the ten cards
+0037 answers there, with the amounts the lists hold.
+
+## Addendum, 2026-12-16 — step 5, the staff testing pack
+
+`docs/lab/uat/home.md`, and its Arabic copy under `ar/`, evidence RPT-P02 with the
+warehouse manager as participant and a branch worker, the factory manager and the
+accountant each reading their own home. It checks every card against the list it opens,
+the counts moving as branch orders are approved, sent and received, a card left out rather
+than shown as nought, and nothing changing while the page is left open. It asks the owner
+the three questions below, as A to C, and two of its own: whether a card counting nothing
+should be hidden (D), and whether the lot cards may open Current stock until module 14's
+lot pages exist (E).
+
+Writing it found that nothing led back to the home once another page was opened. Home is
+now the menu's first entry (step 3's addendum), held by `apps/console/test/home.test.ts`.

@@ -377,6 +377,18 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; 
   color: #444444;
 }
 
+/* The home's cards (module 19): each a link to the list it counts, laid out as .grid is. */
+.home-cards { list-style: none; margin: 1rem 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+.home-card {
+  display: grid; gap: 0.25rem; height: 100%; box-sizing: border-box; padding: 0.9rem 1rem;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  color: var(--text); text-decoration: none;
+}
+.home-card:hover { border-color: var(--accent); color: var(--text); }
+.home-card.attention { border-inline-start: 4px solid var(--gold); }
+.home-card h2 { font-size: 0.95rem; margin: 0; color: var(--muted); font-weight: 600; }
+.home-card .home-count { font-size: 2rem; font-weight: 700; line-height: 1.1; color: var(--accent); }
+.home-card .home-value { font-weight: 600; }
 /* screen search (Ctrl K) */
 .topbar .screen-search-open { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--muted); }
 .topbar .screen-search-open kbd { font: inherit; font-size: 0.75rem; padding: 0 0.3rem; border: 1px solid var(--line); border-radius: 4px; }

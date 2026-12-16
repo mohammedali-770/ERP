@@ -44,6 +44,7 @@ import { BatchNew, BatchPage, BatchesList, RecipeItem, RecipesList } from './scr
 import { holdsOverride, stockWritable, workingFacility } from './stock.ts';
 import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
+import { Home } from './screens/Home.tsx';
 import { ScreenSearch } from './screens/ScreenSearch.tsx';
 import { opensScreenSearch, recentStore, screenEntries, visit } from './screen-search.ts';
 import { FailureNotice, Loading, Notice } from './screens/ui.tsx';
@@ -436,6 +437,11 @@ export function App() {
       </header>
       <div className="body">
         <nav className="menu" aria-label="menu">
+          <ul>
+            <li>
+              <a href="#" aria-current={route.screen === 'home' ? 'page' : undefined}>{t(lang, 'home')}</a>
+            </li>
+          </ul>
           {groups.map((group) => (
             <section key={group.labelKey}>
               <h2>{label(lang, group.labelKey)}</h2>
@@ -474,7 +480,8 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
     return <Notice tone="info" text={t(lang, 'not_built_yet')} />;
   }
   if (route.screen === 'home' || route.screen === 'unknown') {
-    return anyVisible ? <h1>{t(lang, 'signin_welcome')}</h1> : <Notice tone="info" text={t(lang, 'nothing_enabled')} />;
+    // The home asks erp.home_cards(), which shows each card only where its page would open (ADR-0040).
+    return anyVisible ? <Home ctx={ctx} /> : <Notice tone="info" text={t(lang, 'nothing_enabled')} />;
   }
   // The menu hides what the database would refuse; a typed URL meets the same answer.
   if (route.screen === 'notifications') {
