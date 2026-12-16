@@ -85,4 +85,5 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0080](./ADR-0080-branch-business-day-and-branch-stock.md) | Branch stock: a branch's business day ends at its closing time |
 | [ADR-0100](./ADR-0100-teams-and-messages.md) | Teams and messages: people write to each other, and to a team, inside the ERP |
 | [ADR-0101](./ADR-0101-requests.md) | Requests: work asked of one person, with a day it is due |
+| [ADR-0102](./ADR-0102-people-on-the-bell.md) | People on the bell: messages and requests, and each person's choices |
 | [ADR-0110](./ADR-0110-maintenance-jobs.md) | Maintenance jobs: a problem reported where it is, given to a technician, done and closed |

@@ -570,6 +570,11 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   request_decision_names_its_day: 'rule_request_kind',
   request_decision_seq_key: 'rule_request_kind',
   request_list_is_stated: 'rule_request_list',
+  // 0092's bell choices (ADR-0102). Not notification_choice_decision_pkey: a retry's answer.
+  notification_choice_is_current: 'rule_choice_stale',
+  notification_choice_unchanged: 'rule_choice_unchanged',
+  notification_choice_topic_is_known: 'rule_choice_topic',
+  notification_choice_is_stated: 'rule_choice_topic',
 };
 
 export function failureMessage(lang: Lang, f: Failure): Message {

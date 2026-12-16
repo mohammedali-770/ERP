@@ -21,6 +21,7 @@
 import postgres from 'postgres';
 import { connect, makeDb } from '../db.ts';
 import { requests } from '../../_shared/requests.ts';
+import { notifications } from '../../_shared/notifications.ts';
 
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
 const BRANCH_ONE = '01936f00-0000-7000-8000-000000000401';
@@ -123,6 +124,16 @@ Deno.test('requests, as erp_edge, through the router and the driver, rolled back
         equal((await through(cashier.token, 'POST', '', raise)).http, 200, 'raised');
         const again = await through(cashier.token, 'POST', '', raise);
         equal([again.http, again.body.status, again.body.constraint], [409, 'already_recorded', 'request_decision_pkey'], 'retry');
+      });
+
+      await t.step('the bell tells the administrator, by the request\'s id and title, with no facility (0092)', async () => {
+        const response = await notifications(new Request('http://edge.test/functions/v1/notifications', {
+          method: 'GET', headers: { authorization: `Bearer ${admin.token}` },
+        }), { ...deps, db: makeDb(tx) });
+        const rows = ((await response.json()) as Row).notifications as Row[];
+        const given = rows.find((n) => n.kind === 'request_given' && n.request?.request_id === request);
+        assert(given !== undefined, 'request_given is on the bell');
+        equal([given.facility_id, given.request.title], [null, title], 'no facility; its title read now');
       });
 
       await t.step('only its owner marks it done', async () => {

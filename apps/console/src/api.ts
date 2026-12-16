@@ -876,15 +876,38 @@ export interface Notification {
   /** The page cursor: decimal text of an int8, never a number. */
   readonly seq: string;
   readonly kind: string;
-  /** Where it happened, which may not be where the person is working. */
-  readonly facility_id: string;
-  readonly facility_code: string;
+  /** Where it happened, which may not be where the person is working; null for a message or request (0092). */
+  readonly facility_id: string | null;
+  readonly facility_code: string | null;
   readonly stock_decision_id: string | null;
   readonly created_at: string;
   readonly read_at: string | null;
   readonly items: readonly NotificationItem[];
   /** On a branch order notification only (0032): the order, read now. Null on every other kind. */
   readonly branch_order: NotificationBranchOrder | null;
+  /** On a message notification only (0092): its conversation's id and subject, read now. */
+  readonly conversation: { readonly conversation_id: string; readonly subject: string } | null;
+  /** On a request notification only (0092): its request's id and title, read now. */
+  readonly request: { readonly request_id: string; readonly title: string } | null;
+}
+
+/** A topic a person may turn off on their own bell (0092, ADR-0102 §4). */
+export type NotificationTopic = 'stock' | 'lots' | 'branch_orders' | 'messages' | 'requests';
+
+/** One topic's choice: on unless turned off, with the stamp to send back, null where never chosen. */
+export interface NotificationChoice {
+  readonly topic: NotificationTopic;
+  readonly muted: boolean;
+  readonly as_of_decision_id: string | null;
+}
+
+/** Turning a topic off or on: where the bell is asked, the choice read, and no person. */
+export interface SetNotificationChoiceInput {
+  readonly facility_id: string | null;
+  readonly decision_id: string;
+  readonly topic: NotificationTopic;
+  readonly muted: boolean;
+  readonly expected_decision_id: string | null;
 }
 
 /** The order a branch order notification is about: its number and both sides' codes, read when the bell is read. */
@@ -3391,6 +3414,9 @@ export interface Api {
   starScreen(screenId: string, decisionId: string, starred: boolean): Promise<Answer<{ decision_id: string }>>;
   /** Answers how many were marked: none, for ones already read, which is no error. */
   markNotificationsRead(facilityId: string | null, mark: MarkRead): Promise<Answer<number>>;
+  /** 0092: the person's own bell choices; the topic set is the body's, and no person is named. */
+  notificationChoices(facilityId: string | null): Promise<Answer<readonly NotificationChoice[]>>;
+  setNotificationChoice(input: SetNotificationChoiceInput): Promise<Answer<{ decision_id: string }>>;
   /** 0090 (ADR-0100). Teams are the organisation's: no facility is sent. The team is the one the path names. */
   teams(): Promise<Answer<readonly TeamRow[]>>;
   getTeam(teamId: string): Promise<Answer<Team>>;
@@ -3785,6 +3811,9 @@ export function createApi(config: ApiConfig): Api {
         facility_id: facilityId,
         ...('all' in mark ? { all: true } : { notification_ids: mark.notificationIds }),
       }, (b) => Number(b['marked'])),
+    notificationChoices: (facilityId) =>
+      call('GET', `/notifications/choices${query({ facility_id: facilityId })}`, undefined, (b) => b['choices'] as NotificationChoice[]),
+    setNotificationChoice: (input) => call('POST', '/notifications/choices', input, decision),
     teams: () => call('GET', '/teams', undefined, (b) => b['teams'] as TeamRow[]),
     getTeam: (teamId) => call('GET', `/teams/${encodeURIComponent(teamId)}`, undefined, (b) => b['team'] as Team),
     teamPeople: () => call('GET', '/teams/people', undefined, (b) => b['people'] as PersonChoice[]),

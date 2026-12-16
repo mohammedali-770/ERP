@@ -674,6 +674,9 @@ try {
        ${id('000000000904')}, null, now())`, 'request_decision_pkey'],
     ['cancel_request', (d) => `select erp.cancel_request(${d}, ${id('0000000d9101')}, 'db-check retry probe',
        ${id('000000000904')}, null, now())`, 'request_decision_pkey'],
+    // 0092's one write route: Cashier One turns lots off on their own bell.
+    ['set_notification_choice', (d) => `select erp.set_notification_choice(${d}, 'lots', true, null,
+       ${id('000000000901')}, ${id('000000000401')}, now())`, 'notification_choice_decision_pkey'],
     // 0100's four write routes. A cashier reports a broken freezer at BR-001 (…da001); the seed's
     // maintenance supervisor gives it to the first technician, due today; the technician starts
     // it and marks it done; the supervisor closes it.

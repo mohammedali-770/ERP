@@ -152,7 +152,7 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   // 0090: a team's log, and a conversation and a message, each keyed by its own id (ADR-0100).
   'team_decision_pkey', 'conversation_pkey', 'message_pkey',
   // 0091: a request's log (ADR-0101).
-  'request_decision_pkey',
+  'request_decision_pkey', 'notification_choice_decision_pkey',
   // 0100: a maintenance job (ADR-0110).
   'maintenance_job_decision_pkey',
 ]);

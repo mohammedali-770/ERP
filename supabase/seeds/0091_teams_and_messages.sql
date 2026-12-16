@@ -73,6 +73,8 @@ insert into erp.conversation_person (conversation_id, person_id) values
   ('01936f00-0000-7000-8000-0000000e9920', '01936f00-0000-7000-8000-000000000904'),
   ('01936f00-0000-7000-8000-0000000e9920', '01936f00-0000-7000-8000-000000000901');
 
+-- The seed tells nobody, as every module's seed: its producer (0092) is held for this insert alone.
+alter table erp.message disable trigger message_is_notified;
 insert into erp.message (message_id, conversation_id, sender_id, body, sent_at, recorded_at) values
   ('01936f00-0000-7000-8000-0000000e9921', '01936f00-0000-7000-8000-0000000e9920',
    '01936f00-0000-7000-8000-000000000904', 'Synthetic: the order leaves at seven.',
@@ -80,6 +82,7 @@ insert into erp.message (message_id, conversation_id, sender_id, body, sent_at, 
   ('01936f00-0000-7000-8000-0000000e9922', '01936f00-0000-7000-8000-0000000e9920',
    '01936f00-0000-7000-8000-000000000904', 'Synthetic: please be there to receive it.',
    timestamptz '2026-10-02 06:01:00+00', timestamptz '2026-10-02 06:01:00+00');
+alter table erp.message enable trigger message_is_notified;
 
 -- The warehouse manager has read what they wrote; Cashier One has read the first message only.
 insert into erp.conversation_read (conversation_id, person_id, as_of_message_id, updated_at) values

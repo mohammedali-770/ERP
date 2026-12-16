@@ -138,4 +138,16 @@ export interface MessagesDb {
   changeRequestDue(actor: string, input: ChangeRequestDueInput): Promise<void>;
   finishRequest(actor: string, input: FinishRequestInput): Promise<void>;
   closeOrReopenRequest(actor: string, input: CloseOrReopenRequestInput): Promise<void>;
+  /** 0092 (ADR-0102): the actor's own bell choices, every topic, and turning one off or on. */
+  notificationChoices(actor: string, facilityId: string | null): Promise<readonly Json[]>;
+  setNotificationChoice(actor: string, input: SetNotificationChoiceInput): Promise<void>;
+}
+
+/** A topic turned off or on for the actor's own bell, against the choice read: its stamp, or null where none. */
+export interface SetNotificationChoiceInput {
+  readonly facilityId: string | null;
+  readonly decisionId: string;
+  readonly topic: string;
+  readonly muted: boolean;
+  readonly expectedDecisionId: string | null;
 }

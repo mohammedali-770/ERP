@@ -37,9 +37,14 @@
  * is at, where its lots are listed, after switching there as a stock one does. Its item carries
  * the lot's code, read when the bell is read, and its expiry.
  *
+ * A MESSAGE OR REQUEST NOTIFICATION (0092, Wave 7) is its people's, wherever they work: it
+ * carries no facility, and opens its conversation or request where the person is, with no
+ * switch. Its words name the subject or title, read when the bell is read. Each person turns
+ * whole topics off for their own bell (ADR-0102 §4); a topic off is neither listed nor counted.
+ *
  * Requirements: SUP-006 · SUP-007 · SUP-P01 · SUP-P02 · SUP-P03 · SUP-P04 · PRG-014
  */
-import type { MarkRead, Notification, ViewerFacility } from './api.ts';
+import type { MarkRead, Notification, NotificationChoice, SetNotificationChoiceInput, ViewerFacility } from './api.ts';
 import { asKey, type Key } from './i18n.ts';
 import { itemIsVisible, type NavItem, type Viewer } from './navigation.ts';
 import type { Route } from './route.ts';
@@ -104,6 +109,10 @@ export function openTarget(n: Notification, workingAt: string | null, facilities
     route = { screen: 'stock_decision', decisionId: n.stock_decision_id };
   } else if (LOT_KINDS.has(n.kind) && n.items.length > 0) {
     route = { screen: 'stock_item', itemId: n.items[0]!.item_id };
+  } else if (n.kind === 'message_received' && n.conversation !== null) {
+    return { kind: 'here', route: { screen: 'conversation', conversationId: n.conversation.conversation_id } };
+  } else if (REQUEST_KINDS.has(n.kind) && n.request !== null) {
+    return { kind: 'here', route: { screen: 'request', requestId: n.request.request_id } };
   } else if (BRANCH_ORDER_KINDS.has(n.kind) && n.branch_order !== null) {
     route = { screen: 'branch_order', branchOrderId: n.branch_order.branch_order_id };
     // 0026 reads every order organisation-wide: nothing to switch to.
@@ -124,7 +133,18 @@ export const BRANCH_ORDER_NOTIFICATION_KINDS = [
 ] as const;
 
 /** The kinds the console has words for; another kind is shown by its key, not hidden. */
-export const NOTIFICATION_KINDS = ['stock_below_zero', 'stock_low', 'lot_due', 'lot_expired', ...BRANCH_ORDER_NOTIFICATION_KINDS] as const;
+/** The kinds about a request decision (0092), told to the other side; each opens its request. */
+export const REQUEST_NOTIFICATION_KINDS = [
+  'request_given', 'request_handed_on', 'request_due_changed', 'request_done', 'request_reopened', 'request_cancelled',
+] as const;
+
+export const NOTIFICATION_KINDS = ['stock_below_zero', 'stock_low', 'lot_due', 'lot_expired', ...BRANCH_ORDER_NOTIFICATION_KINDS,
+  'message_received', ...REQUEST_NOTIFICATION_KINDS] as const;
+
+const REQUEST_KINDS: ReadonlySet<string> = new Set(REQUEST_NOTIFICATION_KINDS);
+
+/** 0092's topics, in its order: each person turns any of them off for their own bell. */
+export const NOTIFICATION_TOPICS = ['stock', 'lots', 'branch_orders', 'messages', 'requests'] as const;
 
 /** The kinds about a lot's expiry (0030): each names one lot of one item, and opens that item's stock card. */
 const LOT_KINDS: ReadonlySet<string> = new Set(['lot_due', 'lot_expired']);
@@ -141,7 +161,9 @@ const BRANCH_ORDER_KINDS: ReadonlySet<string> = new Set(BRANCH_ORDER_NOTIFICATIO
  * something untrue.
  */
 export function kindVars(n: Notification): Record<string, string> {
-  const vars: Record<string, string> = { code: n.facility_code };
+  const vars: Record<string, string> = n.facility_code === null ? {} : { code: n.facility_code };
+  if (n.conversation !== null) vars['subject'] = n.conversation.subject;
+  if (n.request !== null) vars['title'] = n.request.title;
   if (n.branch_order !== null) {
     vars['number'] = n.branch_order.number;
     vars['branch'] = n.branch_order.branch_code;
@@ -156,4 +178,17 @@ export function kindVars(n: Notification): Record<string, string> {
  */
 export function kindKey(kind: string): Key | null {
   return (NOTIFICATION_KINDS as readonly string[]).includes(kind) ? asKey(`notif_${kind}`) : null;
+}
+
+/** Turning a topic the other way: the choice read is its stamp, null where never chosen; no person. */
+export function choiceBody(ids: { decision_id: string }, facilityId: string | null, choice: NotificationChoice): SetNotificationChoiceInput {
+  return {
+    facility_id: facilityId, decision_id: ids.decision_id, topic: choice.topic, muted: !choice.muted,
+    expected_decision_id: choice.as_of_decision_id,
+  };
+}
+
+/** Whether a lost choice is known to have landed: a topic now stands on it. */
+export function choiceRecorded(seen: readonly NotificationChoice[], decisionId: string): boolean {
+  return seen.some((c) => c.as_of_decision_id === decisionId);
 }
