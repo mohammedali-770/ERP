@@ -504,6 +504,10 @@ try {
        'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
     ['clear_lot_rule', (d) => `select erp.clear_lot_rule(${d}, ${id('000000004110')}, ${decisionOf('set_lot_rule')},
        'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
+    // 0034's one write route, against the seed: the same lock, under its own log. The accountant
+    // sets WH-001's rice at 40.00 a bag, where it never had a cost.
+    ['set_stock_cost', (d) => `select erp.set_stock_cost(${d}, ${id('000000000403')}, ${id('000000004226')}, 4000, null,
+       'db-check retry probe', ${id('000000000907')}, now())`, 'stock_cost_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {
@@ -1116,8 +1120,51 @@ try {
         `and the lot was told "${told}"` + (held.status === 0 ? '' : `; the held sweep failed too: ${errorOf(held)}`));
   }
 
+  // COSTING (0034). A cost set while a movement of its item is in flight must wait for it, and
+  // price the stock that movement left: erp.set_stock_cost() takes the item's stock key before
+  // it sweeps. Without it, the cost read the quantity before the waste, the waste was costed
+  // after it at the new average, and the cost entry named a quantity the item never held
+  // (checked by hand, 2026-12-16). Half a kilo of WH-001's rice is wasted and held open until the
+  // accountant's cost, against the retry probe's, is seen waiting.
+  {
+    const waste = cluster.sqlConcurrently(`begin;
+      select erp.record_stock_adjustment(${id('0000000d1601')}, ${id('000000000403')}, 'waste', null,
+        '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "0.5"}]'::jsonb,
+        'db-check costing probe', null, ${id('000000000904')}, now());
+      do $wait$ begin
+        for i in 1..400 loop
+          perform pg_stat_clear_snapshot();
+          exit when exists (select 1 from pg_stat_activity
+                            where application_name = 'erp_cost_set' and wait_event_type = 'Lock');
+          perform pg_sleep(0.025);
+        end loop;
+      end $wait$;
+      commit;`, 'erp_cost_waste');
+    for (let i = 0; i < 400; i++) {
+      const written = cluster.sql(`select exists (select 1 from pg_stat_activity a join pg_locks l on l.pid = a.pid
+                                    where a.application_name = 'erp_cost_waste'
+                                      and l.locktype = 'transactionid' and l.granted)`).trim() === 't';
+      if (written) break;
+      await pause(25);
+    }
+    const set = cluster.sqlConcurrently(`select erp.set_stock_cost(${id('0000000d1602')}, ${id('000000000403')},
+      ${id('000000004226')}, 4200, ${decisionOf('set_stock_cost')}, 'db-check costing probe', ${id('000000000907')}, now())`,
+      'erp_cost_set');
+    const [wasted, costed] = await Promise.all([waste, set]);
+    const holds = cluster.sql(`select coalesce((select c.on_hand_after = b.on_hand
+                                 from erp.stock_cost_ledger c
+                                 join erp.stock_balance b on b.facility_id = c.facility_id and b.item_id = c.item_id
+                                where c.cost_decision_id = ${id('0000000d1602')}), false)`).trim() === 't';
+    report(wasted.status === 0 && costed.status === 0 && holds,
+      'set_stock_cost: a cost set while a movement of its item is in flight waits, and prices what it left',
+      `set_stock_cost: a cost set during a waste was answered "${errorOf(costed)}"` +
+        (holds ? '' : ', and priced a quantity the rice never held') +
+        (wasted.status === 0 ? '' : `; the waste failed too: ${errorOf(wasted)}`));
+  }
+
   // And the ledger's rules again, over everything the probes above posted through the
-  // routes, races included.
+  // routes, races included — costed first, as a costing read would.
+  cluster.sql('select erp.cost_stock()');
   check(cluster, 'Stock assertions, after the probes', STOCK_ASSERTIONS);
 } finally {
   cluster?.stop();

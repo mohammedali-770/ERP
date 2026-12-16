@@ -1,0 +1,153 @@
+# ADR-0041 — Costing and valuation: what each item's stock is worth, at its moving average
+
+- **Status:** Proposed. The owner decided C1 to C3 (§1) on 2026-12-16, and module 16's
+  database layer was built under them the same day (step 1 addendum). C4, who reads and sets
+  costs, was put to the owner the same day; it is built as recommended and changes only the
+  seed's grants. The questions below are decided before the module is switched on
+- **Date:** 2026-12-16
+- **Requirements:** INV-019 · INV-006 · INV-007 · MFG-006 · IAM-006 · IAM-008 · CAP-P02 ·
+  CAP-P04 · PRG-014 · INV-P11 (proposed)
+- **Related:** ADR-0029 · ADR-0032 · ADR-0034 · ADR-0036 · ADR-0037 · ADR-0039 · invariants
+  I-6, I-7, I-8 · `supabase/migrations/20261216001600_costing.sql` ·
+  [`../estate/process-mapping-costing.md`](../estate/process-mapping-costing.md)
+
+## Context
+
+The warehouse kept a moving-average cost in a column beside each stock counter
+(`warehouse_stock.avg_cost`, `factory_stock.avg_cost`, `raw_materials.avg_cost`). A BEFORE
+trigger on the counter re-averaged it when stock came in with a price, learning why stock
+moved from a session setting: a goods receipt at its purchase order's line prices, the daily
+sheet's supply entries, and production at the recipe's cost "now". Stock going out kept the
+average. The accountant could overwrite any cost with a reason, kept in `cost_changes`. The
+costing page showed stock value, recipe cost and food cost %, and theoretical against actual
+raw-material use (`Accountant/Costing.tsx`, 511 lines).
+
+INV-019 asks for inventory valuation "using the approved costing policy". No policy had been
+approved. Module 18 left food cost in money to this module (ADR-0039 S7). The ERP's stock is a
+ledger (ADR-0029), posted through one seam that module 14 owns and has replaced three times;
+nothing is migrated, so no stock here has a price history.
+
+## Decision
+
+### 1. The owner's decisions (2026-12-16)
+
+- **C1 — Moving average, per warehouse or factory and item.** Stock coming in with a price is
+  averaged in; stock going out takes the average. As the warehouse does.
+- **C2 — A batch costs what it used.** The value its ingredients took out, at their averages,
+  is the value of what it made. What the recipe expected stays beside it (ADR-0036), so a
+  usage variance can still be read. The warehouse priced a batch at its recipe.
+- **C3 — Stock with no price is flagged until the accountant sets a cost.** Opening stock, or a
+  count gain of an item never costed, counts at nothing and is listed as having no cost. The
+  accountant sets a cost per pack, with a reason, which revalues what is on hand.
+- **C4 — Who** (asked; built as recommended): the accountant reads and sets costs, the general
+  manager reads them, as in the warehouse. Warehouse and factory managers see quantities only.
+  It is a capability of its own, `inventory.costing`, so the answer is a grant, not code.
+
+### 2. Value, not unit cost
+
+Each warehouse or factory and item holds a **value in whole halalas** (`erp.stock_value`), and
+its average is the value over the quantity. The average is kept to six places per base unit
+only to price stock that comes in while none is held. Money stays in minor units, the ERP's
+convention; every amount rounds half away from zero, as a purchase order line's does.
+
+### 3. The rules, entry by entry
+
+Every stock entry gets one cost entry (`erp.stock_cost_ledger`), in the order of its decisions.
+Within a decision, outs come first, so a batch's output can carry what its ingredients took.
+
+| Entry | Its value |
+|---|---|
+| Purchase receipt | The order line's price per pack, before VAT, for the packs received |
+| Batch output (C2) | What the batch's outs took, split over its outputs by quantity |
+| Branch shortage returned | What its dispatch took for that line, pro rata: back at what it left at, not at a cost set since |
+| Reversal | What the entry it reverses carried, never more than is held |
+| Any other in (adjustment, count gain) | The average held; with none held, the last average; never costed here, nothing (C3) |
+| Any out (waste, dispatch, use, count loss) | The average; all of the value when it takes everything held, and the last average for anything past it |
+| A cost set (C3) | Revalues what is held at the cost per pack; with nothing held, sets the average for what comes in |
+
+Two edge cases follow the warehouse:
+
+- **A first price is taken by stock that had none.** When priced stock arrives for an item with
+  no cost here, the whole quantity held after it takes that price, as the warehouse's trigger
+  did ("the price itself when there was no cost yet"). The difference is recorded as the cost
+  entry's adjustment.
+- **Below zero, nothing is worth anything.** An override can take stock below zero
+  (ADR-0029 D1). Nothing held is worth nothing; the last average stays. Stock that comes in
+  fills the shortfall first, and only what is left over carries value. Every such difference is
+  an adjustment on the cost entry, so the cost card says where each halala came from.
+
+A batch made from an ingredient with no cost has no cost either (`none`), rather than a cost of
+nothing. A shortage returned or a reversal whose original had none has none.
+
+### 4. Pulled, not pushed
+
+Costs are worked out by a sweep, `erp.cost_stock()`, which costs every stock decision not yet
+costed, oldest seq first, under one lock. Every costing read and the one costing write call it
+first, as the bell sweeps for expiry when it is read (ADR-0037 §7). Nothing is added to 0020's
+tables and `erp.post_stock()` is not replaced, so module 14's seam stays its own.
+
+Why seq order is each item's own order: `erp.post_stock()` draws a decision's seq while it holds
+`erp.lock_stock()`'s key for every item it moves, and holds it to commit. No later decision
+about the same facility and item can be drawn, let alone committed, before an earlier one
+commits. A decision committed late is therefore always the newest of its items, wherever its
+seq falls among other items'. A cost set takes the item's stock key before it sweeps, so it
+prices exactly what every decision so far left (db:check's two-session probe).
+
+The cost is a consequence of the stock record, not a second record of it: reading the cost
+tables straight (as `erp_read` may) shows only what has been costed so far. The sweep scans for
+decisions not yet costed on every read; that is cheap at this business's volume, and an index
+or a watermark can be added without changing what is recorded.
+
+### 5. What is read
+
+- `erp.stock_valuation(actor, facility)`: per warehouse or factory and item, on hand, value,
+  unit cost, whether it has one, and the latest cost set as a set's stamp; at one facility, or
+  organisation-wide.
+- `erp.stock_cost_history(actor, facility, item, before, limit)`: the cost card, newest first.
+- `erp.set_stock_cost(...)`: a cost per pack, in halalas, at a warehouse or factory, stated
+  against the latest cost set for the item there (`null` where none was).
+
+### 6. Not here
+
+- **Charging a branch** for what it was sent: payment-adjacent, under the freeze (CLAUDE.md §6,
+  ADR-0035).
+- **Recipe cost, food cost % and usage variance in money**, including module 18's till sales
+  (ADR-0039 S7): step 1b, on these values.
+- **The journal** (INV-019's "integrate with native accounting"): module 20 and native
+  accounting, frozen.
+- **Branch stock** has no value because it has no record (Q-06).
+
+## Consequences
+
+- Every halala of stock value can be traced to a receipt's price, a batch's ingredients, a
+  person's cost, or an adjustment named on its cost entry.
+- A cost is the facility's own: an item can be worth a different amount at the warehouse and at
+  the factory, as in the warehouse system, where each counter had its own average.
+- Nothing migrated has a price, so the "no cost" list is long on the first day until the
+  accountant works through it, or a purchase prices each item (C3).
+- A costing read writes: the first one after a busy day costs the day's movements.
+
+## Questions before switch-on
+
+1. **C4**, who reads and sets costs (asked 2026-12-16).
+2. Does the "no cost" list need a bulk entry (a file), or one at a time?
+3. Should a cost set be refused while stock is below zero, or allowed (it is allowed now and
+   only sets the average)?
+
+## Verification
+
+pgTAP 280 (39 cases) and db:check: `stock-value-guard-triggers-exist`,
+`stock-values-match-their-cost-ledger` (asked of the seed and again after the probes, costed
+first), the three logs found by name, a retry probe on `set_stock_cost`, and a two-session probe:
+a cost set while a waste of its item is held open must wait and price what the waste left.
+Without the stock key in the route the probe fails (checked by hand, 2026-12-16).
+
+## Step 1 addendum (2026-12-16): the database layer
+
+Migration 0034 (`20261216001600_costing.sql`): `erp.stock_cost_decision`,
+`erp.stock_costing_log`, `erp.stock_cost_ledger` (all append-only) and the projection
+`erp.stock_value`; the sweep and its rules; the route and the two reads; the capability
+`inventory.costing`, hidden, the administrator's in a real database. The seed grants the
+accountant read and write and the general manager read (C4 as recommended), and records the
+module's synthetic pilot. The seed's stock has no price, so its valuation is the "no cost"
+list until pgTAP or a person sets one.

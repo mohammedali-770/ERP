@@ -916,3 +916,27 @@ requirements:
       - RPT-003
       - INV-016
       - INV-P09
+
+  # ---------------------------------------------------------------------------
+  # Costing and stock valuation: what each item's stock is worth
+  #
+  # Owner decisions, 2026-12-16 (ADR-0041 C1 to C3). INV-019 asks for valuation "using the
+  # approved costing policy" without one having been approved. The warehouse averaged a
+  # column in place, priced a batch at its recipe, and had no record of how a cost came to
+  # be. pgTAP 280 exercises it; the staff testing pack is module 16's step 5, so no test
+  # reference is named yet.
+  # ---------------------------------------------------------------------------
+
+  - id: "INV-P11"
+    module: "INV"
+    proposed_phase: "F1"
+    proposed_priority: "P1"
+    origin: "Owner decision, 2026-12-16"
+    status: "proposed"
+    text_en: "Stock at each warehouse and factory shall be valued at its moving average per item, in whole halalas: a purchase at its order's price before VAT, a batch at what it used, a shortage returned at what its dispatch took, and stock going out at the average; stock with no price shall be listed as having no cost, never guessed, until a permitted person sets a cost per pack with a reason, which revalues what is held; and every change to a value shall be recorded with where it came from."
+    text_ar: "يجب أن يُقيَّم المخزون في كل مستودع ومصنع بمتوسطه المتحرك لكل صنف، بالهللات الصحيحة: المشتريات بسعر أمر الشراء قبل ضريبة القيمة المضافة، والدفعة الإنتاجية بما استُخدم فيها، والنقص المُعاد بما أخذه إرساله، والمخزون الخارج بالمتوسط؛ ويُدرج المخزون الذي لا سعر له على أنه بلا تكلفة، دون تخمين، حتى يحدد شخص مخوَّل تكلفة لكل عبوة مع ذكر السبب، فيُعاد تقييم الموجود؛ ويُسجَّل كل تغيير في القيمة مع مصدره."
+    relates_to:
+      - INV-019
+      - INV-006
+      - MFG-006
+      - INV-P01

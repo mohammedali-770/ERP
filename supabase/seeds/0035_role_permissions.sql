@@ -151,4 +151,10 @@ insert into erp.role_permission (role_key, capability_key, action) values
   ('accountant',        'ordering.branch_order_reports', 'read'),
   ('general_manager',   'ordering.branch_order_reports', 'read'),
   ('warehouse_manager', 'ordering.branch_order_reports', 'read'),
-  ('factory_manager',   'ordering.branch_order_reports', 'read');
+  ('factory_manager',   'ordering.branch_order_reports', 'read'),
+  -- inventory.costing (0034). As in the warehouse (ADR-0041 C4): the accountant reads and sets
+  -- costs, the general manager reads them. Neither manager, and no branch worker, holds
+  -- anything here: they see quantities, never what stock is worth — the C4 control in 280.
+  ('accountant',        'inventory.costing', 'read'),
+  ('accountant',        'inventory.costing', 'write'),
+  ('general_manager',   'inventory.costing', 'read');

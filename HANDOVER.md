@@ -162,6 +162,15 @@ that PR.
   (question 4). Step 2, the edge, is by PR from `claude/project-thread-y6nsd6`: the `lots`
   function (the sixteenth), a write-off line's `lot_id` and a receipt line's `expiry_date`.
   Steps 3 and 5 come next.
+- **Module 16, costing and stock valuation, is under way (2026-12-16)**, in parallel with
+  modules 15, 17, 18 and 19. The owner decided C1 to C3 that day
+  ([ADR-0041](docs/adr/ADR-0041-costing-and-valuation.md)): moving average per
+  warehouse or factory and item; a batch costs what it used; stock with no price is listed
+  as having no cost until the accountant sets one per pack. C4 (who reads and sets) was
+  asked, and is built as recommended. Step 1, the database layer, is migration
+  `20261216001600_costing.sql` and pgTAP 280. Costs are **pulled**: `erp.cost_stock()` costs
+  every stock decision not yet costed when a costing read or a cost set runs, so
+  `erp.post_stock()` and module 14's files are untouched. Steps 2, 3 and 5 are stacked on it.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.

@@ -742,6 +742,28 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'stock-value-guard-triggers-exist',
+    title: 'erp.stock_value carries its guards',
+    because:
+      'I-8, ADR-0041: a value stays the value of its facility and item, moves only forward through ' +
+      'its cost ledger, and is never deleted or truncated — only because 0034\'s triggers say so, ' +
+      'binding the owner too. Its three logs, stock_cost_decision, stock_costing_log and ' +
+      'stock_cost_ledger, are covered by every-decision-log-is-append-only; this is not a log by ' +
+      'name, so it is named here. A consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.stock_value'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.stock_value_is_fixed()'::regprocedure),
+                  ('erp.stock_value'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.stock_values_are_never_truncated()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'every-runtime-definer-route-is-gated',
     title: 'every SECURITY DEFINER function the runtime may call contains a call to erp.assert_permitted()',
     because:
@@ -1686,6 +1708,78 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           join erp.stock_ledger e on e.entry_id = x.entry_id
           join erp.stock_lot l on l.lot_id = x.lot_id
           where x.direction = 'out' and e.kind in ('dispatch', 'production') and l.expires_on < e.business_date`,
+  },
+  {
+    id: 'stock-values-match-their-cost-ledger',
+    title: 'every stock value is its cost ledger\'s latest entry, each entry follows from the one before, and a costed item holds its balance',
+    because:
+      'ADR-0041, I-8: a value in halalas per warehouse or factory and item, worked out entry by entry ' +
+      'in the order of its decisions. Each cost entry\'s quantity and value follow from the one before ' +
+      'it (in adds, out takes away, the adjustment is the rest); each costs its stock entry\'s own ' +
+      'facility, item, direction and quantity, once, and every entry of a decision costed is costed; ' +
+      'a purchase is valued at its order line\'s price for the packs received (P2: before VAT); a ' +
+      'batch\'s output carries exactly what its ingredients took (C2); and once every decision of an ' +
+      'item is costed, its value holds the balance 0020 holds. The warehouse re-averaged a column in ' +
+      'place from a session setting, so no one could say how a cost came to be.',
+    sql: `with c as (
+            select x.*,
+                   coalesce(lag(x.on_hand_after) over w, 0) as q0,
+                   coalesce(lag(x.value_after_minor) over w, 0) as v0,
+                   row_number() over (partition by x.facility_id, x.item_id order by x.cost_entry_id desc) as newest
+              from erp.stock_cost_ledger x
+            window w as (partition by x.facility_id, x.item_id order by x.cost_entry_id))
+          select 'cost entry ' || c.cost_entry_id || ' does not follow from the one before it' as violation
+          from c
+          where c.on_hand_after <> c.q0 + case c.movement when 'in' then c.base_quantity when 'out' then -c.base_quantity else 0 end
+             or c.value_after_minor <> c.v0 + case c.movement when 'in' then c.value_minor when 'out' then -c.value_minor else 0 end
+                                       + c.adjustment_minor
+          union all
+          select 'value of ' || v.item_id || ' at ' || v.facility_id || ' is not its latest cost entry'
+          from erp.stock_value v
+          left join c on c.facility_id = v.facility_id and c.item_id = v.item_id and c.newest = 1
+          where c.cost_entry_id is distinct from v.as_of_cost_entry_id
+             or (c.on_hand_after, c.value_after_minor) is distinct from (v.on_hand, v.value_minor)
+             or c.unit_cost_after is distinct from v.unit_cost
+          union all
+          select 'cost entry ' || c.cost_entry_id || ' is not of its stock entry'
+          from c
+          join erp.stock_ledger e on e.entry_id = c.entry_id
+          where (e.decision_id, e.facility_id, e.item_id, e.direction, e.base_quantity)
+                is distinct from (c.stock_decision_id, c.facility_id, c.item_id, c.movement, c.base_quantity)
+          union all
+          select 'entry ' || e.entry_id || ' of costed decision ' || e.decision_id || ' was never costed'
+          from erp.stock_ledger e
+          join erp.stock_costing_log k on k.decision_id = e.decision_id
+          where not exists (select 1 from erp.stock_cost_ledger x where x.entry_id = e.entry_id)
+          union all
+          select 'receipt entry ' || c.entry_id || ' is worth ' || c.value_minor || ', not its order''s price'
+          from c
+          join erp.stock_ledger e on e.entry_id = c.entry_id
+          join erp.purchase_receipt_line pr on pr.decision_id = e.decision_id and pr.line_no = e.line_no
+          join erp.purchase_order_line ol on ol.purchase_order_id = pr.purchase_order_id and ol.line_no = pr.order_line_no
+          where c.basis <> 'purchase' or c.value_minor <> round(e.quantity * ol.price_minor)
+          union all
+          select 'batch ' || k.decision_id || ' made ' || coalesce(i.made, 0) || ', not the ' || coalesce(o.used, 0) || ' it used'
+          from erp.stock_costing_log k
+          join erp.stock_decision d on d.decision_id = k.decision_id and d.kind = 'production'
+          left join (select stock_decision_id, sum(value_minor) as made, bool_or(basis = 'none') as unknown
+                       from erp.stock_cost_ledger where movement = 'in' group by 1) i on i.stock_decision_id = d.decision_id
+          left join (select stock_decision_id, sum(value_minor) as used, bool_or(basis = 'none') as unknown
+                       from erp.stock_cost_ledger where movement = 'out' group by 1) o on o.stock_decision_id = d.decision_id
+          where case when coalesce(o.unknown, false) then coalesce(i.made, 0) <> 0 or not coalesce(i.unknown, false)
+                     else coalesce(i.made, 0) <> coalesce(o.used, 0) end
+          union all
+          select 'value of ' || b.item_id || ' at ' || b.facility_id || ' holds ' || coalesce(v.on_hand::text, 'nothing')
+                 || ', not its balance''s ' || b.on_hand
+          from erp.stock_balance b
+          left join erp.stock_value v on v.facility_id = b.facility_id and v.item_id = b.item_id
+          where v.on_hand is distinct from b.on_hand
+            and not exists (select 1 from erp.stock_ledger e
+                             where e.facility_id = b.facility_id and e.item_id = b.item_id
+                               and not exists (select 1 from erp.stock_costing_log k where k.decision_id = e.decision_id))
+            and not exists (select 1 from erp.stock_count_log e
+                             where e.facility_id = b.facility_id and e.item_id = b.item_id
+                               and not exists (select 1 from erp.stock_costing_log k where k.decision_id = e.decision_id))`,
   },
   {
     id: 'lot-alerts-match-their-lots',
