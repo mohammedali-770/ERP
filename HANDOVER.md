@@ -162,8 +162,8 @@ that PR.
   (question 4).
   Steps 2, 3 and 5 come next.
 - **Module 19, home dashboards, is under way (2026-12-16)**, in a thread of its own beside
-  modules 17 and 18. The owner was asked H1 that day: one home made of cards by permission
-  (recommended), or the warehouse's five role homes. Step 1, the database layer, is on
+  modules 17 and 18. The owner chose H1 that day: one home made of cards by permission, not
+  the warehouse's five role homes. Step 1, the database layer, is on
   `claude/module-19-home-dashboards`: migration `20261216001900_home_cards.sql`, pgTAP 270,
   [ADR-0040](docs/adr/ADR-0040-home-cards.md), RPT-P02. `erp.home_cards()` asks each card's
   list's own rights, so it adds no capability and switches nothing on. Step 2, the `home`
