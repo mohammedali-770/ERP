@@ -87,6 +87,11 @@ test('CONTROL: the home is asked on the person\'s doing, never on a timer that w
   assert.match(APP, /<Home ctx=\{ctx\} \/>/, 'the home route shows the home');
 });
 
+test('the menu leads back to the home from every page', () => {
+  assert.match(APP, /<nav className="menu"[^>]*>\s*<ul>\s*<li>\s*<a href="#" aria-current=\{route\.screen === 'home' \? 'page' : undefined\}>\{t\(lang, 'home'\)\}<\/a>/,
+    'the first entry of the menu is Home, marked while it is shown');
+});
+
 test('cards keep 0032\'s order, and one the console does not know is dropped, never drawn blank', () => {
   const unknown = { card: 'payroll_due', total: 9, oldest_at: null, value_minor: null, currency: null } as unknown as HomeCard;
   assert.deepEqual(cardsInOrder([card('items_unorderable', 1), unknown, card('branch_orders_pending', 0)]).map((c) => c.card),

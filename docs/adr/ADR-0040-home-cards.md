@@ -183,6 +183,8 @@ The console's `#` route, where every signed-in person lands, is now the home
   14's lot pages exist; batches to `#production/batches`; the month's receipts to
   `#branch_order_reports`; items branches cannot order to `#transfer_prices`, where a pack
   is priced.
+- **Home is the menu's first entry**, above the groups, marked while it is shown, so the
+  home is reached again from every page without typing its address.
 - **The month is Riyadh's first day**, read off the clock when the home is asked, as the
   report page reads it.
 - **Asked on the person's doing, never on a timer**: when the page opens, when the facility

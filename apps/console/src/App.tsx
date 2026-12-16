@@ -383,6 +383,11 @@ export function App() {
       </header>
       <div className="body">
         <nav className="menu" aria-label="menu">
+          <ul>
+            <li>
+              <a href="#" aria-current={route.screen === 'home' ? 'page' : undefined}>{t(lang, 'home')}</a>
+            </li>
+          </ul>
           {groups.map((group) => (
             <section key={group.labelKey}>
               <h2>{label(lang, group.labelKey)}</h2>
