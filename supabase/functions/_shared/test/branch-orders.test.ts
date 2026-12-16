@@ -22,7 +22,12 @@ import type { HomeDb } from '../home-db.ts';
 import type { CostingDb } from '../costing-db.ts';
 import { branchOrders } from '../branch-orders.ts';
 import { Refusal } from '../refusal.ts';
+import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import { notUsed } from './not-used.ts';
+const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
+  supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
+  recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
 import type { TillSalesDb } from '../till-sales-db.ts';
 
 const TOKEN = 'ab'.repeat(32);
@@ -155,6 +160,7 @@ function fakeDb(person: string | null, override: Partial<BranchOrdersDb> = {}): 
     ...lotsNotUsed,
     ...preferencesNotUsed,
     ...changeLogNotUsed,
+    ...supplierInvoicesNotUsed,
     ...cashPurchasesNotUsed,
     ...homeNotUsed,
     ...costingNotUsed,

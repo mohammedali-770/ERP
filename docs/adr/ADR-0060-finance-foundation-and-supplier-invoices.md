@@ -155,3 +155,38 @@ purchase orders, suppliers and items at the organisation.
   (asked of the seed and again after the probes), the log under
   `every-decision-log-is-append-only`, the two routes' overlapping retries, and the two
   two-session races of §4.
+
+## Addendum, 2026-12-16: step 2, the supplier-invoices edge function
+
+A new edge function, `supplier-invoices`, puts 0050's routes behind a signed-in
+session (ADR-0025):
+
+| Route | 0050 |
+|---|---|
+| `GET /supplier-invoices?state=&supplier_id=&before=&limit=` | `erp.supplier_invoices()`, newest first, `next_before` a `seq` as text |
+| `GET /supplier-invoices/orders?supplier_id=` | `erp.purchase_orders_to_invoice()` |
+| `GET /supplier-invoices/orders/{purchase_order_id}` | `erp.purchase_order_for_invoice()` |
+| `GET /supplier-invoices/{id}` | `erp.get_supplier_invoice()`, with its lines and history |
+| `POST /supplier-invoices` | `erp.record_supplier_invoice()` |
+| `POST /supplier-invoices/{id}/approve`, `/reject`, `/void` | `erp.decide_supplier_invoice()` |
+
+- **No facility crosses.** Finance is organisation-wide (F4), so no route reads a
+  `facility_id` from the body or the query; one sent is ignored, never passed on.
+- **Money is whole halalas in JSON integers** (F1): `vat_minor`, `total_minor` and each line's
+  `price_minor` are refused as text, a fraction or past a safe integer, naming the field.
+  A quantity is decimal text, as every stock quantity is.
+- **A line carries on only `line_no`, `quantity` and `price_minor`.** What the order says, the
+  price compared against and what is still to bill are 0050's, read under the order's lock.
+- **The due day is stated.** `due_date: null` asks for the supplier's terms; a missing one is a
+  400, never read as the terms.
+- **The decision is the path**: approve, reject and void are three paths, so no body names a
+  kind. Nothing here pays: there is no route that moves money (F3).
+- A retry is answered on `supplier_invoice_decision_pkey` as `already_recorded`; a repeated
+  number on `supplier_invoice_number_once` as a conflict.
+
+Verified by the Node router tests (`_shared/test/supplier-invoices.test.ts`) and the Deno test
+end to end as `erp_edge` (`_deno/test/supplier-invoices.test.ts`): a cashier reads and records
+nothing; the accountant bills a received order (matched), retries, repeats a number in another
+spelling (refused), bills two more cartons (pending), may not approve; the administrator
+approves; the list and the invoice read in halalas; the first invoice is voided once; the
+transaction is rolled back and the rollback checked.

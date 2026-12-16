@@ -789,8 +789,8 @@ begin
     raise exception 'an invoice is matched, pending, approved, rejected or voided'
       using errcode = 'invalid_parameter_value', constraint = 'supplier_invoice_state_is_known';
   end if;
-  if p_limit is null or p_limit not between 1 and 200 then
-    raise exception 'a page is 1 to 200 invoices'
+  if p_limit is null or p_limit not between 1 and 500 then
+    raise exception 'a page is 1 to 500 invoices'
       using errcode = 'invalid_parameter_value', constraint = 'supplier_invoice_page';
   end if;
 
