@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type {
-  Failure, Item, ProductionBatch, ProductionBatchRow, RecipeRow, RecipeVersion, RecordBatchInput, RequirementRow,
+  Failure, Item, ProductionBatch, ProductionBatchRow, RecipeRow, RecipeVersion, RecordBatchInput, RequirementRow, YieldRow,
 } from '../api.ts';
 import { lastDay, monthOf, monthPeriod, shiftMonth } from '../branch-order-reports.ts';
 import type { Ctx } from '../context.ts';
@@ -14,6 +14,7 @@ import {
   OUTPUT_KINDS, productionQuantity, RECIPE_MOVED, recipeLines, recordBatchBody, reverseBatchBody, setRecipeBody, versionState,
   withdrawable, withdrawRecipeBody, type DraftProductionLine, type ProductionLineProblem,
 } from '../production.ts';
+import { batchesShown, toleranceOf, yieldByBatch, yieldCell } from '../production-yield.ts';
 import { formatQuantity, isNegative, stockMoment, WOULD_GO_NEGATIVE } from '../stock.ts';
 import { formatRiyadh, momentInput } from '../transfer-prices.ts';
 import type { Done, PageHooks } from '../write.ts';
@@ -595,13 +596,18 @@ function factoryOf(ctx: Ctx): string | null {
 
 /**
  * The factory's batches over a month (0028's erp.production_batches()), newest first, by the
- * factory's business day. "This month" is Riyadh's, read when the page opens.
+ * factory's business day. "This month" is Riyadh's, read when the page opens. Beside each, its
+ * yield check (0036's erp.production_yield(), ADR-0044): the line that strayed furthest from the
+ * recipe, flagged past the tolerance the database states. The two are read together; if the
+ * check cannot be read, the batches still are, without it.
  */
 export function BatchesList({ ctx }: { ctx: Ctx }) {
   const { api, lang, data, onFailure } = ctx;
   const facilityId = factoryOf(ctx);
   const [month, setMonth] = useState(() => monthOf(new Date()));
   const [rows, setRows] = useState<readonly ProductionBatchRow[] | null>(null);
+  const [yields, setYields] = useState<readonly YieldRow[] | null>(null);
+  const [flaggedOnly, setFlaggedOnly] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const period = monthPeriod(month);
 
@@ -610,7 +616,9 @@ export function BatchesList({ ctx }: { ctx: Ctx }) {
     if (facilityId === null || !p.ok) return;
     let live = true;
     setRows(null);
-    void api.productionBatches({ facilityId, from: p.period.from, to: p.period.to }).then((answer) => {
+    setYields(null);
+    const q = { facilityId, from: p.period.from, to: p.period.to };
+    void Promise.all([api.productionBatches(q), api.productionYield(q)]).then(([answer, checked]) => {
       if (!live) return;
       if (answer.ok) {
         setRows(answer.value);
@@ -618,6 +626,7 @@ export function BatchesList({ ctx }: { ctx: Ctx }) {
       } else if (!onFailure(answer)) {
         setFailure(answer);
       }
+      setYields(checked.ok ? checked.value : null);
     });
     return () => {
       live = false;
@@ -633,6 +642,10 @@ export function BatchesList({ ctx }: { ctx: Ctx }) {
       </section>
     );
   }
+  const byBatch = yields === null ? null : yieldByBatch(yields);
+  const tolerance = yields === null ? null : toleranceOf(yields);
+  const shown = rows === null ? null : batchesShown(rows, byBatch, flaggedOnly);
+  const flaggedCount = yields === null ? 0 : yields.filter((y) => y.flagged).length;
   return (
     <section>
       <header className="page-header">
@@ -648,25 +661,50 @@ export function BatchesList({ ctx }: { ctx: Ctx }) {
         <button type="button" onClick={() => setMonth((m) => shiftMonth(m, 1))}>{t(lang, 'bor_next_month')}</button>
       </div>
       {period.ok ? <p className="muted">{t(lang, 'bor_period_shown', { from: period.period.from, last: lastDay(period.period) })}</p> : null}
+      {byBatch !== null ? (
+        <form className="filters" onSubmit={(e) => e.preventDefault()}>
+          <label className="check">
+            <input type="checkbox" checked={flaggedOnly} onChange={(e) => setFlaggedOnly(e.target.checked)} />
+            {t(lang, 'pr_check_flagged_only', { n: String(flaggedCount) })}
+          </label>
+          {tolerance !== null ? <span className="muted">{t(lang, 'pr_check_hint', { tolerance })}</span> : null}
+        </form>
+      ) : null}
       {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
-      {rows === null ? (failure ? null : <Loading lang={lang} />) : rows.length === 0 ? <p className="muted">{t(lang, 'pr_no_batches')}</p> : (
+      {shown === null ? (failure ? null : <Loading lang={lang} />) : shown.length === 0 ? (
+        <p className="muted">{t(lang, flaggedOnly ? 'pr_check_none_flagged' : 'pr_no_batches')}</p>
+      ) : (
         <table className="table">
           <thead>
             <tr>
               <th>{t(lang, 'pr_produced_at')}</th><th>{t(lang, 'pr_item')}</th><th>{t(lang, 'pr_made')}</th>
-              <th>{t(lang, 'pr_lines')}</th><th>{t(lang, 'pr_state')}</th>
+              <th>{t(lang, 'pr_lines')}</th>{byBatch !== null ? <th>{t(lang, 'pr_check')}</th> : null}<th>{t(lang, 'pr_state')}</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((b) => (
-              <tr key={b.batch_id} className={b.state === 'reversed' ? 'retired' : undefined}>
-                <td><a href={`#production/batches/${b.batch_id}`}>{formatRiyadh(lang, b.produced_at)}</a></td>
-                <td><bdi dir="ltr">{b.code}</bdi> — {localName(lang, b)}</td>
-                <td><bdi dir="ltr">{formatQuantity(b.quantity)}</bdi> {unit(b.unit_key)}</td>
-                <td>{b.line_count}</td>
-                <td>{b.state === 'reversed' ? <em>{t(lang, 'pr_batch_reversed')}</em> : t(lang, 'pr_batch_recorded')}</td>
-              </tr>
-            ))}
+            {shown.map((b) => {
+              const cell = yieldCell(byBatch?.get(b.batch_id));
+              return (
+                <tr key={b.batch_id} className={b.state === 'reversed' ? 'retired' : undefined}>
+                  <td><a href={`#production/batches/${b.batch_id}`}>{formatRiyadh(lang, b.produced_at)}</a></td>
+                  <td><bdi dir="ltr">{b.code}</bdi> — {localName(lang, b)}</td>
+                  <td><bdi dir="ltr">{formatQuantity(b.quantity)}</bdi> {unit(b.unit_key)}</td>
+                  <td>{b.line_count}</td>
+                  {byBatch !== null ? (
+                    <td className={cell.kind !== 'none' && cell.flagged ? 'negative' : undefined}>
+                      {cell.kind === 'none' ? '—' : (
+                        <>
+                          <bdi dir="ltr">{cell.code}</bdi>{' '}
+                          {cell.kind === 'percent' ? <bdi dir="ltr">{cell.percent}</bdi> : <em>{t(lang, 'pr_check_unplanned')}</em>}
+                          {cell.flagged ? <> · <strong>{t(lang, 'pr_check_flag')}</strong></> : null}
+                        </>
+                      )}
+                    </td>
+                  ) : null}
+                  <td>{b.state === 'reversed' ? <em>{t(lang, 'pr_batch_reversed')}</em> : t(lang, 'pr_batch_recorded')}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}

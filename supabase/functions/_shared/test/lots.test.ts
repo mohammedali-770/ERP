@@ -89,7 +89,7 @@ const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
   tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
 });
 const productionNotUsed = notUsed<ProductionDb>('production', {
-  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, getProductionBatch: true,
+  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
 });
 const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });

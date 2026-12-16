@@ -39,7 +39,7 @@ import type { PurchaseOrderRow } from '../_shared/purchase-orders-db.ts';
 import type { OrderCutoff, ParLevel, ReplenishmentSource } from '../_shared/ordering-setup-db.ts';
 import type { BranchOrderRow, CatalogueRow } from '../_shared/branch-orders-db.ts';
 import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-reports-db.ts';
-import type { BatchRow, RecipeRow, RecipeVersion, RequirementRow } from '../_shared/production-db.ts';
+import type { BatchRow, RecipeRow, RecipeVersion, RequirementRow, YieldRow } from '../_shared/production-db.ts';
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
@@ -574,6 +574,12 @@ export function makeDb(sql: Sql): Db {
              as_of_decision_id
         from erp.production_batches(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date)`
     ) as unknown as BatchRow[]),
+    productionYield: (actor, q) => run(async () => (await sql`
+      select batch_id, business_date::text as business_date, produced_at, state, item_id, code, name_en, name_ar,
+             base_unit_key, base_quantity, line_count, lines_off, unplanned_lines, worst_line_no, worst_item_code,
+             worst_percent, tolerance_percent, flagged
+        from erp.production_yield(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date)`
+    ) as unknown as YieldRow[]),
     getProductionBatch: (actor, facilityId, batchId) => run(async () => {
       const [row] = await sql`
         select batch_id, facility_id, business_date::text as business_date, produced_at, state, item_id, code, name_en,
