@@ -216,3 +216,55 @@ Verification:
     and October's versions, records the batch — refused below zero, then with an override —
     retries it, reads expected beside actual, sets a version for tomorrow and withdraws it,
     is refused a backdated one, and reverses the batch.
+
+## Addendum — 2026-12-16: the console (module 13, step 3)
+
+The console's **Production** entry, under Factory, opens five pages:
+
+| Page | Route | Where |
+|---|---|---|
+| Recipes: every item with one, its version in force and the next set ahead | `#production` | a factory, or organisation-wide |
+| One item's recipe: every version, a new one, a withdrawal | `#production/recipes/{item_id}` | a factory, or organisation-wide |
+| Batches of a month, by the factory's business day | `#production/batches` | a factory |
+| Record a batch | `#production/batches/new` | a factory |
+| One batch: what was used beside what was expected, and its reversal | `#production/batches/{batch_id}` | a factory |
+
+Its rules:
+
+- **Where production is.** Recipes are offered at a factory or organisation-wide; batches
+  only at a factory, named on every call. A warehouse, a branch or an office is told to choose
+  a factory, since 0028 refuses them (`recipe_at_a_factory`). The entry asks read on items as
+  well as production, as every 0028 read does. Recording a batch asks write on production
+  and on stock, and read on stock, which the form's first figures read.
+- **A version is never edited.** A new one starts from the version in force, from now or a
+  Riyadh moment ahead. Only a version set ahead is offered for withdrawal.
+- **A batch starts from the recipe in force at its moment** (P3). Once the item, pack,
+  quantity and moment are stated, the console reads what the recipe uses. Each recipe line
+  is filled with what was expected, in the recipe's own pack, when that division is exact to
+  six places in BigInt; otherwise it is left blank, with the expectation shown in the base
+  unit beside what the factory holds. A recipe line may be `0` and is never removed. Any other
+  line is more than nothing. What the recipe expected is never sent. Changing the item, pack,
+  quantity or moment clears the lines, so they are read again.
+- **Quantities are decimal text, by 0028's own pattern** (read from the migration by the
+  test). No screen does arithmetic on a quantity.
+- **Below zero only with the override and its reason**, offered to whoever holds approve on
+  stock, as on every stock form.
+- **Lost answers** follow the shared write lifecycle:
+  - **The version forms and the reversal** use `useWrite`. Start over knows a lost version
+    by its own id, a lost withdrawal by the version's stamp, and a lost reversal by the
+    batch's decisions.
+  - **The new-batch form** keeps the request it sent. Its Start over reads the batch by the
+    id the form minted.
+
+Verification:
+
+- **`npm run verify`** is green: 787 tests. `apps/console/test/production.test.ts` covers
+  the client's paths and bodies, rights by place, routes, the quantity rule, exact division,
+  lines, version states, doubt, and every 0028 refusal worded in both languages.
+  `write.test.ts` holds the page's three sub-forms and its full-page form.
+- **A browser run against a scratch database** passed:
+  - **Factory manager at FA-001:** set a version ahead, then withdrew it. Recorded a batch
+    of 2 trays with 9.2 kg used against 9 expected; it was refused below zero, then saved
+    with the override and its reason. The batch page showed +0.2 kg. Reversing it left the
+    batch marked reversed, with two stock movements.
+  - **Arabic on a phone:** the same pages.

@@ -51,6 +51,11 @@ export type Route =
   | { readonly screen: 'branch_order_new' }
   | { readonly screen: 'branch_order'; readonly branchOrderId: string }
   | { readonly screen: 'branch_order_reports' }
+  | { readonly screen: 'production' }
+  | { readonly screen: 'production_recipe'; readonly itemId: string }
+  | { readonly screen: 'production_batches' }
+  | { readonly screen: 'production_batch_new' }
+  | { readonly screen: 'production_batch'; readonly batchId: string }
   | { readonly screen: 'unknown'; readonly id: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -161,6 +166,22 @@ export function parseRoute(hash: string): Route {
     if (path.length === 2 && UUID.test(id)) return { screen: 'branch_order', branchOrderId: id.toLowerCase() };
     return unknown;
   }
+  // Recipes are read at a factory or organisation-wide, and batches at the factory worked at
+  // (ADR-0036 §6): no route names a facility. A recipe's page names its item.
+  if (path[0] === 'production') {
+    if (path.length === 1) return { screen: 'production' };
+    if (path[1] === 'recipes') {
+      const id = path[2];
+      return path.length === 3 && id !== undefined && UUID.test(id) ? { screen: 'production_recipe', itemId: id.toLowerCase() } : unknown;
+    }
+    if (path[1] === 'batches') {
+      if (path.length === 2) return { screen: 'production_batches' };
+      if (path.length === 3 && path[2] === 'new') return { screen: 'production_batch_new' };
+      const id = path[2];
+      return path.length === 3 && id !== undefined && UUID.test(id) ? { screen: 'production_batch', batchId: id.toLowerCase() } : unknown;
+    }
+    return unknown;
+  }
   // A facility's approval limit: its own entry, read without orders (0023).
   if (path[0] === 'purchase_limits') return path.length === 1 ? { screen: 'purchase_limits' } : unknown;
   // The bell's page: the person's own, from every facility they may open.
@@ -217,6 +238,11 @@ export function formatRoute(route: Route): string {
     case 'branch_order_new': return '#branch_orders/new';
     case 'branch_order': return `#branch_orders/${route.branchOrderId}`;
     case 'branch_order_reports': return '#branch_order_reports';
+    case 'production': return '#production';
+    case 'production_recipe': return `#production/recipes/${route.itemId}`;
+    case 'production_batches': return '#production/batches';
+    case 'production_batch_new': return '#production/batches/new';
+    case 'production_batch': return `#production/batches/${route.batchId}`;
     case 'unknown': return `#${route.id}`;
   }
 }
@@ -225,6 +251,7 @@ export function formatRoute(route: Route): string {
 export function navIdOf(route: Route): string | null {
   if (route.screen === 'home' || route.screen === 'unknown') return null;
   if (route.screen === 'notifications') return 'notifications';
+  if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';
   if (route.screen === 'purchase_limits') return 'purchase_limits';
   if (route.screen === 'replenishment_sources' || route.screen === 'replenishment_source') return 'replenishment_sources';
   if (route.screen === 'order_cutoffs' || route.screen === 'order_cutoff') return 'order_cutoffs';

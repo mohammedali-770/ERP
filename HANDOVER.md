@@ -139,8 +139,9 @@ that PR.
   `factory.production` registered there rather than in seed `0030`, seed `0088_recipes.sql`,
   pgTAP 220), merged as PR #87. A batch is a stock decision of kind `production`, so the
   console's stock kinds gained it. Step 2, the `production` edge function (the fifteenth),
-  is on `claude/module-13-production-edge`, by PR. Steps 3 and 5, the screens and the
-  staff testing pack, follow.
+  merged as PR #88. Step 3, the console's Production pages (recipes, versions, batches),
+  is on `claude/module-13-production-screens`, by PR. Step 5, the staff testing pack,
+  follows.
 - **The UAT packs are run by real staff, not by agents.** All 20 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.

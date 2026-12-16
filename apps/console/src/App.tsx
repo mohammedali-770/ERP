@@ -38,6 +38,8 @@ import { BranchOrderNew, BranchOrderPage, BranchOrdersList } from './screens/Bra
 import { branchOrderRights, orderPlace } from './branch-orders.ts';
 import { BranchOrderReports } from './screens/BranchOrderReports.tsx';
 import { reportPlace } from './branch-order-reports.ts';
+import { productionPlace, productionRights } from './production.ts';
+import { BatchNew, BatchPage, BatchesList, RecipeItem, RecipesList } from './screens/Production.tsx';
 import { holdsOverride, stockWritable, workingFacility } from './stock.ts';
 import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
@@ -69,6 +71,7 @@ const ORDERING = {
 };
 const BRANCH_ORDERS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_orders')!;
 const BRANCH_ORDER_REPORTS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_order_reports')!;
+const PRODUCTION: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'production')!;
 
 function storage(kind: 'sessionStorage' | 'localStorage'): StorageLike | null {
   try {
@@ -267,6 +270,7 @@ export function App() {
   const viewer = toViewer(data);
   const place = orderPlace(facilityId, workingFacility(data.facilities, facilityId));
   const reportsFrom = reportPlace(facilityId, workingFacility(data.facilities, facilityId));
+  const producesAt = productionPlace(facilityId, workingFacility(data.facilities, facilityId));
   const ctx: Ctx = {
     api,
     lang,
@@ -303,6 +307,9 @@ export function App() {
     // Read at a warehouse or factory, or organisation-wide; never at a branch or an office (0027, R3).
     reportPlace: reportsFrom,
     holdsBranchOrderReports: itemIsVisible(BRANCH_ORDER_REPORTS, viewer),
+    // Recipes at a factory or organisation-wide; batches only at a factory (0028, ADR-0036 §6).
+    productionPlace: producesAt,
+    production: productionRights(producesAt, viewer, PRODUCTION, itemIsVisible),
     navigate: (r, notice) => {
       setArrival(notice === undefined ? null : { hash: formatRoute(r), text: notice });
       // A form's own way out after a save asks nothing; only a real change of hash uses the pass.
@@ -398,6 +405,11 @@ export function App() {
   );
 }
 
+/** Whether the production entry is the person's where they work: read on production and items (navigation.ts). */
+function itemIsVisibleHere(ctx: Ctx): boolean {
+  return itemIsVisible(PRODUCTION, ctx.viewer);
+}
+
 function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Route; itemsVisible: boolean; anyVisible: boolean }) {
   const { lang } = ctx;
   if (route.screen === 'unknown' && NAVIGATION.some((g) => g.items.some((i) => i.id === route.id))) {
@@ -481,6 +493,17 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
   if (navIdOf(route) === 'branch_order_reports') {
     // Refused without the right; with it, at a branch or an office the page says where reports are read.
     return ctx.holdsBranchOrderReports ? <BranchOrderReports ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+  }
+  if (navIdOf(route) === 'production') {
+    // Refused without the right; with it, at a warehouse, a branch or an office the page says where production is.
+    if (!itemIsVisibleHere(ctx)) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'production': return <RecipesList ctx={ctx} />;
+      case 'production_recipe': return <RecipeItem ctx={ctx} itemId={route.itemId} />;
+      case 'production_batches': return <BatchesList ctx={ctx} />;
+      case 'production_batch_new': return <BatchNew ctx={ctx} />;
+      case 'production_batch': return <BatchPage ctx={ctx} batchId={route.batchId} />;
+    }
   }
   if (navIdOf(route) === 'branch_orders') {
     if (!ctx.branchOrders.sees) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;

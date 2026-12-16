@@ -167,7 +167,8 @@ export const NAVIGATION: readonly NavGroup[] = [
   },
   {
     labelKey: 'nav_factory',
-    items: [{ id: 'production', labelKey: 'production', capability: 'factory.production', action: 'read' }],
+    // Every 0028 read asks for read on items too: a recipe's lines and a batch's name items.
+    items: [{ id: 'production', labelKey: 'production', capability: 'factory.production', action: 'read', alsoReads: ['inventory.items'] }],
   },
   {
     labelKey: 'nav_finance',
