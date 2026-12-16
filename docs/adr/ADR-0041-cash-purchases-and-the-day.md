@@ -97,12 +97,14 @@ also asks write on stock, read on suppliers and read on items at the facility.
 ## Questions before switch-on
 
 1. **Is VAT recorded on a cash purchase?** Built: the amount paid per line, VAT included. The
-   other way is an amount before VAT and one rate, as purchase orders keep.
+   other way is an amount before VAT and one rate, as purchase orders keep. **Answered by
+   the owner 2026-12-16: the amount paid per line, as built.**
 2. **Is recording what was paid outside the payment freeze?** Built as outside: it pays
-   nothing.
+   nothing. **Answered by the owner 2026-12-16: outside the freeze, as built.**
 3. **Should a cash purchase over an amount need approval,** as a purchase order over its
-   limit does?
+   limit does? **Answered by the owner 2026-12-16: no approval, any amount, as built.**
 4. **Who buys for cash in a real database?** Built for the test data as §6.
+   **Answered by the owner 2026-12-16: as §6, for a real database too.**
 
 ## Verification
 
@@ -181,3 +183,21 @@ Module 14's lots screens may later show it only where needed.
 Tests: `apps/console/test/cash-purchases.test.ts`, and the shared write-lifecycle checks in
 `write.test.ts` now cover this page.
 
+## Owner answers (2026-12-16)
+
+- **Question 1, VAT (pack question A):** the amount paid per line, VAT included where the
+  slip shows it; no rate is typed. As built; nothing changes.
+- **Question 2, the payment freeze (pack question B):** recording what was paid stays outside
+  the freeze; it pays, settles and reconciles nothing. As built; nothing changes.
+- **Question 3, approval (pack question C):** no approval; whoever may buy records any amount,
+  within 0034's caps, and it moves stock at once. As built; nothing changes.
+- **Question 4, who (pack question D):** the factory manager at the factory, the warehouse
+  manager at a warehouse and the administrator anywhere record; the general manager and the
+  accountant read only. As the test data; a real database is switched on the same way.
+- **The expiry field (pack question E):** it stays on every line for now, and 0029's seam
+  answers by name when an item needs one or takes none. Showing it only for items with a lot
+  rule is revisited when module 14's lots screens exist.
+- **Where it is switched on (pack question F):** nowhere yet. After the staff session,
+  `procurement.cash_purchases` stays hidden in every real database until the owner names
+  where and for whom; the test data alone opens it. No code changes: the capability is
+  hidden until a decision opens it.

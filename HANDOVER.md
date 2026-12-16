@@ -181,6 +181,8 @@ that PR.
   Step 3, the console (`claude/module-15-daily-sheet-screens`): Cash purchases under
   Purchasing (list, record, one purchase with Reverse) and Daily sheet under Inventory,
   in `screens/CashPurchases.tsx` and `cash-purchases.ts` (ADR-0041's step 3 addendum).
+  Step 5, the staff testing pack (`claude/module-15-daily-sheet-uat`):
+  `docs/lab/uat/cash-purchases.md` and `ar/`, evidencing PRC-P03; it asks the owner A to F.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
