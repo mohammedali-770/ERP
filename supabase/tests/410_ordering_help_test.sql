@@ -19,7 +19,7 @@
 -- Fixture ids are …0e41NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(18);
+select plan(20);
 
 create function pg_temp.u(p text) returns uuid language sql immutable as $f$
   select case when p is null then null else ('01936f00-0000-7000-8000-' || lpad(p, 12, '0'))::uuid end
@@ -52,11 +52,11 @@ create function pg_temp.rice(p_days integer) returns text language sql as $f$
 $f$;
 
 -- Six trays of strips ordered by BR-002 (…0402) from FA-001, priced first.
-create function pg_temp.order_strips() returns void language sql as $f$
+create function pg_temp.order_strips(p_trays text default '6') returns void language sql as $f$
   select erp.set_transfer_price(pg_temp.u('e4101'), pg_temp.u('e4102'), pg_temp.u('4207'), 5000, 'SAR', null,
                                 'testing', pg_temp.u('907'), now());
   select erp.place_branch_order(pg_temp.u('e4103'), pg_temp.u('e4104'), null, pg_temp.u('402'), pg_temp.u('404'),
-           jsonb_build_array(jsonb_build_object('item_unit_id', pg_temp.u('4207'), 'quantity', '6')),
+           jsonb_build_array(jsonb_build_object('item_unit_id', pg_temp.u('4207'), 'quantity', p_trays)),
            'testing', null, null, null, pg_temp.u('904'), now());
 $f$;
 
@@ -129,6 +129,8 @@ select is(pg_temp.fill('last', null), 'PK-MEAL-BOX-M carton 1 1 | RM-CHK-BREAST 
   'the last order BR-001 placed with WH-001, as its lines stand');
 select is(pg_temp.after($$ select pg_temp.fill('last', null, '904', '402', '404') $$, $$ select pg_temp.order_strips() $$),
   'SF-CHK-STRIPS tray 6 1', 'each branch and supplier is its own: BR-002''s last from FA-001');
+select is(pg_temp.after($$ select pg_temp.fill('last', null, '904', '402', '404') $$, $$ select pg_temp.order_strips('2.0004') $$),
+  'SF-CHK-STRIPS tray 2.0004 1', 'CONTROL (0043): the last order is copied exactly, never rounded to three places');
 select is(pg_temp.fill('weekday', date '2026-10-12'), 'PK-MEAL-BOX-M carton 1 1 | RM-CHK-BREAST carton 2 1',
   'the usual for a Monday reads the Monday orders: the one for 5 October');
 select is(pg_temp.fill('weekday', date '2026-10-11'), 'none',
@@ -148,6 +150,9 @@ select is(pg_temp.rice(28), '0 0 100 100 7 0 SUP-LOCAL bag 0', 'nothing used: th
 select is(pg_temp.after($$ select pg_temp.rice(10) $$, $$ select pg_temp.waste('e4105', '300', pg_temp.two_days_ago()) $$),
   '300 30 -200 100 7 310 SUP-LOCAL bag 62',
   'INV-015: 300 kg over 10 days is 30 a day; a week is 210, plus the 200 short, less the 100 to come: 62 bags of 5 kg');
+select is(pg_temp.after($$ select pg_temp.rice(28) $$, $$ select pg_temp.waste('e4109', '212', pg_temp.two_days_ago()) $$),
+  '212 7.571429 -112 100 7 65 SUP-LOCAL bag 13',
+  'CONTROL (0043): a week of 212 kg over 28 days is exactly 53, so 65 kg is exactly 13 bags, never 14 from a rounded daily use');
 select is(pg_temp.after($$ select pg_temp.rice(10) $$,
                         $$ select pg_temp.waste('e4106', '300', pg_temp.two_days_ago()) $$,
                         $$ select erp.reverse_stock_decision(pg_temp.u('e4107'), pg_temp.u('403'), pg_temp.u('e4106'), 'testing', null,

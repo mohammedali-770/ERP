@@ -270,7 +270,7 @@ export function CashPurchaseNew({ ctx }: { ctx: Ctx }) {
     const packs = item.units.filter((u) => u.status === 'active');
     setLines((ls) => [...ls, {
       key: `l${++keySeq.current}`, code: item.code, name_en: item.name_en, name_ar: item.name_ar, baseUnitKey: item.base_unit_key,
-      packs, itemUnitId: packs.length === 1 ? packs[0]!.item_unit_id : '', quantity: '', amount: '', expiry: '',
+      packs, itemUnitId: packs.length === 1 ? packs[0]!.item_unit_id : '', quantity: '', amount: '', expiry: '', vat: false,
     }]);
   };
   const unit = (key: string) => unitName(lang, data.units, key);
@@ -306,7 +306,7 @@ export function CashPurchaseNew({ ctx }: { ctx: Ctx }) {
               <thead>
                 <tr>
                   <th>#</th><th>{t(lang, 'item_code')}</th><th>{t(lang, 'pack')}</th><th>{t(lang, 'quantity')}</th>
-                  <th>{t(lang, 'cp_paid')}</th><th>{t(lang, 'cp_expiry')}</th><th />
+                  <th>{t(lang, 'cp_paid')}</th><th>{t(lang, 'cp_vat')}</th><th>{t(lang, 'cp_expiry')}</th><th />
                 </tr>
               </thead>
               <tbody>
@@ -331,6 +331,10 @@ export function CashPurchaseNew({ ctx }: { ctx: Ctx }) {
                     <td>
                       <input aria-label={t(lang, 'cp_paid')} dir="ltr" inputMode="decimal" required maxLength={16}
                         value={l.amount} onChange={(e) => change(l.key, { amount: e.target.value })} />
+                    </td>
+                    <td>
+                      <input aria-label={t(lang, 'cp_vat')} type="checkbox"
+                        checked={l.vat} onChange={(e) => change(l.key, { vat: e.target.checked })} />
                     </td>
                     <td>
                       <input aria-label={t(lang, 'cp_expiry')} type="date" dir="ltr"
@@ -465,7 +469,7 @@ export function CashPurchasePage({ ctx, decisionId }: { ctx: Ctx; decisionId: st
         <thead>
           <tr>
             <th>#</th><th>{t(lang, 'item_code')}</th><th>{t(lang, 'quantity')}</th><th>{t(lang, 'cp_base')}</th>
-            <th>{t(lang, 'cp_paid')}</th><th>{t(lang, 'cp_expiry')}</th>
+            <th>{t(lang, 'cp_paid')}</th><th>{t(lang, 'cp_vat')}</th><th>{t(lang, 'cp_expiry')}</th>
           </tr>
         </thead>
         <tbody>
@@ -476,6 +480,7 @@ export function CashPurchasePage({ ctx, decisionId }: { ctx: Ctx; decisionId: st
               <td><bdi dir="ltr">{formatQuantity(l.quantity)}</bdi> {unit(l.unit_key)}</td>
               <td><bdi dir="ltr">{formatQuantity(l.base_quantity)}</bdi> {unit(l.base_unit_key)}</td>
               <td><bdi dir="ltr">{formatMinor(lang, l.amount_minor, purchase.currency)}</bdi></td>
+              <td>{t(lang, l.vat_included ? 'yes' : 'no')}</td>
               <td><bdi dir="ltr">{l.expires_on ?? '—'}</bdi></td>
             </tr>
           ))}

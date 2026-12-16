@@ -91,7 +91,7 @@ Deno.test('as erp_edge, a branch cashier reads no cash purchase at the warehouse
     equal([read.status, (await read.json()).status], [403, 'forbidden'], 'a BR-001 cashier reads no WH-001 purchase');
     const buy = await cashPurchases(call('cash-purchases', signedIn.token, 'POST', '', {
       decision_id: crypto.randomUUID(), facility_id: WAREHOUSE, supplier_id: LOCAL, bought_at: null, slip_number: null,
-      lines: [{ item_unit_id: KG, quantity: '1', amount_minor: 450 }],
+      lines: [{ item_unit_id: KG, quantity: '1', amount_minor: 450, vat_included: false }],
     }), deps);
     equal([buy.status, (await buy.json()).status], [403, 'forbidden'], 'and buys nothing');
   } finally {
@@ -136,7 +136,7 @@ Deno.test('every cash purchases route, as erp_edge, through the router and the d
       const bought = id();
       const buy = {
         decision_id: bought, facility_id: WAREHOUSE, supplier_id: LOCAL, bought_at: null, slip_number: slip,
-        lines: [{ item_unit_id: KG, quantity: '5', amount_minor: 2250 }, { item_unit_id: BAG, quantity: '2', amount_minor: 4400 }],
+        lines: [{ item_unit_id: KG, quantity: '5', amount_minor: 2250, vat_included: false }, { item_unit_id: BAG, quantity: '2', amount_minor: 4400, vat_included: true }],
       };
 
       await t.step('rice is bought for cash, a retry is a retry, and a retired supplier is refused', async () => {
@@ -148,7 +148,7 @@ Deno.test('every cash purchases route, as erp_edge, through the router and the d
         equal([again.http, again.body.status, again.body.constraint], [409, 'already_recorded', 'stock_decision_pkey'], 'retry');
         const retired = await via('POST', '', { ...buy, decision_id: id(), supplier_id: OLD });
         equal([retired.http, retired.body.constraint], [422, 'supplier_admits_no_new_work'], 'a retired supplier');
-        const text = await via('POST', '', { ...buy, decision_id: id(), lines: [{ item_unit_id: KG, quantity: '1', amount_minor: '450' }] });
+        const text = await via('POST', '', { ...buy, decision_id: id(), lines: [{ item_unit_id: KG, quantity: '1', amount_minor: '450', vat_included: false }] });
         equal([text.http, text.body.field], [400, 'lines[0].amount_minor'], 'an amount as text never reaches the database');
       });
 
@@ -158,8 +158,8 @@ Deno.test('every cash purchases route, as erp_edge, through the router and the d
         equal([row?.total_minor, row?.line_count, row?.supplier_code, row?.slip_number, row?.business_date],
           [6650, 2, 'SUP-LOCAL', slip, riyadhDay()], 'listed');
         const one = await via('GET', `/${bought}?facility_id=${WAREHOUSE}`);
-        equal((one.body.purchase.lines as Row[]).map((l) => [l.unit_key, l.quantity, l.base_quantity, l.amount_minor]),
-          [['kg', '5', '5', 2250], ['bag', '2', '10', 4400]], 'its lines');
+        equal((one.body.purchase.lines as Row[]).map((l) => [l.unit_key, l.quantity, l.base_quantity, l.amount_minor, l.vat_included]),
+          [['kg', '5', '5', 2250, false], ['bag', '2', '10', 4400, true]], 'its lines, and whether each slip showed VAT');
         const day = await rice();
         equal([day?.opening, day?.closing, day?.moved], ['100', '115', [{ kind: 'receipt', direction: 'in', base_quantity: '15' }]], 'the day');
         const organisation = await via('GET', `/${bought}`);

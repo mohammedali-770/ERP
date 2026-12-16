@@ -341,6 +341,15 @@ clears the rule.
 
 Node tests: `apps/console/test/lots.test.ts`.
 
+## Wave 2 addendum (2026-12-16): a return to a supplier draws lots
+
+0042 (ADR-0052) replaces `erp.post_stock()` from 0029's copy with one kind added, `supplier_return`,
+and that kind among those the stock route reverses. Nothing about lots changes: a return is an
+outward movement, so it is allocated first expiry first out like a waste; it names no lot, as
+only a write-off does; it states no expiry, as only a receipt does; and its reversal goes back to
+the lots it took. Agreed with the lots thread before it was written. `stock-lots-match-their-ledger`
+and pgTAP 230 and 240 pass with it, and pgTAP 420 holds the lots above zero after a return.
+
 ## Step 5 addendum (2026-12-16): the staff testing pack
 
 [`docs/lab/uat/lots.md`](../lab/uat/lots.md), with an Arabic copy, is run by the warehouse

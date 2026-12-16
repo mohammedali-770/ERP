@@ -15,7 +15,7 @@
 -- Fixture ids are …0e40NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(17);
+select plan(18);
 
 create function pg_temp.u(p text) returns uuid language sql immutable as $f$
   select case when p is null then null else ('01936f00-0000-7000-8000-' || lpad(p, 12, '0'))::uuid end
@@ -158,6 +158,11 @@ select is(pg_temp.after($$ select pg_temp.losses() $$,
                         $$ select pg_temp.off('e4005', 'waste', '4225', '2') $$,
                         $$ select pg_temp.reverse('e4006', 'e4005') $$),
   'none', 'CONTROL: a reversed write-off is no loss, on the day of the loss it undoes');
+select is(pg_temp.after($$ select pg_temp.losses() $$,
+                        $$ select pg_temp.off('e4020', 'waste', '4225', '2') $$,
+                        $$ select pg_temp.cost('e4021', '4226', 2500) $$,
+                        $$ select pg_temp.reverse('e4022', 'e4020') $$),
+  'none', 'CONTROL (0043): a write-off taken out at no cost and reversed after a cost was set takes back what it took, never a gain');
 select is(pg_temp.after($$ select pg_temp.losses() $$,
                         $$ select pg_temp.off('e4007', 'waste', '4225', '2') $$),
   'RM-RICE waste 1 2 0 2', 'CONTROL: rice with no cost counts at nothing, and its 2 kg are said to have none (C3)');

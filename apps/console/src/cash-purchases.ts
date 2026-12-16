@@ -108,6 +108,8 @@ export interface DraftCashLine {
   readonly amount: string;
   /** 'YYYY-MM-DD' from a date input, or '' for none. */
   readonly expiry: string;
+  /** Whether the slip showed VAT on this line, ticked by the person. */
+  readonly vat: boolean;
 }
 
 export type CashLineProblem =
@@ -122,7 +124,7 @@ export type CashLineProblem =
 
 /**
  * The lines a purchase sends: each a pack, a quantity above nothing as decimal text, what was
- * paid in whole halalas, and the expiry only where one was typed. One line per pack, 0034's
+ * paid in whole halalas, whether the slip showed VAT, and the expiry only where one was typed. One line per pack, 0034's
  * cash_purchase_line_pack_once. A problem names its line, counted from 1.
  */
 export function cashLines(drafts: readonly DraftCashLine[]):
@@ -146,8 +148,8 @@ export function cashLines(drafts: readonly DraftCashLine[]):
     if (expiry !== '' && !isDay(expiry)) return { ok: false, problem: { kind: 'expiry', line } };
     total += BigInt(a.value);
     lines.push(expiry === ''
-      ? { item_unit_id: d.itemUnitId, quantity: q.value, amount_minor: a.value }
-      : { item_unit_id: d.itemUnitId, quantity: q.value, amount_minor: a.value, expiry_date: expiry });
+      ? { item_unit_id: d.itemUnitId, quantity: q.value, amount_minor: a.value, vat_included: d.vat }
+      : { item_unit_id: d.itemUnitId, quantity: q.value, amount_minor: a.value, vat_included: d.vat, expiry_date: expiry });
   }
   if (total > MAX_TOTAL_MINOR) return { ok: false, problem: { kind: 'total' } };
   return { ok: true, value: lines, total };

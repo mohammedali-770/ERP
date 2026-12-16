@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type {
-  Failure, SuggestionRow, LimitDecision, LimitHistory, PurchaseOrder, PurchaseOrderRow, RaiseOrderInput, ReceiptRow, Supplier, SupplierDetail, Supply,
+  Failure, SuggestionRow, LimitDecision, LimitHistory, PurchaseOrder, PurchaseOrderRow, RaiseOrderInput, ReceiptRow, ReturnableLine,
+  Supplier, SupplierDetail, SupplierReturnRow, Supply,
 } from '../api.ts';
 import type { Ctx } from '../context.ts';
 import { formatFactor, shortId } from '../format.ts';
@@ -10,9 +11,13 @@ import { isUnanswered, unitName, writeOutcome } from '../items.ts';
 import {
   clearLimitBody, currentLimit, decideBody, DEFAULT_VAT, formatVat, limitInput, limitStamp, MAX_DELIVERY_NOTE,
   MAX_ORDER_LINES, ORDER_STATES, orderActions, orderLines, orderTotals, raiseBody, receiptBody, receiptLines,
-  receiptReversalBody, receiptReversible, RECEIPT_WOULD_GO_NEGATIVE, setLimitBody, vatInput,
-  type DraftOrderLine, type OrderDecision, type OrderLineProblem, type ReceiptProblem,
+  receiptReversalBody, receiptReversible, RECEIPT_WOULD_GO_NEGATIVE, returnBody, returnCredit, returnLines, returnsOwed,
+  setLimitBody, vatInput,
+  type DraftOrderLine, type OrderDecision, type OrderLineProblem, type ReceiptProblem, type ReturnProblem,
 } from '../purchase-orders.ts';
+import { addDays, formatTotal, monthOf, monthPeriod } from '../branch-order-reports.ts';
+import { CURRENCY } from '../transfer-prices.ts';
+import { riyadhToday } from '../costing.ts';
 import { goodsReceivedDoc, purchaseOrderDoc } from '../print.ts';
 import { SUGGESTION_DAYS, suggestionsShown } from '../ordering-help.ts';
 import { formatQuantity, stockMoment, writableHere } from '../stock.ts';
@@ -136,6 +141,89 @@ function Suggestions({ ctx, facilityId, raises }: { ctx: Ctx; facilityId: string
   );
 }
 
+/**
+ * Returns to suppliers at the facility in a month (0042's erp.supplier_returns()): each
+ * return, its order, its lines, and what the supplier owes back before VAT, totalled in
+ * BigInt. The month is Riyadh's, stated, never the edge's.
+ */
+function Returns({ ctx, facilityId }: { ctx: Ctx; facilityId: string }) {
+  const { api, lang, data } = ctx;
+  const [month, setMonth] = useState(() => monthOf(new Date()));
+  const [rows, setRows] = useState<readonly SupplierReturnRow[] | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const period = monthPeriod(month);
+  const from = period.ok ? period.period.from : null;
+  const to = period.ok ? period.period.to : null;
+  useEffect(() => {
+    let live = true;
+    setRows(null);
+    setFailure(null);
+    if (from === null || to === null) return;
+    void api.supplierReturns(facilityId, from, to).then((answer) => {
+      if (!live) return;
+      if (answer.ok) setRows(answer.value);
+      else if (!ctx.onFailure(answer)) setFailure(answer);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, facilityId, from, to]);
+  const unit = (key: string) => unitName(lang, data.units, key);
+  return (
+    <>
+      <p className="muted">{t(lang, 'rt_hint')}</p>
+      <div className="filters">
+        <label>{t(lang, 'rt_month')}{' '}
+          <input type="month" dir="ltr" value={month} onChange={(e) => setMonth(e.target.value)} />
+        </label>
+      </div>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {rows === null && failure === null && period.ok ? <Loading lang={lang} /> : null}
+      {rows !== null && rows.length === 0 ? <p className="muted">{t(lang, 'rt_empty')}</p> : null}
+      {rows !== null && rows.length > 0 ? (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t(lang, 'business_date')}</th><th>{t(lang, 'po_number')}</th><th>{t(lang, 'supplier')}</th>
+              <th>{t(lang, 'po_lines')}</th><th>{t(lang, 'reason')}</th><th>{t(lang, 'rt_owed')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.decision_id} className={r.reversed ? 'retired' : undefined}>
+                <td className="code">
+                  {ctx.seesStock ? <a href={`#current_stock/decisions/${r.decision_id}`} dir="ltr">{r.business_date}</a>
+                    : <bdi dir="ltr">{r.business_date}</bdi>}
+                </td>
+                <td className="code"><a href={`#purchase_orders/${r.purchase_order_id}`} dir="ltr">{r.order_number}</a></td>
+                <td><bdi dir="ltr">{r.supplier_code}</bdi> — {supplierName(lang, r)}</td>
+                <td>
+                  {r.lines.map((l) => (
+                    <div key={l.line_no}>
+                      <bdi dir="ltr">{formatQuantity(l.quantity)}</bdi> {unit(l.unit_key)} · <bdi dir="ltr">{l.code}</bdi>
+                    </div>
+                  ))}
+                </td>
+                <td><bdi>{r.reason}</bdi></td>
+                <td className="code">
+                  <bdi dir="ltr">{formatMinor(lang, r.credit_minor, CURRENCY)}</bdi>
+                  {r.reversed ? <div><em>{t(lang, 'rt_reversed')}</em></div> : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th colSpan={5}>{t(lang, 'rt_total')}</th>
+              <th className="code"><bdi dir="ltr">{formatTotal(lang, returnsOwed(rows), CURRENCY)}</bdi></th>
+            </tr>
+          </tfoot>
+        </table>
+      ) : null}
+    </>
+  );
+}
+
 export function PurchaseOrdersList({ ctx }: { ctx: Ctx }) {
   const { api, lang } = ctx;
   const place = stockPlace(ctx);
@@ -143,7 +231,7 @@ export function PurchaseOrdersList({ ctx }: { ctx: Ctx }) {
   const status = useFacilityStatus(ctx, facilityId);
   const raises = writableHere(ctx.purchase.raises, status);
   const [state, setState] = useState<PurchaseOrderRow['state'] | ''>('');
-  const [view, setView] = useState<'orders' | 'suggested'>('orders');
+  const [view, setView] = useState<'orders' | 'suggested' | 'returns'>('orders');
   const [rows, setRows] = useState<readonly PurchaseOrderRow[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -213,9 +301,12 @@ export function PurchaseOrdersList({ ctx }: { ctx: Ctx }) {
         {view === 'orders' ? <strong>{t(lang, 'sg_view_orders')}</strong>
           : <button type="button" className="small" onClick={() => setView('orders')}>{t(lang, 'sg_view_orders')}</button>}{' '}
         {view === 'suggested' ? <strong>{t(lang, 'sg_view_suggested')}</strong>
-          : <button type="button" className="small" onClick={() => setView('suggested')}>{t(lang, 'sg_view_suggested')}</button>}
+          : <button type="button" className="small" onClick={() => setView('suggested')}>{t(lang, 'sg_view_suggested')}</button>}{' '}
+        {view === 'returns' ? <strong>{t(lang, 'sg_view_returns')}</strong>
+          : <button type="button" className="small" onClick={() => setView('returns')}>{t(lang, 'sg_view_returns')}</button>}
       </p>
-      {view === 'suggested' ? <Suggestions ctx={ctx} facilityId={place.facility.facility_id} raises={raises} /> : <>
+      {view === 'suggested' ? <Suggestions ctx={ctx} facilityId={place.facility.facility_id} raises={raises} />
+        : view === 'returns' ? <Returns ctx={ctx} facilityId={place.facility.facility_id} /> : <>
       <div className="filters">
         <select aria-label={t(lang, 'status')} value={state} onChange={(e) => setState(e.target.value as PurchaseOrderRow['state'] | '')}>
           <option value="">{t(lang, 'po_state_all')}</option>
@@ -723,8 +814,12 @@ export function PurchaseOrderPage({ ctx, purchaseOrderId }: { ctx: Ctx; purchase
                       {r.reversed_at !== null ? <> · {formatRiyadh(lang, r.reversed_at)}</> : null}
                     </em>
                   ) : !reloading && receiptReversible(r, ctx.purchase, status !== 'closed') ? (
-                    <ReverseReceipt key={r.decision_id} ctx={ctx} order={order} receipt={r} facilityId={facility}
-                      onDone={afterWrite(t(lang, 'saved'), t(lang, 'reversal_already_recorded'))} />
+                    <>
+                      <ReturnToSupplier key={`return-${r.decision_id}`} ctx={ctx} receipt={r} facilityId={facility}
+                        onDone={afterWrite(t(lang, 'return_saved'), t(lang, 'return_already_recorded'))} />
+                      <ReverseReceipt key={r.decision_id} ctx={ctx} order={order} receipt={r} facilityId={facility}
+                        onDone={afterWrite(t(lang, 'saved'), t(lang, 'reversal_already_recorded'))} />
+                    </>
                   ) : null}
                 </td>
               </tr>
@@ -898,6 +993,129 @@ function ReceiveForm({ ctx, order, facilityId, onDone }: { ctx: Ctx; order: Purc
         </Field>
         <button type="submit" className="primary" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'receive_goods')}</button>
       </fieldset>
+    </form>
+  );
+}
+
+function returnProblemText(lang: Lang, p: ReturnProblem): string {
+  switch (p.kind) {
+    case 'no_lines': return t(lang, 'return_no_lines');
+    case 'quantity': return t(lang, 'return_line_quantity', { line: p.line });
+    case 'exceeds': return t(lang, 'return_line_exceeds', { line: p.line });
+  }
+}
+
+/**
+ * Goods sent back to the supplier against a receipt (0042's erp.return_to_supplier()): for
+ * each receipt line, how much, in the pack it came in, never more than it has left. Read
+ * when opened; a lost answer is confirmed by the return's own id among the facility's
+ * returns of the last two Riyadh days.
+ */
+function ReturnToSupplier({ ctx, receipt, facilityId, onDone }: {
+  ctx: Ctx; receipt: ReceiptRow; facilityId: string; onDone: Done;
+}) {
+  const { api, lang, data } = ctx;
+  const [open, setOpen] = useState(false);
+  const [lines, setLines] = useState<readonly ReturnableLine[] | null>(null);
+  const [readFailure, setReadFailure] = useState<Failure | null>(null);
+  const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
+  const [typed, setTyped] = useState<Readonly<Record<number, string>>>({});
+  const [reason, setReason] = useState('');
+  const [override, setOverride] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const w = useWrite(ctx, () => {
+    const today = riyadhToday(new Date());
+    return ctx.api.supplierReturns(facilityId, addDays(today, -1), addDays(today, 1));
+  }, onDone, () => {
+    setIds(formIds(['decision_id'] as const));
+    setOpen(false);
+    setTyped({});
+    setReason('');
+    setOverride('');
+  }, (seen) => (seen as readonly SupplierReturnRow[]).some((r) => r.decision_id === ids.decision_id));
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    setLines(null);
+    setReadFailure(null);
+    void api.supplierReturnable(facilityId, receipt.decision_id).then((answer) => {
+      if (!live) return;
+      if (answer.ok) setLines(answer.value);
+      else if (!ctx.onFailure(answer)) setReadFailure(answer);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, open, facilityId, receipt.decision_id]);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (lines === null) return;
+    const built = returnLines(lines, typed);
+    if (!built.ok) return setProblem(returnProblemText(lang, built.problem));
+    setProblem(null);
+    const id = receipt.decision_id;
+    const body = returnBody(ids, { facilityId, lines: built.value, reason, overrideReason: ctx.stockOverride ? override : '' });
+    void w.run(() => api.returnToSupplier(id, body));
+  }
+
+  if (!open) {
+    return <button type="button" className="small" onClick={() => { setReason(''); setOpen(true); }}>{t(lang, 'po_send_back')}</button>;
+  }
+  const unit = (key: string) => unitName(lang, data.units, key);
+  const left = lines === null ? [] : lines.filter((l) => l.returnable !== '0');
+  const preview = lines === null ? null : returnLines(lines, typed);
+  return (
+    <form className="inline-form compact" onSubmit={submit}>
+      <h3>{t(lang, 'po_send_back_title')}</h3>
+      <p className="muted">{t(lang, 'po_send_back_hint')}</p>
+      {readFailure ? <FailureNotice lang={lang} failure={readFailure} /> : null}
+      {lines === null && readFailure === null ? <Loading lang={lang} /> : null}
+      {problem ? <Notice tone="error" text={problem} /> : null}
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.failure?.constraint === RECEIPT_WOULD_GO_NEGATIVE
+        ? <Notice tone="info" text={t(lang, ctx.stockOverride ? 'override_offer' : 'override_not_held')} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      {lines !== null && left.length === 0 ? <p className="muted">{t(lang, 'po_nothing_to_return')}</p> : null}
+      {lines !== null && left.length > 0 ? (
+        <fieldset className="plain" disabled={w.locked}>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>#</th><th>{t(lang, 'item_code')}</th><th>{t(lang, 'po_received')}</th><th>{t(lang, 'po_returned')}</th>
+                <th>{t(lang, 'po_returnable')}</th><th>{t(lang, 'po_send_back_now')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {left.map((l) => (
+                <tr key={l.receipt_line_no}>
+                  <td>{l.receipt_line_no}</td>
+                  <td><bdi dir="ltr">{l.code}</bdi> — {localName(lang, l)}</td>
+                  <td><bdi dir="ltr">{formatQuantity(l.received)}</bdi> {unit(l.unit_key)}</td>
+                  <td><bdi dir="ltr">{formatQuantity(l.returned)}</bdi></td>
+                  <td><bdi dir="ltr">{formatQuantity(l.returnable)}</bdi></td>
+                  <td>
+                    <input aria-label={t(lang, 'po_send_back_now')} dir="ltr" inputMode="decimal" maxLength={19}
+                      value={typed[l.receipt_line_no] ?? ''}
+                      onChange={(e) => setTyped((m) => ({ ...m, [l.receipt_line_no]: e.target.value }))} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {preview !== null && preview.ok
+            ? <p>{t(lang, 'po_return_credit', { amount: formatTotal(lang, returnCredit(lines, preview.value), CURRENCY) })}</p> : null}
+          <ReasonField lang={lang} value={reason} onChange={setReason} />
+          {ctx.stockOverride ? (
+            <Field label={t(lang, 'override_reason')} hint={t(lang, 'override_reason_hint')}>
+              <input type="text" maxLength={500} value={override} onChange={(e) => setOverride(e.target.value)} />
+            </Field>
+          ) : null}
+          <button type="submit" className="primary" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'po_send_back')}</button>
+          <button type="button" onClick={() => setOpen(false)}>{t(lang, 'back')}</button>
+        </fieldset>
+      ) : <button type="button" onClick={() => setOpen(false)}>{t(lang, 'back')}</button>}
     </form>
   );
 }
