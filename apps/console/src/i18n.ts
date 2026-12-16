@@ -1073,6 +1073,31 @@ const EN = {
   print_signature: 'Signature',
   print_date: 'Date',
   print_printed_at: 'Printed {time}',
+  // screen search (Ctrl K) and recent screens
+  finder_open: 'Search screens',
+  finder_title: 'Go to a screen',
+  finder_field: 'Screen name, in English or Arabic',
+  finder_recent: 'Recent screens',
+  finder_start: 'Type part of a screen\'s name. Only the screens you may open here are found.',
+  finder_none: 'No screen you may open here matches “{q}”.',
+  finder_keys: '↑ ↓ to choose, Enter to open, Esc to close',
+  finder_count: '{n} screens found',
+  // the shared table and charts
+  table_find: 'Find in this list',
+  table_find_hint: 'Any part of any column shown, in English or Arabic.',
+  table_columns: 'Columns',
+  table_download: 'Download Excel',
+  table_total: 'Total',
+  table_rows: '{shown} of {all} rows',
+  table_rows_all: '{all} rows',
+  table_none: 'No row matches “{q}”.',
+  table_empty: 'Nothing to show yet.',
+  table_sort_by: 'Sort by {column}',
+  chart_figures: 'The same figures as a table',
+  table_sort: 'Sort',
+  table_sort_none: 'As listed',
+  table_sort_asc: '{column}, ascending',
+  table_sort_desc: '{column}, descending',
 } as const;
 
 export type Key = keyof typeof EN;
@@ -2124,6 +2149,31 @@ const AR: Readonly<Record<Key, string>> = {
   print_signature: 'التوقيع',
   print_date: 'التاريخ',
   print_printed_at: 'طُبع في {time}',
+  // screen search (Ctrl K) and recent screens
+  finder_open: 'ابحث عن شاشة',
+  finder_title: 'انتقل إلى شاشة',
+  finder_field: 'اسم الشاشة بالعربية أو الإنجليزية',
+  finder_recent: 'الشاشات الأخيرة',
+  finder_start: 'اكتب جزءًا من اسم الشاشة. تظهر فقط الشاشات التي يمكنك فتحها هنا.',
+  finder_none: 'لا توجد شاشة يمكنك فتحها هنا تطابق «{q}».',
+  finder_keys: '↑ ↓ للاختيار، Enter للفتح، Esc للإغلاق',
+  finder_count: 'عدد الشاشات: {n}',
+  // the shared table and charts
+  table_find: 'ابحث في هذه القائمة',
+  table_find_hint: 'أي جزء من أي عمود ظاهر، بالعربية أو الإنجليزية.',
+  table_columns: 'الأعمدة',
+  table_download: 'تنزيل Excel',
+  table_total: 'الإجمالي',
+  table_rows: '{shown} من {all} صف',
+  table_rows_all: '{all} صف',
+  table_none: 'لا يوجد صف يطابق «{q}».',
+  table_empty: 'لا يوجد شيء لعرضه بعد.',
+  table_sort_by: 'رتّب حسب {column}',
+  chart_figures: 'الأرقام نفسها في جدول',
+  table_sort: 'الترتيب',
+  table_sort_none: 'كما هي',
+  table_sort_asc: '{column}، تصاعديًا',
+  table_sort_desc: '{column}، تنازليًا',
 };
 
 export const STRINGS: Readonly<Record<Lang, Readonly<Record<Key, string>>>> = { en: EN, ar: AR };
