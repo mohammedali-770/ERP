@@ -716,6 +716,32 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'lot-guard-triggers-exist',
+    title: 'erp.lot_rule and erp.stock_lot carry their guards',
+    because:
+      'I-8, B-11, ADR-0037: a rule stays its item\'s and is cleared, never deleted; a lot keeps its ' +
+      'item, code, day, expiry and beginning, and is emptied by movements, never deleted — only ' +
+      'because 0029\'s triggers say so, binding the owner too. The two logs, lot_rule_decision and ' +
+      'stock_lot_ledger, are covered by every-decision-log-is-append-only; these two are not logs by ' +
+      'name, so they are named here. A consistent seed passes with any of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.lot_rule'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.lot_rule_is_fixed()'::regprocedure),
+                  ('erp.lot_rule'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.lot_rule_is_fixed()'::regprocedure),
+                  ('erp.stock_lot'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.stock_lot_is_fixed()'::regprocedure),
+                  ('erp.stock_lot'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.stock_lot_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'every-runtime-definer-route-is-gated',
     title: 'every SECURITY DEFINER function the runtime may call contains a call to erp.assert_permitted()',
     because:
@@ -1564,6 +1590,99 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           from erp.production_decision d
           join erp.stock_decision s on s.decision_id = d.stock_decision_id
           where d.kind = 'batch_reversed' and s.reverses_decision_id is distinct from d.reverses_decision_id`,
+  },
+  {
+    id: 'lot-rules-match-their-decisions',
+    title: 'every lot rule equals the latest decision about it',
+    because:
+      'I-8, as stock-minimums-match-their-decisions holds it for 0022: each rule must EQUAL its ' +
+      'stamp — the warning period and the shelf life, both empty once cleared — with no later ' +
+      'decision about the same item, and every decision must be about a rule that exists. A ' +
+      'receipt is told whether to state an expiry, and a batch what its lot expires on, by the ' +
+      'projection, not the log (ADR-0037 §2), so a drifted rule would date stock by a figure ' +
+      'nobody set. And a shelf life only on a kind a recipe makes.',
+    sql: `select 'rule of ' || r.item_id as violation
+          from erp.lot_rule r
+          left join erp.lot_rule_decision d on d.decision_id = r.as_of_decision_id
+          where d.decision_id is null
+             or (d.item_id, d.warning_days, d.shelf_life_days) is distinct from (r.item_id, r.warning_days, r.shelf_life_days)
+             or exists (select 1 from erp.lot_rule_decision l where l.item_id = r.item_id and l.seq > d.seq)
+          union all
+          select 'decision ' || d.decision_id || ' names no rule'
+          from erp.lot_rule_decision d
+          where not exists (select 1 from erp.lot_rule r where r.item_id = d.item_id)
+          union all
+          select 'decision ' || d.decision_id || ' gives a shelf life to a ' || i.item_kind
+          from erp.lot_rule_decision d
+          join erp.item i on i.item_id = d.item_id
+          where d.shelf_life_days is not null and i.item_kind not in ('semi_finished', 'finished_product')`,
+  },
+  {
+    id: 'stock-lots-match-their-ledger',
+    title: 'the lots hold the stock above zero, each lot equals its ledger, and nothing expired went to a branch or a batch',
+    because:
+      'ADR-0037 §3 and §4, I-8: for every facility and item the lots add up to the balance when it ' +
+      'is positive and to nothing otherwise; each lot holds its opening quantity plus what went in ' +
+      'less what came out, and is stamped with the decision that last moved it; no entry is split ' +
+      'into more than it moved, and nothing is put back against a take for more than that take; a ' +
+      'lot begun by an entry is that entry\'s first share; a receipt\'s lot never expired before ' +
+      'its day, and a batch\'s expires on its day plus a shelf life; and L3 — no dispatch or ' +
+      'batch took from a lot expired on its day. The warehouse kept lots for the factory alone, ' +
+      'and sent expired stock when nothing else was left.',
+    sql: `select 'lots of ' || b.item_id || ' at ' || b.facility_id || ' hold ' || coalesce(l.held, 0) || ', not ' || greatest(b.on_hand, 0) as violation
+          from erp.stock_balance b
+          left join (select facility_id, item_id, sum(on_hand) as held from erp.stock_lot group by 1, 2) l
+            on l.facility_id = b.facility_id and l.item_id = b.item_id
+          where coalesce(l.held, 0) <> greatest(b.on_hand, 0)
+          union all
+          select 'lots of ' || l.item_id || ' at ' || l.facility_id || ' have no balance'
+          from erp.stock_lot l
+          where l.on_hand > 0
+            and not exists (select 1 from erp.stock_balance b where b.facility_id = l.facility_id and b.item_id = l.item_id)
+          union all
+          select 'lot ' || l.code || ' holds ' || l.on_hand || ', not its ledger''s ' || (l.opening_quantity + coalesce(x.net, 0))
+          from erp.stock_lot l
+          left join (select lot_id, sum(case direction when 'in' then base_quantity else -base_quantity end) as net
+                       from erp.stock_lot_ledger group by 1) x on x.lot_id = l.lot_id
+          where l.on_hand <> l.opening_quantity + coalesce(x.net, 0)
+          union all
+          select 'lot ' || l.code || ' is stamped ' || l.as_of_decision_id || ', not its last movement'
+          from erp.stock_lot l
+          where exists (select 1 from erp.stock_lot_ledger x where x.lot_id = l.lot_id)
+            and l.as_of_decision_id <> (select x.decision_id from erp.stock_lot_ledger x where x.lot_id = l.lot_id
+                                         order by x.lot_entry_id desc limit 1)
+          union all
+          select 'entry ' || e.entry_id || ' gives its lots ' || sum(x.base_quantity) || ' of ' || e.base_quantity
+          from erp.stock_ledger e
+          join erp.stock_lot_ledger x on x.entry_id = e.entry_id
+          group by e.entry_id, e.base_quantity
+          having sum(x.base_quantity) > e.base_quantity or count(distinct x.direction) > 1
+          union all
+          select 'take ' || t.lot_entry_id || ' has ' || sum(a.base_quantity) || ' put back against ' || t.base_quantity
+          from erp.stock_lot_ledger t
+          join erp.stock_lot_ledger a on a.against_lot_entry_id = t.lot_entry_id
+          group by t.lot_entry_id, t.base_quantity
+          having sum(a.base_quantity) > t.base_quantity
+             or bool_or(a.lot_id <> t.lot_id) or bool_or(a.direction = t.direction)
+          union all
+          select 'lot ' || l.code || ' did not begin with its entry'
+          from erp.stock_lot l
+          where l.begun_by_entry_id is not null
+            and (select x.entry_id from erp.stock_lot_ledger x where x.lot_id = l.lot_id order by x.lot_entry_id limit 1)
+                is distinct from l.begun_by_entry_id
+          union all
+          select 'lot ' || l.code || ' began ' || l.begun_on || ', not on its entry''s day'
+          from erp.stock_lot l
+          join erp.stock_ledger e on e.entry_id = l.begun_by_entry_id
+          where e.business_date <> l.begun_on or e.direction <> 'in'
+             or (e.kind = 'receipt' and l.expires_on < l.begun_on)
+             or (e.kind = 'production' and (l.expires_on is null or l.expires_on <= l.begun_on))
+          union all
+          select 'lot ' || l.code || ' expired on ' || l.expires_on || ' and went out by a ' || e.kind || ' on ' || e.business_date
+          from erp.stock_lot_ledger x
+          join erp.stock_ledger e on e.entry_id = x.entry_id
+          join erp.stock_lot l on l.lot_id = x.lot_id
+          where x.direction = 'out' and e.kind in ('dispatch', 'production') and l.expires_on < e.business_date`,
   },
 ];
 

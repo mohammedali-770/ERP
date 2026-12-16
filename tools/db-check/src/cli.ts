@@ -498,6 +498,12 @@ try {
        'db-check retry probe', ${id('000000000908')}, now())`, 'production_decision_pkey'],
     ['reverse_production_batch', (d) => `select erp.reverse_production_batch(${d}, ${id('000000000404')}, ${id('0000000d1202')},
        'db-check retry probe', null, ${id('000000000908')}, now())`, 'production_decision_pkey'],
+    // 0029's two write routes, against 0089's seed: the same lock, under their own log. The
+    // administrator gives the frying oil a warning period, then clears it from that decision.
+    ['set_lot_rule', (d) => `select erp.set_lot_rule(${d}, ${id('000000004110')}, 3, null, null,
+       'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
+    ['clear_lot_rule', (d) => `select erp.clear_lot_rule(${d}, ${id('000000004110')}, ${decisionOf('set_lot_rule')},
+       'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {

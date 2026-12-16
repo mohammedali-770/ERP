@@ -120,6 +120,10 @@ select erp.create_item(pg_temp.u('e2805'), pg_temp.u('e2806'), pg_temp.u('e2807'
 select erp.create_item(pg_temp.u('e2815'), pg_temp.u('e2816'), pg_temp.u('e2817'), pg_temp.u('e2818'), pg_temp.u('201'),
   'SF-TEST-COATED', 'semi_finished', 'piece', 'Coated strips (synthetic)', 'شرائح مكسوة (تجريبي)', null, null, null,
   'testing', pg_temp.u('900'), now());
+-- Each keeps a day, as a batch of what a recipe makes needs a shelf life (0029, ADR-0037 §2).
+select erp.set_lot_rule(pg_temp.u('e2890'), pg_temp.u('e2802'), 0, 1, null, 'testing', pg_temp.u('900'), now());
+select erp.set_lot_rule(pg_temp.u('e2891'), pg_temp.u('e2806'), 0, 1, null, 'testing', pg_temp.u('900'), now());
+select erp.set_lot_rule(pg_temp.u('e2892'), pg_temp.u('e2816'), 0, 1, null, 'testing', pg_temp.u('900'), now());
 -- The batter: 2 strips a piece. The meal: one batter and one box make three — a yield that
 -- does not divide, so what a batch expects is rounded.
 select pg_temp.set_recipe('e2809', 'e2810', 'e2804', '1', pg_temp.lines('4205', '2'));
@@ -346,6 +350,7 @@ select is(pg_temp.after(
   $$select erp.create_item(pg_temp.u('e2850'), pg_temp.u('e2851'), pg_temp.u('e2852'), pg_temp.u('e2853'), pg_temp.u('201'),
       'SF-TEST-CRUMB', 'semi_finished', 'piece', 'Crumb (synthetic)', 'فتات (تجريبي)', null, null, null,
       'testing', pg_temp.u('900'), now())$$,
+  $$select erp.set_lot_rule(pg_temp.u('e2893'), pg_temp.u('e2851'), 0, 1, null, 'testing', pg_temp.u('900'), now())$$,
   $$select pg_temp.set_recipe('e2854', 'e2855', 'e2853', '10000000', pg_temp.lines('e2804', '1'))$$,
   $$select pg_temp.batch('e2857', 'e2856', 'e2853', '1', pg_temp.lines('e2804', '0'))$$),
   '1:0 of 0', 'CONTROL: an ingredient a small batch expects too little of to show is stated as 0 used, and recorded');
