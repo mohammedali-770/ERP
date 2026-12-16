@@ -741,9 +741,9 @@ function ReceiveForm({ ctx, order, facilityId, onDone }: { ctx: Ctx; order: Purc
     setExpiries({});
     setNote('');
   }, (seen) => (seen as PurchaseOrder).receipts.some((r) => r.decision_id === ids.decision_id));
-  // Quantities typed are work: every way out of the page asks first (leave.ts).
+  // Quantities and expiries typed are work: every way out of the page asks first (leave.ts).
   const { setLeaveGuard } = ctx;
-  const dirty = Object.values(typed).some((v) => v.trim() !== '');
+  const dirty = [...Object.values(typed), ...Object.values(expiries)].some((v) => v.trim() !== '');
   useEffect(() => {
     setLeaveGuard(() => dirty);
     return () => setLeaveGuard(null);

@@ -184,6 +184,8 @@ test('CONTROL: a receipt line carries the label\'s expiry only where one was typ
   assert.match(EDGE, /expiry_date/, 'the edge carries it on');
   assert.match(SCREEN, /receiptLines\(order, typed, expiries\)/);
   assert.match(SCREEN, /setExpiries\(\{\}\)/, 'Start over clears what was typed');
+  assert.match(SCREEN, /const dirty = \[\.\.\.Object\.values\(typed\), \.\.\.Object\.values\(expiries\)\]/,
+    'an expiry typed alone is work the leave guard keeps (found in review)');
 });
 
 // --- the limit -------------------------------------------------------------------
