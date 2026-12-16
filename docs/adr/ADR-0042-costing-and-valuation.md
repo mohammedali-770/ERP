@@ -225,3 +225,10 @@ and the page never offered to a manager. A batch, a returned shortage and a reve
 to pgTAP 290. Every figure in it was run in a browser before it was written. It asks the owner
 five questions: who reads and sets (C4), before VAT, revaluing on a set, valuing module 15's
 cash buys at what was paid, and the menu's name.
+
+**The owner's answers to the pack (2026-12-16).** A (C4): the accountant corrects costs and
+the general manager reads them, as built. B: every cost is before VAT, as built. C: a cost set
+revalues what is held at once, as built. D: a cash buy recorded on module 15's daily sheet is
+valued at its amount paid before VAT; to be built once module 15's and this module's database
+layers are both merged, whichever merges second. E: the page stays "Stock value" under
+Finance, as built.
