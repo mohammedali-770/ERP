@@ -16,8 +16,10 @@
  *   2. EVERY ROUTE, AS ERP_EDGE, in one transaction on its own login that is ROLLED BACK.
  *      The factory manager overrides at FA-001 through the stock function, which is what
  *      rings the bell; the administrator and the warehouse manager read, count, page and
- *      mark it through the notifications function. Every request runs in its own
- *      savepoint, and the rollback is checked afterwards.
+ *      mark it through the notifications function. Then the warehouse manager rejects
+ *      BR-001's waiting order through the branch-orders function, which tells the branch
+ *      (0032). Every request runs in its own savepoint, and the rollback is checked
+ *      afterwards.
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
@@ -25,6 +27,7 @@ import postgres from 'postgres';
 import { connect, makeDb } from '../db.ts';
 import { notifications } from '../../_shared/notifications.ts';
 import { stock } from '../../_shared/stock.ts';
+import { branchOrders } from '../../_shared/branch-orders.ts';
 
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
 const MANAGER = '01936f00-0000-7000-8000-000000000904';
@@ -35,6 +38,8 @@ const FACTORY = '01936f00-0000-7000-8000-000000000404';
 /** Chicken breast in cartons of 10 kg: -10 kg at FA-001 in the seed. */
 const CHICKEN = '01936f00-0000-7000-8000-000000004101';
 const CARTON = '01936f00-0000-7000-8000-000000004203';
+/** BR-001's waiting order to WH-001 (0087). */
+const WAITING_ORDER = '01936f00-0000-7000-8000-000000006402';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -116,13 +121,15 @@ Deno.test('every notification route, as erp_edge, rung by the stock function, ro
       class Refused extends Error {
         constructor(readonly answer: { http: number; body: Row }) { super('refused'); }
       }
-      const send = async (fn: 'notifications' | 'stock', token: string, method: string, path: string, body?: unknown):
+      const send = async (fn: 'notifications' | 'stock' | 'branch-orders', token: string, method: string, path: string,
+                          body?: unknown):
         Promise<{ http: number; body: Row }> => {
         try {
           return await tx.savepoint(async (sp) => {
             const deps = { db: makeDb(sp), allowedOrigins: new Set<string>() };
             const request = call(fn, token, method, path, body);
-            const response = await (fn === 'stock' ? stock(request, deps) : notifications(request, deps));
+            const response = await (fn === 'stock' ? stock(request, deps)
+              : fn === 'branch-orders' ? branchOrders(request, deps) : notifications(request, deps));
             const answer = { http: response.status, body: await response.json() };
             if (answer.http >= 400) throw new Refused(answer);
             return answer;
@@ -209,6 +216,24 @@ Deno.test('every notification route, as erp_edge, rung by the stock function, ro
         equal([big.http, big.body], [400, { status: 'malformed', field: 'limit' }], 'a page holds at most 100');
         const when = await bell(manager.token, '&before=2026-10-06T08:00:00Z');
         equal([when.http, when.body], [400, { status: 'malformed', field: 'before' }], 'a page ends before a seq');
+      });
+
+      await t.step('a branch order rejected at its supplier tells the branch, naming the order, and not who rejected it', async () => {
+        const decisionId = id();
+        const rejected = await send('branch-orders', manager.token, 'POST', `/${WAITING_ORDER}/reject`,
+          { decision_id: decisionId, facility_id: WAREHOUSE, note: reason });
+        equal(rejected.http, 200, 'the warehouse manager rejects BR-001\'s waiting order at WH-001');
+        const page = await send('notifications', admin.token, 'GET', `?facility_id=${BRANCH_ONE}`);
+        const told = (page.body.notifications as Row[]).filter((n) => n.kind === 'branch_order_rejected');
+        equal(told.map((n) => [n.facility_id, n.facility_code, n.stock_decision_id, n.items, n.branch_order]), [[
+          BRANCH_ONE, 'BR-001', null, [], {
+            number: 'WH-001-BO-20261005-0001', branch_id: BRANCH_ONE, branch_code: 'BR-001',
+            supplier_id: WAREHOUSE, supplier_code: 'WH-001', branch_order_id: WAITING_ORDER,
+          },
+        ]], 'told at the branch, with the order read now');
+        const own = (await bell(manager.token)).body.notifications as Row[];
+        equal(own.filter((n) => n.kind.startsWith('branch_order_')).length, 0, 'the person who rejected it is not told');
+        equal(own.every((n) => n.branch_order === null), true, 'and a stock notification names no order');
       });
 
       throw new Rollback();
