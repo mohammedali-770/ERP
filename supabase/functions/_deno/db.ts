@@ -981,7 +981,7 @@ export function makeDb(sql: Sql): Db {
         select payment_request_id, supplier_invoice_id, invoice_number, invoice_total_minor,
                invoice_due_date::text as invoice_due_date, supplier_id, supplier_code, supplier_name_en,
                supplier_name_ar, currency, amount_minor, pay_by::text as pay_by, state, requested_by, requested_at,
-               as_of_decision_id, history
+               as_of_decision_id, possible_repeats, history
           from erp.get_payment_request(${actor}::uuid, ${paymentRequestId}::uuid)`;
       return withMinor<Record<string, unknown>>('erp.get_payment_request', row ?? {},
         ['invoice_total_minor', 'amount_minor']);
@@ -989,7 +989,7 @@ export function makeDb(sql: Sql): Db {
     supplierInvoicesToPay: (actor) => run(async () => (await sql`
       select supplier_invoice_id, number, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
              invoice_date::text as invoice_date, due_date::text as due_date, currency, total_minor, requested_minor,
-             left_minor, state
+             left_minor, state, possible_repeats
         from erp.supplier_invoices_to_pay(${actor}::uuid)`
     ).map((r) => withMinor<InvoiceToPayRow>('erp.supplier_invoices_to_pay', r,
       ['total_minor', 'requested_minor', 'left_minor']))),
@@ -1000,7 +1000,8 @@ export function makeDb(sql: Sql): Db {
     }),
     decidePaymentRequest: (actor, i) => run(async () => {
       await sql`select erp.decide_payment_request(
-        ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.kind}::text, ${i.reason}::text, ${actor}::uuid, now())`;
+        ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.kind}::text, ${i.repeatChecked}::boolean, ${i.reason}::text,
+        ${actor}::uuid, now())`;
     }),
     markPaymentRequestPaid: (actor, i) => run(async () => {
       await sql`select erp.mark_payment_request_paid(

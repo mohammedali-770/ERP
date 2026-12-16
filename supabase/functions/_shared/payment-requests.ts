@@ -44,6 +44,10 @@
  *   fraction or past a safe integer, it is refused, never guessed at. The day to pay by is
  *   stated: a calendar day, or null for the invoice's due date; missing is a 400.
  *
+ *   AN APPROVAL STATES WHETHER A POSSIBLE REPEAT WAS CHECKED (0053, ADR-0063): repeat_checked,
+ *   a JSON boolean, on /approve alone; missing or not a boolean is a 400, never read as no.
+ *   Whether the invoice has a possible repeat is 0053's to say, and its refusal names them.
+ *
  *   NOTHING IS PAID (F3, CLAUDE.md §6). /paid records a payment made by hand: its day, its way
  *   and its reference, stated, null where there is none. No route talks to a bank or a
  *   provider, and none ever will from here.
@@ -92,6 +96,13 @@ function payBy(source: Source): string | null {
 }
 
 /** A payment's reference: stated, as text of up to 64 characters or null. */
+/** An approval states whether a possible repeat was checked (0053): a JSON boolean, never read as no. */
+function repeatChecked(source: Source): boolean {
+  const v = source['repeat_checked'];
+  if (typeof v !== 'boolean') throw new Malformed('repeat_checked');
+  return v;
+}
+
 function reference(source: Source): string | null {
   if (!('reference' in source)) throw new Malformed('reference');
   return optionalText(source, 'reference', 64);
@@ -199,7 +210,10 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   const b = await form(request);
   const decisionId = uuid(b, 'decision_id');
   if (kind !== undefined) {
-    await db.decidePaymentRequest(actor, { decisionId, paymentRequestId, kind, reason: text(b, 'reason', 500) });
+    await db.decidePaymentRequest(actor, {
+      decisionId, paymentRequestId, kind, repeatChecked: kind === 'request_approved' ? repeatChecked(b) : false,
+      reason: text(b, 'reason', 500),
+    });
   } else {
     await db.markPaymentRequestPaid(actor, {
       decisionId, paymentRequestId, paidOn: day(b, 'paid_on'), method: text(b, 'method', 16),

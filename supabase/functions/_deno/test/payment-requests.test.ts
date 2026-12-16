@@ -148,6 +148,7 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         const offered = await byAccountant('GET', '/invoices');
         const mine = (offered.body.invoices as Row[]).find((i) => i.supplier_invoice_id === invoice);
         equal([mine?.number, mine?.total_minor, mine?.left_minor], [number, 460000, 460000], 'offered whole');
+        equal(JSON.stringify(mine?.possible_repeats), '[]', 'and it repeats no other invoice (0053)');
         const done = await byAccountant('POST', '', raise);
         equal([done.http, done.body.payment_request_id], [200, first], 'raised');
         const again = await byAccountant('POST', '', raise);
@@ -159,13 +160,17 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
       });
 
       await t.step('the accountant may not approve; the CFO does, and the accountant marks it paid by hand', async () => {
-        const own = await byAccountant('POST', `/${first}/approve`, { decision_id: id(), reason: 'Checked.' });
+        const own = await byAccountant('POST', `/${first}/approve`, { decision_id: id(), repeat_checked: false, reason: 'Checked.' });
         equal(own.http, 403, 'the accountant holds no approve');
         const early = await byAccountant('POST', `/${first}/paid`, {
           decision_id: id(), paid_on: riyadhDay(), method: 'bank_transfer', reference: 'TRX-1', reason: 'Sent.',
         });
         equal([early.http, early.body.constraint], [422, 'payment_request_not_approved'], 'not before the CFO approves');
-        const approved = await byCfo('POST', `/${first}/approve`, { decision_id: id(), reason: 'Within budget.' });
+        const unstated = await byCfo('POST', `/${first}/approve`, { decision_id: id(), reason: 'Within budget.' });
+        equal([unstated.http, unstated.body.field], [400, 'repeat_checked'], 'an approval states whether a repeat was checked (0053)');
+        const read = await byCfo('GET', `/${first}`);
+        equal(JSON.stringify((read.body.request as Row).possible_repeats), '[]', 'no other invoice of this supplier and total: nothing to check');
+        const approved = await byCfo('POST', `/${first}/approve`, { decision_id: id(), repeat_checked: false, reason: 'Within budget.' });
         equal(approved.http, 200, 'the CFO approves');
         const paid = await byAccountant('POST', `/${first}/paid`, {
           decision_id: id(), paid_on: riyadhDay(), method: 'bank_transfer', reference: ' TRX-1 ', reason: 'Sent from the bank.',

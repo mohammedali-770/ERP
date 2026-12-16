@@ -51,7 +51,7 @@ $f$;
 
 create function pg_temp.decide(p_id text, p_request text, p_kind text, p_actor text default '950')
 returns void language sql as $f$
-  select erp.decide_payment_request(pg_temp.u(p_id), pg_temp.u(p_request), p_kind, 'testing', pg_temp.u(p_actor), now())
+  select erp.decide_payment_request(pg_temp.u(p_id), pg_temp.u(p_request), p_kind, true, 'testing', pg_temp.u(p_actor), now())
 $f$;
 
 create function pg_temp.paid(p_id text, p_request text, p_on date default null, p_method text default 'bank_transfer',

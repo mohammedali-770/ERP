@@ -2342,7 +2342,8 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
       'invoice\'s supplier; these are the rules no key states: the request is its raise\'s, its state its ' +
       'latest decision\'s, an approval is never its raiser\'s, a paid request was approved first, the ' +
       'standing requests of an invoice ask for no more than its amount to pay (0052), a payment is taken back ' +
-      'only by an approved payment change, and an invoice a request stands on ' +
+      'only by an approved payment change, an approval\'s repeats checked are invoices of its supplier and ' +
+      'total within 30 days (0053), and an invoice a request stands on ' +
       'is matched or approved. Asked of the seed and again after the probes, which raise requests through ' +
       'the route.',
     sql: `select 'payment request ' || r.payment_request_id || ' is not its raise' as violation
@@ -2378,6 +2379,17 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           where r.state in ('requested', 'approved', 'paid')
           group by i.supplier_invoice_id, i.number
           having sum(r.amount_minor) > erp.supplier_invoice_payable(i.supplier_invoice_id)
+          union all
+          select 'payment request ' || r.payment_request_id || ' was approved having checked ' || c.checked
+                 || ', which is no invoice of its supplier and total within 30 days'
+          from erp.payment_request r
+          join erp.payment_request_decision d on d.payment_request_id = r.payment_request_id
+          join erp.supplier_invoice i on i.supplier_invoice_id = r.supplier_invoice_id
+          cross join lateral unnest(d.repeats_checked) as c(checked)
+          where not exists (select 1 from erp.supplier_invoice o
+                             where o.supplier_invoice_id = c.checked and o.supplier_invoice_id <> i.supplier_invoice_id
+                               and o.supplier_id = i.supplier_id and o.total_minor = i.total_minor
+                               and o.invoice_date between i.invoice_date - 30 and i.invoice_date + 30)
           union all
           select 'payment request ' || d.payment_request_id || ' was taken back by ' || d.decision_id
                  || ', which is no approved payment change taking it back'

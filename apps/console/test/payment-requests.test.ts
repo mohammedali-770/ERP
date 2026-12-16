@@ -6,13 +6,14 @@ import { failureMessage } from '../src/messages.ts';
 import { NAVIGATION, itemIsVisible, type Viewer } from '../src/navigation.ts';
 import { formatRoute, navIdOf, parseRoute, type Route } from '../src/route.ts';
 import {
-  decideRequestBody, MAX_REFERENCE, NO_PAYMENT_REQUEST_RIGHTS, paidBody, PAYMENT_METHODS, PAYMENT_REQUESTS, paymentRequestRights,
+  decideRequestBody, MAX_REFERENCE, needsRepeatCheck, NO_PAYMENT_REQUEST_RIGHTS, paidBody, PAYMENT_METHODS, PAYMENT_REQUESTS, paymentRequestRights,
   raiseRequestBody, REQUEST_DECISIONS, REQUEST_STATES, requestActions, requestAmount, requestHoldsDecision, riyalsOf,
 } from '../src/payment-requests.ts';
 
 const root = new URL('../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
 const MIGRATION = read('supabase/migrations/20261216005100_payment_requests.sql');
+const REPEATS = read('supabase/migrations/20261216005300_payment_repeat_check.sql');
 const EDGE = read('supabase/functions/_shared/payment-requests.ts');
 const SCREEN = read('apps/console/src/screens/PaymentRequests.tsx');
 const LOGIC = read('apps/console/src/payment-requests.ts');
@@ -58,7 +59,7 @@ test('CONTROL: no payment call names an actor, a facility, a kind or a state; wh
   await a.raisePaymentRequest(raiseRequestBody({ decision_id: D, payment_request_id: REQUEST }, {
     supplierInvoiceId: INVOICE, amountMinor: 300000, payBy: ' ', reason: ' First part. ',
   }));
-  const decided = decideRequestBody({ decision_id: D }, { reason: ' Within budget. ' });
+  const decided = decideRequestBody({ decision_id: D }, { reason: ' Within budget. ', repeatChecked: false }, 'approve');
   await a.approvePaymentRequest(REQUEST, decided);
   await a.rejectPaymentRequest(REQUEST, decided);
   await a.cancelPaymentRequest(REQUEST, decided);
@@ -77,7 +78,7 @@ test('CONTROL: no payment call names an actor, a facility, a kind or a state; wh
   }, 'a pay-by day left empty is stated as null, the invoice\'s due day');
   assert.deepEqual(f.sent.slice(1).map((s) => path(s.url)),
     [...REQUEST_DECISIONS, 'paid'].map((d) => `/payment-requests/${REQUEST}/${d}`));
-  assert.deepEqual(f.sent[1]!.body, { decision_id: D, reason: 'Within budget.' });
+  assert.deepEqual(f.sent[1]!.body, { decision_id: D, repeat_checked: false, reason: 'Within budget.' });
   assert.deepEqual(f.sent[4]!.body, { decision_id: D, paid_on: '2026-12-16', method: 'cheque', reference: 'CHQ-9', reason: 'Handed over.' });
   assert.equal(paidBody({ decision_id: D }, { paidOn: '2026-12-16', method: 'cash', reference: '  ', reason: 'x' }).reference, null,
     'no reference typed is stated as null');
@@ -179,7 +180,7 @@ test('every constraint 0051 raises for a person to act on is worded in both lang
   const messages = read('apps/console/src/messages.ts');
   assert.doesNotMatch(messages, /payment_request_decision_pkey:|payment_request_pkey:/, 'a native collision is no "already saved"');
   for (const c of [...messages.matchAll(/^\s+(payment_request_\w+): '/gm)].map((m) => m[1]!)) {
-    assert.ok(MIGRATION.includes(`constraint = '${c}'`), `${c} is one 0051 raises`);
+    assert.ok(MIGRATION.includes(`constraint = '${c}'`) || REPEATS.includes(`constraint = '${c}'`), `${c} is one 0051 or 0053 raises`);
   }
 });
 
@@ -196,4 +197,32 @@ test('the routes round-trip and belong to the entry', () => {
     assert.equal(navIdOf(r), 'payment_requests');
   }
   assert.equal(parseRoute('#payment_requests/not-an-id').screen, 'unknown');
+});
+
+test('an approval says whether a possible repeat was checked; only an approval can say yes, and only where there is one (0053)', () => {
+  const ids = { decision_id: D };
+  assert.deepEqual(decideRequestBody(ids, { reason: ' Checked. ', repeatChecked: true }, 'approve'),
+    { decision_id: D, repeat_checked: true, reason: 'Checked.' });
+  assert.equal(decideRequestBody(ids, { reason: 'x', repeatChecked: true }, 'reject').repeat_checked, false, 'a rejection never says yes');
+  assert.equal(decideRequestBody(ids, { reason: 'x', repeatChecked: true }, 'cancel').repeat_checked, false, 'nor a cancellation');
+  const repeat = { supplier_invoice_id: INVOICE, number: 'INV-002', invoice_date: '2026-12-06', state: 'matched' };
+  assert.equal(needsRepeatCheck({ possible_repeats: [repeat] }, 'approve'), true);
+  assert.equal(needsRepeatCheck({ possible_repeats: [] }, 'approve'), false, 'CONTROL: nothing to check, no tick asked');
+  assert.equal(needsRepeatCheck({ possible_repeats: [repeat] }, 'reject'), false, 'a rejection is never stopped');
+  // The tick is sent only where one was asked, so an approval never claims a check it did not show.
+  assert.match(SCREEN, /decideRequestBody\(ids, \{ reason, repeatChecked: mustCheck && checked \}, 'approve'\)/);
+  assert.match(SCREEN, /<input type="checkbox" required checked=\{checked\}/);
+  assert.match(REPEATS, /o\.invoice_date between i\.invoice_date - 30 and i\.invoice_date \+ 30/, 'the owner\'s 30 days');
+  for (const c of ['payment_request_possible_repeat', 'payment_request_repeat_check_is_stated']) {
+    assert.match(REPEATS, new RegExp(`constraint = '${c}'`));
+    for (const lang of ['en', 'ar'] as const) {
+      const generic = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: null, detail: null, field: null }).text;
+      const m = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: c, detail: null, field: null }).text;
+      assert.notEqual(m, generic, `${c} in ${lang}`);
+    }
+  }
+  const i18n = read('apps/console/src/i18n.ts');
+  for (const k of ['pay_repeat_tag', 'pay_possible_repeat', 'pay_repeat_checked', 'pay_repeats_checked']) {
+    assert.equal([...i18n.matchAll(new RegExp(`^  ${k}: `, 'gm'))].length, 2, k);
+  }
 });
