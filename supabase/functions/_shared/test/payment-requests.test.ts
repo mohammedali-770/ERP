@@ -77,7 +77,7 @@ const notificationsNotUsed = notUsed<NotificationsDb>('notifications', {
 const purchaseOrdersNotUsed = notUsed<PurchaseOrdersDb>('purchase orders', {
   purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, purchaseSuggestions: true, raisePurchaseOrder: true,
   decidePurchaseOrder: true, receivePurchaseOrder: true, reversePurchaseReceipt: true, setPurchaseLimit: true,
-  clearPurchaseLimit: true,
+  clearPurchaseLimit: true, supplierReturnable: true, supplierReturns: true, returnToSupplier: true,
 });
 const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
   replenishmentSources: true, replenishmentSourceHistory: true, orderCutoffs: true, orderCutoffHistory: true,
