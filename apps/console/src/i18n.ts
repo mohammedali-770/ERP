@@ -1117,6 +1117,15 @@ const EN = {
   rule_lot_expiry_stated: 'An item kept by expiry date needs the expiry on its label, and any other item takes none.',
   rule_lot_expiry_passed: 'That expiry is before the day the stock arrived.',
   rule_lot_expiry_date: 'Enter the expiry as a real date.',
+  // screen search (Ctrl K) and recent screens
+  finder_open: 'Search screens',
+  finder_title: 'Go to a screen',
+  finder_field: 'Screen name, in English or Arabic',
+  finder_recent: 'Recent screens',
+  finder_start: 'Type part of a screen\'s name. Only the screens you may open here are found.',
+  finder_none: 'No screen you may open here matches “{q}”.',
+  finder_keys: '↑ ↓ to choose, Enter to open, Esc to close',
+  finder_count: '{n} screens found',
 } as const;
 
 export type Key = keyof typeof EN;
@@ -2212,6 +2221,15 @@ const AR: Readonly<Record<Key, string>> = {
   rule_lot_expiry_stated: 'الصنف المحفوظ بتاريخ انتهائه يحتاج تاريخ الانتهاء المكتوب على ملصقه، وغيره لا يأخذ تاريخاً.',
   rule_lot_expiry_passed: 'تاريخ الانتهاء هذا قبل يوم وصول المخزون.',
   rule_lot_expiry_date: 'اكتب تاريخ الانتهاء تاريخاً صحيحاً.',
+  // screen search (Ctrl K) and recent screens
+  finder_open: 'ابحث عن شاشة',
+  finder_title: 'انتقل إلى شاشة',
+  finder_field: 'اسم الشاشة بالعربية أو الإنجليزية',
+  finder_recent: 'الشاشات الأخيرة',
+  finder_start: 'اكتب جزءًا من اسم الشاشة. تظهر فقط الشاشات التي يمكنك فتحها هنا.',
+  finder_none: 'لا توجد شاشة يمكنك فتحها هنا تطابق «{q}».',
+  finder_keys: '↑ ↓ للاختيار، Enter للفتح، Esc للإغلاق',
+  finder_count: 'عدد الشاشات: {n}',
 };
 
 export const STRINGS: Readonly<Record<Lang, Readonly<Record<Key, string>>>> = { en: EN, ar: AR };
