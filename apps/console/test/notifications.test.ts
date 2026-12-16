@@ -1,10 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createApi, type Fetch, type Notification, type ViewerFacility } from '../src/api.ts';
 import { asKey } from '../src/i18n.ts';
 import { itemIsVisible } from '../src/navigation.ts';
-import { badge, BELL, bellVisible, kindKey, MAX_MARK, markOf, NOTIFICATION_KINDS, openTarget, unreadIds } from '../src/notifications.ts';
+import {
+  badge, BELL, BRANCH_ORDER_NOTIFICATION_KINDS, bellVisible, kindKey, kindVars, MAX_MARK, markOf, NOTIFICATION_KINDS, openTarget,
+  unreadIds,
+} from '../src/notifications.ts';
+import { t } from '../src/i18n.ts';
 import { formatRoute, navIdOf, parseRoute } from '../src/route.ts';
 import { toViewer } from '../src/viewer.ts';
 
@@ -13,6 +17,11 @@ const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
 const MIGRATION = read('supabase/migrations/20261006000200_notifications.sql');
 // 0022 widens 0021's kinds (module 7): the latest check is the authority.
 const MINIMUMS = read('supabase/migrations/20261007000200_stock_minimums.sql');
+// Every migration, in order: whichever widens the kinds last is the authority, so the next
+// module's kinds cannot arrive unworded unseen (HANDOVER §5, row 20).
+const MIGRATIONS = readdirSync(new URL('supabase/migrations/', root)).filter((f) => f.endsWith('.sql')).sort()
+  .map((f) => read(`supabase/migrations/${f}`)).join('\n');
+const ALERTS = read('supabase/migrations/20261216001000_branch_order_alerts.sql');
 const EDGE = read('supabase/functions/_shared/notifications.ts');
 const APP = read('apps/console/src/App.tsx');
 const SCREEN = read('apps/console/src/screens/Notifications.tsx');
@@ -22,6 +31,8 @@ const WAREHOUSE = '01936f00-0000-7000-8000-000000000403';
 const FACTORY = '01936f00-0000-7000-8000-000000000404';
 const ELSEWHERE = '01936f00-0000-7000-8000-000000000409';
 const DECISION = '01936f00-0000-7000-8000-000000005708';
+const BRANCH = '01936f00-0000-7000-8000-000000000401';
+const ORDER = '01936f00-0000-7000-8000-000000006402';
 const N1 = '01936f00-0000-7000-8000-0000000c0001';
 const N2 = '01936f00-0000-7000-8000-0000000c0002';
 
@@ -31,7 +42,17 @@ const FACILITIES = [facility(WAREHOUSE, 'WH-1'), facility(FACTORY, 'FA-1', 'fact
 
 const note = (over: Partial<Notification> = {}): Notification => ({
   notification_id: N1, seq: '9007199254740993', kind: 'stock_below_zero', facility_id: FACTORY, facility_code: 'FA-1',
-  stock_decision_id: DECISION, created_at: '2026-10-06T08:00:00.123Z', read_at: null, items: [], ...over,
+  stock_decision_id: DECISION, created_at: '2026-10-06T08:00:00.123Z', read_at: null, items: [], branch_order: null, ...over,
+});
+
+/** BR-001's order to the warehouse, approved: told at the branch (0032). */
+const orderNote = (over: Partial<Notification> = {}): Notification => note({
+  kind: 'branch_order_approved', facility_id: BRANCH, facility_code: 'BR-1', stock_decision_id: null,
+  branch_order: {
+    branch_order_id: ORDER, number: 'WH-1-BO-20261005-0001', branch_id: BRANCH, branch_code: 'BR-1',
+    supplier_id: WAREHOUSE, supplier_code: 'WH-1',
+  },
+  ...over,
 });
 
 function fake(answer: Record<string, unknown> = { status: 'ok', notifications: [], next_before: null, unread: 4, marked: 2 }) {
@@ -128,6 +149,39 @@ test('CONTROL: a notification opens at its own facility: here, after switching t
   assert.doesNotMatch(SCREEN, /current_stock/);
 });
 
+test('CONTROL: a branch order notification opens its order: at its side, organisation-wide, or after switching to its side', () => {
+  const branch = facility(BRANCH, 'BR-1', 'branch');
+  const route = { screen: 'branch_order', branchOrderId: ORDER };
+  assert.deepEqual(openTarget(orderNote(), BRANCH, [...FACILITIES, branch]), { kind: 'here', route }, 'worked at the side told');
+  assert.deepEqual(openTarget(orderNote(), null, FACILITIES), { kind: 'here', route },
+    'organisation-wide, where 0026 reads every order: nothing to switch to');
+  const away = openTarget(orderNote(), WAREHOUSE, [...FACILITIES, branch]);
+  assert.ok(away.kind === 'switch' && away.facility.facility_id === BRANCH && away.route.screen === 'branch_order',
+    'from another facility, by working at the branch first');
+  assert.deepEqual(openTarget(orderNote(), WAREHOUSE, FACILITIES), { kind: 'none', reason: 'elsewhere' },
+    'a branch the person may not work at is not opened from there');
+  assert.deepEqual(openTarget(orderNote({ branch_order: null }), BRANCH, [branch]), { kind: 'none', reason: 'unsupported' },
+    'an order that could not be read offers nothing');
+  assert.deepEqual(openTarget(note({ branch_order: orderNote().branch_order }), FACTORY, FACILITIES),
+    { kind: 'here', route: { screen: 'stock_decision', decisionId: DECISION } }, 'a stock kind still opens its decision');
+});
+
+test('a branch order notification names the order by number and both sides by code, in both languages', () => {
+  const vars = kindVars(orderNote());
+  assert.deepEqual(vars, { code: 'BR-1', number: 'WH-1-BO-20261005-0001', branch: 'BR-1', supplier: 'WH-1' });
+  for (const kind of BRANCH_ORDER_NOTIFICATION_KINDS) {
+    const key = kindKey(kind);
+    assert.notEqual(key, null, kind);
+    for (const lang of ['en', 'ar'] as const) {
+      const words = t(lang, key!, vars);
+      assert.match(words, /WH-1-BO-20261005-0001/, `${kind} ${lang} names the order`);
+      assert.doesNotMatch(words, /\{\w+\}/, `${kind} ${lang} fills every placeholder`);
+    }
+  }
+  assert.deepEqual(kindVars(note()), { code: 'FA-1' }, 'a stock kind is filled as before');
+  assert.match(SCREEN, /t\(lang, kind, kindVars\(n\)\)/, 'the page words every kind through kindVars');
+});
+
 test('switching to open asks first while a form holds lines, as the picker does, and marks read only once it has gone', () => {
   const workAt = APP.slice(APP.indexOf('workAt: (id, r) =>'), APP.indexOf('setLeaveGuard: guard.set'));
   assert.match(workAt, /if \(!guard\.allows\(\)\) return false;/);
@@ -188,10 +242,15 @@ test('the bell\'s door is 0021\'s capability, asked as its routes ask it: hidden
 test('every kind the database knows has words, and the bell\'s route parses and formats both ways', () => {
   const checks = [...`${MIGRATION}\n${MINIMUMS}`.matchAll(/constraint notification_kind_is_known\s+check \(kind in \(([^)]*)\)\)/g)];
   assert.equal(checks.length, 2, '0021 declares it, 0022 widens it');
-  const known = checks[checks.length - 1]!;
-  const kinds = [...known[1]!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
-  assert.deepEqual(kinds, [...NOTIFICATION_KINDS]);
-  for (const k of kinds) assert.notEqual(asKey(`notif_${k}`), null, k);
+  const kindsOf = (check: RegExpMatchArray) => [...check[1]!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!);
+  const latest = [...MIGRATIONS.matchAll(/constraint notification_kind_is_known\s+check \(kind in \(([^)]*)\)\)/g)].at(-1)!;
+  assert.deepEqual(kindsOf(latest), kindsOf([...ALERTS.matchAll(/constraint notification_kind_is_known\s+check \(kind in \(([^)]*)\)\)/g)][0]!),
+    'the latest check is 0032\'s, until a later module widens it');
+  // The lot kinds (0030) are worded by module 14's console step, which shows a lot's code and
+  // expiry; until then the bell shows them by their key. Every other kind has words.
+  const awaitingWords = ['lot_due', 'lot_expired'];
+  assert.deepEqual(kindsOf(latest).filter((k) => !awaitingWords.includes(k)), [...NOTIFICATION_KINDS]);
+  for (const k of NOTIFICATION_KINDS) assert.notEqual(asKey(`notif_${k}`), null, k);
   assert.deepEqual(parseRoute('#notifications'), { screen: 'notifications' });
   assert.equal(formatRoute({ screen: 'notifications' }), '#notifications');
   assert.equal(navIdOf({ screen: 'notifications' }), 'notifications', 'no menu entry is marked current');

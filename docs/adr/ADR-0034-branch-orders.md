@@ -419,3 +419,65 @@ The pack evidences two requirements proposed with it, `INV-P08` (an order) and `
   that no screen reads `lines_stated`. Saying whether an approval changed anything needs
   the read to compare an approval's lines with those before it, which is a database
   change. It is the owner's question G in the pack.
+
+## Addendum — 2026-12-16: the bell (question 4)
+
+§9 kept the bell's producers out "until the wording is agreed". Migration
+`20261216001000_branch_order_alerts.sql` (0032) adds them. The owner answered
+question 4 on 2026-12-16: **each decision tells the side of the
+order that did not make it, and never the person who made it.**
+
+| Told at the supplier | Told at the branch |
+|---|---|
+| order placed, changed, received; cancelled while it waited | order approved, rejected, sent; cancelled once approved; a dispatch or a receipt reversed |
+
+- **The side is read from the decision.** Every kind but one belongs to one side (§1). A
+  cancellation is the branch's while the order waits and the supplier's once it is approved,
+  so it is read from the state the decision before it left. Someone acting for the
+  organisation is told as the side whose decision they made.
+- **Who, at that side:** whoever may open the order there now, by 0026's two reads, branch
+  orders and items, capability state and grant alike (ADR-0030, N2). That is the branch's
+  whole staff (B4). An organisation-wide reader is told at every facility, as a stock
+  notification already tells them.
+- **What a row holds:** the decision's id and the order's id. The number and both sides'
+  codes are read when the bell is read; the note is not copied, since it may name a person.
+- **The producer** is an ordinary `AFTER INSERT` row trigger on `erp.branch_order_decision`,
+  with no `WHEN`: one decision is one row, so it fires once, in the route's transaction, and a
+  refused route tells nobody. `db:check` requires it, and asks after the probes that every
+  branch order notification is of its decision's kind, at the other side, to someone other
+  than the actor (`branch-order-notifications-match-their-decisions`, written from this table,
+  not from the function).
+- **The bell's page** gains a `branch_order` column: the order's id, number and both sides'
+  ids and codes, `null` on every other kind. A new column cannot be added by `CREATE OR
+  REPLACE`, so `erp.list_notifications()` is dropped and made again, with its grant.
+- **The seed's orders tell nobody.** A seed states a position (0087), and a position is not
+  news: 0087 holds the producer off for its one insert, so the seed still holds no
+  notification and two builds stay identical.
+
+**The words** (English, and Arabic awaiting a native speaker's review):
+
+| Kind | English | Arabic |
+|---|---|---|
+| placed | New order {number} from {branch} | طلب جديد {number} من {branch} |
+| changed | Order {number} from {branch} was changed | عُدّل الطلب {number} من {branch} |
+| cancelled | Order {number} from {branch} was cancelled | أُلغي الطلب {number} من {branch} |
+| received | Order {number} was received at {branch} | استُلم الطلب {number} في {branch} |
+| approved | Order {number} was approved by {supplier} | وافق {supplier} على الطلب {number} |
+| rejected | Order {number} was rejected by {supplier} | رفض {supplier} الطلب {number} |
+| sent | Order {number} is on its way from {supplier} | الطلب {number} في الطريق من {supplier} |
+| sending reversed | The dispatch of order {number} from {supplier} was reversed | أُلغي إرسال الطلب {number} من {supplier} |
+| receipt reversed | The receipt of order {number} was reversed by {supplier} | ألغى {supplier} استلام الطلب {number} |
+
+The console opens a branch order notification on the order's page: at its side, or
+organisation-wide, where 0026 reads every order, or after switching to its side, as a stock
+notification does. Nothing is pushed to a phone (ADR-0030, N1).
+
+**Not here:** lot lines on a branch order belong to module 14. The lot kinds (0030) are
+still shown by their key until module 14's console step words them; the console's test now
+reads the latest kinds across every migration and names those two as awaiting words, so a
+later kind cannot arrive unworded unseen.
+
+**Verified:** pgTAP `205_branch_order_alerts_test.sql` (24 tests, controls marked); `db:check`
+(the producer, and the rule above, after the probes); the Deno notifications test (a
+rejection through the branch-orders function tells the branch, named, and not the
+rejecter); Node tests in `apps/console/test/notifications.test.ts`.
