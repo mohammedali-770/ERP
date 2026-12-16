@@ -204,6 +204,16 @@ export const NAVIGATION: readonly NavGroup[] = [
     items: [{ id: 'till_sales', labelKey: 'till_sales', capability: 'sales.till_sales', action: 'read' }],
   },
   {
+    labelKey: 'nav_people',
+    items: [
+      // 0090 (ADR-0100): a person's own conversations, asked where they work. The list asks
+      // messages alone: a conversation is its people's, wherever they work.
+      { id: 'messages', labelKey: 'messages', capability: 'people.messages', action: 'read' },
+      // Teams are their own right (T1), read and changed organisation-wide.
+      { id: 'teams', labelKey: 'teams', capability: 'people.teams', action: 'read' },
+    ],
+  },
+  {
     labelKey: 'nav_finance',
     items: [
       // Every 0033 read asks for read on items too: a value names an item (ADR-0042, C4).

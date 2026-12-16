@@ -492,6 +492,33 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   till_mapping_line_base_is_exact: 'rule_ts_map_quantity',
   till_mapping_decision_reason_is_stated: 'rule_reason_required',
   till_product_exists: 'rule_ts_product_missing',
+  // 0090's teams and messages (ADR-0100). Not team_decision_pkey, conversation_pkey or
+  // message_pkey: each is a retry's answer, already recorded.
+  team_name_is_taken: 'rule_team_name_taken',
+  team_decision_names_are_short: 'rule_team_names',
+  team_decision_names_its_names: 'rule_team_names',
+  team_name_en_is_short: 'rule_team_names',
+  team_name_ar_is_short: 'rule_team_names',
+  team_unchanged: 'rule_team_unchanged',
+  team_member_is_active: 'rule_team_member_inactive',
+  team_member_person_exists: 'rule_team_member_inactive',
+  team_is_retired: 'rule_team_retired',
+  team_exists: 'rule_team_missing',
+  team_created_once: 'rule_team_created_once',
+  team_fixed: 'rule_team_fixed',
+  team_retired_is_final: 'rule_team_fixed',
+  conversation_exists: 'rule_conversation_missing',
+  conversation_kind_is_known: 'rule_conversation_kind',
+  conversation_subject_is_short: 'rule_conversation_subject',
+  conversation_names_its_team: 'rule_conversation_team',
+  conversation_people_named_once: 'rule_conversation_people_once',
+  conversation_people_are_few: 'rule_conversation_people_few',
+  conversation_names_others: 'rule_conversation_others',
+  conversation_person_is_active: 'rule_conversation_person_inactive',
+  message_body_is_stated: 'rule_message_body',
+  message_exists: 'rule_message_missing',
+  message_page_is_bounded: 'rule_message_page',
+  conversation_page_is_bounded: 'rule_conversation_page',
 };
 
 export function failureMessage(lang: Lang, f: Failure): Message {

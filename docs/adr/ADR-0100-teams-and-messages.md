@@ -134,3 +134,24 @@ Two edge functions serve 0090, every route signed in, the actor always the token
   `facility_id`, `null` for the organisation, so one that lost it is a 400.
 
 A retry is 409 `already_recorded` on `team_decision_pkey`, `conversation_pkey` or `message_pkey`.
+
+## Addendum — 2026-12-16: the console (step 1)
+
+A **People** group in the menu holds **Messages** (`people.messages`, read) and **Teams**
+(`people.teams`, read). Their logic is `apps/console/src/messaging.ts`, held by
+`apps/console/test/messaging.test.ts`; the screens are `screens/Messages.tsx` and `screens/Teams.tsx`.
+
+- **Messages** lists the person's conversations, newest message first, with how many are unread,
+  asked where they work. A new conversation goes to people found by name or number (1 to 50) or
+  to a team, with a subject and its first message; its body carries its kind's fields alone, where
+  it is written from, and never a sender. Opening a conversation marks read the newest message once
+  someone else has written past the mark; it is the person's doing, never a timer, as the bell's
+  (0014). A reply is a new message; nothing edits or deletes one. A retired team's conversation
+  offers no reply.
+- **Teams** lists every team. Organisation-wide, to one holding write, a team is made, renamed, given
+  or loses a member, and retired (with a confirmation), one decision at a time; a form whose request
+  is out or in doubt holds the others. Adding and removing are two API calls, each its own path.
+- Every lost answer is settled by reading the record: a conversation by the list, a message by
+  the conversation, a team decision by the team's history. Bounds are 0090's, read from the
+  migration in the test, and counted as PostgreSQL counts characters (code points). Every refusal
+  0090 raises by name is worded in English and Arabic.
