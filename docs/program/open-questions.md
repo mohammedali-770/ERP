@@ -78,6 +78,12 @@ priced into the business case before signing, not discovered afterwards.
 
 ## Q-06 — Is `business_date` set at shift open?
 
+**Answered 2026-12-16 by the owner, for branch stock: a branch's business day ends at
+the branch's closing time**, so a branch open past midnight keeps one business day until
+it closes. Each branch gets a closing time. Recorded in
+[`feature-gap-plan.md`](./feature-gap-plan.md) (decision 2); the ADR for branch stock
+(wave 3) states the rule exactly, including a count entered after closing.
+
 **Decides:** Finance · **Expensive after:** first month-end close
 
 A branch closing at 02:00 books those sales to the prior business day. Deriving

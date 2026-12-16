@@ -44,6 +44,12 @@ export function ScreenSearch({ lang, open, entries, recent, onClose }: {
 
   useEffect(() => setActive(0), [query]);
 
+  // Keep the option the arrow keys reach in view, in a list taller than its box.
+  useEffect(() => {
+    if (!open) return;
+    document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [active, open, listId]);
+
   function go(entry: ScreenEntry | undefined) {
     if (entry === undefined) return;
     onClose();
