@@ -37,8 +37,8 @@ and 42 of the feature comparison; Wave 2 of `docs/program/feature-gap-plan.md`.
 
 ## Questions for the owner
 
-- **Q1. Is a count shortfall a loss?** Asked 2026-12-16; built as recommended: yes, as its own
-  reason beside waste, damage and expiry.
+- **Q1. Is a count shortfall a loss?** Answered by the owner 2026-12-16: yes, as its own reason
+  beside waste, damage and expiry. Built so; nothing changes.
 
 ## Consequences
 

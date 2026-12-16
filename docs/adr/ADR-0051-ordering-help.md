@@ -47,8 +47,8 @@ used and ordered. Everything they need is recorded already: branch orders and th
 
 ## Questions for the owner
 
-- **Q1. How many days should a suggested purchase order cover?** Built at 7. Asked once the
-  question on losses (ADR-0050 Q1) is answered, one at a time.
+- **Q1. How many days should a suggested purchase order cover?** Built at 7. Asked 2026-12-16,
+  after ADR-0050 Q1 was answered.
 
 ## Consequences
 
