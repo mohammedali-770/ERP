@@ -14,6 +14,7 @@ import type { OrderingSetupDb } from '../ordering-setup-db.ts';
 import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
+import type { LotsDb } from '../lots-db.ts';
 import { purchaseOrders } from '../purchase-orders.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
@@ -83,6 +84,9 @@ const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
 });
+const lotsNotUsed = notUsed<LotsDb>('lots', {
+  stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
+});
 const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
   importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
   tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
@@ -124,6 +128,7 @@ function fakeDb(person: string | null, override: Partial<PurchaseOrdersDb> = {})
     ...branchOrdersNotUsed,
     ...branchOrderReportsNotUsed,
     ...productionNotUsed,
+    ...lotsNotUsed,
     ...tillSalesNotUsed,
     ...Object.fromEntries(METHODS.map((m) => [m, record(m)])) as unknown as PurchaseOrdersDb,
   };
@@ -269,6 +274,17 @@ test('CONTROL: a line carries on only its pack, quantity and price; a receipt li
     'no receipt line can name a pack: it arrives in the one ordered');
 });
 
+test('a receipt line states the expiry on its label as a calendar day, which goes on as sent (0029)', async () => {
+  const receive = fakeDb(ADMIN);
+  const response = await purchaseOrders(post(`/${ORDER}/receipts`, {
+    ...RECEIVE, lines: [{ line_no: 1, quantity: '2', expiry_date: '2027-01-15', lot_id: STAMP }, { line_no: 2, quantity: '1', expiry_date: null }],
+  }), deps(receive));
+  assert.equal(response.status, 200);
+  assert.deepEqual((receive.calls[0]!.args[0] as { lines: unknown }).lines,
+    [{ line_no: 1, quantity: '2', expiry_date: '2027-01-15' }, { line_no: 2, quantity: '1' }],
+    'whether a line must state one is 0029\'s rule; a receipt line names no lot');
+});
+
 test('a receipt with no moment is now, and a limit set where none ever was states null', async () => {
   const now = fakeDb(ADMIN);
   await purchaseOrders(post(`/${ORDER}/receipts`, without(without(RECEIVE, 'received_at'), 'delivery_note')), deps(now));
@@ -389,6 +405,12 @@ test('a malformed purchase-orders field is a 400 naming it, and nothing reaches 
     [post(`/${ORDER}/receipts`, rline({ line_no: 0 })), 'lines[0].line_no'],
     [post(`/${ORDER}/receipts`, rline({ line_no: 1.5 })), 'lines[0].line_no'],
     [post(`/${ORDER}/receipts`, rline({ quantity: 1 })), 'lines[0].quantity'],
+    // An expiry is a day on the calendar, as 'YYYY-MM-DD': not a moment, not another order, not 30 February.
+    [post(`/${ORDER}/receipts`, rline({ expiry_date: '2026-02-30' })), 'lines[0].expiry_date'],
+    [post(`/${ORDER}/receipts`, rline({ expiry_date: '2027-01-15T00:00:00Z' })), 'lines[0].expiry_date'],
+    [post(`/${ORDER}/receipts`, rline({ expiry_date: '15/01/2027' })), 'lines[0].expiry_date'],
+    [post(`/${ORDER}/receipts`, rline({ expiry_date: '' })), 'lines[0].expiry_date'],
+    [post(`/${ORDER}/receipts`, rline({ expiry_date: 20270115 })), 'lines[0].expiry_date'],
     [post(`/${ORDER}/receipts`, without(RECEIVE, 'facility_id')), 'facility_id'],
     [post('/receipts/not-a-uuid/reverse', REVERSE), 'receipt_id'],
     [post(`/receipts/${RECEIPT}/reverse`, without(REVERSE, 'reason')), 'reason'],

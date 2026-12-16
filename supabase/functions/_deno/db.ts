@@ -40,6 +40,7 @@ import type { OrderCutoff, ParLevel, ReplenishmentSource } from '../_shared/orde
 import type { BranchOrderRow, CatalogueRow } from '../_shared/branch-orders-db.ts';
 import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-reports-db.ts';
 import type { BatchRow, RecipeRow, RecipeVersion, RequirementRow } from '../_shared/production-db.ts';
+import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type {
   TillBranchRow, TillMappingRow, TillProductRow, TillProductSalesRow, TillSalesImportRow, TillSalesImportSummary,
   TillUsageRow,
@@ -584,6 +585,39 @@ export function makeDb(sql: Sql): Db {
         ${actor}::uuid, now())`;
     }),
 
+    // 0029. Days are cast to text, so no Date ever carries one; quantities are numeric, which
+    // postgres.js answers as text; a lot ledger entry's id is an int8, answered as text too.
+    stockLots: (actor, q) => run(async () => (await sql`
+      select lot_id, code, item_id, item_code, name_en, name_ar, base_unit_key, begun_on::text as begun_on,
+             expires_on::text as expires_on, on_hand, expiry_state, days_left, warning_days, begun_kind,
+             begun_decision_id, as_of_decision_id
+        from erp.stock_lots(${actor}::uuid, ${q.facilityId}::uuid, ${q.itemId}::uuid, ${q.heldOnly}::boolean)`
+    ) as unknown as LotRow[]),
+    lotTrace: (actor, facilityId, lotId) => run(async () => (await sql`
+      select relation, lot_entry_id::text as lot_entry_id, direction, base_quantity, decision_id, kind, occurred_at,
+             business_date::text as business_date, purchase_order_id, branch_order_id, batch_id, other_lot_id,
+             other_lot_code
+        from erp.lot_trace(${actor}::uuid, ${facilityId}::uuid, ${lotId}::uuid)`
+    ) as unknown as LotTraceRow[]),
+    lotRules: (actor, facilityId) => run(async () => (await sql`
+      select item_id, code, item_kind, name_en, name_ar, item_status, warning_days, shelf_life_days, as_of_decision_id,
+             decided_at
+        from erp.lot_rules(${actor}::uuid, ${facilityId}::uuid)`
+    ) as unknown as LotRuleRow[]),
+    lotRuleHistory: (actor, facilityId, itemId) => run(async () =>
+      [...await sql`
+        select decision_id, seq::text as seq, kind, warning_days, shelf_life_days, reason, actor_id, decided_at,
+               recorded_at, is_current
+          from erp.lot_rule_history(${actor}::uuid, ${facilityId}::uuid, ${itemId}::uuid)`]),
+    setLotRule: (actor, i) => run(async () => {
+      await sql`select erp.set_lot_rule(
+        ${i.decisionId}::uuid, ${i.itemId}::uuid, ${i.warningDays}::integer, ${i.shelfLifeDays}::integer,
+        ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    clearLotRule: (actor, i) => run(async () => {
+      await sql`select erp.clear_lot_rule(
+        ${i.decisionId}::uuid, ${i.itemId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
     // 0031. Organisation-wide: no route takes a facility. Amounts are bigints, which
     // postgres.js answers as text: each becomes a number through withMinor(). A seq is cast
     // to text and stays text; days are cast to text, never read as a JavaScript Date; and
