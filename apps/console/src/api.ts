@@ -1680,6 +1680,29 @@ export interface BatchDecision {
   readonly recorded_at: string;
 }
 
+/** One batch's yield check (0035's erp.production_yield(), GET /production/yield; ADR-0044). */
+export interface YieldRow {
+  readonly batch_id: string;
+  readonly business_date: string;
+  readonly produced_at: string;
+  readonly state: 'recorded' | 'reversed';
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly base_quantity: string;
+  readonly line_count: number;
+  readonly lines_off: number;
+  readonly unplanned_lines: number;
+  readonly worst_line_no: number | null;
+  readonly worst_item_code: string | null;
+  /** Signed decimal text to one place; null for an item the recipe does not name. */
+  readonly worst_percent: string | null;
+  readonly tolerance_percent: string;
+  readonly flagged: boolean;
+}
+
 /** One batch whole (erp.get_production_batch()). */
 export interface ProductionBatch {
   readonly batch_id: string;
@@ -1873,6 +1896,7 @@ export interface Api {
   itemRecipes(facilityId: string | null, itemId: string): Promise<Answer<readonly RecipeVersion[]>>;
   productionRequirements(query: RequirementsQuery): Promise<Answer<readonly RequirementRow[]>>;
   productionBatches(query: ProductionBatchQuery): Promise<Answer<readonly ProductionBatchRow[]>>;
+  productionYield(query: ProductionBatchQuery): Promise<Answer<readonly YieldRow[]>>;
   getProductionBatch(facilityId: string, batchId: string): Promise<Answer<ProductionBatch>>;
   setRecipe(input: SetRecipeInput): Promise<Answer<{ decision_id: string }>>;
   /** The version withdrawn is named in the path. */
@@ -2174,6 +2198,9 @@ export function createApi(config: ApiConfig): Api {
     productionBatches: (q) =>
       call('GET', `/production/batches${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`, undefined,
         (b) => b['batches'] as ProductionBatchRow[]),
+    productionYield: (q) =>
+      call('GET', `/production/yield${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`, undefined,
+        (b) => b['batches'] as YieldRow[]),
     getProductionBatch: (facilityId, id) =>
       call('GET', `/production/batches/${encodeURIComponent(id)}${query({ facility_id: facilityId })}`, undefined,
         (b) => b['batch'] as ProductionBatch),
