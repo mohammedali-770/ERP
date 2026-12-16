@@ -776,6 +776,27 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'maintenance-job-guard-triggers-exist',
+    title: 'erp.maintenance_job refuses every change but its state moving on, TRUNCATE included',
+    because:
+      'ADR-0110: a maintenance job is fixed as reported and closed or cancelled, never deleted — only ' +
+      'because 0100\'s triggers say so, binding the owner too. The log is covered by ' +
+      'every-decision-log-is-append-only; the projection is not a log by name, so it is named here. A ' +
+      'consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.maintenance_job'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.maintenance_job_is_fixed()'::regprocedure),
+                  ('erp.maintenance_job'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.maintenance_job_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'ordering-setup-guard-triggers-exist',
     title: 'erp.replenishment_source, erp.order_cutoff and erp.par_level carry their enabled guard triggers, TRUNCATE included',
     because:
@@ -1093,6 +1114,58 @@ export const ASSERTIONS: readonly Assertion[] = [
  * two-session probes have posted through the routes: a race the routes lost would show here.
  */
 export const STOCK_ASSERTIONS: readonly Assertion[] = [
+  {
+    id: 'maintenance-jobs-match-their-decisions',
+    title: 'every maintenance job equals its report and its latest decisions, and none was closed by whoever did it',
+    because:
+      'I-8 and ADR-0110: who a job is given to, by when and in what state is read from the projection, so ' +
+      'a job that drifted from its decisions would send a technician nobody chose. Keys bind the stamps; ' +
+      'these are the rules no key states: the job is its report\'s, its state its latest decision\'s, ' +
+      'its technician, priority and due day its latest assignment\'s (a send-back moves only the day), ' +
+      'only the technician it was given to started it or marked it done, and a close is never by whoever ' +
+      'marked it done. Asked of the seed and again after the probes, which move jobs through the routes.',
+    sql: `select 'maintenance job ' || j.maintenance_job_id || ' is not its report' as violation
+          from erp.maintenance_job j
+          join erp.maintenance_job_decision d on d.decision_id = j.reported_decision_id
+          where (d.facility_id, d.title, d.description, d.category, d.actor_id, d.decided_at)
+                is distinct from (j.facility_id, j.title, j.description, j.category, j.reported_by, j.reported_at)
+          union all
+          select 'maintenance job ' || j.maintenance_job_id || ' is not in the state of its latest decision'
+          from erp.maintenance_job j
+          join erp.maintenance_job_decision d on d.decision_id = j.as_of_decision_id
+          where d.state <> j.state
+             or exists (select 1 from erp.maintenance_job_decision l
+                         where l.maintenance_job_id = j.maintenance_job_id and l.seq > d.seq)
+          union all
+          select 'maintenance job ' || j.maintenance_job_id || ' is not its latest assignment'
+          from erp.maintenance_job j
+          cross join lateral (
+            select (select a.technician_id from erp.maintenance_job_decision a
+                     where a.maintenance_job_id = j.maintenance_job_id and a.kind = 'job_assigned'
+                     order by a.seq desc limit 1) as technician_id,
+                   (select a.priority from erp.maintenance_job_decision a
+                     where a.maintenance_job_id = j.maintenance_job_id and a.kind in ('job_reported', 'job_assigned')
+                     order by a.seq desc limit 1) as priority,
+                   (select a.due_on from erp.maintenance_job_decision a
+                     where a.maintenance_job_id = j.maintenance_job_id and a.kind in ('job_assigned', 'job_reopened')
+                     order by a.seq desc limit 1) as due_on) w
+          where (w.technician_id, w.priority, w.due_on) is distinct from (j.technician_id, j.priority, j.due_on)
+          union all
+          select 'maintenance job ' || d.maintenance_job_id || ' was ' || d.kind || ' by someone it was not given to'
+          from erp.maintenance_job_decision d
+          where d.kind in ('job_started', 'job_done')
+            and d.actor_id is distinct from (
+              select a.technician_id from erp.maintenance_job_decision a
+               where a.maintenance_job_id = d.maintenance_job_id and a.kind = 'job_assigned' and a.seq < d.seq
+               order by a.seq desc limit 1)
+          union all
+          select 'maintenance job ' || c.maintenance_job_id || ' was closed by whoever marked it done'
+          from erp.maintenance_job_decision c
+          where c.kind = 'job_closed'
+            and c.actor_id = (select o.actor_id from erp.maintenance_job_decision o
+                               where o.maintenance_job_id = c.maintenance_job_id and o.kind = 'job_done' and o.seq < c.seq
+                               order by o.seq desc limit 1)`,
+  },
   {
     id: 'branch-closings-match-their-decisions',
     title: 'every closing time equals the latest decision about it, at a branch, and no change moved the day the branch was in',
