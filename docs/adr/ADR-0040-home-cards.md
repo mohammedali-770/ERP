@@ -164,13 +164,13 @@ The `home` edge function, the seventeenth, serves `erp.home_cards()` as one read
   organisation.
 - **The month is sent or left out.** When sent, it is a calendar day as text, and a day off
   the calendar is a 400 naming `month` before anything reaches the database. Which day it is
-  — the first of a month — is 0032's to judge, and its refusal comes back as 422
+  — the first of a month — is 0037's to judge, and its refusal comes back as 422
   `home_month`. When it is not sent, the month's receipts are left out. The edge never
   defaults it: its clock is UTC, and for three hours each month UTC is still in the month
   before Riyadh's.
-- **The cards pass as 0032 answered them**, in its order. A card the edge does not know is
+- **The cards pass as 0037 answered them**, in its order. A card the edge does not know is
   an error, not a card: the Deno test reads the whole list over the seed, so a card added
-  to 0032 and not to `HOME_CARDS` fails there. (An edge source may import nothing but
+  to 0037 and not to `HOME_CARDS` fails there. (An edge source may import nothing but
   relative paths, so its Node tests cannot read the migration themselves.)
 - Amounts are whole halalas or null; the oldest moment is a moment with its offset.
 
@@ -185,7 +185,7 @@ amounts, and the refusals come back by name.
 The console's `#` route, where every signed-in person lands, is now the home
 (`apps/console/src/screens/Home.tsx`, logic in `src/home.ts`), in place of a welcome line.
 
-- **It shows what 0032 answers, and decides nothing about who sees what.** Each card is
+- **It shows what 0037 answers, and decides nothing about who sees what.** Each card is
   worded, links to the list it counts, and shows its count, its value in riyals from
   halalas where there is one, and the oldest waiting in Riyadh's time. A card counting work
   is marked when something is waiting; the month's receipts and today's batches are not
@@ -213,7 +213,8 @@ The console's `#` route, where every signed-in person lands, is now the home
 
 Verified by `apps/console/test/home.test.ts` (8 cases), and by eye in both languages
 against a local stack: the seed's warehouse manager at WH-001 is shown the ten cards
-0032 answers there, with the amounts the lists hold.
+<<<<<<< HEAD
+0037 answers there, with the amounts the lists hold.
 
 ## Addendum, 2026-12-16 — step 5, the staff testing pack
 
@@ -228,3 +229,6 @@ lot pages exist (E).
 
 Writing it found that nothing led back to the home once another page was opened. Home is
 now the menu's first entry (step 3's addendum), held by `apps/console/test/home.test.ts`.
+=======
+0037 answers there, with the amounts the lists hold.
+>>>>>>> claude/module-19-home-dashboards-screens

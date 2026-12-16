@@ -1,7 +1,7 @@
 /**
  * The home page's logic (module 19, step 3), kept out of .tsx so test/home.test.ts can read it.
  *
- * ONE HOME, MADE OF CARDS (ADR-0040 H1). Which cards a person is shown is 0032's: each is
+ * ONE HOME, MADE OF CARDS (ADR-0040 H1). Which cards a person is shown is 0037's: each is
  * asked as the page it opens asks, where the person is working, and one that page would
  * refuse never comes back. So nothing here decides who sees what. The console only words a
  * card, links it to its page, and shows its count, its oldest moment and its value.
@@ -23,7 +23,7 @@ import type { HomeCard, HomeCardKey } from './api.ts';
 import type { Key } from './i18n.ts';
 import { monthOf, REPORT_TIME_ZONE } from './branch-order-reports.ts';
 
-/** 0032's cards, in its order: the edge refuses any other, and test/home.test.ts reads them from the migration. */
+/** 0037's cards, in its order: the edge refuses any other, and test/home.test.ts reads them from the migration. */
 export const HOME_CARD_KEYS: readonly HomeCardKey[] = [
   'branch_orders_pending', 'branch_orders_approved', 'branch_orders_dispatched', 'branch_orders_placed_today',
   'purchase_orders_pending', 'purchase_orders_approved', 'stock_low', 'lots_due', 'lots_expired',
@@ -71,7 +71,7 @@ export function needsAttention(card: HomeCard): boolean {
   return CARD_VIEWS[card.card].attention && card.total > 0;
 }
 
-/** The cards as the edge answered them, in 0032's order, any unknown one dropped. */
+/** The cards as the edge answered them, in 0037's order, any unknown one dropped. */
 export function cardsInOrder(cards: readonly HomeCard[]): HomeCard[] {
   const known = cards.filter((c) => Object.hasOwn(CARD_VIEWS, c.card));
   return HOME_CARD_KEYS.flatMap((k) => known.filter((c) => c.card === k));

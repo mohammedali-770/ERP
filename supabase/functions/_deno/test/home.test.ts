@@ -1,5 +1,5 @@
 /**
- * The home function end to end: the real router, the real driver, 0032's cards over the
+ * The home function end to end: the real router, the real driver, 0037's cards over the
  * synthetic seed.
  *
  *   eval "$(supabase status -o env)"
@@ -112,7 +112,7 @@ Deno.test('the warehouse manager\'s home, as erp_edge, through the router and th
       const [{ month }] = await tx`
         select date_trunc('month', (now() at time zone 'Asia/Riyadh')::date)::date::text as month`;
 
-      await t.step('at WH-001, every card a warehouse has, in 0032\'s order', async () => {
+      await t.step('at WH-001, every card a warehouse has, in 0037\'s order', async () => {
         const answer = await ask(`?facility_id=${WAREHOUSE}&month=${month}`);
         equal(answer.http, 200, 'the home');
         equal((answer.body.cards as Row[]).map((c) => [c.card, c.total, c.value_minor]), [

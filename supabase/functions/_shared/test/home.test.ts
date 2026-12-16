@@ -162,7 +162,7 @@ test('CONTROL: no month is no month, never the edge\'s UTC one; no facility is t
   assert.deepEqual(db.calls.map((c) => c.args[0]), [{ facilityId: null, month: null }, { facilityId: null, month: null }]);
 });
 
-test('a month that is not a first day reaches 0032, which refuses it by name', async () => {
+test('a month that is not a first day reaches 0037, which refuses it by name', async () => {
   const db = fakeDb(MANAGER);
   const response = await home(get('?month=2026-12-16'), deps(db));
   assert.equal(response.status, 200, 'the shape is a day: which day is the database\'s');
