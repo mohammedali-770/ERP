@@ -16,6 +16,7 @@ import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { PreferencesDb } from '../preferences-db.ts';
+import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import { notifications } from '../notifications.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
@@ -93,6 +94,9 @@ const lotsNotUsed = notUsed<LotsDb>('lots', {
 const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
   myPreferences: true, saveMyPreference: true,
 });
+const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
+  cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
+});
 
 /** A notifications database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<NotificationsDb> = {}): Db & { calls: Call[] } {
@@ -126,6 +130,7 @@ function fakeDb(person: string | null, override: Partial<NotificationsDb> = {}):
     ...productionNotUsed,
     ...lotsNotUsed,
     ...preferencesNotUsed,
+    ...cashPurchasesNotUsed,
     listNotifications: record('listNotifications') as NotificationsDb['listNotifications'],
     countUnreadNotifications: record('countUnreadNotifications') as NotificationsDb['countUnreadNotifications'],
     markNotificationsRead: record('markNotificationsRead') as NotificationsDb['markNotificationsRead'],

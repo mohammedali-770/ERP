@@ -75,7 +75,7 @@ change.
   equal their latest decision, and each decision must follow from the one before it.
   db-check also holds `person-preference-guard-triggers-exist` and a retry probe. pgTAP 300
   covers the route, its refusals and the guards.
-- A seventeenth edge function, `preferences`: `GET /preferences`,
+- An eighteenth edge function, `preferences`: `GET /preferences`,
   `POST /preferences/language` and `POST /preferences/favourites/{screen_id}`.
 - erp_app reads `erp.person_preference` directly, for the invoker read `erp.my_preferences()`,
   as it reads `erp.facility` for `erp.viewer()`. It writes neither table.
