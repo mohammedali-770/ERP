@@ -940,3 +940,28 @@ requirements:
       - RPT-003
       - INV-016
       - INV-P09
+
+  # ---------------------------------------------------------------------------
+  # Cash purchases: what the factory buys for cash, received at once
+  #
+  # Owner decisions, 2026-12-16 (ADR-0041 D1 to D3). PRC-006 asks for partial deliveries and
+  # INV-006 for every movement in the ledger; neither says what a purchase paid in cash and
+  # received over the counter is. The warehouse raised a purchase order nobody approved for
+  # each line of its daily sheet and marked it received when the day was submitted. pgTAP 280
+  # exercises it; that is not an artifact type req-lint resolves, and the staff testing pack
+  # is module 15's step 5, so no test reference is named yet.
+  # ---------------------------------------------------------------------------
+
+  - id: "PRC-P03"
+    module: "PRC"
+    proposed_phase: "F1"
+    proposed_priority: "P1"
+    origin: "Owner decision, 2026-12-16"
+    status: "proposed"
+    text_en: "A purchase paid in cash shall be recorded at the warehouse or factory that received it as a stock receipt with no order, from an active supplier, line by line in a pack of an active item with what was paid for it in whole halalas and, for an item that expires, the expiry on its label; it shall move stock at once, be recorded with who bought it and when, never be changed, and be reversed whole, once, with a reason, only through its own route; and the day's stock at a facility shall be readable per item as what it held when the day began, what came in and went out by kind, and what it held when the day ended."
+    text_ar: "يجب تسجيل الشراء المدفوع نقداً في المستودع أو المصنع الذي استلمه استلامَ مخزونٍ بلا أمر شراء، من مورد نشط، سطراً بسطر بعبوة صنف نشط مع ما دُفع فيه بالهللات الكاملة، وللصنف الذي تنتهي صلاحيته تاريخ الانتهاء المدوّن على ملصقه؛ ويحرّك المخزون فوراً، ويُسجَّل مع من اشتراه ومتى، ولا يتغير أبداً، ويُعكس كاملاً، مرة واحدة، مع ذكر السبب، من خلال مساره الخاص فقط؛ ويجب أن يمكن قراءة مخزون اليوم في المنشأة لكل صنف: ما كان لديها في بداية اليوم، وما دخل وما خرج حسب النوع، وما كان لديها في نهايته."
+    relates_to:
+      - PRC-006
+      - INV-006
+      - INV-007
+      - INV-P01
