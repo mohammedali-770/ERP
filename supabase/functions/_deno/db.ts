@@ -41,6 +41,7 @@ import type { BranchOrderRow, CatalogueRow } from '../_shared/branch-orders-db.t
 import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-reports-db.ts';
 import type { BatchRow, RecipeRow, RecipeVersion, RequirementRow, YieldRow } from '../_shared/production-db.ts';
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
+import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -620,6 +621,38 @@ export function makeDb(sql: Sql): Db {
     clearLotRule: (actor, i) => run(async () => {
       await sql`select erp.clear_lot_rule(
         ${i.decisionId}::uuid, ${i.itemId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+
+    // 0034. Days are cast to text, so no Date ever carries one; quantities are text already. A
+    // total is an int8, which postgres.js answers as text: withMinor() makes it a whole
+    // number, refusing one past what JavaScript holds exactly. Lines go through sql.json().
+    cashPurchases: (actor, q) => run(async () => (await sql`
+      select decision_id, business_date::text as business_date, occurred_at, supplier_id, supplier_code,
+             supplier_name_en, supplier_name_ar, slip_number, currency, total_minor, line_count, bought_by,
+             reversed_by_decision_id
+        from erp.cash_purchases(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((row) => withMinor<CashPurchaseRow>('erp.cash_purchases', row, ['total_minor']))),
+    getCashPurchase: (actor, facilityId, decisionId) => run(async () => {
+      const [row] = await sql`
+        select decision_id, facility_id, business_date::text as business_date, occurred_at, supplier_id, supplier_code,
+               supplier_name_en, supplier_name_ar, slip_number, currency, total_minor, bought_by, recorded_at,
+               reversed_by_decision_id, reversed_at, reversal_reason, lines
+          from erp.get_cash_purchase(${actor}::uuid, ${facilityId}::uuid, ${decisionId}::uuid)`;
+      return withMinor<Record<string, unknown>>('erp.get_cash_purchase', row ?? {}, ['total_minor']);
+    }),
+    stockDay: (actor, facilityId, day) => run(async () => (await sql`
+      select item_id, code, name_en, name_ar, item_kind, base_unit_key, opening, closing, moved
+        from erp.stock_day(${actor}::uuid, ${facilityId}::uuid, ${day}::date)`
+    ) as unknown as StockDayRow[]),
+    recordCashPurchase: (actor, i) => run(async () => {
+      await sql`select erp.record_cash_purchase(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.supplierId}::uuid, ${i.boughtAt}::timestamptz,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.slipNumber}::text, ${actor}::uuid, now())`;
+    }),
+    reverseCashPurchase: (actor, i) => run(async () => {
+      await sql`select erp.reverse_cash_purchase(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.purchaseDecisionId}::uuid, ${i.reason}::text,
+        ${i.overrideReason}::text, ${actor}::uuid, now())`;
     }),
   };
 }
