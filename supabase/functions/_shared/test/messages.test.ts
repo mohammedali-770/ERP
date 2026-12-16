@@ -28,6 +28,7 @@ import type { RolesDb } from '../roles-db.ts';
 import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
+import { maintenanceNotUsed } from './maintenance-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 import type { MessagesDb } from '../messages-db.ts';
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
@@ -190,6 +191,7 @@ function fakeDb(person: string | null, fail: Error | null = null): Db & { calls:
     ...lotsNotUsed,
     ...cashPurchasesNotUsed,
     ...branchStockNotUsed,
+    ...maintenanceNotUsed,
     ...m,
   };
 }
