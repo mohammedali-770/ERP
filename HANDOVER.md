@@ -171,8 +171,9 @@ that PR.
   `procurement.cash_purchases` with its seed grants in `0030` and `0035`, pgTAP 280. A cash
   purchase is a stock decision of kind `receipt` posted through `erp.post_stock()`, called
   unchanged; db-check's receipt check now admits a cash purchase in place of an order.
-  `erp.stock_day()` reads the day from the ledger. Steps 2, 3 and 5 come next, each on its
-  own branch stacked on the last.
+  `erp.stock_day()` reads the day from the ledger. Step 2, the `cash-purchases` edge
+  function, is by PR from `claude/module-15-daily-sheet-edge`, stacked on step 1. Steps 3
+  and 5 come next, each on its own branch stacked on the last.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.

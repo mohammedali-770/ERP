@@ -119,3 +119,34 @@ pgTAP 280, and db-check's `cash-purchase-guard-triggers-exist`,
 Built under D1 to D3. No CAP-P07 dependency is declared, as purchase orders declare none: the
 routes ask stock's and suppliers' rights themselves, and a dependency would stop stock being
 hidden while cash purchases are open.
+
+## Step 2 addendum (2026-12-16): the edge
+
+The `cash-purchases` edge function (`supabase/functions/_shared/cash-purchases.ts`) serves
+0034's five routes:
+
+| Route | Calls |
+|---|---|
+| `GET /cash-purchases?facility_id&from&to` | `erp.cash_purchases()` |
+| `GET /cash-purchases/day?facility_id&day` | `erp.stock_day()` |
+| `GET /cash-purchases/{decision_id}?facility_id` | `erp.get_cash_purchase()` |
+| `POST /cash-purchases` | `erp.record_cash_purchase()` |
+| `POST /cash-purchases/{decision_id}/reverse` | `erp.reverse_cash_purchase()` |
+
+- **A purchase names its facility.** `facility_id` is required and `null` is a 400, as for
+  every stock write.
+- **A line carries on only four things:** its pack; its quantity as decimal text; what was
+  paid, as a whole JSON number of halalas; and, where given, the label's expiry as a
+  `'YYYY-MM-DD'` day. Anything else on a line is dropped. An amount sent as text or as a
+  fraction is a 400, never guessed at.
+- **The reversal names its purchase only in the path.**
+- **Periods and days are never defaulted.** A period is two calendar days, as the reports'
+  are. The day is one calendar day, never "today": the console works today out in the
+  facility's time zone.
+- **A retry is 409 `already_recorded` on `stock_decision_pkey`.** A cash purchase and its
+  reversal are stock decisions, posted under the id the console minted.
+- **Totals come back as whole halalas; quantities and days as text.**
+
+Tests: Node, in `_shared/test/cash-purchases.test.ts`. Deno, in
+`_deno/test/cash-purchases.test.ts`: every route runs as `erp_edge` in a transaction that is
+then rolled back. A BR-001 cashier is refused, both reading and buying.
