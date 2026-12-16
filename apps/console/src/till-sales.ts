@@ -314,12 +314,22 @@ export function prepareTillImport(records: readonly CsvRecord[], columns: Column
   const width = records[0]!.fields.length;
 
   const problems: TillProblem[] = [];
-  const left = new Map<string, number>();
+  // A branch left out is recorded by its name in the file, at most 200 characters, and
+  // 0031 refuses a blank one and one named twice, compared trimmed and without case. So a
+  // blank label is matched to a branch or the file corrected, never left out, and labels
+  // that 0031 reads as one name are recorded once, their rows together.
+  const left = new Map<string, { label: string; rows: number }>();
   const labels = branchLabels(body, columns.branch!);
   for (const l of labels) {
     const c = choices.get(l.label);
-    if (c === undefined || c.kind === 'undecided') problems.push({ kind: 'undecided', label: l.label });
-    else if (c.kind === 'left_out') left.set(l.label, l.rows);
+    if (c === undefined || c.kind === 'undecided' || (c.kind === 'left_out' && l.label === '')) {
+      problems.push({ kind: 'undecided', label: l.label });
+    } else if (c.kind === 'left_out') {
+      const label = l.label.slice(0, 200).trim();
+      const key = label.toLowerCase();
+      const seen = left.get(key);
+      left.set(key, { label: seen?.label ?? label, rows: (seen?.rows ?? 0) + l.rows });
+    }
   }
   if (problems.length > 0) return { ok: false, problems: problems.slice(0, 20) };
 
@@ -353,7 +363,7 @@ export function prepareTillImport(records: readonly CsvRecord[], columns: Column
   }
   if (problems.length > 0) return { ok: false, problems };
   if (rows.length === 0) return { ok: false, problems: [{ kind: 'nothing_left' }] };
-  return { ok: true, value: { rows, leftOut: [...left.entries()].map(([label, n]) => ({ label: label.slice(0, 200), rows: n })), firstDay: first, lastDay: last } };
+  return { ok: true, value: { rows, leftOut: [...left.values()], firstDay: first, lastDay: last } };
 }
 
 // --- mappings ------------------------------------------------------------------

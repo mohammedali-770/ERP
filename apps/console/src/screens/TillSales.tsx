@@ -50,7 +50,7 @@ function problemText(lang: Lang, p: TillProblem): string {
     case 'empty': return t(lang, 'ts_problem_empty');
     case 'too_many': return t(lang, 'ts_problem_too_many', { rows: p.rows, n: MAX_TILL_ROWS });
     case 'columns': return t(lang, 'ts_problem_columns');
-    case 'undecided': return t(lang, 'ts_problem_undecided', { label: p.label === '' ? t(lang, 'ts_blank_label') : p.label });
+    case 'undecided': return p.label === '' ? t(lang, 'ts_problem_blank_label') : t(lang, 'ts_problem_undecided', { label: p.label });
     case 'nothing_left': return t(lang, 'ts_problem_nothing_left');
     case 'quote': return t(lang, 'ts_problem_quote', { line: p.line });
     case 'width': return t(lang, 'ts_problem_width', { line: p.line });
@@ -550,7 +550,7 @@ export function TillSalesImport({ ctx }: { ctx: Ctx }) {
                             <td>
                               <select aria-label={t(lang, 'bor_branch')} value={value} onChange={(e) => decide(l.label, e.target.value)}>
                                 <option value="">{t(lang, 'ts_choose_branch')}</option>
-                                <option value="-">{t(lang, 'ts_leave_out')}</option>
+                                {l.label === '' ? null : <option value="-">{t(lang, 'ts_leave_out')}</option>}
                                 {branches.map((b) => <option key={b.facility_id} value={b.facility_id}>{b.code} — {localName(lang, b)}</option>)}
                               </select>
                             </td>
@@ -686,8 +686,7 @@ export function TillProducts({ ctx }: { ctx: Ctx }) {
   if (open !== null) {
     return (
       <section>
-        <button type="button" className="link" onClick={() => { setOpen(null); void load(null); }}>{t(lang, 'back')}</button>
-        <ProductMappings ctx={ctx} product={open} />
+        <ProductMappings ctx={ctx} product={open} onBack={() => { setOpen(null); void load(null); }} />
       </section>
     );
   }
@@ -734,7 +733,7 @@ export function TillProducts({ ctx }: { ctx: Ctx }) {
 }
 
 /** One product: its mapping decisions, newest day first, and the forms that make the next. */
-function ProductMappings({ ctx, product }: { ctx: Ctx; product: TillProductRow }) {
+function ProductMappings({ ctx, product, onBack }: { ctx: Ctx; product: TillProductRow; onBack: () => void }) {
   const { api, lang, data, onFailure } = ctx;
   const [rows, setRows] = useState<readonly TillMappingRow[] | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -777,8 +776,11 @@ function ProductMappings({ ctx, product }: { ctx: Ctx; product: TillProductRow }
 
   const unit = (key: string) => unitName(lang, data.units, key);
   const inForce = rows === null ? null : mappingInForce(rows);
+  // Back closes this panel without a change of hash, so it asks the leave guard itself, and
+  // waits while a write is out or in doubt: unmounting the form would drop its retry.
   return (
     <>
+      <button type="button" className="link" disabled={held > 0} onClick={() => { if (ctx.mayLeave()) onBack(); }}>{t(lang, 'back')}</button>
       <header className="page-header">
         <h1><bdi dir="ltr">{product.code}</bdi> — <bdi>{product.name}</bdi></h1>
       </header>

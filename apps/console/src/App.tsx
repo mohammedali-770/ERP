@@ -336,6 +336,7 @@ export function App() {
       return true;
     },
     setLeaveGuard: guard.set,
+    mayLeave: () => guard.allows(),
     onFailure,
   };
   const groups = visibleNavigation(NAVIGATION, viewer);
