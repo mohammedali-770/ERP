@@ -39,6 +39,7 @@
 | [إعداد الطلبات](./ordering-setup.md) | من يحدد مصدر كل صنف وموعد إغلاق كل منشأة ومدير المستودع ومدير المصنع وأمين صندوق | [`ordering-setup.md`](../ordering-setup.md) |
 | [طلبات الفروع](./branch-orders.md) | موظف في فرع ومدير المستودع وموظف ثانٍ في الفرع وموظف في فرع آخر والمحاسب | [`branch-orders.md`](../branch-orders.md) |
 | [تقارير طلبات الفروع](./branch-order-reports.md) | المحاسب ومدير المستودع وموظف في فرع | [`branch-order-reports.md`](../branch-order-reports.md) |
+| [الإنتاج](./production.md) | مدير المصنع ومدير المستودع وموظف في فرع | [`production.md`](../production.md) |
 | [تطبيق العميل](./customer-app.md) | عملاء أو موظفون ينوبون عنهم | [`customer-app.md`](../customer-app.md) |
 | [التقارير](./reporting.md) | المالية والعمليات | [`reporting.md`](../reporting.md) |
 | [الدعم](./support.md) | تقنية المعلومات ومديرو الفروع | [`support.md`](../support.md) |
