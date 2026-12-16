@@ -58,18 +58,18 @@ This is step 4 of module 17: the import is switched on only after this pack is s
 ## Before the session — answered by the owner
 
 The page behaves as below today. Each answer either confirms that or changes the system
-before it is switched on. Questions A to D are ADR-0038's four for the owner; E to G are ones
+before it is switched on. The owner answered all seven on 2026-12-16. Questions A to D are ADR-0038's four for the owner; E to G are ones
 the session's staff will meet.
 
 | # | Question | Today | Answer |
 |---|---|---|---|
-| A | Should an opening need stock's approve right rather than write? It sets a whole store's book at once | Whoever may record a count may import (Parts 3 and 7) | |
-| B | Should an import be refused where stock has already been recorded, so that "opening" means only the first? | A second file is a recount of the items it lists (Part 5) | |
-| C | Opening stock of expiring items (O1): when, and how should the file state each lot's expiry? | Refused by name (Part 2); built with module 14 | |
-| D | Should opening transfer prices and supplier packs also be loaded from a file? | Both are set one at a time today | |
-| E | The lines that failed are listed in the database's words, which are English in both languages today. Should they be translated? | English (Part 2, and Part 9 in Arabic) | |
-| F | Where is each file kept once it is loaded, and by whom? The record keeps its fingerprint, not the file | Kept by whoever imported it | |
-| G | Which roles import in a real database: the warehouse manager at the warehouse and the factory manager at the factory? | The test data lets both, and the administrator | |
+| A | Should an opening need stock's approve right rather than write? It sets a whole store's book at once | Whoever may record a count may import (Parts 3 and 7) | Keep it: whoever may record a count imports |
+| B | Should an import be refused where stock has already been recorded, so that "opening" means only the first? | A second file is a recount of the items it lists (Part 5) | Keep it: a second file is a recount |
+| C | Opening stock of expiring items (O1): when, and how should the file state each lot's expiry? | Refused by name (Part 2); built with module 14 | Next, with the lots work: an optional expiry column, one line per lot, agreed with module 14 |
+| D | Should opening transfer prices and supplier packs also be loaded from a file? | Both are set one at a time today | Not now: both stay one at a time |
+| E | The lines that failed are listed in the database's words, which are English. Should they be translated? | Now in the participant's language (Parts 2 and 9) | Yes, translate them: built |
+| F | Where is each file kept once it is loaded, and by whom? The record keeps its fingerprint, not the file | Kept by whoever imported it | In one agreed shared company folder, saved there after each load (Part 4) |
+| G | Which roles import in a real database: the warehouse manager at the warehouse and the factory manager at the factory? | The test data lets both, and the administrator | The warehouse manager at the warehouse, the factory manager at the factory, and the administrator |
 
 ## Setup — the team, before the participant arrives
 
@@ -165,6 +165,7 @@ the session's staff will meet.
 | 4.2 | The team computes the SHA-256 of the participant's `opening-sheet.csv` on its own (`certutil -hashfile opening-sheet.csv SHA256` on Windows, `shasum -a 256 opening-sheet.csv` on a Mac) and reads it out | It matches the whole one on the page, character for character |
 | 4.3 | The participant opens `opening-sheet.csv`, changes one quantity, saves it, and the team computes it again | It no longer matches. The participant can say what that shows |
 | 4.4 | Follow the import to its count | It opens the count from Part 3 |
+| 4.5 | Save `opening-sheet.csv` to the company's shared folder for opening files (question F) | The participant knows the folder, and the file there still matches the SHA-256 on the page |
 
 ## Part 5 · Loading again
 
@@ -202,7 +203,7 @@ the session's staff will meet.
 | # | Task | Passes when |
 |---|---|---|
 | 9.1 | Open Import opening stock and switch the console to the other language | Every label changes, and the page mirrors. In Arabic: «استيراد رصيد افتتاحي», «عمليات الاستيراد هنا», «الملف», «الصفوف». File names, codes and the SHA-256 read left to right |
-| 9.2 | Choose `opening-wrong.csv` and press Upload | The refusal is in Arabic; the six lines it names are in English, the database's words (question E). Note whether the participant can still act on them |
+| 9.2 | Choose `opening-wrong.csv` and press Upload | The refusal and the six lines it names are in Arabic, the codes and packs left to right (question E). Note whether the participant can still act on them |
 | 9.3 | Switch back | Every label is back in the participant's own language, and nothing saved has changed |
 
 ---
