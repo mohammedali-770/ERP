@@ -243,3 +243,18 @@ is that ADR's question 1. If it is answered "before VAT and a rate", costing rea
 before VAT with no change here. `db:check`'s `stock-values-match-their-cost-ledger` asks every
 cash purchase entry to be worth what was paid; pgTAP 290 holds it, and fails with it undone
 (the purchase came in at the average, 80.00, not 95.00).
+
+## Addendum — VAT on a cash purchase (2026-12-16)
+
+The cash-purchase addendum above valued a line at what was paid, which 0034 records VAT
+included where the slip showed any. That broke the owner's B (every cost before VAT), so the
+owner was asked, and chose on 2026-12-16 that each line states whether its slip showed VAT and
+costing takes the standard 15% out of only those lines; a blanket 15% would under-cost buys
+from sellers who charge none. 0039 (`20261216003900_cash_purchase_vat.sql`) adds
+`cash_purchase_line.vat_included` (false for every line recorded before it), takes it in
+`erp.record_cash_purchase()` as an optional JSON boolean and answers it in
+`erp.get_cash_purchase()`, and costs a line at `erp.cash_purchase_net_minor()`: what was paid,
+less 15% where ticked, rounded half up. The edge requires the flag on every line; the console
+offers a "Slip shows VAT" tick per line. pgTAP 290 holds 95.00 paid with VAT as 82.61, and a
+flag sent as text refused; `db:check`'s cost-ledger check asks every cash entry to be worth
+its net amount.

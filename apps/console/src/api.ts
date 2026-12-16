@@ -2056,6 +2056,8 @@ export interface CashPurchaseLineInput {
   readonly item_unit_id: string;
   readonly quantity: string;
   readonly amount_minor: number;
+  /** Whether the slip showed VAT on this line: costing takes 15% out where it did (0039). Always stated. */
+  readonly vat_included: boolean;
   /** 'YYYY-MM-DD', sent only when typed: 0020's seam asks it of an item with a lot rule, and refuses it of any other. */
   readonly expiry_date?: string;
 }
@@ -2093,6 +2095,8 @@ export interface CashPurchaseLine {
   readonly base_quantity: string;
   /** Whole halalas. */
   readonly amount_minor: number;
+  /** Whether the slip showed VAT on this line (0039); false for a line recorded before it. */
+  readonly vat_included: boolean;
   /** The lot it began, 'YYYY-MM-DD', or null for an item with no lot rule. */
   readonly expires_on: string | null;
 }
