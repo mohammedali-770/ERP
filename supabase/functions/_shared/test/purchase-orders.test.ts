@@ -23,7 +23,12 @@ import type { HomeDb } from '../home-db.ts';
 import type { CostingDb } from '../costing-db.ts';
 import { purchaseOrders } from '../purchase-orders.ts';
 import { Refusal } from '../refusal.ts';
+import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import { notUsed } from './not-used.ts';
+const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
+  supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
+  recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
 import type { TillSalesDb } from '../till-sales-db.ts';
 
 const TOKEN = 'ab'.repeat(32);
@@ -79,7 +84,7 @@ const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
   setOrderCutoff: true, clearOrderCutoff: true, setParLevel: true, clearParLevel: true,
 });
 const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
-  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, placeBranchOrder: true, changeBranchOrder: true,
+  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, branchOrderQuickFill: true, placeBranchOrder: true, changeBranchOrder: true,
   approveBranchOrder: true, rejectBranchOrder: true, cancelBranchOrder: true, dispatchBranchOrder: true,
   receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true,
 });
@@ -87,7 +92,7 @@ const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order re
   branchOrderItemSummary: true, branchOrderBranchTotals: true,
 });
 const productionNotUsed = notUsed<ProductionDb>('production', {
-  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, getProductionBatch: true,
+  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
 });
 const lotsNotUsed = notUsed<LotsDb>('lots', {
@@ -99,7 +104,7 @@ const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
 });
 const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
 const costingNotUsed = notUsed<CostingDb>('costing', {
-  stockValuation: true, stockCostHistory: true, setStockCost: true,
+  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
 });
 const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
   myPreferences: true, saveMyPreference: true,
@@ -111,8 +116,9 @@ const rolesNotUsed = notUsed<RolesDb>('roles', {
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 
 const METHODS: readonly (keyof PurchaseOrdersDb)[] = [
-  'purchaseOrders', 'getPurchaseOrder', 'purchaseLimitHistory', 'raisePurchaseOrder', 'decidePurchaseOrder',
-  'receivePurchaseOrder', 'reversePurchaseReceipt', 'setPurchaseLimit', 'clearPurchaseLimit',
+  'purchaseOrders', 'getPurchaseOrder', 'purchaseLimitHistory', 'purchaseSuggestions', 'raisePurchaseOrder', 'decidePurchaseOrder',
+  'receivePurchaseOrder', 'reversePurchaseReceipt', 'supplierReturnable', 'supplierReturns', 'returnToSupplier',
+  'setPurchaseLimit', 'clearPurchaseLimit',
 ];
 
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
@@ -154,6 +160,7 @@ function fakeDb(person: string | null, override: Partial<PurchaseOrdersDb> = {})
     ...preferencesNotUsed,
     ...rolesNotUsed,
     ...changeLogNotUsed,
+    ...supplierInvoicesNotUsed,
     ...cashPurchasesNotUsed,
     ...tillSalesNotUsed,
     ...homeNotUsed,
@@ -185,6 +192,10 @@ const RECEIVE = {
   decision_id: D1, facility_id: WAREHOUSE, received_at: '2026-10-07T09:30:00+03:00',
   lines: [{ line_no: 1, quantity: '1.5' }], delivery_note: 'DN-1001',
 };
+const RETURN = {
+  decision_id: D1, facility_id: WAREHOUSE, lines: [{ receipt_line_no: 1, quantity: '0.5' }],
+  reason: 'Two cartons arrived crushed.', override_reason: null,
+};
 const REVERSE = { decision_id: D1, facility_id: WAREHOUSE, reason: 'Received against the wrong order.', override_reason: null };
 const SET_LIMIT = {
   decision_id: D1, facility_id: WAREHOUSE, limit_minor: 800000, currency: 'SAR', expected_decision_id: STAMP,
@@ -200,6 +211,7 @@ const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> 
   ['decidePurchaseOrder', `/${ORDER}/close`, DECIDE],
   ['receivePurchaseOrder', `/${ORDER}/receipts`, RECEIVE],
   ['reversePurchaseReceipt', `/receipts/${RECEIPT}/reverse`, REVERSE],
+  ['returnToSupplier', `/receipts/${RECEIPT}/return`, RETURN],
   ['setPurchaseLimit', '/limits', SET_LIMIT],
   ['clearPurchaseLimit', '/limits/clear', CLEAR_LIMIT],
 ];
@@ -262,6 +274,10 @@ test('each write calls its database route with the request\'s fields, each in it
     },
     [`/receipts/${RECEIPT}/reverse`]: {
       decisionId: D1, facilityId: WAREHOUSE, receiptDecisionId: RECEIPT, reason: REVERSE.reason, overrideReason: null,
+    },
+    [`/receipts/${RECEIPT}/return`]: {
+      decisionId: D1, facilityId: WAREHOUSE, receiptDecisionId: RECEIPT,
+      lines: [{ receipt_line_no: 1, quantity: '0.5' }], reason: RETURN.reason, overrideReason: null,
     },
     '/limits': {
       decisionId: D1, facilityId: WAREHOUSE, limitMinor: 800000, currency: 'SAR', expectedDecisionId: STAMP,
@@ -485,7 +501,7 @@ test('an order or a receipt is a document of up to 200 lines; a decision or a li
     assert.equal(response.status, 413, `document ${path}`);
     assert.deepEqual(big.calls, [], path);
   }
-  for (const [, path, body] of WRITES.filter(([m]) => m !== 'raisePurchaseOrder' && m !== 'receivePurchaseOrder')) {
+  for (const [, path, body] of WRITES.filter(([m]) => m !== 'raisePurchaseOrder' && m !== 'receivePurchaseOrder' && m !== 'returnToSupplier')) {
     const big = fakeDb(ADMIN);
     const response = await purchaseOrders(post(path, { ...body, reason: 'x'.repeat(9000) }), deps(big));
     assert.equal(response.status, 413, path);
@@ -521,6 +537,11 @@ test('each kind of purchase-orders refusal is answered as the person can act on 
     ['raisePurchaseOrder', '', new Refusal('22023', 'stock is held at a facility: choose one', 'stock_facility_required', null, null), 422, 'invalid'],
     ['decidePurchaseOrder', `/${ORDER}/close`, new Refusal('P0002', `no purchase order ${ORDER}`, 'purchase_order_exists', null, null), 404, 'not_found'],
     ['reversePurchaseReceipt', `/receipts/${RECEIPT}/reverse`, new Refusal('P0002', `no receipt ${RECEIPT}`, 'purchase_receipt_exists', null, null), 404, 'not_found'],
+    ['reversePurchaseReceipt', `/receipts/${RECEIPT}/reverse`, new Refusal('23001', 'part of that receipt was sent back to its supplier: reverse the return first', 'purchase_receipt_has_supplier_returns', null, null), 422, 'refused'],
+    ['returnToSupplier', `/receipts/${RECEIPT}/return`, new Refusal('23505', 'decision is already recorded', 'stock_decision_pkey', null, null), 409, 'already_recorded'],
+    ['returnToSupplier', `/receipts/${RECEIPT}/return`, new Refusal('23514', 'line 1: 5 bag is more than receipt line 1 has left to send back (4)', 'supplier_return_within_receipt', null, 'A return sends back no more than its receipt brought in, less what was already sent back.'), 422, 'invalid'],
+    ['returnToSupplier', `/receipts/${RECEIPT}/return`, new Refusal('23001', 'that receipt was reversed: nothing of it is here to send back', 'supplier_return_of_a_reversed_receipt', null, null), 422, 'refused'],
+    ['returnToSupplier', `/receipts/${RECEIPT}/return`, new Refusal('P0002', 'line 1: the receipt has no line 3', 'purchase_receipt_line_exists', null, null), 404, 'not_found'],
   ];
   for (const [method, path, refusal, http, status] of cases) {
     const db = fakeDb(ADMIN, { [method]: async () => { throw refusal; } });
@@ -572,5 +593,81 @@ test('a read without a facility, or refused for want of permission, says so; an 
     assert.doesNotMatch(await response.text(), /relation|erp\./, 'PostgreSQL\'s words never reach the person');
   } finally {
     console.error = original;
+  }
+});
+
+// --- suggested purchase orders (0041, ADR-0051 §2) -----------------------------------
+
+test('suggestions pass their facility and days, 28 when none is stated, and raise nothing', async () => {
+  const db = fakeDb(MANAGER);
+  assert.equal((await purchaseOrders(get(`/suggestions?facility_id=${WAREHOUSE}&days=14&actor_id=${ADMIN}`), deps(db))).status, 200);
+  await purchaseOrders(get(`/suggestions?facility_id=${WAREHOUSE}`), deps(db));
+  assert.deepEqual(db.calls.map((c) => [c.method, c.actor, c.args]),
+    [['purchaseSuggestions', MANAGER, [WAREHOUSE, 14]], ['purchaseSuggestions', MANAGER, [WAREHOUSE, 28]]]);
+  for (const days of ['', '0', '1.5', '-7', 'x', '1000']) {
+    const none = fakeDb(MANAGER);
+    const r = await purchaseOrders(get(`/suggestions?facility_id=${WAREHOUSE}&days=${days}`), deps(none));
+    assert.equal(r.status, 400, days);
+    assert.equal((await json(r))['field'], 'days');
+    assert.equal(none.calls.length, 0);
+  }
+});
+
+// --- returns to a supplier (0042, ADR-0052) -----------------------------------------
+
+test('a return carries on only its receipt line numbers and quantities, and names its receipt only in the path', async () => {
+  const db = fakeDb(MANAGER);
+  const body = {
+    ...RETURN, receipt_decision_id: ADMIN,
+    lines: [{ receipt_line_no: 2, quantity: '1', item_unit_id: CARTON, price_minor: 1, lot_id: ADMIN }],
+  };
+  assert.equal((await purchaseOrders(post(`/receipts/${RECEIPT}/return`, body), deps(db))).status, 200);
+  assert.deepEqual(db.calls[0]!.args, [{
+    decisionId: D1, facilityId: WAREHOUSE, receiptDecisionId: RECEIPT,
+    lines: [{ receipt_line_no: 2, quantity: '1' }], reason: RETURN.reason, overrideReason: null,
+  }]);
+  for (const [field, lines] of [
+    ['lines', []],
+    ['lines[0].receipt_line_no', [{ receipt_line_no: '1', quantity: '1' }]],
+    ['lines[0].receipt_line_no', [{ receipt_line_no: 0, quantity: '1' }]],
+    ['lines[0].quantity', [{ receipt_line_no: 1, quantity: 1 }]],
+    ['lines[0].quantity', [{ receipt_line_no: 1, quantity: '1,5' }]],
+  ] as const) {
+    const none = fakeDb(MANAGER);
+    const r = await purchaseOrders(post(`/receipts/${RECEIPT}/return`, { ...RETURN, lines }), deps(none));
+    assert.equal(r.status, 400, JSON.stringify(lines));
+    assert.equal((await json(r))['field'], field);
+    assert.equal(none.calls.length, 0);
+  }
+  const unnamed = fakeDb(MANAGER);
+  const r = await purchaseOrders(post(`/receipts/${RECEIPT}/return`, without(RETURN, 'facility_id')), deps(unnamed));
+  assert.equal(r.status, 400, 'a return names its facility');
+  assert.equal(unnamed.calls.length, 0);
+});
+
+test('what a receipt may send back is read at the query\'s facility, by the receipt in the path', async () => {
+  const db = fakeDb(MANAGER, { supplierReturnable: async () => [] });
+  const r = await purchaseOrders(get(`/receipts/${RECEIPT}/returnable?facility_id=${WAREHOUSE}&receipt_id=${ADMIN}`), deps(db));
+  assert.equal(r.status, 200);
+  assert.deepEqual(await json(r), { status: 'ok', lines: [] });
+  assert.deepEqual(db.calls.map((c) => [c.method, c.actor, c.args]), [['supplierReturnable', MANAGER, [WAREHOUSE, RECEIPT]]]);
+  const bad = fakeDb(MANAGER);
+  assert.equal((await purchaseOrders(get(`/receipts/not-a-uuid/returnable?facility_id=${WAREHOUSE}`), deps(bad))).status, 400);
+  assert.equal(bad.calls.length, 0);
+});
+
+test('returns are read over a stated period of calendar days, never defaulted', async () => {
+  const db = fakeDb(MANAGER, { supplierReturns: async () => [] });
+  const r = await purchaseOrders(get(`/returns?facility_id=${WAREHOUSE}&from=2026-12-01&to=2027-01-01`), deps(db));
+  assert.equal(r.status, 200);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.actor, c.args]),
+    [['supplierReturns', MANAGER, [{ facilityId: WAREHOUSE, from: '2026-12-01', to: '2027-01-01' }]]]);
+  for (const [query, field] of [['to=2027-01-01', 'from'], ['from=2026-12-01', 'to'], ['from=2026-02-30&to=2026-03-01', 'from'],
+                                ['from=2026-12-01T00:00:00Z&to=2027-01-01', 'from']] as const) {
+    const none = fakeDb(MANAGER);
+    const bad = await purchaseOrders(get(`/returns?facility_id=${WAREHOUSE}&${query}`), deps(none));
+    assert.equal(bad.status, 400, query);
+    assert.equal((await json(bad))['field'], field);
+    assert.equal(none.calls.length, 0);
   }
 });

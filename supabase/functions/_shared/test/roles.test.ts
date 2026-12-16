@@ -25,6 +25,7 @@ import type { HomeDb } from '../home-db.ts';
 import type { CostingDb } from '../costing-db.ts';
 import type { ChangeLogDb } from '../change-log-db.ts';
 import type { RolesDb, RolesAnswer } from '../roles-db.ts';
+import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import { notUsed } from './not-used.ts';
 
 const TOKEN = 'ab'.repeat(32);
@@ -37,18 +38,21 @@ const ROLES: RolesAnswer = { roles: [{ role_key: 'shift_lead', permissions: [] }
 
 type Call = { method: string; person: string; args: unknown[] };
 
+const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
+  supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
+  recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
+
 const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
   importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
   tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
 });
 const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
 const costingNotUsed = notUsed<CostingDb>('costing', {
-  stockValuation: true, stockCostHistory: true, setStockCost: true,
+  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
 });
+const preferencesNotUsed = notUsed<PreferencesDb>('preferences', { myPreferences: true, saveMyPreference: true });
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
-const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
-  myPreferences: true, saveMyPreference: true,
-});
 const itemsNotUsed = notUsed<ItemsDb>('items', {
   listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,
   changeItemStatus: true, addItemUnit: true, retireItemUnit: true, importItems: true,
@@ -74,8 +78,9 @@ const notificationsNotUsed = notUsed<NotificationsDb>('notifications', {
   listNotifications: true, countUnreadNotifications: true, markNotificationsRead: true,
 });
 const purchaseOrdersNotUsed = notUsed<PurchaseOrdersDb>('purchase orders', {
-  purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, raisePurchaseOrder: true,
-  decidePurchaseOrder: true, receivePurchaseOrder: true, reversePurchaseReceipt: true, setPurchaseLimit: true,
+  purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, purchaseSuggestions: true, raisePurchaseOrder: true,
+  decidePurchaseOrder: true, receivePurchaseOrder: true, reversePurchaseReceipt: true,
+  supplierReturnable: true, supplierReturns: true, returnToSupplier: true, setPurchaseLimit: true,
   clearPurchaseLimit: true,
 });
 const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
@@ -84,7 +89,7 @@ const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
   setOrderCutoff: true, clearOrderCutoff: true, setParLevel: true, clearParLevel: true,
 });
 const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
-  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, placeBranchOrder: true, changeBranchOrder: true,
+  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, branchOrderQuickFill: true, placeBranchOrder: true, changeBranchOrder: true,
   approveBranchOrder: true, rejectBranchOrder: true, cancelBranchOrder: true, dispatchBranchOrder: true,
   receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true,
 });
@@ -92,18 +97,17 @@ const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order re
   branchOrderItemSummary: true, branchOrderBranchTotals: true,
 });
 const productionNotUsed = notUsed<ProductionDb>('production', {
-  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, getProductionBatch: true,
+  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
 });
 const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
   stockMinimums: true, stockMinimumHistory: true, setStockMinimum: true, clearStockMinimum: true,
 });
-
-const lotsNotUsed = notUsed<LotsDb>('lots', {
-  stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
-});
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
+});
+const lotsNotUsed = notUsed<LotsDb>('lots', {
+  stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
 });
 
 /** A roles database that records every call, signed in as `person`. */
@@ -129,6 +133,7 @@ function fakeDb(person: string | null, override: Partial<RolesDb> = {}): Db & { 
     viewer: async () => { throw new Error('not used'); },
     ...itemsNotUsed,
     ...changeLogNotUsed,
+    ...supplierInvoicesNotUsed,
     ...preferencesNotUsed,
     ...costingNotUsed,
     ...homeNotUsed,

@@ -685,11 +685,13 @@ export interface StockDecision {
   readonly counted: readonly StockCounted[];
 }
 
-/** A line as the edge takes it: a conversion, a quantity as decimal text, and a direction on an adjustment. */
+/** A line as the edge takes it: a conversion, a quantity as decimal text, a direction on an adjustment, and on a write-off the lot it takes from, where one is chosen. */
 export interface StockLineInput {
   readonly item_unit_id: string;
   readonly quantity: string;
   readonly direction?: 'in' | 'out';
+  /** A waste, a damage or an expiry only (0029's stock_line_lot_not_for_kind); absent takes first expiry first out. */
+  readonly lot_id?: string;
 }
 
 /**
@@ -765,6 +767,10 @@ export interface NotificationItem {
   readonly on_hand: string;
   /** Decimal text: on a low-stock notification only, the minimum it crossed (0022). */
   readonly minimum?: string;
+  /** On a lot notification only (0030): the lot, its code read when the bell is read, and its expiry as 'YYYY-MM-DD'. */
+  readonly lot_id?: string;
+  readonly lot_code?: string;
+  readonly expires_on?: string;
 }
 
 /**
@@ -1034,6 +1040,8 @@ export interface DecideOrderInput {
 export interface ReceiptLineInput {
   readonly line_no: number;
   readonly quantity: string;
+  /** 'YYYY-MM-DD', the expiry on the label, sent only when typed: 0029 asks it of an item with a lot rule, and refuses it of any other. */
+  readonly expiry_date?: string;
 }
 
 export interface ReceiveInput {
@@ -1051,6 +1059,63 @@ export interface ReceiptReversalInput {
   readonly facility_id: string;
   readonly reason: string;
   readonly override_reason: string | null;
+}
+
+/** A line sent back to the supplier: the receipt line's number and a quantity as typed, in that line's pack (0042). */
+export interface ReturnLineInput {
+  readonly receipt_line_no: number;
+  readonly quantity: string;
+}
+
+/** A return to a supplier names its receipt in the path only (ADR-0052). */
+export interface SupplierReturnInput {
+  readonly decision_id: string;
+  readonly facility_id: string;
+  readonly lines: readonly ReturnLineInput[];
+  readonly reason: string;
+  readonly override_reason: string | null;
+}
+
+/** A receipt line and what it may still send back (0042's erp.supplier_returnable()). */
+export interface ReturnableLine {
+  readonly receipt_line_no: number;
+  readonly item_unit_id: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  /** Decimal text in the receipt line's pack. */
+  readonly received: string;
+  readonly returned: string;
+  readonly returnable: string;
+  /** Whole halalas per pack, before VAT. */
+  readonly price_minor: number;
+  readonly reversed: boolean;
+}
+
+/** A return made at a facility (0042's erp.supplier_returns()). */
+export interface SupplierReturnRow {
+  readonly decision_id: string;
+  readonly business_date: string;
+  readonly occurred_at: string;
+  readonly purchase_order_id: string;
+  readonly order_number: string;
+  readonly receipt_decision_id: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly reversed: boolean;
+  /** Whole halalas before VAT: what the supplier owes back at the price bought. */
+  readonly credit_minor: number;
+  readonly lines: readonly {
+    readonly line_no: number; readonly receipt_line_no: number; readonly item_unit_id: string; readonly code: string;
+    readonly name_en: string; readonly name_ar: string; readonly unit_key: string; readonly quantity: string;
+  }[];
 }
 
 export interface SetLimitInput {
@@ -1769,6 +1834,59 @@ export interface LotRow {
   readonly as_of_decision_id: string;
 }
 
+/** One line of a lot's story, as erp.lot_trace() answers it, oldest first (the lots function, GET /lots/{lot_id}/trace). */
+export interface LotTraceRow {
+  /** 'movement'; 'made_from', a lot this batch's lot was made from; 'went_into', a batch's lot it went into (MFG-008). */
+  readonly relation: string;
+  readonly lot_entry_id: string;
+  readonly direction: 'in' | 'out';
+  /** Decimal text, in the item's base unit. */
+  readonly base_quantity: string;
+  readonly decision_id: string;
+  readonly kind: string;
+  readonly occurred_at: string;
+  /** 'YYYY-MM-DD'. */
+  readonly business_date: string;
+  readonly purchase_order_id: string | null;
+  readonly branch_order_id: string | null;
+  readonly batch_id: string | null;
+  readonly other_lot_id: string | null;
+  readonly other_lot_code: string | null;
+}
+
+/** One decision about an item's lot rule, newest first, as erp.lot_rule_history() answers it (GET /lots/rules/{item_id}). */
+export interface LotRuleDecision {
+  readonly decision_id: string;
+  readonly seq: string;
+  readonly kind: 'lot_rule_set' | 'lot_rule_cleared';
+  readonly warning_days: number | null;
+  readonly shelf_life_days: number | null;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly recorded_at: string;
+  /** The decision the rule stands on now: a set in force, or the clearing that left none. */
+  readonly is_current: boolean;
+}
+
+/** A lot rule set: the item is named in the path, never here; no facility, since a rule is the item's organisation-wide (ADR-0037 §2). */
+export interface SetLotRuleInput {
+  readonly decision_id: string;
+  readonly warning_days: number;
+  /** Only for what a recipe makes; null for none. */
+  readonly shelf_life_days: number | null;
+  /** The newest decision the history marks, or null where the item never had one. */
+  readonly expected_decision_id: string | null;
+  readonly reason: string;
+}
+
+/** A lot rule cleared: against the rule in force, never null. */
+export interface ClearLotRuleInput {
+  readonly decision_id: string;
+  readonly expected_decision_id: string;
+  readonly reason: string;
+}
+
 /** One batch's yield check (0036's erp.production_yield(), GET /production/yield; ADR-0044). */
 export interface YieldRow {
   readonly batch_id: string;
@@ -2056,6 +2174,8 @@ export interface CashPurchaseLineInput {
   readonly item_unit_id: string;
   readonly quantity: string;
   readonly amount_minor: number;
+  /** Whether the slip showed VAT on this line: costing takes 15% out where it did (0039). Always stated. */
+  readonly vat_included: boolean;
   /** 'YYYY-MM-DD', sent only when typed: 0020's seam asks it of an item with a lot rule, and refuses it of any other. */
   readonly expiry_date?: string;
 }
@@ -2093,6 +2213,8 @@ export interface CashPurchaseLine {
   readonly base_quantity: string;
   /** Whole halalas. */
   readonly amount_minor: number;
+  /** Whether the slip showed VAT on this line (0039); false for a line recorded before it. */
+  readonly vat_included: boolean;
   /** The lot it began, 'YYYY-MM-DD', or null for an item with no lot rule. */
   readonly expires_on: string | null;
 }
@@ -2322,6 +2444,41 @@ export interface ValuationRow {
   readonly updated_at: string;
 }
 
+/**
+ * What one item lost at one facility in a period for one reason, as erp.stock_losses() answers
+ * it (0040, ADR-0050): net of reversals, its quantity as decimal TEXT in the base unit and its
+ * value in whole halalas at the cost it took out; the part lost while it had no cost apart.
+ */
+export interface LossRow {
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly reason: 'waste' | 'damage' | 'expiry' | 'count_shortfall';
+  readonly entries: number;
+  readonly base_quantity: string;
+  readonly value_minor: number;
+  readonly unpriced_base_quantity: string;
+}
+
+/** One item's stock at one facility at the end of a day, as known now: erp.stock_value_on() (0040). */
+export interface ValueOnRow {
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly item_kind: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly on_hand: string;
+  readonly value_minor: number;
+  readonly has_cost: boolean;
+}
+
 /** One line of an item's cost card, as erp.stock_cost_history() answers it, newest first. */
 export interface CostEntry {
   /** Decimal text of an int8: a page of older entries ends before it. */
@@ -2354,6 +2511,243 @@ export interface SetCostInput {
   readonly price_minor: number;
   readonly expected_decision_id: string | null;
   readonly reason: string;
+}
+
+// --- ordering help (0041, ADR-0051) ---------------------------------------------------
+
+/** A suggested line for a branch order (erp.branch_order_quick_fill()): a pack and a quantity as decimal TEXT. */
+export interface QuickFillRow {
+  readonly item_unit_id: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  readonly quantity: string;
+  readonly orders_read: number;
+}
+
+/** One item's suggested purchase (erp.purchase_suggestions()): quantities as decimal TEXT in the base unit. */
+export interface SuggestionRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly used: string;
+  readonly days: number;
+  readonly daily_use: string;
+  readonly on_hand: string;
+  readonly on_order: string;
+  readonly cover_days: number;
+  readonly suggested: string;
+  readonly supplier_item_id: string | null;
+  readonly supplier_id: string | null;
+  readonly supplier_code: string | null;
+  readonly supplier_name_en: string | null;
+  readonly supplier_name_ar: string | null;
+  readonly item_unit_id: string | null;
+  readonly unit_key: string | null;
+  readonly factor: string | null;
+  readonly suggested_packs: string | null;
+}
+
+/** A product ordered from a factory for a day (erp.production_plan()). */
+export interface PlanRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly ordered: string;
+  readonly orders: number;
+  readonly on_hand: string;
+  readonly to_make: string;
+  readonly recipe_id: string | null;
+}
+
+/** What a day's plan uses, per ingredient (erp.production_plan_ingredients()). */
+export interface PlanIngredientRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly needed: string;
+  readonly on_hand: string;
+  readonly short: string;
+}
+
+export interface ProductionPlan {
+  readonly products: readonly PlanRow[];
+  readonly ingredients: readonly PlanIngredientRow[];
+}
+
+// --- supplier invoices (module 21; 0050) ---------------------------------------------
+
+/** One line of an invoice as sent: the order line it bills, a quantity as decimal text in that line's pack, a price per pack in whole halalas. */
+export interface SupplierInvoiceLineInput {
+  readonly line_no: number;
+  readonly quantity: string;
+  readonly price_minor: number;
+}
+
+/** An invoice against one order. No facility: finance is organisation-wide, and 0050 takes the order's. */
+export interface RecordSupplierInvoiceInput {
+  readonly decision_id: string;
+  readonly supplier_invoice_id: string;
+  readonly purchase_order_id: string;
+  readonly number: string;
+  readonly invoice_date: string;
+  /** Stated: null asks for the supplier's payment terms. */
+  readonly due_date: string | null;
+  readonly vat_minor: number;
+  readonly total_minor: number;
+  readonly lines: readonly SupplierInvoiceLineInput[];
+  readonly reason: string;
+}
+
+export interface DecideSupplierInvoiceInput {
+  readonly decision_id: string;
+  readonly reason: string;
+}
+
+/** An order that may be billed, as erp.purchase_orders_to_invoice() lists it. */
+export interface InvoiceOrderRow {
+  readonly purchase_order_id: string;
+  readonly number: string;
+  readonly facility_id: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly state: string;
+  readonly business_date: string;
+  readonly vat_rate_bp: number;
+  readonly total_minor: number;
+  readonly lines_to_bill: number;
+}
+
+/** One order line as erp.purchase_order_for_invoice() answers it: quantities as decimal text in its pack. */
+export interface InvoiceOrderLine {
+  readonly line_no: number;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  readonly ordered: string;
+  readonly received: string;
+  readonly invoiced: string;
+  readonly price_minor: number;
+}
+
+/** An order whole, for billing it. */
+export interface InvoiceOrder {
+  readonly purchase_order_id: string;
+  readonly number: string;
+  readonly facility_id: string;
+  readonly state: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly payment_terms_days: number;
+  readonly currency: string;
+  readonly vat_rate_bp: number;
+  readonly lines: readonly InvoiceOrderLine[];
+}
+
+/** One invoice as erp.supplier_invoices() lists it, newest first. */
+export interface SupplierInvoiceRow {
+  /** Decimal text of an int8: an older page starts before it. */
+  readonly seq: string;
+  readonly supplier_invoice_id: string;
+  readonly number: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly purchase_order_id: string;
+  readonly purchase_order_number: string;
+  readonly facility_id: string;
+  readonly invoice_date: string;
+  readonly due_date: string;
+  readonly currency: string;
+  readonly subtotal_minor: number;
+  readonly vat_minor: number;
+  readonly total_minor: number;
+  readonly differs: boolean;
+  readonly state: string;
+  readonly recorded_by: string;
+  readonly recorded_at: string;
+}
+
+export interface SupplierInvoiceLine {
+  readonly line_no: number;
+  readonly order_line_no: number;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly unit_key: string;
+  readonly quantity: string;
+  readonly price_minor: number;
+  readonly amount_minor: number;
+  readonly order_price_minor: number;
+  readonly available_quantity: string;
+  readonly price_differs: boolean;
+  readonly quantity_differs: boolean;
+}
+
+export interface SupplierInvoiceDecision {
+  readonly decision_id: string;
+  readonly kind: string;
+  readonly state: string;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly decided_at: string;
+}
+
+/** One invoice whole (erp.get_supplier_invoice()): what was billed, what it was checked against, and every decision. */
+export interface SupplierInvoice {
+  readonly supplier_invoice_id: string;
+  readonly number: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly purchase_order_id: string;
+  readonly purchase_order_number: string;
+  readonly facility_id: string;
+  readonly invoice_date: string;
+  readonly due_date: string;
+  readonly currency: string;
+  readonly vat_rate_bp: number;
+  readonly subtotal_minor: number;
+  readonly vat_minor: number;
+  readonly total_minor: number;
+  readonly expected_vat_minor: number;
+  readonly vat_differs: boolean;
+  readonly total_differs: boolean;
+  readonly state: string;
+  readonly recorded_by: string;
+  readonly recorded_at: string;
+  readonly as_of_decision_id: string;
+  readonly lines: readonly SupplierInvoiceLine[];
+  readonly history: readonly SupplierInvoiceDecision[];
+}
+
+export interface SupplierInvoiceQuery {
+  readonly state: string | null;
+  readonly supplierId: string | null;
+  readonly before: string | null;
+  readonly limit: number;
 }
 
 export interface Api {
@@ -2430,6 +2824,11 @@ export interface Api {
   receivePurchaseOrder(purchaseOrderId: string, input: ReceiveInput): Promise<Answer<{ decision_id: string }>>;
   /** The receipt reversed is named in the path. */
   reversePurchaseReceipt(receiptId: string, input: ReceiptReversalInput): Promise<Answer<{ decision_id: string }>>;
+  /** What each line of a receipt may still send back to its supplier (0042). */
+  supplierReturnable(facilityId: string, receiptId: string): Promise<Answer<readonly ReturnableLine[]>>;
+  /** The returns made at a facility from `from` up to the day before `to` (0042). */
+  supplierReturns(facilityId: string, from: string, to: string): Promise<Answer<readonly SupplierReturnRow[]>>;
+  returnToSupplier(receiptId: string, input: SupplierReturnInput): Promise<Answer<{ decision_id: string }>>;
   setPurchaseLimit(input: SetLimitInput): Promise<Answer<{ decision_id: string }>>;
   clearPurchaseLimit(input: ClearLimitInput): Promise<Answer<{ decision_id: string }>>;
   replenishmentSources(query: SourceQuery): Promise<Answer<SourceList>>;
@@ -2452,6 +2851,12 @@ export interface Api {
   branchOrders(query: BranchOrderQuery): Promise<Answer<BranchOrderList>>;
   getBranchOrder(facilityId: string | null, branchOrderId: string): Promise<Answer<BranchOrder>>;
   branchOrderCatalogue(query: CatalogueQuery): Promise<Answer<readonly CatalogueRow[]>>;
+  /** Suggested lines from the branch's last order, or its usual for the weekday of `forDate`; orders nothing. */
+  branchOrderQuickFill(facilityId: string | null, supplierId: string, basis: 'last' | 'weekday', forDate: string | null): Promise<Answer<readonly QuickFillRow[]>>;
+  /** What to buy at a warehouse or factory, from the last `days` whole days' use; raises nothing. */
+  purchaseSuggestions(facilityId: string, days: number): Promise<Answer<readonly SuggestionRow[]>>;
+  /** What branches ordered from a factory for a stated day, and what it uses. */
+  productionPlan(facilityId: string, day: string): Promise<Answer<ProductionPlan>>;
   placeBranchOrder(input: PlaceBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
   /** The order and the decision are named in the path; the body carries neither. */
   changeBranchOrder(branchOrderId: string, input: ChangeBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
@@ -2501,8 +2906,18 @@ export interface Api {
   /** One item's cost card at one facility: 0033 reads it nowhere else. */
   stockCostHistory(facilityId: string, itemId: string, before?: string | null, limit?: number): Promise<Answer<readonly CostEntry[]>>;
   setStockCost(input: SetCostInput): Promise<Answer<{ decision_id: string }>>;
+  /** Losses in a period stated as two calendar days, the second the day after the last; `null` organisation-wide. */
+  stockLosses(facilityId: string | null, from: string, to: string): Promise<Answer<readonly LossRow[]>>;
+  /** The value at the end of a stated calendar day, never "today" by the edge's clock; `null` organisation-wide. */
+  stockValueOn(facilityId: string | null, day: string): Promise<Answer<readonly ValueOnRow[]>>;
   /** The lots of one item at a warehouse or factory, emptied ones too where `heldOnly` is false. */
   stockLots(facilityId: string, itemId: string, heldOnly: boolean): Promise<Answer<readonly LotRow[]>>;
+  /** One lot's story at the facility it is at: 0029 reads it nowhere else. */
+  lotTrace(facilityId: string, lotId: string): Promise<Answer<readonly LotTraceRow[]>>;
+  /** Every decision about one item's lot rule, newest first. */
+  lotRuleHistory(facilityId: string | null, itemId: string): Promise<Answer<readonly LotRuleDecision[]>>;
+  setLotRule(itemId: string, input: SetLotRuleInput): Promise<Answer<{ decision_id: string }>>;
+  clearLotRule(itemId: string, input: ClearLotRuleInput): Promise<Answer<{ decision_id: string }>>;
   changeLog(query: ChangeLogQuery): Promise<Answer<readonly ChangeLogRow[]>>;
   /** Every role and the capabilities they are ticked against (0060): identity administration's read. */
   listRoles(): Promise<Answer<RolesData>>;
@@ -2516,6 +2931,15 @@ export interface Api {
   /** The person is the one the path names. */
   grantRole(personId: string, input: RoleAssignmentInput): Promise<Answer<{ decision_id: string }>>;
   revokeRole(personId: string, input: RoleAssignmentInput): Promise<Answer<{ decision_id: string }>>;
+  supplierInvoices(query: SupplierInvoiceQuery): Promise<Answer<{ invoices: readonly SupplierInvoiceRow[]; next_before: string | null }>>;
+  getSupplierInvoice(supplierInvoiceId: string): Promise<Answer<SupplierInvoice>>;
+  ordersToInvoice(supplierId: string | null): Promise<Answer<readonly InvoiceOrderRow[]>>;
+  orderForInvoice(purchaseOrderId: string): Promise<Answer<InvoiceOrder>>;
+  recordSupplierInvoice(input: RecordSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
+  /** Approve, reject and void are three paths: no body names a decision. */
+  approveSupplierInvoice(supplierInvoiceId: string, input: DecideSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
+  rejectSupplierInvoice(supplierInvoiceId: string, input: DecideSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
+  voidSupplierInvoice(supplierInvoiceId: string, input: DecideSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -2740,6 +3164,14 @@ export function createApi(config: ApiConfig): Api {
       call('POST', `/purchase-orders/${encodeURIComponent(purchaseOrderId)}/receipts`, input, decision),
     reversePurchaseReceipt: (receiptId, input) =>
       call('POST', `/purchase-orders/receipts/${encodeURIComponent(receiptId)}/reverse`, input, decision),
+    supplierReturnable: (facilityId, receiptId) =>
+      call('GET', `/purchase-orders/receipts/${encodeURIComponent(receiptId)}/returnable${query({ facility_id: facilityId })}`,
+        undefined, (b) => b['lines'] as ReturnableLine[]),
+    supplierReturns: (facilityId, from, to) =>
+      call('GET', `/purchase-orders/returns${query({ facility_id: facilityId, from, to })}`, undefined,
+        (b) => b['returns'] as SupplierReturnRow[]),
+    returnToSupplier: (receiptId, input) =>
+      call('POST', `/purchase-orders/receipts/${encodeURIComponent(receiptId)}/return`, input, decision),
     setPurchaseLimit: (input) => call('POST', '/purchase-orders/limits', input, decision),
     clearPurchaseLimit: (input) => call('POST', '/purchase-orders/limits/clear', input, decision),
 
@@ -2787,6 +3219,15 @@ export function createApi(config: ApiConfig): Api {
     branchOrderCatalogue: (q) =>
       call('GET', `/branch-orders/catalogue${query({ facility_id: q.facilityId, branch_id: q.branchId, supplier_id: q.supplierId })}`,
         undefined, (b) => b['catalogue'] as CatalogueRow[]),
+    branchOrderQuickFill: (facilityId, supplierId, basis, forDate) =>
+      call('GET', `/branch-orders/quick-fill${query({ facility_id: facilityId, supplier_id: supplierId, basis, for_date: forDate })}`,
+        undefined, (b) => b['lines'] as QuickFillRow[]),
+    purchaseSuggestions: (facilityId, days) =>
+      call('GET', `/purchase-orders/suggestions${query({ facility_id: facilityId, days: String(days) })}`, undefined,
+        (b) => b['suggestions'] as SuggestionRow[]),
+    productionPlan: (facilityId, day) =>
+      call('GET', `/production/plan${query({ facility_id: facilityId, day })}`, undefined,
+        (b) => ({ products: b['products'] as PlanRow[], ingredients: b['ingredients'] as PlanIngredientRow[] })),
     placeBranchOrder: (input) => call('POST', '/branch-orders', input, decision),
     changeBranchOrder: (id, input) => call('POST', `/branch-orders/${encodeURIComponent(id)}/change`, input, decision),
     approveBranchOrder: (id, input) => call('POST', `/branch-orders/${encodeURIComponent(id)}/approve`, input, decision),
@@ -2873,9 +3314,21 @@ export function createApi(config: ApiConfig): Api {
       call('GET', `/costing/items/${encodeURIComponent(itemId)}${query({ facility_id: facilityId, before, limit })}`, undefined,
         (b) => b['entries'] as CostEntry[]),
     setStockCost: (input) => call('POST', '/costing/costs', input, decision),
+    stockLosses: (facilityId, from, to) =>
+      call('GET', `/costing/losses${query({ facility_id: facilityId, from, to })}`, undefined, (b) => b['losses'] as LossRow[]),
+    stockValueOn: (facilityId, day) =>
+      call('GET', `/costing/on${query({ facility_id: facilityId, day })}`, undefined, (b) => b['values'] as ValueOnRow[]),
     stockLots: (facilityId, itemId, heldOnly) =>
       call('GET', `/lots${query({ facility_id: facilityId, item_id: itemId, held: heldOnly ? 'true' : 'false' })}`, undefined,
         (b) => b['lots'] as LotRow[]),
+    lotTrace: (facilityId, lotId) =>
+      call('GET', `/lots/${encodeURIComponent(lotId)}/trace${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['trace'] as LotTraceRow[]),
+    lotRuleHistory: (facilityId, itemId) =>
+      call('GET', `/lots/rules/${encodeURIComponent(itemId)}${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['decisions'] as LotRuleDecision[]),
+    setLotRule: (itemId, input) => call('POST', `/lots/rules/${encodeURIComponent(itemId)}`, input, decision),
+    clearLotRule: (itemId, input) => call('POST', `/lots/rules/${encodeURIComponent(itemId)}/clear`, input, decision),
 
     changeLog: (q) =>
       call('GET', `/change-log${query({
@@ -2894,5 +3347,20 @@ export function createApi(config: ApiConfig): Api {
     listPeople: () => call('GET', '/people', undefined, (b) => b['people'] as PersonRow[]),
     grantRole: (personId, input) => call('POST', `/people/${encodeURIComponent(personId)}/roles/grant`, input, decision),
     revokeRole: (personId, input) => call('POST', `/people/${encodeURIComponent(personId)}/roles/revoke`, input, decision),
+
+    // Finance is organisation-wide (ADR-0060 F4): no call names a facility.
+    supplierInvoices: (q) =>
+      call('GET', `/supplier-invoices${query({ state: q.state, supplier_id: q.supplierId, before: q.before, limit: q.limit })}`, undefined,
+        (b) => ({ invoices: b['invoices'] as SupplierInvoiceRow[], next_before: text(b['next_before']) })),
+    getSupplierInvoice: (id) =>
+      call('GET', `/supplier-invoices/${encodeURIComponent(id)}`, undefined, (b) => b['invoice'] as SupplierInvoice),
+    ordersToInvoice: (supplierId) =>
+      call('GET', `/supplier-invoices/orders${query({ supplier_id: supplierId })}`, undefined, (b) => b['orders'] as InvoiceOrderRow[]),
+    orderForInvoice: (id) =>
+      call('GET', `/supplier-invoices/orders/${encodeURIComponent(id)}`, undefined, (b) => b['order'] as InvoiceOrder),
+    recordSupplierInvoice: (input) => call('POST', '/supplier-invoices', input, decision),
+    approveSupplierInvoice: (id, input) => call('POST', `/supplier-invoices/${encodeURIComponent(id)}/approve`, input, decision),
+    rejectSupplierInvoice: (id, input) => call('POST', `/supplier-invoices/${encodeURIComponent(id)}/reject`, input, decision),
+    voidSupplierInvoice: (id, input) => call('POST', `/supplier-invoices/${encodeURIComponent(id)}/void`, input, decision),
   };
 }

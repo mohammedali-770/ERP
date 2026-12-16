@@ -206,6 +206,10 @@ export const NAVIGATION: readonly NavGroup[] = [
     items: [
       // Every 0033 read asks for read on items too: a value names an item (ADR-0042, C4).
       { id: 'costing', labelKey: 'costing', capability: 'inventory.costing', action: 'read', alsoReads: ['inventory.items'] },
+      // Every 0050 read asks read on purchase orders, suppliers and items too, organisation-wide:
+      // an invoice bills an order's lines (ADR-0060 §3).
+      { id: 'supplier_invoices', labelKey: 'supplier_invoices', capability: 'finance.supplier_invoices', action: 'read',
+        alsoReads: ['procurement.purchase_orders', 'procurement.suppliers', 'inventory.items'] },
       { id: 'month_end', labelKey: 'month_end', capability: 'finance.month_close', action: 'read' },
       { id: 'payroll', labelKey: 'payroll', capability: 'hr.payroll', action: 'read' },
     ],

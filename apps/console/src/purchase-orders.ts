@@ -22,9 +22,10 @@
  */
 import type {
   ClearLimitInput, DecideOrderInput, LimitDecision, OrderDecisionPath, OrderLineInput, PurchaseOrder, RaiseOrderInput, ReceiptLineInput,
-  ReceiveInput, ReceiptReversalInput, SetLimitInput, ViewerFacility,
+  ReceiveInput, ReceiptReversalInput, ReturnableLine, ReturnLineInput, SetLimitInput, SupplierReturnInput, ViewerFacility,
 } from './api.ts';
 import { latinDigits } from './format.ts';
+import { isDay } from './branch-order-reports.ts';
 import { holds, stateOf, type NavItem, type Viewer } from './navigation.ts';
 import { quantityInput, STOCK_FACILITY_TYPES } from './stock.ts';
 import { CURRENCY, MAX_MINOR, priceInput } from './transfer-prices.ts';
@@ -172,7 +173,8 @@ export function orderLines(drafts: readonly DraftOrderLine[]):
 export type ReceiptProblem =
   | { readonly kind: 'no_lines' }
   | { readonly kind: 'quantity'; readonly line: number }
-  | { readonly kind: 'exceeds'; readonly line: number };
+  | { readonly kind: 'exceeds'; readonly line: number }
+  | { readonly kind: 'expiry'; readonly line: number };
 
 /**
  * A receipt's lines: for each order line given a quantity, its number and that quantity
@@ -180,8 +182,14 @@ export type ReceiptProblem =
  * none at all is no receipt. Nothing past what is still to come (0023:
  * purchase_receipt_exceeds_order), so the form says which line before sending. A problem
  * names the ORDER's line number, which is what the person reads beside it.
+ *
+ * The expiry on the label (module 14) goes on a line only where one was typed, as a cash
+ * purchase's does: whether its item must have one, or may not, is 0029's
+ * lot_expiry_stated_iff_rule, which the console does not guess at. A typed one off the
+ * calendar is refused here, naming its line.
  */
-export function receiptLines(order: Pick<PurchaseOrder, 'lines'>, typed: Readonly<Record<number, string>>):
+export function receiptLines(order: Pick<PurchaseOrder, 'lines'>, typed: Readonly<Record<number, string>>,
+  expiries: Readonly<Record<number, string>> = {}):
   { ok: true; value: ReceiptLineInput[] } | { ok: false; problem: ReceiptProblem } {
   const lines: ReceiptLineInput[] = [];
   for (const l of order.lines) {
@@ -190,7 +198,9 @@ export function receiptLines(order: Pick<PurchaseOrder, 'lines'>, typed: Readonl
     const q = quantityInput(raw, false);
     if (!q.ok) return { ok: false, problem: { kind: 'quantity', line: l.line_no } };
     if (compareQuantity(q.value, l.remaining) > 0) return { ok: false, problem: { kind: 'exceeds', line: l.line_no } };
-    lines.push({ line_no: l.line_no, quantity: q.value });
+    const expiry = (expiries[l.line_no] ?? '').trim();
+    if (expiry !== '' && !isDay(expiry)) return { ok: false, problem: { kind: 'expiry', line: l.line_no } };
+    lines.push(expiry === '' ? { line_no: l.line_no, quantity: q.value } : { line_no: l.line_no, quantity: q.value, expiry_date: expiry });
   }
   if (lines.length === 0) return { ok: false, problem: { kind: 'no_lines' } };
   return { ok: true, value: lines };
@@ -250,6 +260,54 @@ export function receiptReversalBody(ids: { decision_id: string }, f: {
   facilityId: string; reason: string; overrideReason: string;
 }): ReceiptReversalInput {
   return { decision_id: ids.decision_id, facility_id: f.facilityId, reason: f.reason.trim(), override_reason: optional(f.overrideReason) };
+}
+
+/** Why a return cannot be sent yet: nothing typed, a quantity unreadable, or more than its line has left. */
+export type ReturnProblem =
+  | { readonly kind: 'no_lines' }
+  | { readonly kind: 'quantity'; readonly line: number }
+  | { readonly kind: 'exceeds'; readonly line: number };
+
+/**
+ * A return's lines from what was typed against each receipt line (0042, ADR-0052): blank is
+ * not sent; a quantity is read as stock's, more than nothing, and compared with what the line
+ * has left as decimal text, never as floats. 0042 holds both rules again under its lock.
+ */
+export function returnLines(lines: readonly Pick<ReturnableLine, 'receipt_line_no' | 'returnable'>[],
+  typed: Readonly<Record<number, string>>): { ok: true; value: ReturnLineInput[] } | { ok: false; problem: ReturnProblem } {
+  const out: ReturnLineInput[] = [];
+  for (const l of lines) {
+    const raw = typed[l.receipt_line_no] ?? '';
+    if (raw.trim() === '') continue;
+    const q = quantityInput(raw, false);
+    if (!q.ok) return { ok: false, problem: { kind: 'quantity', line: l.receipt_line_no } };
+    if (compareQuantity(q.value, l.returnable) > 0) return { ok: false, problem: { kind: 'exceeds', line: l.receipt_line_no } };
+    out.push({ receipt_line_no: l.receipt_line_no, quantity: q.value });
+  }
+  if (out.length === 0) return { ok: false, problem: { kind: 'no_lines' } };
+  return { ok: true, value: out };
+}
+
+/** A return: the receipt named in the path, never here; no line names a pack or a price. */
+export function returnBody(ids: { decision_id: string }, f: {
+  facilityId: string; lines: readonly ReturnLineInput[]; reason: string; overrideReason: string;
+}): SupplierReturnInput {
+  return {
+    decision_id: ids.decision_id, facility_id: f.facilityId, lines: f.lines, reason: f.reason.trim(),
+    override_reason: optional(f.overrideReason),
+  };
+}
+
+/** What the supplier owes back for a return as typed, at the price bought, before VAT: 0042's round(quantity × price). */
+export function returnCredit(lines: readonly Pick<ReturnableLine, 'receipt_line_no' | 'price_minor'>[],
+  sent: readonly ReturnLineInput[]): bigint {
+  const price = new Map(lines.map((l) => [l.receipt_line_no, l.price_minor]));
+  return sent.reduce((sum, l) => sum + lineAmount(l.quantity, price.get(l.receipt_line_no) ?? 0), 0n);
+}
+
+/** What suppliers owe back for the returns listed, before VAT: a reversed return owes nothing. BigInt, never a float. */
+export function returnsOwed(rows: readonly { readonly credit_minor: number; readonly reversed: boolean }[]): bigint {
+  return rows.reduce((sum, r) => (r.reversed ? sum : sum + BigInt(r.credit_minor)), 0n);
 }
 
 /** A limit, in halalas before VAT, against the stamp read: null only where the facility never had one. */

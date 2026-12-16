@@ -174,4 +174,13 @@ insert into erp.role_permission (role_key, capability_key, action) values
   ('warehouse_manager', 'procurement.cash_purchases', 'read'),
   ('warehouse_manager', 'procurement.cash_purchases', 'write'),
   ('general_manager',   'procurement.cash_purchases', 'read'),
-  ('accountant',        'procurement.cash_purchases', 'read');
+  ('accountant',        'procurement.cash_purchases', 'read'),
+  -- finance.supplier_invoices (0050). As in the warehouse: the accountant records invoices and
+  -- the general manager decides their differences, until the owner names who approves
+  -- (ADR-0060 question 1). The seed has no general manager, so 500 approves as the
+  -- administrator, who never decides an invoice they recorded (F5). The managers and branch
+  -- workers hold nothing here: the IAM-003 control in 500.
+  ('accountant',        'finance.supplier_invoices', 'read'),
+  ('accountant',        'finance.supplier_invoices', 'write'),
+  ('general_manager',   'finance.supplier_invoices', 'read'),
+  ('general_manager',   'finance.supplier_invoices', 'approve');

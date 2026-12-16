@@ -20,6 +20,7 @@ import type { Done, PageHooks } from '../write.ts';
 import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
 import { PrintButton, usePrint } from './Print.tsx';
 import { useFacilityStatus } from './StockList.tsx';
+import { orderDayFor, quickFillDrafts } from '../ordering-help.ts';
 import { useWrite } from './useWrite.tsx';
 
 type Banner = { tone: 'ok' | 'info'; text: string } | null;
@@ -369,10 +370,10 @@ function useSuppliers(ctx: Ctx, place: OrderPlace, branch: ViewerFacility | unde
     const list = branch === undefined ? [] : data.facilities
       .filter((f) => (f.facility_type === 'warehouse' || f.facility_type === 'factory') && f.brand_id === branch.brand_id)
       .map((f) => ({ facility_id: f.facility_id, code: f.code, name_en: f.name_en, name_ar: f.name_ar }));
-    return { suppliers: list, failure: null, readable: true };
+    return { suppliers: list, failure: null, readable: true, cutoffs: null };
   }
   const list = found === null ? null : found.map((c) => ({ facility_id: c.facility_id, code: c.code, name_en: c.name_en, name_ar: c.name_ar }));
-  return { suppliers: list, failure, readable };
+  return { suppliers: list, failure, readable, cutoffs: found };
 }
 
 /**
@@ -381,6 +382,60 @@ function useSuppliers(ctx: Ctx, place: OrderPlace, branch: ViewerFacility | unde
  * phone's position is read when the order is sent, and checked against the branch's area;
  * nothing of it is kept. The order is numbered and dated by the supplier's cut-off.
  */
+/**
+ * Quick fill (0041, ADR-0051 §1): the lines of the branch's last order to this supplier, or
+ * its usual for the weekday the order will be for, put in the form to check. Nothing is sent:
+ * the person still places the order. Packs with no price now are left out and counted.
+ */
+function QuickFill({ ctx, facilityId, supplier, catalogue, hasLines, onFill, onPending }: {
+  ctx: Ctx; facilityId: string | null; supplier: CutoffRow | undefined; catalogue: readonly CatalogueRow[];
+  hasLines: boolean; onFill: (lines: DraftBranchLine[]) => void; onPending: (pending: boolean) => void;
+}) {
+  const { api, lang } = ctx;
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  if (supplier === undefined) return null;
+  const forDate = orderDayFor(new Date(), supplier.tz_name, supplier.cutoff);
+  const weekday = new Intl.DateTimeFormat(lang === 'ar' ? 'ar' : 'en-GB', { weekday: 'long', timeZone: 'UTC' })
+    .format(new Date(`${forDate}T00:00:00Z`));
+
+  async function fill(basis: 'last' | 'weekday') {
+    if (busy || supplier === undefined) return;
+    if (hasLines && !window.confirm(t(lang, 'qf_replace_confirm'))) return;
+    // The form is held while the fill is out, so no line typed and no supplier chosen meanwhile
+    // is overwritten by an answer about what the form said before.
+    setBusy(true);
+    onPending(true);
+    setFailure(null);
+    setSaid(null);
+    const answer = await api.branchOrderQuickFill(facilityId, supplier.facility_id, basis, basis === 'weekday' ? forDate : null);
+    setBusy(false);
+    onPending(false);
+    if (!answer.ok) {
+      if (!ctx.onFailure(answer)) setFailure(answer);
+      return;
+    }
+    if (answer.value.length === 0) return setSaid(t(lang, 'qf_none'));
+    const { lines, dropped } = quickFillDrafts(answer.value, catalogue);
+    onFill(lines);
+    setSaid([t(lang, 'qf_filled', { n: answer.value[0]!.orders_read }), dropped > 0 ? t(lang, 'qf_dropped', { n: dropped }) : '']
+      .filter((x) => x !== '').join(' '));
+  }
+
+  return (
+    <div className="quick-fill">
+      <p className="muted">{t(lang, 'qf_hint')}</p>
+      <p className="actions">
+        <button type="button" className="small" disabled={busy} onClick={() => void fill('last')}>{t(lang, 'qf_last')}</button>
+        <button type="button" className="small" disabled={busy} onClick={() => void fill('weekday')}>{t(lang, 'qf_weekday', { day: weekday })}</button>
+      </p>
+      {said ? <Notice tone="info" text={said} /> : null}
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+    </div>
+  );
+}
+
 export function BranchOrderNew({ ctx }: { ctx: Ctx }) {
   const { api, lang, data } = ctx;
   const place = ctx.orderPlace;
@@ -393,6 +448,7 @@ export function BranchOrderNew({ ctx }: { ctx: Ctx }) {
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
+  const [filling, setFilling] = useState(false);
   const [busy, setBusy] = useState(false);
   const [inDoubt, setInDoubt] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -403,7 +459,7 @@ export function BranchOrderNew({ ctx }: { ctx: Ctx }) {
   const out = useRef(false);
   const branchId = place.kind === 'branch' ? place.facilityId : chosenBranch;
   const branch = data.facilities.find((f) => f.facility_id === branchId && f.facility_type === 'branch');
-  const { suppliers, failure: suppliersFailure, readable } = useSuppliers(ctx, place, branch);
+  const { suppliers, failure: suppliersFailure, readable, cutoffs } = useSuppliers(ctx, place, branch);
   const { catalogue, failure: catalogueFailure } = useCatalogue(ctx, facilityId, branchId, supplierId, true);
   // A supplier chosen and lines typed are work: every way out of the page asks first (leave.ts).
   const { setLeaveGuard } = ctx;
@@ -490,7 +546,7 @@ export function BranchOrderNew({ ctx }: { ctx: Ctx }) {
         ? <InDoubt lang={lang} busy={busy} onRetry={() => void send(sent.current!)} onStartOver={() => void startOver()} /> : null}
       <form className="form" onSubmit={(e) => void submit(e)}>
         {/* Locked while a request is out, not only once it is in doubt: what Retry resends is what was on screen. */}
-        <fieldset className="plain" disabled={locked || locating}>
+        <fieldset className="plain" disabled={locked || locating || filling}>
           {place.kind === 'org' ? (
             <Field label={t(lang, 'bo_branch')}>
               <select required value={chosenBranch} onChange={(e) => restart(() => { setChosenBranch(e.target.value); setSupplierId(''); })}>
@@ -513,11 +569,17 @@ export function BranchOrderNew({ ctx }: { ctx: Ctx }) {
           ) : null}
           {catalogueFailure ? <FailureNotice lang={lang} failure={catalogueFailure} /> : null}
           {supplierId !== '' && catalogue === null && catalogueFailure === null ? <Loading lang={lang} /> : null}
+          {/* A quick fill is read at the branch that places the order (0041), with its supplier's cut-off. */}
+          {supplierId !== '' && catalogue !== null && cutoffs !== null
+            ? <QuickFill ctx={ctx} facilityId={facilityId} supplier={cutoffs.find((s) => s.facility_id === supplierId)}
+                catalogue={catalogue} hasLines={lines.length > 0}
+                onFill={(drafts) => setLines(drafts.map((d) => ({ ...d, key: `l${++keySeq.current}` })))}
+                onPending={setFilling} /> : null}
           {supplierId !== '' && catalogue !== null
             ? <LinesEditor ctx={ctx} catalogue={catalogue} lines={lines} setLines={setLines} keySeq={keySeq} /> : null}
           <NoteField lang={lang} value={note} onChange={setNote} required={false} />
           {asksPosition(place) ? <p className="muted">{t(lang, 'bo_position_asked')}</p> : null}
-          <button type="submit" className="primary" disabled={busy || locating || supplierId === ''}>
+          <button type="submit" className="primary" disabled={busy || locating || filling || supplierId === ''}>
             {locating ? t(lang, 'bo_locating') : busy ? t(lang, 'saving') : t(lang, 'bo_place')}
           </button>
         </fieldset>

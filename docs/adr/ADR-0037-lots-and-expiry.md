@@ -304,3 +304,66 @@ as text.
 
 **Not built yet:** the console's lot screens, the expiry field on a receipt, the lot picker on
 a write-off and the bell's words (step 3).
+
+## Step 3a addendum (2026-12-16): the console's lots, write-offs, receipts and bell
+
+- **An item's stock card lists its lots** at the facility worked at, first expiry first out as
+  0029 lists them, each with its expiry and its state by the facility's day. A lot's history
+  is read only when the person asks for it, at this facility. A batch's lot names the lots it
+  was made from, and a lot used in a batch names the lot it went into (MFG-008).
+- **A write-off line may name its lot.** Waste, damage and expiry, 0029's write-offs, offer a
+  choice of the lots held here, read once as the line is added, or "First to expire". Nothing
+  else names a lot, and a lot chosen before the kind changed is dropped.
+- **A purchase receipt line takes the expiry on the label**, as a cash purchase's does. It is
+  sent only where it was typed; whether an item must have one is 0029's
+  `lot_expiry_stated_iff_rule`, worded in both languages.
+- **The bell has words for `lot_due` and `lot_expired`.** Each names its lot and expiry, and
+  opens the item's stock card at the lot's facility, after switching there.
+
+Node tests: `apps/console/test/notifications.test.ts`, `stock.test.ts`, `purchase-orders.test.ts`.
+
+**Not built yet:** the staff testing pack (step 5), written in the step 5 addendum below.
+
+## Step 3b addendum (2026-12-16): an item's expiry rule on its page
+
+The item page shows the item's expiry rule: its warning period and, for what a recipe makes,
+its shelf life, or that it is not kept by expiry date. Where the page offers item changes,
+which is organisation-wide on an active item, as 0029's routes ask, it sets, changes and
+clears the rule.
+
+- **The stamp is the history's.** The rule's history is read on the page. A set is stated
+  against its newest decision, a clearing included, or `null` where the item never had a
+  rule. A clear is stated against the rule in force. The stamp is fixed when the form opens.
+- **Days are whole numbers**, sent as JSON numbers within 0029's ranges, read from the
+  migration by the test. A shelf life is offered only for what a recipe makes.
+- Every 0029 rule refusal is worded in both languages. So is a batch's refusal for an item
+  kept by expiry with no shelf life.
+
+Node tests: `apps/console/test/lots.test.ts`.
+
+## Wave 2 addendum (2026-12-16): a return to a supplier draws lots
+
+0042 (ADR-0052) replaces `erp.post_stock()` from 0029's copy with one kind added, `supplier_return`,
+and that kind among those the stock route reverses. Nothing about lots changes: a return is an
+outward movement, so it is allocated first expiry first out like a waste; it names no lot, as
+only a write-off does; it states no expiry, as only a receipt does; and its reversal goes back to
+the lots it took. Agreed with the lots thread before it was written. `stock-lots-match-their-ledger`
+and pgTAP 230 and 240 pass with it, and pgTAP 420 holds the lots above zero after a return.
+
+## Step 5 addendum (2026-12-16): the staff testing pack
+
+[`docs/lab/uat/lots.md`](../lab/uat/lots.md), with an Arabic copy, is run by the warehouse
+manager, with the administrator and the factory manager on a second computer and a branch
+worker for a few minutes. On the test data as rebuilt, it sets an expiry rule on rice,
+receives rice with its label's expiry and refuses one without it or already passed, reads
+the lots on the stock card first to expire first, is told once by the bell, writes off from
+a named lot and from the first to expire, dates a batch's lot by the strips' shelf life, and
+clears the rule, the lot keeping its expiry.
+
+It evidences INV-004 and INV-012 (`annotations.yaml`), and exercises MFG-007 and MFG-008
+without evidencing them: nobody approves a rule (question 1), and nothing in the session is
+sent to a branch or made from a lot. Questions 1 to 3 are its owner questions A to C, beside
+three the session's staff meet: whether "in date through the expiry day" suits a best-before
+date, who the bell tells, and where lots are switched on.
+
+The module is switched on only once the pack is signed.

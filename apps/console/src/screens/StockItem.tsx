@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Failure, Item, StockBalance, StockCardRow } from '../api.ts';
+import type { Failure, Item, LotRow, LotTraceRow, StockBalance, StockCardRow } from '../api.ts';
 import type { Ctx } from '../context.ts';
 import { shortId } from '../format.ts';
 import { label, localName, t } from '../i18n.ts';
@@ -14,6 +14,11 @@ import { stockPlace } from './StockList.tsx';
  * decision that touched it, newest first, with what it moved in the base unit or what a
  * count found, and the balance it stands at now. A movement's moment and business day are
  * shown as recorded; a reversal and what it reversed name each other. Paged by seq.
+ *
+ * Above the card, the lots that hold it here (0029, module 14), first expiry first out as
+ * 0029 lists them, each with its state by the facility's day. A lot's story is read only when
+ * the person asks for it, and only at this facility, where 0029 reads it. An item no lot
+ * holds here shows no lots section: the lots hold only stock above zero.
  */
 export function StockItem({ ctx, itemId }: { ctx: Ctx; itemId: string }) {
   const { api, lang, data, onFailure } = ctx;
@@ -22,6 +27,7 @@ export function StockItem({ ctx, itemId }: { ctx: Ctx; itemId: string }) {
   const [item, setItem] = useState<Item | null>(null);
   const [balance, setBalance] = useState<StockBalance | null | undefined>(undefined);
   const [rows, setRows] = useState<readonly StockCardRow[] | null>(null);
+  const [lots, setLots] = useState<readonly LotRow[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -40,20 +46,22 @@ export function StockItem({ ctx, itemId }: { ctx: Ctx; itemId: string }) {
     // The balance is found through the list searched by the item's code, page by page in
     // code order (stock.ts, findBalance); an item never moved here has none.
     const code = i.value.code;
-    const [b, c] = await Promise.all([
+    const [b, c, l] = await Promise.all([
       findBalance((after) => api.stockOnHand({ facilityId, search: code, after, limit: 100 }), itemId, code),
       api.stockCard(facilityId, itemId),
+      api.stockLots(facilityId, itemId, true),
     ]);
     if (mine !== seq.current) return;
-    for (const a of [b, c]) {
+    for (const a of [b, c, l]) {
       if (!a.ok) {
         if (!onFailure(a)) setFailure(a);
         return;
       }
     }
-    if (b.ok && c.ok) {
+    if (b.ok && c.ok && l.ok) {
       setItem(i.value);
       setBalance(b.value);
+      setLots(l.value);
       setRows(c.value.decisions);
       setNext(c.value.next_before);
       setFailure(null);
@@ -64,6 +72,7 @@ export function StockItem({ ctx, itemId }: { ctx: Ctx; itemId: string }) {
     setItem(null);
     setBalance(undefined);
     setRows(null);
+    setLots([]);
     setNext(null);
     setLoadingMore(false);
     void load();
@@ -127,6 +136,27 @@ export function StockItem({ ctx, itemId }: { ctx: Ctx; itemId: string }) {
       </p>
       {balance !== null && isNegative(balance.on_hand) ? <Notice tone="info" text={t(lang, 'below_zero_hint')} /> : null}
 
+      {lots.length > 0 ? (
+        <>
+          <h2>{t(lang, 'lots')}</h2>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{t(lang, 'lot')}</th>
+                <th>{t(lang, 'lot_begun')}</th>
+                <th>{t(lang, 'lot_expires')}</th>
+                <th>{t(lang, 'on_hand')}</th>
+                <th>{t(lang, 'history')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lots.map((lot) => <LotLine key={lot.lot_id} ctx={ctx} facilityId={place.facility!.facility_id} lot={lot} unit={base} />)}
+            </tbody>
+          </table>
+          <p className="muted">{t(lang, 'lots_hint')}</p>
+        </>
+      ) : null}
+
       <h2>{t(lang, 'stock_card')}</h2>
       {rows.length === 0 ? <p className="muted">{t(lang, 'no_stock_decisions')}</p> : (
         <table className="table">
@@ -172,5 +202,100 @@ export function StockItem({ ctx, itemId }: { ctx: Ctx; itemId: string }) {
         </button>
       ) : null}
     </section>
+  );
+}
+
+/** A lot's state by the facility's day, as 0029 answers it: words for the four it knows, the key for any other. */
+function lotState(lang: Ctx['lang'], lot: LotRow): string {
+  return ['expired', 'due', 'in_date', 'unknown'].includes(lot.expiry_state)
+    ? label(lang, `lot_state_${lot.expiry_state}`) : lot.expiry_state;
+}
+
+/** One lot, and its story below it once asked for: read on the press, never on opening the page. */
+function LotLine({ ctx, facilityId, lot, unit }: { ctx: Ctx; facilityId: string; lot: LotRow; unit: string }) {
+  const { api, lang, onFailure } = ctx;
+  const [trace, setTrace] = useState<readonly LotTraceRow[] | null>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<Failure | null>(null);
+
+  async function toggle() {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+    setBusy(true);
+    const answer = await api.lotTrace(facilityId, lot.lot_id);
+    setBusy(false);
+    if (answer.ok) {
+      setTrace(answer.value);
+      setFailure(null);
+    } else if (!onFailure(answer)) {
+      setFailure(answer);
+    }
+  }
+
+  const state = lot.expiry_state;
+  return (
+    <>
+      <tr>
+        <td><bdi dir="ltr">{lot.code}</bdi></td>
+        <td><bdi dir="ltr">{lot.begun_on}</bdi></td>
+        <td>
+          {lot.expires_on === null ? null : <bdi dir="ltr">{lot.expires_on}</bdi>}{' '}
+          <span className={state === 'expired' ? 'pill negative' : 'pill'}>{lotState(lang, lot)}</span>
+        </td>
+        <td><bdi dir="ltr">{formatQuantity(lot.on_hand)}</bdi> {unit}</td>
+        <td>
+          <button type="button" onClick={() => void toggle()} aria-expanded={open}>
+            {open ? t(lang, 'lot_hide_history') : t(lang, 'history')}
+          </button>
+        </td>
+      </tr>
+      {open ? (
+        <tr>
+          <td colSpan={5}>
+            {failure ? <FailureNotice lang={lang} failure={failure} />
+              : busy || trace === null ? <Loading lang={lang} />
+              : trace.length === 0 ? <p className="muted">{t(lang, 'lot_no_history')}</p> : (
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>{t(lang, 'occurred_at')}</th>
+                      <th>{t(lang, 'decision')}</th>
+                      <th>{t(lang, 'quantity_in')}</th>
+                      <th>{t(lang, 'quantity_out')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {trace.map((r) => (
+                      <tr key={`${r.relation}-${r.lot_entry_id}`}>
+                        <td>
+                          {formatRiyadh(lang, r.occurred_at)}
+                          <div className="muted"><bdi dir="ltr">{r.business_date}</bdi></div>
+                        </td>
+                        <td>
+                          {r.relation === 'movement'
+                            ? <a href={`#current_stock/decisions/${r.decision_id}`}>{label(lang, `stock_kind_${r.kind}`)}</a>
+                            : <>{label(lang, `stock_kind_${r.kind}`)}</>}
+                          {r.other_lot_code !== null ? (
+                            <div className="muted">
+                              {t(lang, r.relation === 'made_from' ? 'lot_made_from' : 'lot_went_into')}{' '}
+                              <bdi dir="ltr">{r.other_lot_code}</bdi>
+                            </div>
+                          ) : null}
+                        </td>
+                        <td>{r.direction === 'in' ? <bdi dir="ltr">{formatQuantity(r.base_quantity)}</bdi> : null}</td>
+                        <td>{r.direction === 'out' ? <bdi dir="ltr">{formatQuantity(r.base_quantity)}</bdi> : null}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+          </td>
+        </tr>
+      ) : null}
+    </>
   );
 }

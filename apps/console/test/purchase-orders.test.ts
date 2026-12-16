@@ -173,6 +173,21 @@ test('a receipt\'s lines: what arrived, by order line, never more than is still 
   assert.match(MIGRATION, /constraint = 'purchase_receipt_exceeds_order'/);
 });
 
+test('CONTROL: a receipt line carries the label\'s expiry only where one was typed, and a day off the calendar names its line', () => {
+  const order = { lines: [{ line_no: 1, remaining: '15' }, { line_no: 2, remaining: '9.5' }] } as unknown as PurchaseOrder;
+  assert.deepEqual(receiptLines(order, { 1: '5', 2: '1' }, { 1: '2027-01-31' }),
+    { ok: true, value: [{ line_no: 1, quantity: '5', expiry_date: '2027-01-31' }, { line_no: 2, quantity: '1' }] },
+    'the line with no expiry sends none: whether it needs one is 0029\'s');
+  assert.deepEqual(receiptLines(order, { 1: '5' }, { 1: '2027-02-30' }), { ok: false, problem: { kind: 'expiry', line: 1 } });
+  assert.deepEqual(receiptLines(order, { 1: '5' }, { 2: '2027-01-31' }), { ok: true, value: [{ line_no: 1, quantity: '5' }] },
+    'an expiry on a line that did not arrive goes nowhere');
+  assert.match(EDGE, /expiry_date/, 'the edge carries it on');
+  assert.match(SCREEN, /receiptLines\(order, typed, expiries\)/);
+  assert.match(SCREEN, /setExpiries\(\{\}\)/, 'Start over clears what was typed');
+  assert.match(SCREEN, /const dirty = \[\.\.\.Object\.values\(typed\), \.\.\.Object\.values\(expiries\)\]/,
+    'an expiry typed alone is work the leave guard keeps (found in review)');
+});
+
 // --- the limit -------------------------------------------------------------------
 
 const limit = (over: Partial<LimitDecision>): LimitDecision => ({
@@ -323,9 +338,9 @@ test('purchase-order routes parse and format both ways, name no facility, and ma
 test('the screens read and write only at the facility worked at, and every write is built once', () => {
   assert.doesNotMatch(SCREEN, /ctx\.facilityId|facilityId: ctx\.|data\.facility_id/, 'the facility is stockPlace\'s, never read raw');
   assert.equal([...SCREEN.matchAll(/const place = stockPlace\(ctx\)/g)].length, 4, 'every page asks stockPlace');
-  // Sub-forms through the shared lifecycle: decide, receive, reverse, set, clear.
-  assert.equal([...SCREEN.matchAll(/useWrite\(ctx,/g)].length, 5);
-  assert.equal([...SCREEN.matchAll(/void w\.run\(\(\) => api\.(decidePurchaseOrder|receivePurchaseOrder|reversePurchaseReceipt|setPurchaseLimit|clearPurchaseLimit)\(/g)].length, 5,
+  // Sub-forms through the shared lifecycle: decide, receive, reverse, send back (0042), set, clear.
+  assert.equal([...SCREEN.matchAll(/useWrite\(ctx,/g)].length, 6);
+  assert.equal([...SCREEN.matchAll(/void w\.run\(\(\) => api\.(decidePurchaseOrder|receivePurchaseOrder|reversePurchaseReceipt|returnToSupplier|setPurchaseLimit|clearPurchaseLimit)\(/g)].length, 6,
     'each built once and handed to run(), so Retry sends it as first sent');
   assert.match(SCREEN, /void w\.run\(\(\) => api\.decidePurchaseOrder\(id, decision, body\)\)/, 'the decision is the path the button names');
   // The new order: sent as built, Retry resends that, Start over looks for the order before minting new ids.
@@ -390,8 +405,10 @@ test('every constraint 0023 raises for a person to act on is worded, and neither
   }
   const messages = read('apps/console/src/messages.ts');
   assert.doesNotMatch(messages, /purchase_(order|limit)_decision_pkey:/, 'a native collision is no "already saved"');
+  // 0042 raises two of its own about a receipt and its returns (ADR-0052).
+  const returns = read('supabase/migrations/20261216004200_supplier_returns.sql');
   for (const c of [...messages.matchAll(/^\s+(purchase_\w+): '/gm)].map((m) => m[1]!)) {
-    assert.match(MIGRATION, new RegExp(`constraint = '${c}'`), `${c} is one 0023 raises`);
+    assert.match(MIGRATION + returns, new RegExp(`constraint = '${c}'`), `${c} is one 0023 or 0042 raises`);
   }
 });
 

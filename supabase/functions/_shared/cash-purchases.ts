@@ -50,7 +50,7 @@ const QUANTITY = /^\d{1,40}(\.\d{1,40})?$/;
 /** A cash purchase is a document of up to 200 lines, as a purchase order is. */
 export const DOCUMENT_LIMIT = 64 * 1024;
 
-/** 1 to 200 lines: a pack by id, a quantity as decimal text, halalas as a whole JSON number, and an optional expiry. */
+/** 1 to 200 lines: a pack by id, a quantity as decimal text, halalas as a whole JSON number, whether the slip showed VAT, and an optional expiry. */
 function lines(source: Source): CashPurchaseLine[] {
   const v = source['lines'];
   if (!Array.isArray(v) || v.length < 1 || v.length > 200) throw new Malformed('lines');
@@ -63,9 +63,14 @@ function lines(source: Source): CashPurchaseLine[] {
     if (typeof quantity !== 'string' || !QUANTITY.test(quantity)) throw new Malformed(`lines[${i}].quantity`);
     const amount = l['amount_minor'];
     if (typeof amount !== 'number' || !Number.isSafeInteger(amount)) throw new Malformed(`lines[${i}].amount_minor`);
-    if (l['expiry_date'] === undefined || l['expiry_date'] === null) return { item_unit_id: itemUnitId, quantity, amount_minor: amount };
+    // Whether the slip showed VAT is stated on every line, never read as no (0039).
+    const vat = l['vat_included'];
+    if (typeof vat !== 'boolean') throw new Malformed(`lines[${i}].vat_included`);
+    if (l['expiry_date'] === undefined || l['expiry_date'] === null) {
+      return { item_unit_id: itemUnitId, quantity, amount_minor: amount, vat_included: vat };
+    }
     const field = `lines[${i}].expiry_date`;
-    return { item_unit_id: itemUnitId, quantity, amount_minor: amount, expiry_date: day({ [field]: l['expiry_date'] }, field) };
+    return { item_unit_id: itemUnitId, quantity, amount_minor: amount, vat_included: vat, expiry_date: day({ [field]: l['expiry_date'] }, field) };
   });
 }
 

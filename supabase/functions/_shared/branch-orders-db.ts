@@ -182,10 +182,35 @@ export interface ReverseBranchOrder {
   readonly overrideReason: string | null;
 }
 
+/** A suggested line for a branch order, as 0041's erp.branch_order_quick_fill() answers it (ADR-0051 §1). */
+export interface QuickFillRow {
+  readonly item_unit_id: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly unit_key: string;
+  /** Decimal text. */
+  readonly factor: string;
+  /** Decimal text, in the pack. */
+  readonly quantity: string;
+  /** How many past orders the suggestion was read from. */
+  readonly orders_read: number;
+}
+
+export interface QuickFillQuery {
+  readonly facilityId: string | null;
+  readonly supplierId: string;
+  readonly basis: 'last' | 'weekday';
+  /** 'YYYY-MM-DD', the day the order is for; required for 'weekday'. */
+  readonly forDate: string | null;
+}
+
 export interface BranchOrdersDb {
   branchOrders(actor: string, query: BranchOrderQuery): Promise<readonly BranchOrderRow[]>;
   getBranchOrder(actor: string, facilityId: string | null, branchOrderId: string): Promise<Record<string, unknown>>;
   branchOrderCatalogue(actor: string, query: CatalogueQuery): Promise<readonly CatalogueRow[]>;
+  branchOrderQuickFill(actor: string, query: QuickFillQuery): Promise<readonly QuickFillRow[]>;
   placeBranchOrder(actor: string, input: PlaceBranchOrder): Promise<void>;
   changeBranchOrder(actor: string, input: ChangeBranchOrder): Promise<void>;
   approveBranchOrder(actor: string, input: ApproveBranchOrder): Promise<void>;
