@@ -232,3 +232,92 @@ Verification:
   from the next day, and is refused a warehouse's row, a period of six years and an amount
   sent as text. Run locally against a scratch cluster on 2026-12-16, with every other Deno
   suite: 27 passed.
+
+## Addendum — 2026-12-16: the screens (module 18, step 3)
+
+The console's **Sales** group holds one entry, **Till sales**, on `sales.till_sales` read,
+with three tabs: `#till_sales` (sales by branch), `#till_sales/import` (upload a file, and
+the imports so far) and `#till_sales/products` (the products and their mappings).
+
+- **Organisation-wide only.** Every 0031 route asks with no facility, so while the person
+  works at a facility the page asks them to choose the organisation, and reads nothing.
+  Importing is offered on write; a product's mappings are read with items read too, and
+  set or cleared with write and items read; a branch's usage is asked only of someone who
+  also reads items and branch order reports, as `erp.till_sales_usage()` asks.
+- **A file is read here and judged by 0031.** The person says which column is which
+  (guessed from the header's known words, in English or Arabic), how days are written
+  (year, day or month first, guessed from the first rows; a time a spreadsheet adds is
+  dropped, and 30 February is never 2 March), and whether the amounts include VAT and at
+  what rate (15% by default; 0 when net). Riyals become halalas digit by digit, so 0.29 is
+  29, and a third decimal place is refused, never rounded. A cell that cannot be read is
+  refused by its line, at most 20 at a time, before anything is sent.
+- **Every branch the file names is matched or left out on purpose** (S6): matched where it
+  is a branch's code or either name, exactly, without case; the rest are chosen by the
+  person, and Upload refuses while one is undecided. A label left out is sent with its row
+  count, and every import lists what it left out.
+- **A lost answer is retried as sent.** The import's id is minted with the file; while an
+  upload is unanswered the file and its settings lock, and Upload resends exactly what was
+  sent. A mapping is set or cleared from a first sale day through the shared write
+  lifecycle (`useWrite`), known again by its own id when the product is read.
+- **The report** reads a month (Riyadh's) or chosen days, per branch, without VAT, with how
+  much was of products not mapped on the day sold; a branch opened shows its products and
+  what its sales should have used beside what it received, in base units. Totals are
+  BigInt.
+
+Verification: `apps/console/test/till-sales.test.ts` (14 tests) reads 0031 and the edge
+for their bounds and patterns; holds every call to no actor and no facility, the product
+in the path; the rights, organisation-wide only (a control that fails when the facility
+check is removed); the routes; days, quantities, amounts and VAT; column guessing; branch
+matching and leaving out (a control that fails when an undecided label is let through);
+lines refused by their number; mapping lines; a lost write known by its id; BigInt totals;
+and every 0031 refusal worded in both languages. `write.test.ts` holds the two mapping
+forms to the shared lifecycle. `npm run verify`: 817 passed.
+
+Not done here: a sample export to confirm the column words and the day format against
+Lazywait's own file.
+
+**Later the same day — review fixes and the owner's answer C.** Back from a product's
+mappings asks the leave guard (`ctx.mayLeave()`) and waits while a write is out or in
+doubt. A blank branch label is never left out, since 0031 records a branch left out by its
+name; labels 0031 reads as one name are left out once, their rows together. The owner
+answered the pack's question C (2026-12-16): the report downloads as CSV. Sales by branch,
+one branch's products and its usage each download what the screen shows, built as module
+12's reports are (`toCsv`, `riyals`, `textField` from `branch-order-reports.ts`): a
+byte-order mark, CRLF, headers in the reader's language, riyals written from BigInt,
+quantities as 0031 answered them, and a typed name never read as a formula. Held by
+`apps/console/test/till-sales.test.ts`. The owner also answered B: Lazywait's amounts always
+include 15% VAT, as the upload assumes by default.
+
+## Addendum — 2026-12-16: the staff testing pack (module 18, step 5)
+
+[`docs/lab/uat/till-sales.md`](../lab/uat/till-sales.md), with its Arabic version, is
+run by the accountant, with the warehouse manager for a few minutes. It evidences
+POS-P01 and covers these steps:
+
+- reading November and December by branch;
+- the imports so far, one with only 2 of its 3 days still standing;
+- a file refused before sending, first for an undecided branch and then for an amount with
+  a third decimal place;
+- the file uploaded with a branch left out, and the same file sent again: counted once,
+  with the earlier import kept;
+- a product mapped from a sale day, and the figures after it;
+- a mapping cleared ahead, and cleared twice;
+- where till sales are not read: at a branch, and by the warehouse manager;
+- the other language.
+
+Every figure was first run in a browser, against a scratch database built from the
+repository, with every edge function the console calls served on one port. The run found
+three wording faults, fixed in step 3's branch:
+
+- counts read "1 rows" and "1 days";
+- a mapping's quantity was refused in a count's words;
+- the picker's choice was named "Organisation", but the picker reads "Whole organisation".
+
+The pack puts six questions to the owner:
+
+- A: a real export, with names and amounts replaced;
+- B: whether the amounts always include 15% VAT;
+- C: a CSV download of the report;
+- D: who else reads till sales;
+- E: a second approver for a mapping;
+- F: where till sales are switched on.

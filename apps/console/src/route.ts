@@ -56,6 +56,9 @@ export type Route =
   | { readonly screen: 'production_batches' }
   | { readonly screen: 'production_batch_new' }
   | { readonly screen: 'production_batch'; readonly batchId: string }
+  | { readonly screen: 'till_sales' }
+  | { readonly screen: 'till_sales_import' }
+  | { readonly screen: 'till_sales_products' }
   | { readonly screen: 'unknown'; readonly id: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -182,6 +185,13 @@ export function parseRoute(hash: string): Route {
     }
     return unknown;
   }
+  // Till sales are organisation-wide (ADR-0039 §6): no route names a facility, a branch or a day.
+  if (path[0] === 'till_sales') {
+    if (path.length === 1) return { screen: 'till_sales' };
+    if (path.length === 2 && path[1] === 'import') return { screen: 'till_sales_import' };
+    if (path.length === 2 && path[1] === 'products') return { screen: 'till_sales_products' };
+    return unknown;
+  }
   // A facility's approval limit: its own entry, read without orders (0023).
   if (path[0] === 'purchase_limits') return path.length === 1 ? { screen: 'purchase_limits' } : unknown;
   // The bell's page: the person's own, from every facility they may open.
@@ -243,6 +253,9 @@ export function formatRoute(route: Route): string {
     case 'production_batches': return '#production/batches';
     case 'production_batch_new': return '#production/batches/new';
     case 'production_batch': return `#production/batches/${route.batchId}`;
+    case 'till_sales': return '#till_sales';
+    case 'till_sales_import': return '#till_sales/import';
+    case 'till_sales_products': return '#till_sales/products';
     case 'unknown': return `#${route.id}`;
   }
 }
@@ -252,6 +265,7 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'home' || route.screen === 'unknown') return null;
   if (route.screen === 'notifications') return 'notifications';
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';
+  if (route.screen === 'till_sales' || route.screen.startsWith('till_sales_')) return 'till_sales';
   if (route.screen === 'purchase_limits') return 'purchase_limits';
   if (route.screen === 'replenishment_sources' || route.screen === 'replenishment_source') return 'replenishment_sources';
   if (route.screen === 'order_cutoffs' || route.screen === 'order_cutoff') return 'order_cutoffs';
