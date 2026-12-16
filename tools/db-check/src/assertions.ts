@@ -499,7 +499,7 @@ export const ASSERTIONS: readonly Assertion[] = [
   },
   {
     id: 'notification-guard-triggers-exist',
-    title: 'erp.notification carries its enabled guard triggers, and stock below zero its producer',
+    title: 'erp.notification carries its enabled guard triggers, stock below zero its producer, and branch order decisions theirs',
     because:
       'N3 (ADR-0030): a notification changes once, from unread to read, and is deleted only past ' +
       '90 days, only because 0021\'s triggers say so, binding the owner too. N4: stock taken below ' +
@@ -509,8 +509,9 @@ export const ASSERTIONS: readonly Assertion[] = [
       'constraint trigger can be deferred or hurried by SET CONSTRAINTS, which needs no privilege; the ' +
       'first design was one, on the decision, and review found it told nobody when hurried and ' +
       'reported the wrong balance when deferred past a second decision. The second was a row ' +
-      'trigger, which review found redid the whole notification once per item. A consistent seed ' +
-      'passes with any of them gone.',
+      'trigger, which review found redid the whole notification once per item. 0032: a branch ' +
+      'order decision tells the other side only because an ordinary AFTER INSERT row trigger on ' +
+      'its log says so, one decision being one row. A consistent seed passes with any of them gone.',
     sql: `select x.rel::text || ': no enabled ' || x.what as violation
           from (values
                   ('erp.notification'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
@@ -533,7 +534,16 @@ export const ASSERTIONS: readonly Assertion[] = [
               and t.tgfoid = 'erp.notify_stock_below_zero()'::regprocedure
               and t.tgenabled in ('O', 'A') and t.tgconstraint = 0 and t.tgqual is null
               and (t.tgtype & x.event) = x.event and (t.tgtype & 3) = 0
-              and t.tgnewtable = 'new_rows' and (not x.needs_old or t.tgoldtable = 'old_rows'))`,
+              and t.tgnewtable = 'new_rows' and (not x.needs_old or t.tgoldtable = 'old_rows'))
+          union all
+          select 'erp.branch_order_decision: no enabled AFTER INSERT row trigger, not a constraint trigger and ' ||
+                 'with no WHEN, calling erp.notify_branch_order_decision()'
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = 'erp.branch_order_decision'::regclass and not t.tgisinternal
+              and t.tgfoid = 'erp.notify_branch_order_decision()'::regprocedure
+              and t.tgenabled in ('O', 'A') and t.tgconstraint = 0 and t.tgqual is null
+              and (t.tgtype & 4) = 4 and (t.tgtype & 3) = 1)`,
   },
   {
     id: 'stock-guard-triggers-exist',
@@ -1805,6 +1815,29 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
              or n.data -> 'items' -> 0 is distinct from jsonb_build_object(
                   'item_id', a.item_id, 'on_hand', trim_scale(a.on_hand)::text,
                   'lot_id', a.lot_id, 'expires_on', to_char(a.expires_on, 'YYYY-MM-DD'))`,
+  },
+  {
+    id: 'branch-order-notifications-match-their-decisions',
+    title: 'every branch order notification is of its decision\'s kind, told at the side that did not make it, to someone other than who did',
+    because:
+      'ADR-0034 question 4 (0032): a branch order decision tells the other side. The supplier is told ' +
+      'of an order placed, changed, received, or withdrawn while it waited; the branch of everything ' +
+      'else. A notification at the wrong side tells the person who acted of their own work and leaves ' +
+      'the side it was for in the dark; one to the actor is the same mistake in one row. Its data holds ' +
+      'the order\'s id and nothing more (SUP-007). Asked again after the probes, which place, approve, ' +
+      'send and cancel orders through the routes.',
+    sql: `select 'notification ' || n.notification_id || ' is not told as decision ' || d.decision_id || ' is' as violation
+          from erp.notification n
+          join erp.branch_order_decision d on d.decision_id = n.branch_order_decision_id
+          where n.kind <> case when d.kind like 'order\\_%' then 'branch_' || d.kind else 'branch_order_' || d.kind end
+             or n.recipient_id = d.actor_id
+             or n.data <> jsonb_build_object('branch_order_id', d.branch_order_id)
+             or n.facility_id <> case
+                  when d.kind in ('order_placed', 'order_changed', 'order_received') then d.supplier_id
+                  when d.kind = 'order_cancelled' and (select p.state from erp.branch_order_decision p
+                                                        where p.branch_order_id = d.branch_order_id and p.seq < d.seq
+                                                        order by p.seq desc limit 1) = 'pending' then d.supplier_id
+                  else d.branch_id end`,
   },
 ];
 
