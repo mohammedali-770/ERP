@@ -66,6 +66,18 @@ beside the file). Arabic is in Tajawal, from `@fontsource/tajawal`, until the co
 confirms a licence for the guide's Arabic face, FS Albert Arabic (Q-31). Dark mode follows
 the device, in the guide's darks.
 
+## Print
+
+An order's page prints its paperwork: a purchase order, the goods received note of each
+of its receipts, a branch order and, once its goods have left, the delivery note that
+travels with them, with blank received, short and damaged columns for the branch to fill
+at the door. `src/print.ts` builds each document from the order as read, with the
+screen's own figures and formatting; `screens/Print.tsx` lays it out on A4, titled in
+both languages, right to left in Arabic. An order that is waiting, rejected or cancelled
+is stamped as not an order, and a reversed receipt as reversed. No document names a
+person: signatures are blank lines. "Save as PDF" in the print window gives a file named
+for the document. Kitchen slips and cashier receipts are the POS's (PRN-001 to PRN-013).
+
 ## Layout
 
 | | |
