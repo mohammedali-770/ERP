@@ -15,6 +15,7 @@ import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
+import type { ChangeLogDb } from '../change-log-db.ts';
 import { stock } from '../stock.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
@@ -88,6 +89,7 @@ const productionNotUsed = notUsed<ProductionDb>('production', {
 const lotsNotUsed = notUsed<LotsDb>('lots', {
   stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
 });
+const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 
 /** A stock database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<StockDb> = {}): Db & { calls: Call[] } {
@@ -127,6 +129,7 @@ function fakeDb(person: string | null, override: Partial<StockDb> = {}): Db & { 
     ...branchOrderReportsNotUsed,
     ...productionNotUsed,
     ...lotsNotUsed,
+    ...changeLogNotUsed,
   };
   return db;
 }

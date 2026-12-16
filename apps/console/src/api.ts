@@ -1761,6 +1761,44 @@ export interface ProductionBatchQuery {
   readonly to: string;
 }
 
+/** The sources 0036's change log reads, one a call (ADR-0045), in the order the page lists them. */
+export const CHANGE_LOG_SOURCES = [
+  'item', 'supplier', 'transfer_price', 'facility', 'stock', 'stock_minimum', 'purchase_order', 'purchase_limit',
+  'production', 'recipe', 'lot_rule', 'replenishment_source', 'order_cutoff',
+] as const;
+export type ChangeLogSource = (typeof CHANGE_LOG_SOURCES)[number];
+
+/** One recorded decision, as erp.change_log() answers it. */
+export interface ChangeLogRow {
+  readonly source: ChangeLogSource;
+  readonly decision_id: string;
+  readonly kind: string;
+  readonly decided_at: string;
+  /** decided_at to the microsecond, in UTC: what the next page resumes after. Never a Date. */
+  readonly cursor_at: string;
+  /** An id: names are read here, as every history does (SUP-007). */
+  readonly actor_id: string;
+  readonly record_id: string;
+  readonly record_code: string | null;
+  readonly record_name_en: string | null;
+  readonly record_name_ar: string | null;
+  readonly facility_id: string | null;
+  readonly reason: string | null;
+}
+
+export interface ChangeLogQuery {
+  readonly facilityId: string | null;
+  readonly source: ChangeLogSource;
+  /** The first day, and the day after the last. */
+  readonly from: string;
+  readonly to: string;
+  readonly search: string | null;
+  readonly mineOnly: boolean;
+  /** The last row shown, or null for the first page. */
+  readonly before: { readonly at: string; readonly id: string } | null;
+  readonly limit: number;
+}
+
 export interface ApiConfig {
   /** The functions' base, e.g. `http://127.0.0.1:54321/functions/v1`. No trailing slash needed. */
   readonly base: string;
@@ -1880,6 +1918,7 @@ export interface Api {
   recordProductionBatch(input: RecordBatchInput): Promise<Answer<{ decision_id: string }>>;
   /** The batch reversed is named in the path. */
   reverseProductionBatch(batchId: string, input: ReverseBatchInput): Promise<Answer<{ decision_id: string }>>;
+  changeLog(query: ChangeLogQuery): Promise<Answer<readonly ChangeLogRow[]>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -2181,5 +2220,11 @@ export function createApi(config: ApiConfig): Api {
     withdrawRecipe: (id, input) => call('POST', `/production/recipes/${encodeURIComponent(id)}/withdraw`, input, decision),
     recordProductionBatch: (input) => call('POST', '/production/batches', input, decision),
     reverseProductionBatch: (id, input) => call('POST', `/production/batches/${encodeURIComponent(id)}/reverse`, input, decision),
+
+    changeLog: (q) =>
+      call('GET', `/change-log${query({
+        facility_id: q.facilityId, source: q.source, from: q.from, to: q.to, search: q.search,
+        mine: q.mineOnly ? 'true' : null, before_at: q.before?.at, before_id: q.before?.id, limit: q.limit,
+      })}`, undefined, (b) => b['changes'] as ChangeLogRow[]),
   };
 }

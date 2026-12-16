@@ -40,6 +40,7 @@ functions/     edge functions (ADR-0023, ADR-0025), one directory each, the
                                    module 12, ADR-0035
                  production        module 13, ADR-0036
                  lots              module 14, ADR-0037
+                 change-log        Phase 1 gap 16, ADR-0045
                _shared/ is plain TypeScript, tested by `npm test`. _deno/ holds
                serve.ts, the Deno tests and db.ts, the one function file that
                imports the driver; deno.json and deno.lock pin the driver

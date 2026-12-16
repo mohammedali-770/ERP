@@ -51,6 +51,7 @@ export type Route =
   | { readonly screen: 'branch_order_new' }
   | { readonly screen: 'branch_order'; readonly branchOrderId: string }
   | { readonly screen: 'branch_order_reports' }
+  | { readonly screen: 'change_log' }
   | { readonly screen: 'production' }
   | { readonly screen: 'production_recipe'; readonly itemId: string }
   | { readonly screen: 'production_batches' }
@@ -158,6 +159,8 @@ export function parseRoute(hash: string): Route {
   // A report is read from where the person works (ADR-0035 R3), and its period is the page's,
   // never the route's: no route names a facility or a day.
   if (path[0] === 'branch_order_reports') return path.length === 1 ? { screen: 'branch_order_reports' } : unknown;
+  // The change log is read where the person works (ADR-0045); its period and search are the page's.
+  if (path[0] === 'change_log') return path.length === 1 ? { screen: 'change_log' } : unknown;
   // A branch order is read from where the person works (ADR-0034 §7): no route names a facility.
   if (path[0] === 'branch_orders') {
     if (path.length === 1) return { screen: 'branch_orders' };
@@ -238,6 +241,7 @@ export function formatRoute(route: Route): string {
     case 'branch_order_new': return '#branch_orders/new';
     case 'branch_order': return `#branch_orders/${route.branchOrderId}`;
     case 'branch_order_reports': return '#branch_order_reports';
+    case 'change_log': return '#change_log';
     case 'production': return '#production';
     case 'production_recipe': return `#production/recipes/${route.itemId}`;
     case 'production_batches': return '#production/batches';
@@ -251,6 +255,7 @@ export function formatRoute(route: Route): string {
 export function navIdOf(route: Route): string | null {
   if (route.screen === 'home' || route.screen === 'unknown') return null;
   if (route.screen === 'notifications') return 'notifications';
+  if (route.screen === 'change_log') return 'change_log';
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';
   if (route.screen === 'purchase_limits') return 'purchase_limits';
   if (route.screen === 'replenishment_sources' || route.screen === 'replenishment_source') return 'replenishment_sources';

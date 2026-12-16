@@ -9,6 +9,7 @@ import type { FacilitiesDb } from '../facilities-db.ts';
 import type { StockDb } from '../stock-db.ts';
 import type { NotificationsDb } from '../notifications-db.ts';
 import type { StockAlertsDb } from '../stock-alerts-db.ts';
+import type { ChangeLogDb } from '../change-log-db.ts';
 import type { PurchaseOrdersDb } from '../purchase-orders-db.ts';
 import type { OrderingSetupDb } from '../ordering-setup-db.ts';
 import type { BranchOrdersDb } from '../branch-orders-db.ts';
@@ -86,6 +87,7 @@ const productionNotUsed = notUsed<ProductionDb>('production', {
 const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
   stockMinimums: true, stockMinimumHistory: true, setStockMinimum: true, clearStockMinimum: true,
 });
+const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 
 /** A lots database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<LotsDb> = {}): Db & { calls: Call[] } {
@@ -114,6 +116,7 @@ function fakeDb(person: string | null, override: Partial<LotsDb> = {}): Db & { c
     ...stockNotUsed,
     ...notificationsNotUsed,
     ...stockAlertsNotUsed,
+    ...changeLogNotUsed,
     ...purchaseOrdersNotUsed,
     ...orderingSetupNotUsed,
     ...branchOrdersNotUsed,

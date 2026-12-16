@@ -41,6 +41,7 @@ import type { BranchOrderRow, CatalogueRow } from '../_shared/branch-orders-db.t
 import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-reports-db.ts';
 import type { BatchRow, RecipeRow, RecipeVersion, RequirementRow } from '../_shared/production-db.ts';
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
+import type { ChangeLogRow } from '../_shared/change-log-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -615,6 +616,19 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.clear_lot_rule(
         ${i.decisionId}::uuid, ${i.itemId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    // decided_at is answered twice: as a moment, and as microsecond text in UTC for the next page.
+    // The cursor goes back as TEXT, cast in SQL: a parameter the server types timestamptz is
+    // serialised by the driver through a JavaScript Date, which keeps milliseconds only, so a
+    // page resumed after a row decided at .889762 skipped every row decided at .889 (found by
+    // the Deno change-log test).
+    changeLog: (actor, q) => run(async () => (await sql`
+      select source, decision_id, kind, decided_at,
+             to_char(decided_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
+             actor_id, record_id, record_code, record_name_en, record_name_ar, facility_id, reason
+        from erp.change_log(${actor}::uuid, ${q.facilityId}::uuid, ${q.source}::text, ${q.from}::date, ${q.to}::date,
+                            ${q.search}::text, ${q.mineOnly}::boolean, ${q.beforeAt}::text::timestamptz, ${q.beforeId}::uuid,
+                            ${q.limit}::integer)`
+    ) as unknown as ChangeLogRow[]),
   };
 }
 

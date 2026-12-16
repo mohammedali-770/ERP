@@ -40,6 +40,10 @@ import { BranchOrderReports } from './screens/BranchOrderReports.tsx';
 import { reportPlace } from './branch-order-reports.ts';
 import { productionPlace, productionRights } from './production.ts';
 import { BatchNew, BatchPage, BatchesList, RecipeItem, RecipesList } from './screens/Production.tsx';
+import { ChangeLog } from './screens/ChangeLog.tsx';
+import { changeLogSources, type ChangeLogSource } from './change-log.ts';
+import { SUPPLYING_TYPES } from './ordering-setup.ts';
+import { STOCK_FACILITY_TYPES } from './stock.ts';
 import { holdsOverride, stockWritable, workingFacility } from './stock.ts';
 import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
@@ -72,6 +76,7 @@ const ORDERING = {
 const BRANCH_ORDERS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_orders')!;
 const BRANCH_ORDER_REPORTS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_order_reports')!;
 const PRODUCTION: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'production')!;
+const CHANGE_LOG: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'change_log')!;
 
 function storage(kind: 'sessionStorage' | 'localStorage'): StorageLike | null {
   try {
@@ -410,6 +415,30 @@ function itemIsVisibleHere(ctx: Ctx): boolean {
   return itemIsVisible(PRODUCTION, ctx.viewer);
 }
 
+/**
+ * The change log's sources here: each one whose own page this person is shown at the facility
+ * worked at (change-log.ts). 0036 asks each with that page's gates, whatever this says.
+ */
+function changeLogHere(ctx: Ctx, itemsVisible: boolean): ChangeLogSource[] {
+  const here = workingFacility(ctx.data.facilities, ctx.facilityId);
+  const holdsStock = here !== undefined && STOCK_FACILITY_TYPES.has(here.facility_type);
+  const supplies = here !== undefined && SUPPLYING_TYPES.has(here.facility_type);
+  return changeLogSources({
+    items: itemsVisible,
+    suppliers: ctx.seesSuppliers,
+    transferPrices: ctx.seesTransferPrices,
+    facilities: ctx.seesFacilities,
+    stock: ctx.seesStock && holdsStock,
+    stockAlerts: ctx.seesStockAlerts && holdsStock,
+    purchaseOrders: ctx.purchase.sees,
+    purchaseLimits: ctx.purchase.seesLimits,
+    batches: ctx.production.seesBatches,
+    recipes: ctx.production.seesRecipes,
+    replenishmentSources: ctx.ordering.seesSources,
+    cutoffs: ctx.ordering.seesCutoffs && supplies,
+  });
+}
+
 function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Route; itemsVisible: boolean; anyVisible: boolean }) {
   const { lang } = ctx;
   if (route.screen === 'unknown' && NAVIGATION.some((g) => g.items.some((i) => i.id === route.id))) {
@@ -489,6 +518,11 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'par_branch': return <ParBranch ctx={ctx} branchId={route.branchId} />;
       case 'par_item': return <ParItem ctx={ctx} branchId={route.branchId} itemId={route.itemId} />;
     }
+  }
+  if (navIdOf(route) === 'change_log') {
+    return itemIsVisible(CHANGE_LOG, ctx.viewer)
+      ? <ChangeLog ctx={ctx} sources={changeLogHere(ctx, itemsVisible)} />
+      : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
   }
   if (navIdOf(route) === 'branch_order_reports') {
     // Refused without the right; with it, at a branch or an office the page says where reports are read.

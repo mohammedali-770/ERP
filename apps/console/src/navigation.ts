@@ -49,6 +49,12 @@ export interface NavItem<P = unknown> {
    * is shown only to them: shown on one alone, it led to "forbidden" (found in review).
    */
   readonly alsoReads?: readonly string[];
+  /**
+   * Entries this one follows: it is shown when any of them is, and its own capability is not
+   * asked. The change log has no right of its own (the owner, 2026-12-16): each source it
+   * lists is asked with its own page's rights, so it is a door exactly where one of those is.
+   */
+  readonly followsAny?: readonly string[];
   /** Whatever the rendering side needs — an icon, a screen. Never inspected here. */
   readonly payload?: P;
 }
@@ -88,6 +94,10 @@ export function holds(viewer: Viewer, capability: string, action: Action): boole
  * second job it must not do.
  */
 export function itemIsVisible(item: NavItem, viewer: Viewer): boolean {
+  if (item.followsAny !== undefined) {
+    const followed = item.followsAny;
+    return NAVIGATION.some((g) => g.items.some((i) => followed.includes(i.id) && i.followsAny === undefined && itemIsVisible(i, viewer)));
+  }
   return stateOf(viewer, item.capability) !== 'hidden' && holds(viewer, item.capability, item.action)
     && (item.alsoReads ?? []).every((c) => stateOf(viewer, c) !== 'hidden' && holds(viewer, c, 'read'));
 }
@@ -98,7 +108,7 @@ export function itemIsVisible(item: NavItem, viewer: Viewer): boolean {
  * not a preview.
  */
 export function itemIsWritable(item: NavItem, viewer: Viewer): boolean {
-  if (viewer.preview) return false;
+  if (viewer.preview || item.followsAny !== undefined) return false;
   const state = stateOf(viewer, item.capability);
   return (state === 'enabled' || state === 'pilot') && holds(viewer, item.capability, 'write');
 }
@@ -125,6 +135,13 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'capabilities', labelKey: 'capabilities', capability: 'platform.capability_admin', action: 'read' },
       { id: 'users', labelKey: 'users', capability: 'platform.identity_admin', action: 'read' },
       { id: 'facilities', labelKey: 'facilities', capability: 'org.facilities', action: 'read' },
+      // Read only, and no right of its own (ADR-0045): shown wherever one of the pages whose
+      // changes it lists is; its capability is never asked, and 0036 asks each source's own.
+      {
+        id: 'change_log', labelKey: 'change_log', capability: 'inventory.items', action: 'read',
+        followsAny: ['items', 'transfer_prices', 'current_stock', 'stock_alerts', 'suppliers', 'purchase_orders',
+          'purchase_limits', 'replenishment_sources', 'order_cutoffs', 'production', 'facilities'],
+      },
     ],
   },
   {
