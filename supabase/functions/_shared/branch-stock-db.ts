@@ -8,7 +8,8 @@
  * the database's now().
  *
  * A branch's counts, adjustments, write-offs and reversals are 0020's routes, served by the
- * stock function at a branch as at a warehouse: nothing here posts stock.
+ * stock function at a branch as at a warehouse. The one stock route here is 0071's closing
+ * count, which posts a count at the moment the branch last closed.
  */
 
 /** One branch, with the closing time in force, as erp.branch_closings() answers it. */
@@ -37,7 +38,34 @@ export interface SetBranchClosing {
   readonly reason: string;
 }
 
+/** The day a closing count is due for at one branch, as erp.branch_closing_count_due() answers it (0071). */
+export interface ClosingCountDue {
+  /** 'YYYY-MM-DD', the last business day the branch closed. */
+  readonly business_day: string;
+  /** When it closed, and until when a closing count is taken: moments with their offset. */
+  readonly closes_at: string;
+  readonly open_until: string;
+  /** The count that closed it, or null. */
+  readonly decision_id: string | null;
+}
+
+/** A closing count's line: a conversion and what was found, as decimal text. Nothing else goes on. */
+export interface ClosingCountLine {
+  readonly item_unit_id: string;
+  readonly quantity: string;
+}
+
+export interface RecordClosingCount {
+  readonly decisionId: string;
+  readonly facilityId: string;
+  readonly lines: readonly ClosingCountLine[];
+  readonly reason: string;
+}
+
 export interface BranchStockDb {
   branchClosings(actor: string, facilityId: string | null): Promise<readonly BranchClosing[]>;
   setBranchClosing(actor: string, input: SetBranchClosing): Promise<void>;
+  /** No row when the branch had no closing time when it last closed. */
+  closingCountDue(actor: string, facilityId: string): Promise<ClosingCountDue | null>;
+  recordClosingCount(actor: string, input: RecordClosingCount): Promise<void>;
 }

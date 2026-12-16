@@ -190,6 +190,10 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   branch_closing_stale: 'rule_branch_closing_stale',
   branch_closing_unchanged: 'rule_branch_closing_unchanged',
   branch_closing_moves_the_day: 'rule_branch_closing_moves_day',
+  // 0071's closing count (W3-A).
+  branch_closing_count_too_late: 'rule_closing_count_too_late',
+  branch_closing_count_taken: 'rule_closing_count_taken',
+  branch_closing_count_is_a_branchs: 'rule_closing_count_branch',
   stock_facility_holds_no_stock: 'rule_stock_office',
   stock_facility_required: 'rule_stock_facility_required',
   stock_quantity_is_valid: 'rule_stock_quantity',

@@ -45,7 +45,7 @@ import type { BatchRow, PlanIngredientRow, PlanRow, RecipeRow, RecipeVersion, Re
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
 import type { ChangeLogRow } from '../_shared/change-log-db.ts';
-import type { BranchClosing } from '../_shared/branch-stock-db.ts';
+import type { BranchClosing, ClosingCountDue } from '../_shared/branch-stock-db.ts';
 import type { MaintenanceJobRow, MaintenanceTechnician } from '../_shared/maintenance-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
 import type {
@@ -481,6 +481,17 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.set_branch_closing(
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.closing}::text, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
         ${actor}::uuid, now())`;
+    }),
+    closingCountDue: (actor, facilityId) => run(async () => {
+      const rows = await sql`
+        select business_day::text as business_day, closes_at, open_until, decision_id
+          from erp.branch_closing_count_due(${actor}::uuid, ${facilityId}::uuid)`;
+      return (rows[0] as unknown as ClosingCountDue | undefined) ?? null;
+    }),
+    recordClosingCount: (actor, i) => run(async () => {
+      await sql`select erp.record_branch_closing_count(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb,
+        ${i.reason}::text, ${actor}::uuid, now())`;
     }),
     setOrderCutoff: (actor, i) => run(async () => {
       await sql`select erp.set_order_cutoff(

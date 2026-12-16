@@ -4,6 +4,8 @@
  *
  *   GET   /branch-stock/closings                     erp.branch_closings()
  *   POST  /branch-stock/closings/{facility_id}       erp.set_branch_closing()
+ *   GET   /branch-stock/closing-counts/{facility_id} erp.branch_closing_count_due()     (0071)
+ *   POST  /branch-stock/closing-counts/{facility_id} erp.record_branch_closing_count() (0071)
  *
  * As ./ordering-setup.ts's cut-offs, line for line where the routes allow:
  *
@@ -26,10 +28,16 @@
  *
  * The read asks at the query's `facility_id`, a branch reading only itself, or
  * organisation-wide without one.
+ *
+ * A CLOSING COUNT (0071, W3-A) names its branch in the path and states no day and no moment:
+ * 0071 closes the last day the branch closed, within six hours of it, and refuses a later one
+ * by name. Its lines carry on only a conversion and a quantity as decimal text, a count's two
+ * fields. A retry is answered on stock_decision_pkey, as every stock route's.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
-import { facilityOf, form, Malformed, noSuchRoute, ok, routeOf, shaped, text, uuid, type Source } from './fields.ts';
+import { facilityOf, form, Malformed, noSuchRoute, ok, routeOf, shaped, text, UUID, uuid, type Source } from './fields.ts';
+import type { ClosingCountLine } from './branch-stock-db.ts';
 
 /** 'HH:MM' in shape: which hours and minutes are a time of day is 0070's rule. */
 const CLOSING = /^\d{2}:\d{2}$/;
@@ -38,6 +46,24 @@ function closing(source: Source): string {
   const v = source['closing'];
   if (typeof v !== 'string' || !CLOSING.test(v)) throw new Malformed('closing');
   return v;
+}
+
+/** 0020's quantity in shape: decimal text, never a number. That it is exact is 0020's rule. */
+const QUANTITY = /^\d{1,40}(\.\d{1,40})?$/;
+
+/** 1 to 500 count lines, as 0020's; only the conversion and the quantity go on. A bad line names itself. */
+function countLines(source: Source): ClosingCountLine[] {
+  const v = source['lines'];
+  if (!Array.isArray(v) || v.length < 1 || v.length > 500) throw new Malformed('lines');
+  return v.map((line: unknown, i: number) => {
+    if (typeof line !== 'object' || line === null || Array.isArray(line)) throw new Malformed(`lines[${i}]`);
+    const l = line as Source;
+    const itemUnitId = l['item_unit_id'];
+    if (typeof itemUnitId !== 'string' || !UUID.test(itemUnitId)) throw new Malformed(`lines[${i}].item_unit_id`);
+    const quantity = l['quantity'];
+    if (typeof quantity !== 'string' || !QUANTITY.test(quantity)) throw new Malformed(`lines[${i}].quantity`);
+    return { item_unit_id: itemUnitId, quantity };
+  });
 }
 
 function statedStamp(source: Source): string | null {
@@ -53,6 +79,10 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     if (path.length === 1 && path[0] === 'closings') {
       return ok({ closings: await deps.db.branchClosings(actor, facilityOf(request)) });
     }
+    if (path.length === 2 && path[0] === 'closing-counts') {
+      const facilityId = uuid({ facility_id: path[1] }, 'facility_id');
+      return ok({ due: await deps.db.closingCountDue(actor, facilityId) });
+    }
     return noSuchRoute;
   }
 
@@ -64,6 +94,13 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     await deps.db.setBranchClosing(actor, {
       decisionId, facilityId, closing: closing(b), expectedDecisionId: statedStamp(b), reason: text(b, 'reason', 500),
     });
+    return ok({ decision_id: decisionId });
+  }
+  if (path.length === 2 && path[0] === 'closing-counts') {
+    const facilityId = uuid({ facility_id: path[1] }, 'facility_id');
+    const b = await form(request, 128 * 1024);
+    const decisionId = uuid(b, 'decision_id');
+    await deps.db.recordClosingCount(actor, { decisionId, facilityId, lines: countLines(b), reason: text(b, 'reason', 500) });
     return ok({ decision_id: decisionId });
   }
   return noSuchRoute;

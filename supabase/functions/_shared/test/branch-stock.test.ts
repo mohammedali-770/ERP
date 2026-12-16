@@ -28,7 +28,7 @@ import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { maintenanceNotUsed } from './maintenance-not-used.ts';
-import type { BranchClosing, BranchStockDb } from '../branch-stock-db.ts';
+import type { BranchClosing, BranchStockDb, ClosingCountDue } from '../branch-stock-db.ts';
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
   supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
@@ -126,6 +126,10 @@ const ROW: BranchClosing = {
   business_day: '2026-12-16',
 };
 
+const DUE: ClosingCountDue = {
+  business_day: '2026-12-15', closes_at: '2026-12-15T23:00:00.000Z', open_until: '2026-12-16T05:00:00.000Z', decision_id: null,
+};
+
 /** A branch-stock database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, fail: Error | null = null): Db & { calls: Call[] } {
   const calls: Call[] = [];
@@ -136,6 +140,11 @@ function fakeDb(person: string | null, fail: Error | null = null): Db & { calls:
     branchClosings: async (actor, facilityId) => { calls.push({ method: 'branchClosings', actor, args: [facilityId] }); return [ROW]; },
     setBranchClosing: async (actor, input) => {
       calls.push({ method: 'setBranchClosing', actor, args: [input] });
+      if (fail !== null) throw fail;
+    },
+    closingCountDue: async (actor, facilityId) => { calls.push({ method: 'closingCountDue', actor, args: [facilityId] }); return DUE; },
+    recordClosingCount: async (actor, input) => {
+      calls.push({ method: 'recordClosingCount', actor, args: [input] });
       if (fail !== null) throw fail;
     },
   };
@@ -276,4 +285,59 @@ test('a retry is answered as one: already recorded, 409', async () => {
   const response = await branchStock(post(`/closings/${BRANCH}`, SET), deps(db));
   assert.equal(response.status, 409);
   assert.equal((await json(response))['status'], 'already_recorded');
+});
+
+// --- the closing count (0071) ----------------------------------------------------------
+
+const COUNT = {
+  decision_id: D1, reason: 'After closing.',
+  lines: [{ item_unit_id: '01936f00-0000-7000-8000-000000004225', quantity: '3.5' }],
+};
+
+test('CONTROL: a closing count names its branch only in the path, states no day or moment, and is the signed-in person\'s', async () => {
+  const db = fakeDb(WORKER);
+  const response = await branchStock(post(`/closing-counts/${BRANCH}`, {
+    ...COUNT, facility_id: STAMP, actor_id: ADMIN, business_day: '2026-01-01', counted_at: '2026-01-01T00:00:00+03:00',
+    lines: [{ ...COUNT.lines[0], direction: 'in', lot_id: STAMP, factor: '1' }],
+  }), deps(db));
+  assert.equal(response.status, 200);
+  assert.equal(db.calls[0]!.actor, WORKER);
+  assert.deepEqual(db.calls[0]!.args[0], {
+    decisionId: D1, facilityId: BRANCH, reason: 'After closing.',
+    lines: [{ item_unit_id: '01936f00-0000-7000-8000-000000004225', quantity: '3.5' }],
+  });
+});
+
+test('a closing count\'s quantity is decimal text, and a bad line names itself', async () => {
+  for (const [lines, field] of [
+    [[{ item_unit_id: '01936f00-0000-7000-8000-000000004225', quantity: 3 }], 'lines[0].quantity'],
+    [[{ item_unit_id: 'rice', quantity: '3' }], 'lines[0].item_unit_id'],
+    [[], 'lines'],
+    ['3', 'lines'],
+  ] as const) {
+    const db = fakeDb(WORKER);
+    const response = await branchStock(post(`/closing-counts/${BRANCH}`, { ...COUNT, lines }), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, []);
+  }
+});
+
+test('the day due is read at the branch the path names', async () => {
+  const db = fakeDb(WORKER);
+  const response = await branchStock(get(`/closing-counts/${BRANCH}`, `facility_id=${STAMP}`), deps(db));
+  assert.deepEqual(await json(response), { status: 'ok', due: DUE });
+  assert.deepEqual(db.calls[0]!.args, [BRANCH]);
+});
+
+test('a late closing count is refused in 0071\'s words, and a retry is already recorded on the stock log', async () => {
+  const late = fakeDb(WORKER, new Refusal('23001', 'business day 2026-12-15 at BR-001 closed at 2026-12-16 02:00:00: a closing count is taken within 06:00:00 of closing',
+    'branch_closing_count_too_late', null, 'Record an ordinary count instead; it is dated now.'));
+  const r1 = await branchStock(post(`/closing-counts/${BRANCH}`, COUNT), deps(late));
+  assert.equal(r1.status, 422);
+  assert.equal((await json(r1))['constraint'], 'branch_closing_count_too_late');
+  const retry = fakeDb(WORKER, new Refusal('23505', 'decision is already recorded', 'stock_decision_pkey', null, null));
+  const r2 = await branchStock(post(`/closing-counts/${BRANCH}`, COUNT), deps(retry));
+  assert.equal(r2.status, 409);
+  assert.equal((await json(r2))['status'], 'already_recorded');
 });
