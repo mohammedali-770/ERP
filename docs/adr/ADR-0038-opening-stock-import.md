@@ -145,3 +145,14 @@ a warehouse or factory where stock is written (`#current_stock/opening`).
 
 Run in a browser against a local database through the real edge handlers: a refused file
 named its three failing lines and saved nothing; a good one opened its count.
+
+## Addendum — step 4, the staff testing pack (2026-12-16)
+
+[`docs/lab/uat/opening-stock.md`](../lab/uat/opening-stock.md), with its Arabic copy, is run by
+the warehouse manager, with the factory manager and a branch worker. It evidences **INV-P10**,
+proposed from O1: a count sheet made into a file, a file with six failing lines refused whole,
+a good file loaded as one count, the SHA-256 checked against a kept copy, a second file
+counting only what it lists, a retry after a lost connection, and where opening stock is not
+loaded. Every figure in it was replayed against a database rebuilt from the repository. It
+adds three questions for the owner to §6's four: whether the failing lines, in the database's
+English today, should be translated; where a loaded file is kept; and which roles import.

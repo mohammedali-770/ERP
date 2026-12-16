@@ -165,8 +165,11 @@ that PR.
   with module 14. Step 1, the database layer (migration `20261216001700_opening_stock_import.sql`,
   pgTAP 240, db:check's `opening-stock-imports-are-counts` and retry probe), is on
   `claude/project-thread-4layb6`, by PR. One import is one count through the seam as it stands;
-  nothing new to switch on. Next: the edge route, the console's import page and the pack.
-- **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
+  nothing new to switch on. Steps 2 to 4 (the edge routes `POST`/`GET /stock/openings`, the
+  console's Import opening stock page, and the staff testing pack `opening-stock`, which
+  evidences INV-P10) are built on `claude/module-17-opening-stock-edge`, `-screens` and `-uat`.
+  Next: the owner's answers to the pack's questions A to G, and a session with staff.
+- **The UAT packs are run by real staff, not by agents.** All 22 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
 

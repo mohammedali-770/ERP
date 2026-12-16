@@ -27,7 +27,7 @@ cannot perform real workflows".
 
 ## The packs
 
-Arabic versions of all twenty-one are in [`ar/`](./ar/) — see the note at the end of
+Arabic versions of all twenty-two are in [`ar/`](./ar/) — see the note at the end of
 this file before using them.
 
 | Pack | Who runs it | Covers |
@@ -47,6 +47,7 @@ this file before using them.
 | [`branch-orders`](./branch-orders.md) | A worker at a branch, the warehouse manager, a second worker at the branch, a worker at another branch, the accountant | A branch's orders placed from priced packs with their cost shown before sending, changed or cancelled while they wait and only from inside the branch, approved with lines changed or rejected by the warehouse, stock leaving on sending and a shortage coming back on receipt, and a mistaken sending or receipt reversed through its order — module 10's step 5 (ADR-0034) |
 | [`branch-order-reports`](./branch-order-reports.md) | The accountant, the warehouse manager, a worker at a branch | What each branch received usable from the warehouse and what it came to, by item or by branch, over a month or chosen days, a reversed receipt no longer counted, a CSV of what is shown opened in a spreadsheet, and never read at a branch — module 12's step 5 (ADR-0035) |
 | [`production`](./production.md) | The factory manager, the warehouse manager, a worker at a branch | Recipes read as versions, a change set ahead and withdrawn, a batch recorded from its recipe with what was really used kept beside what was expected, below zero and its override, stock after a batch and after it is reversed, where production is read — module 13's step 5 (ADR-0036) |
+| [`opening-stock`](./opening-stock.md) | The warehouse manager, the factory manager, a worker at a branch | A count sheet made into a file and loaded as one count, every failing line named and nothing saved, an item that expires refused by name, the file named by its SHA-256 and checked against a kept copy, a second file counting only what it lists, where opening stock is loaded — module 17's step 4 (ADR-0038) |
 | [`customer-app`](./customer-app.md) | Customers, or staff acting as them | Ordering, tracking, history, notifications |
 | [`reporting`](./reporting.md) | Finance, operations | Standard reports reconciling to source |
 | [`support`](./support.md) | IT, branch managers | Runbooks, alerts, incident handling |
@@ -73,7 +74,7 @@ whether they could do it.
 
 ## Before these are used
 
-> **Arabic versions exist as of 2026-09-21: [`ar/`](./ar/), all nine packs; `items` and `suppliers` added 2026-10-04, `transfer-prices` and `facilities` 2026-10-05, `stock` and `notifications` 2026-10-06, `stock-alerts` and `purchase-orders` 2026-10-07, `ordering-setup` 2026-10-08, `branch-orders` and `branch-order-reports` 2026-12-15, `production` 2026-12-16.**
+> **Arabic versions exist as of 2026-09-21: [`ar/`](./ar/), all nine packs; `items` and `suppliers` added 2026-10-04, `transfer-prices` and `facilities` 2026-10-05, `stock` and `notifications` 2026-10-06, `stock-alerts` and `purchase-orders` 2026-10-07, `ordering-setup` 2026-10-08, `branch-orders` and `branch-order-reports` 2026-12-15, `production` and `opening-stock` 2026-12-16.**
 >
 > `PRG-014` requires user-facing material in both languages. The English packs
 > here remain the source of truth — they are updated first and the Arabic
