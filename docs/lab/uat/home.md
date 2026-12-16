@@ -84,7 +84,7 @@ ones the session's staff will meet.
 | A | One home made of cards by permission, or five fixed homes by role, as the warehouse had? | Cards by permission (H1) | **Cards by permission, one home** (owner, 2026-12-16) |
 | B | Should a card also list its oldest few, as the warehouse's homes did, or only count and link? | Count and link (H2) | **Count and link only** (owner, 2026-12-16) |
 | C | More cards: orders placed today across all branches, for the general manager; items no facility supplies at all? | Neither | **Both cards** (owner, 2026-12-16): built as Branch orders placed today and Items no one supplies |
-| D | A card counting nothing is shown, reading "Nothing waiting". Should it be hidden instead? | Shown | |
+| D | A card counting nothing is shown, reading "Nothing waiting". Should it be hidden instead? | Shown | **Shown as zero** (owner, 2026-12-16) |
 | E | Lots cards open Current stock, until module 14's lot pages are built. Is that enough for now? | Current stock | |
 
 ## Setup — the team, before the participant arrives
