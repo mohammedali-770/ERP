@@ -4,6 +4,8 @@
  *   GET   /costing                     erp.stock_valuation()
  *   GET   /costing/items/{item_id}     erp.stock_cost_history()
  *   POST  /costing/costs               erp.set_stock_cost()
+ *   GET   /costing/losses              erp.stock_losses() (0040)
+ *   GET   /costing/on                  erp.stock_value_on() (0040)
  *
  * As ./lots.ts, line for line where the routes allow:
  *
@@ -27,10 +29,14 @@
  *   stale on stock_cost_stale.
  *
  * WHAT IS ANSWERED: the valuation at one facility, or organisation-wide with no facility_id;
- * a cost card at one facility, which 0033 refuses organisation-wide.
+ * a cost card at one facility, which 0033 refuses organisation-wide. Losses in a period of two
+ * calendar days (`from`, and `to` the day after the last) and the value on one `day`, each at
+ * one facility or organisation-wide (ADR-0050). A day is calendar text, never a moment and
+ * never defaulted to the edge's UTC clock.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
+import { day } from './branch-order-reports.ts';
 import { facilityOf, form, listLimit, Malformed, noSuchRoute, ok, routeOf, shaped, text, uuid, type Source } from './fields.ts';
 
 /** Whole halalas, as JSON's number: never text, never a fraction. Its range is 0033's. */
@@ -59,6 +65,12 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   const q = Object.fromEntries(new URL(request.url).searchParams);
   const facilityId = facilityOf(request);
   if (path.length === 0) return ok({ values: await deps.db.stockValuation(actor, facilityId) });
+  if (path.length === 1 && path[0] === 'losses') {
+    return ok({ losses: await deps.db.stockLosses(actor, { facilityId, from: day(q, 'from'), to: day(q, 'to') }) });
+  }
+  if (path.length === 1 && path[0] === 'on') {
+    return ok({ values: await deps.db.stockValueOn(actor, facilityId, day(q, 'day')) });
+  }
   if (path.length === 2 && path[0] === 'items') {
     const itemId = uuid({ item_id: path[1] }, 'item_id');
     return ok({

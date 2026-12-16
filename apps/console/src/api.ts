@@ -2279,6 +2279,41 @@ export interface ValuationRow {
   readonly updated_at: string;
 }
 
+/**
+ * What one item lost at one facility in a period for one reason, as erp.stock_losses() answers
+ * it (0040, ADR-0050): net of reversals, its quantity as decimal TEXT in the base unit and its
+ * value in whole halalas at the cost it took out; the part lost while it had no cost apart.
+ */
+export interface LossRow {
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly reason: 'waste' | 'damage' | 'expiry' | 'count_shortfall';
+  readonly entries: number;
+  readonly base_quantity: string;
+  readonly value_minor: number;
+  readonly unpriced_base_quantity: string;
+}
+
+/** One item's stock at one facility at the end of a day, as known now: erp.stock_value_on() (0040). */
+export interface ValueOnRow {
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly item_kind: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly on_hand: string;
+  readonly value_minor: number;
+  readonly has_cost: boolean;
+}
+
 /** One line of an item's cost card, as erp.stock_cost_history() answers it, newest first. */
 export interface CostEntry {
   /** Decimal text of an int8: a page of older entries ends before it. */
@@ -2458,6 +2493,10 @@ export interface Api {
   /** One item's cost card at one facility: 0033 reads it nowhere else. */
   stockCostHistory(facilityId: string, itemId: string, before?: string | null, limit?: number): Promise<Answer<readonly CostEntry[]>>;
   setStockCost(input: SetCostInput): Promise<Answer<{ decision_id: string }>>;
+  /** Losses in a period stated as two calendar days, the second the day after the last; `null` organisation-wide. */
+  stockLosses(facilityId: string | null, from: string, to: string): Promise<Answer<readonly LossRow[]>>;
+  /** The value at the end of a stated calendar day, never "today" by the edge's clock; `null` organisation-wide. */
+  stockValueOn(facilityId: string | null, day: string): Promise<Answer<readonly ValueOnRow[]>>;
   /** The lots of one item at a warehouse or factory, emptied ones too where `heldOnly` is false. */
   stockLots(facilityId: string, itemId: string, heldOnly: boolean): Promise<Answer<readonly LotRow[]>>;
   /** One lot's story at the facility it is at: 0029 reads it nowhere else. */
@@ -2824,6 +2863,10 @@ export function createApi(config: ApiConfig): Api {
       call('GET', `/costing/items/${encodeURIComponent(itemId)}${query({ facility_id: facilityId, before, limit })}`, undefined,
         (b) => b['entries'] as CostEntry[]),
     setStockCost: (input) => call('POST', '/costing/costs', input, decision),
+    stockLosses: (facilityId, from, to) =>
+      call('GET', `/costing/losses${query({ facility_id: facilityId, from, to })}`, undefined, (b) => b['losses'] as LossRow[]),
+    stockValueOn: (facilityId, day) =>
+      call('GET', `/costing/on${query({ facility_id: facilityId, day })}`, undefined, (b) => b['values'] as ValueOnRow[]),
     stockLots: (facilityId, itemId, heldOnly) =>
       call('GET', `/lots${query({ facility_id: facilityId, item_id: itemId, held: heldOnly ? 'true' : 'false' })}`, undefined,
         (b) => b['lots'] as LotRow[]),

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { CostEntry, Failure, Item, ValuationRow } from '../api.ts';
+import type { Answer, CostEntry, Failure, Item, LossRow, ValuationRow, ValueOnRow } from '../api.ts';
 import type { Ctx } from '../context.ts';
+import { monthOf, monthPeriod } from '../branch-order-reports.ts';
 import {
-  COST_PAGE, costInput, costPacks, costStamp, formatBigMinor, formatUnitCost, setCostBody, totalValue, unitCostRiyals, valuationRows,
+  COST_PAGE, LOSS_REASONS, lossTotals, riyadhToday, valueDay, costInput, costPacks, costStamp, formatBigMinor, formatUnitCost, setCostBody, totalValue, unitCostRiyals, valuationRows,
 } from '../costing.ts';
 import { formatFactor, shortId } from '../format.ts';
 import { formIds } from '../ids.ts';
@@ -34,6 +35,7 @@ export function CostingList({ ctx }: { ctx: Ctx }) {
   const place = ctx.reportPlace;
   const facilityId = place.kind === 'supplier' ? place.facilityId : null;
   const [noCostOnly, setNoCostOnly] = useState(false);
+  const [view, setView] = useState<'now' | 'day' | 'losses'>('now');
   const [rows, setRows] = useState<readonly ValuationRow[] | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   // Only the newest load may draw, as on the other lists.
@@ -73,6 +75,17 @@ export function CostingList({ ctx }: { ctx: Ctx }) {
         <h1>{org ? t(lang, 'costing_org')
           : <>{t(lang, 'costing_at', { code: place.facility.code })} — {localName(lang, place.facility)}</>}</h1>
       </header>
+      <p className="views">
+        {(['now', 'day', 'losses'] as const).map((v) => (
+          <span key={v}>
+            {view === v ? <strong>{t(lang, `costing_view_${v}`)}</strong>
+              : <button type="button" className="small" onClick={() => setView(v)}>{t(lang, `costing_view_${v}`)}</button>}{' '}
+          </span>
+        ))}
+      </p>
+      {view === 'day' ? <ValueOnDay ctx={ctx} facilityId={facilityId} org={org} />
+        : view === 'losses' ? <Losses ctx={ctx} facilityId={facilityId} org={org} />
+        : <>
       <p className="muted">{t(lang, 'costing_hint')}</p>
       {org ? <Notice tone="info" text={t(lang, 'costing_card_org_hint')} />
         : !ctx.costingWritable ? <Notice tone="info" text={t(lang, 'read_only_costs')} /> : null}
@@ -125,7 +138,166 @@ export function CostingList({ ctx }: { ctx: Ctx }) {
           </tfoot>
         </table>
       ) : null}
+      </>}
     </section>
+  );
+}
+
+/** Read one 0040 answer for the inputs given, newest request only, as the list above reads its own. */
+function useRead<T>(ctx: Ctx, read: (() => Promise<Answer<readonly T[]>>) | null, deps: readonly unknown[]) {
+  const [rows, setRows] = useState<readonly T[] | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const seq = useRef(0);
+  useEffect(() => {
+    const mine = ++seq.current;
+    setRows(null);
+    setFailure(null);
+    if (read === null) return;
+    void read().then((answer) => {
+      if (mine !== seq.current) return;
+      if (answer.ok) setRows(answer.value);
+      else if (!ctx.onFailure(answer)) setFailure(answer);
+    });
+    return () => {
+      seq.current++;
+    };
+  }, deps);
+  return { rows, failure };
+}
+
+/**
+ * What stock was worth at the end of a chosen day, as known now (erp.stock_value_on(), 0040).
+ * The day is Riyadh's today until another is picked, and is always sent, never left to the
+ * edge's clock.
+ */
+function ValueOnDay({ ctx, facilityId, org }: { ctx: Ctx; facilityId: string | null; org: boolean }) {
+  const { api, lang, data } = ctx;
+  const today = riyadhToday(new Date());
+  const [raw, setRaw] = useState(today);
+  const day = valueDay(raw, today);
+  const { rows, failure } = useRead<ValueOnRow>(ctx, day === null ? null : () => api.stockValueOn(facilityId, day), [api, facilityId, day]);
+  return (
+    <>
+      <p className="muted">{t(lang, 'value_day_hint')}</p>
+      <div className="filters">
+        <label>{t(lang, 'value_day')}{' '}
+          <input type="date" value={raw} max={today} onChange={(e) => setRaw(e.target.value)} dir="ltr" />
+        </label>
+      </div>
+      {day === null ? <Notice tone="info" text={t(lang, 'value_day_bad')} /> : null}
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {day !== null && rows === null && failure === null ? <Loading lang={lang} /> : null}
+      {rows !== null && rows.length === 0 ? <p className="muted">{t(lang, 'value_day_empty')}</p> : null}
+      {rows !== null && rows.length > 0 ? (
+        <table className="table">
+          <thead>
+            <tr>
+              {org ? <th>{t(lang, 'facility')}</th> : null}
+              <th>{t(lang, 'item_code')}</th>
+              <th>{lang === 'ar' ? t(lang, 'name_ar') : t(lang, 'name_en')}</th>
+              <th>{t(lang, 'on_hand')}</th>
+              <th>{t(lang, 'stock_value')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={`${r.facility_id}:${r.item_id}`}>
+                {org ? <td className="code"><bdi dir="ltr">{r.facility_code}</bdi></td> : null}
+                <td className="code"><bdi dir="ltr">{r.code}</bdi></td>
+                <td>{localName(lang, r)}</td>
+                <td className={isNegative(r.on_hand) ? 'negative' : undefined}>
+                  <bdi dir="ltr">{formatQuantity(r.on_hand)}</bdi> {unitName(lang, data.units, r.base_unit_key)}
+                </td>
+                <td>{r.has_cost ? formatMinor(lang, r.value_minor) : <em>{t(lang, 'no_cost')}</em>}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th colSpan={org ? 4 : 3}>{t(lang, 'total_value')}</th>
+              <th>{formatBigMinor(lang, totalValue(rows))}</th>
+            </tr>
+          </tfoot>
+        </table>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * What was lost in a month, by reason and item, at the cost it took out (erp.stock_losses(),
+ * 0040): write-offs and count shortfalls, net of reversals. Stock lost while it had no cost is
+ * said to have none, so a total never looks complete when it is not (C3).
+ */
+function Losses({ ctx, facilityId, org }: { ctx: Ctx; facilityId: string | null; org: boolean }) {
+  const { api, lang, data } = ctx;
+  const [month, setMonth] = useState(() => monthOf(new Date()));
+  const period = monthPeriod(month);
+  const p = period.ok ? period.period : null;
+  const { rows, failure } = useRead<LossRow>(ctx, p === null ? null : () => api.stockLosses(facilityId, p.from, p.to),
+    [api, facilityId, p?.from, p?.to]);
+  const totals = rows === null ? null : lossTotals(rows);
+  return (
+    <>
+      <p className="muted">{t(lang, 'losses_hint')}</p>
+      <div className="filters">
+        <label>{t(lang, 'bor_month')}{' '}
+          <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} dir="ltr" />
+        </label>
+      </div>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {p !== null && rows === null && failure === null ? <Loading lang={lang} /> : null}
+      {totals !== null && totals.unpricedLines > 0
+        ? <Notice tone="info" text={t(lang, 'losses_unpriced_count', { n: totals.unpricedLines })} /> : null}
+      {rows !== null && rows.length === 0 ? <p className="muted">{t(lang, 'losses_empty')}</p> : null}
+      {rows !== null && totals !== null && rows.length > 0 ? (
+        <>
+          <dl className="facts">
+            {LOSS_REASONS.filter((r) => totals.byReason.has(r)).map((r) => (
+              <div key={r}><dt>{t(lang, `loss_reason_${r}`)}</dt><dd>{formatBigMinor(lang, totals.byReason.get(r)!)}</dd></div>
+            ))}
+            <div><dt>{t(lang, 'total_losses')}</dt><dd><strong>{formatBigMinor(lang, totals.total)}</strong></dd></div>
+          </dl>
+          <table className="table">
+            <thead>
+              <tr>
+                {org ? <th>{t(lang, 'facility')}</th> : null}
+                <th>{t(lang, 'item_code')}</th>
+                <th>{lang === 'ar' ? t(lang, 'name_ar') : t(lang, 'name_en')}</th>
+                <th>{t(lang, 'loss_reason')}</th>
+                <th>{t(lang, 'loss_quantity')}</th>
+                <th>{t(lang, 'loss_value')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => {
+                const unit = unitName(lang, data.units, r.base_unit_key);
+                return (
+                  <tr key={`${r.facility_id}:${r.item_id}:${r.reason}`}>
+                    {org ? <td className="code"><bdi dir="ltr">{r.facility_code}</bdi></td> : null}
+                    <td className="code"><bdi dir="ltr">{r.code}</bdi></td>
+                    <td>{localName(lang, r)}</td>
+                    <td>{t(lang, `loss_reason_${r.reason}`)}</td>
+                    <td><bdi dir="ltr">{formatQuantity(r.base_quantity)}</bdi> {unit}</td>
+                    <td>
+                      {formatMinor(lang, r.value_minor)}
+                      {/^-?0*(\.0*)?$/.test(r.unpriced_base_quantity) ? null
+                        : <> · <em>{t(lang, 'loss_unpriced', { q: `${formatQuantity(r.unpriced_base_quantity)} ${unit}` })}</em></>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th colSpan={org ? 5 : 4}>{t(lang, 'total_losses')}</th>
+                <th>{formatBigMinor(lang, totals.total)}</th>
+              </tr>
+            </tfoot>
+          </table>
+        </>
+      ) : null}
+    </>
   );
 }
 

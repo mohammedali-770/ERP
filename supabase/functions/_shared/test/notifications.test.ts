@@ -109,7 +109,7 @@ const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
 });
 const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
 const costingNotUsed = notUsed<CostingDb>('costing', {
-  stockValuation: true, stockCostHistory: true, setStockCost: true,
+  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
 });
 
 /** A notifications database that records every call, signed in as `person`. */

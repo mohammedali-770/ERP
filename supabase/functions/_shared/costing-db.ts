@@ -86,8 +86,56 @@ export interface SetStockCost {
   readonly reason: string;
 }
 
+/** What one item lost at one facility in a period for one reason, as 0040's erp.stock_losses() answers it. */
+export interface LossRow {
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  /** 'waste', 'damage', 'expiry' or 'count_shortfall'. */
+  readonly reason: string;
+  /** Entries less the reversals of them. */
+  readonly entries: number;
+  /** Decimal text, in the item's base unit, net of reversals. */
+  readonly base_quantity: string;
+  /** Whole halalas: what the entries took out at cost. */
+  readonly value_minor: number;
+  /** Decimal text: the part lost while the item had no cost, counted at nothing (C3). */
+  readonly unpriced_base_quantity: string;
+}
+
+/** One item's stock at one facility at the end of a day, as known now: 0040's erp.stock_value_on(). */
+export interface ValueOnRow {
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly item_kind: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  /** Decimal text, in the item's base unit. */
+  readonly on_hand: string;
+  /** Whole halalas. */
+  readonly value_minor: number;
+  /** False while the item had never had a cost there by that day (C3). */
+  readonly has_cost: boolean;
+}
+
+export interface LossesQuery {
+  readonly facilityId: string | null;
+  /** 'YYYY-MM-DD': the first day, and the day after the last. */
+  readonly from: string;
+  readonly to: string;
+}
+
 export interface CostingDb {
   stockValuation(actor: string, facilityId: string | null): Promise<readonly ValuationRow[]>;
   stockCostHistory(actor: string, query: CostHistoryQuery): Promise<readonly CostEntryRow[]>;
   setStockCost(actor: string, input: SetStockCost): Promise<void>;
+  stockLosses(actor: string, query: LossesQuery): Promise<readonly LossRow[]>;
+  stockValueOn(actor: string, facilityId: string | null, day: string): Promise<readonly ValueOnRow[]>;
 }

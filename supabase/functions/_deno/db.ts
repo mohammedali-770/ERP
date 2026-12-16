@@ -49,7 +49,7 @@ import type {
   TillUsageRow,
 } from '../_shared/till-sales-db.ts';
 import { HOME_CARDS, type HomeCard } from '../_shared/home-db.ts';
-import type { CostEntryRow, ValuationRow } from '../_shared/costing-db.ts';
+import type { CostEntryRow, LossRow, ValuationRow, ValueOnRow } from '../_shared/costing-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -784,6 +784,17 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.itemUnitId}::uuid, ${i.priceMinor}::bigint,
         ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    // 0040. Days pass as calendar text; quantities leave as text, halalas through withMinor.
+    stockLosses: (actor, q) => run(async () => (await sql`
+      select facility_id, facility_code, item_id, code, name_en, name_ar, base_unit_key, reason, entries,
+             base_quantity, value_minor, unpriced_base_quantity
+        from erp.stock_losses(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((r) => withMinor<LossRow>('erp.stock_losses', r, ['value_minor']))),
+    stockValueOn: (actor, facilityId, day) => run(async () => (await sql`
+      select facility_id, facility_code, item_id, code, item_kind, name_en, name_ar, base_unit_key, on_hand,
+             value_minor, has_cost
+        from erp.stock_value_on(${actor}::uuid, ${facilityId}::uuid, ${day}::date)`
+    ).map((r) => withMinor<ValueOnRow>('erp.stock_value_on', r, ['value_minor']))),
   };
 }
 
