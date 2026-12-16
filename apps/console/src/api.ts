@@ -686,6 +686,21 @@ export interface StockDecision {
 }
 
 /** A line as the edge takes it: a conversion, a quantity as decimal text, a direction on an adjustment, and on a write-off the lot it takes from, where one is chosen. */
+/** The day a branch's closing count is due for (0071's erp.branch_closing_count_due()). */
+export interface ClosingCountDue {
+  readonly business_day: string;
+  readonly closes_at: string;
+  readonly open_until: string;
+  readonly decision_id: string | null;
+}
+
+/** A closing count: no day and no moment, which 0071 reads from the clock; a count line's two fields. */
+export interface ClosingCountInput {
+  readonly decision_id: string;
+  readonly lines: readonly { readonly item_unit_id: string; readonly quantity: string }[];
+  readonly reason: string;
+}
+
 export interface StockLineInput {
   readonly item_unit_id: string;
   readonly quantity: string;
@@ -3064,6 +3079,9 @@ export interface Api {
   getStockDecision(facilityId: string, decisionId: string): Promise<Answer<StockDecision>>;
   recordStockAdjustment(input: StockAdjustmentInput): Promise<Answer<{ decision_id: string }>>;
   recordStockCount(input: StockCountInput): Promise<Answer<{ decision_id: string }>>;
+  /** The branch is the path; null when it had no closing time when it last closed (0071). */
+  closingCountDue(branchId: string): Promise<Answer<ClosingCountDue | null>>;
+  recordClosingCount(branchId: string, input: ClosingCountInput): Promise<Answer<{ decision_id: string }>>;
   /** The decision reversed is the one the path names; the body names the facility, as every stock write does. */
   reverseStockDecision(targetDecisionId: string, input: StockReversalInput): Promise<Answer<{ decision_id: string }>>;
   /** One count from a file, at the facility the body names (0030). */
@@ -3410,6 +3428,11 @@ export function createApi(config: ApiConfig): Api {
         (b) => b['decision'] as StockDecision),
     recordStockAdjustment: (input) => call('POST', '/stock/adjustments', input, decision),
     recordStockCount: (input) => call('POST', '/stock/counts', input, decision),
+    closingCountDue: (branchId) =>
+      call('GET', `/branch-stock/closing-counts/${encodeURIComponent(branchId)}`, undefined,
+        (b) => (b['due'] ?? null) as ClosingCountDue | null),
+    recordClosingCount: (branchId, input) =>
+      call('POST', `/branch-stock/closing-counts/${encodeURIComponent(branchId)}`, input, decision),
     reverseStockDecision: (targetDecisionId, input) =>
       call('POST', `/stock/decisions/${encodeURIComponent(targetDecisionId)}/reverse`, input, decision),
     importOpeningStock: (input) => call('POST', '/stock/openings', input, (b) => ({

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
-import type { Failure, Item, LotRow, StockAdjustmentInput, StockCountInput } from '../api.ts';
+import type { ClosingCountDue, ClosingCountInput, Failure, Item, LotRow, StockAdjustmentInput, StockCountInput } from '../api.ts';
+import { closingCountBody, closingCountOffer } from '../branch-stock.ts';
+import { formatRiyadh } from '../transfer-prices.ts';
 import type { Ctx } from '../context.ts';
 import { formatFactor } from '../format.ts';
 import { formIds } from '../ids.ts';
@@ -357,10 +359,30 @@ export function StockCount({ ctx }: { ctx: Ctx }) {
   const [failure, setFailure] = useState<Failure | null>(null);
   const keySeq = useRef(0);
   // The request as first sent: Retry resends exactly this, never the fields as they are now.
-  const sent = useRef<StockCountInput | null>(null);
+  const sent = useRef<{ closing: false; body: StockCountInput } | { closing: true; branchId: string; body: ClosingCountInput } | null>(null);
   // One request at a time: two quick Enters sent the same id twice (found in review).
   const out = useRef(false);
   const status = useFacilityStatus(ctx, place.facility?.facility_id ?? null);
+  // At a branch, the day a closing count is due for (0071), and whether this count is that one.
+  const branchId = place.facility?.facility_type === 'branch' ? place.facility.facility_id : null;
+  const [due, setDue] = useState<ClosingCountDue | null>(null);
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    setDue(null);
+    setClosing(false);
+    if (branchId === null) return;
+    let live = true;
+    void ctx.api.closingCountDue(branchId).then((answer) => {
+      if (live && answer.ok) {
+        setDue(answer.value);
+        setClosing(closingCountOffer(answer.value, Date.now()) === 'open');
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [ctx.api, branchId]);
+  const offer = closingCountOffer(due, Date.now());
   // Lines typed are work: every way out of the page asks first (leave.ts).
   const { setLeaveGuard } = ctx;
   useEffect(() => {
@@ -373,18 +395,21 @@ export function StockCount({ ctx }: { ctx: Ctx }) {
   if (!writableHere(ctx.stockWritable, status)) return <Notice tone="info" text={t(lang, 'read_only_stock')} />;
   const facilityId = place.facility.facility_id;
 
-  async function send(body: StockCountInput) {
+  async function send(body: NonNullable<typeof sent.current>) {
     sent.current = body;
     if (out.current) return;
     out.current = true;
     setBusy(true);
     setFailure(null);
-    const answer = await ctx.api.recordStockCount(body);
+    // A closing count goes to 0071's route, at the branch; an ordinary one to 0020's.
+    const answer = body.closing
+      ? await ctx.api.recordClosingCount(body.branchId, body.body)
+      : await ctx.api.recordStockCount(body.body);
     out.current = false;
     setBusy(false);
     const outcome = writeOutcome(answer);
     if (outcome === 'saved' || outcome === 'already') {
-      ctx.navigate({ screen: 'stock_decision', decisionId: body.decision_id },
+      ctx.navigate({ screen: 'stock_decision', decisionId: body.body.decision_id },
         outcome === 'already' ? t(lang, 'stock_already_recorded') : t(lang, 'saved'));
       return;
     }
@@ -396,11 +421,16 @@ export function StockCount({ ctx }: { ctx: Ctx }) {
     e.preventDefault();
     const bad = (dateRef.current?.validity.badInput ?? false) || (timeRef.current?.validity.badInput ?? false);
     const moment = stockMoment(when, date, time, bad);
-    if (!moment.ok) return setProblem(t(lang, 'stock_bad_moment'));
+    if (!closing && !moment.ok) return setProblem(t(lang, 'stock_bad_moment'));
     const built = stockLines('count', lines);
     if (!built.ok) return setProblem(problemText(lang, built.problem));
     setProblem(null);
-    void send(countBody(ids, { facilityId, countedAt: moment.value, lines: built.value, reason }));
+    // A closing count states no moment: 0071 dates it at the close (W3-A).
+    if (closing && branchId !== null) {
+      void send({ closing: true, branchId, body: closingCountBody(ids, built.value, reason) });
+    } else if (moment.ok) {
+      void send({ closing: false, body: countBody(ids, { facilityId, countedAt: moment.value, lines: built.value, reason }) });
+    }
   }
 
   /** Is the count there? Then the lost attempt made it. If not, nothing was recorded yet: a new id. */
@@ -435,8 +465,21 @@ export function StockCount({ ctx }: { ctx: Ctx }) {
       <form className="form" onSubmit={submit}>
         {/* Locked while a request is out, not only once it is in doubt: what Retry resends is what was on screen. */}
         <fieldset className="plain" disabled={inDoubt || busy}>
-          <MomentFields lang={lang} legend={t(lang, 'counted_at')} when={when} setWhen={setWhen}
-            date={date} setDate={setDate} time={time} setTime={setTime} dateRef={dateRef} timeRef={timeRef} />
+          {due !== null && (offer === 'open' || closing) ? (
+            <fieldset className="plain">
+              <legend>{t(lang, 'closing_count')}</legend>
+              <label className="check">
+                <input type="checkbox" checked={closing} onChange={(e) => setClosing(e.target.checked)} />
+                {' '}{t(lang, 'closing_count_closes', { day: due.business_day, at: formatRiyadh(lang, due.closes_at), until: formatRiyadh(lang, due.open_until) })}
+              </label>
+            </fieldset>
+          ) : null}
+          {due !== null && offer === 'done' ? <p className="muted">{t(lang, 'closing_count_done', { day: due.business_day })}</p> : null}
+          {due !== null && offer === 'closed' ? <p className="muted">{t(lang, 'closing_count_closed', { day: due.business_day })}</p> : null}
+          {closing ? null : (
+            <MomentFields lang={lang} legend={t(lang, 'counted_at')} when={when} setWhen={setWhen}
+              date={date} setDate={setDate} time={time} setTime={setTime} dateRef={dateRef} timeRef={timeRef} />
+          )}
           <ItemFinder ctx={ctx} facilityId={facilityId} onAdd={add} />
           <Lines ctx={ctx} lines={lines} setLines={setLines} withDirection={false} />
           <ReasonField lang={lang} value={reason} onChange={setReason} />
