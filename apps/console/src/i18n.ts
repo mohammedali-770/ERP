@@ -1119,6 +1119,22 @@ const EN = {
   rule_cost_stale: 'Someone set this item\'s cost after you opened it. It is shown as it is now; set it again if you still need to.',
   rule_cost_price: 'A cost per pack is nothing or more, up to 1,000,000,000 riyals.',
   cost_revalued: 'Revalued by {amount}',
+  // the shared table and charts
+  table_find: 'Find in this list',
+  table_find_hint: 'Any part of any column shown, in English or Arabic.',
+  table_columns: 'Columns',
+  table_download: 'Download Excel',
+  table_total: 'Total',
+  table_rows: '{shown} of {all} rows',
+  table_rows_all: '{all} rows',
+  table_none: 'No row matches “{q}”.',
+  table_empty: 'Nothing to show yet.',
+  table_sort_by: 'Sort by {column}',
+  chart_figures: 'The same figures as a table',
+  table_sort: 'Sort',
+  table_sort_none: 'As listed',
+  table_sort_asc: '{column}, ascending',
+  table_sort_desc: '{column}, descending',
 } as const;
 
 export type Key = keyof typeof EN;
@@ -2216,6 +2232,22 @@ const AR: Readonly<Record<Key, string>> = {
   rule_cost_stale: 'حدّد أحدهم تكلفة هذا الصنف بعد أن فتحته. تُعرض كما هي الآن؛ حدّدها مجددًا إن كنت ما زلت تحتاج.',
   rule_cost_price: 'تكلفة العبوة صفر أو أكثر، حتى 1,000,000,000 ريال.',
   cost_revalued: 'أُعيد التقييم بـ {amount}',
+  // the shared table and charts
+  table_find: 'ابحث في هذه القائمة',
+  table_find_hint: 'أي جزء من أي عمود ظاهر، بالعربية أو الإنجليزية.',
+  table_columns: 'الأعمدة',
+  table_download: 'تنزيل Excel',
+  table_total: 'الإجمالي',
+  table_rows: '{shown} من {all} صف',
+  table_rows_all: '{all} صف',
+  table_none: 'لا يوجد صف يطابق «{q}».',
+  table_empty: 'لا يوجد شيء لعرضه بعد.',
+  table_sort_by: 'رتّب حسب {column}',
+  chart_figures: 'الأرقام نفسها في جدول',
+  table_sort: 'الترتيب',
+  table_sort_none: 'كما هي',
+  table_sort_asc: '{column}، تصاعديًا',
+  table_sort_desc: '{column}، تنازليًا',
 };
 
 export const STRINGS: Readonly<Record<Lang, Readonly<Record<Key, string>>>> = { en: EN, ar: AR };
