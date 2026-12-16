@@ -10,6 +10,7 @@ import type { ReportPlace } from './branch-order-reports.ts';
 import type { OrderingRights } from './ordering-setup.ts';
 import type { ProductionPlace, ProductionRights } from './production.ts';
 import type { TillSalesRights } from './till-sales.ts';
+import type { CashPurchaseRights } from './cash-purchases.ts';
 import type { PurchaseRights } from './purchase-orders.ts';
 import type { Route } from './route.ts';
 
@@ -70,6 +71,8 @@ export interface Ctx {
   readonly production: ProductionRights;
   /** What the person may do with till sales, organisation-wide only, by 0031's gates (till-sales.ts, tillSalesRights). */
   readonly tillSales: TillSalesRights;
+  /** What the person may do with cash purchases, and whether they read the day's sheet, where they work (cash-purchases.ts, 0034). */
+  readonly cashPurchases: CashPurchaseRights;
   /** Whether the person has a bell here (notifications.ts, bellVisible). */
   readonly seesBell: boolean;
   /** Reads the bell's unread count again, after the person has marked something read. */

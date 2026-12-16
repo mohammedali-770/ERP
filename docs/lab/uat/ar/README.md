@@ -43,6 +43,7 @@
 | [الرصيد الافتتاحي](./opening-stock.md) | مدير المستودع ومدير المصنع وموظف في فرع | [`opening-stock.md`](../opening-stock.md) |
 | [مبيعات نقاط البيع](./till-sales.md) | المحاسب ومدير المستودع | [`till-sales.md`](../till-sales.md) |
 | [الرئيسية](./home.md) | مدير المستودع وموظف في فرع ومدير المصنع والمحاسب | [`home.md`](../home.md) |
+| [المشتريات النقدية والكشف اليومي](./cash-purchases.md) | مدير المصنع ومدير المستودع وموظف في فرع | [`cash-purchases.md`](../cash-purchases.md) |
 | [تطبيق العميل](./customer-app.md) | عملاء أو موظفون ينوبون عنهم | [`customer-app.md`](../customer-app.md) |
 | [التقارير](./reporting.md) | المالية والعمليات | [`reporting.md`](../reporting.md) |
 | [الدعم](./support.md) | تقنية المعلومات ومديرو الفروع | [`support.md`](../support.md) |

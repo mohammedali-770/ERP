@@ -97,12 +97,14 @@ also asks write on stock, read on suppliers and read on items at the facility.
 ## Questions before switch-on
 
 1. **Is VAT recorded on a cash purchase?** Built: the amount paid per line, VAT included. The
-   other way is an amount before VAT and one rate, as purchase orders keep.
+   other way is an amount before VAT and one rate, as purchase orders keep. **Answered by
+   the owner 2026-12-16: the amount paid per line, as built.**
 2. **Is recording what was paid outside the payment freeze?** Built as outside: it pays
-   nothing.
+   nothing. **Answered by the owner 2026-12-16: outside the freeze, as built.**
 3. **Should a cash purchase over an amount need approval,** as a purchase order over its
-   limit does?
+   limit does? **Answered by the owner 2026-12-16: no approval, any amount, as built.**
 4. **Who buys for cash in a real database?** Built for the test data as §6.
+   **Answered by the owner 2026-12-16: as §6, for a real database too.**
 
 ## Verification
 
@@ -150,3 +152,52 @@ The `cash-purchases` edge function (`supabase/functions/_shared/cash-purchases.t
 Tests: Node, in `_shared/test/cash-purchases.test.ts`. Deno, in
 `_deno/test/cash-purchases.test.ts`: every route runs as `erp_edge` in a transaction that is
 then rolled back. A BR-001 cashier is refused, both reading and buying.
+
+## Step 3 addendum (2026-12-16): the console
+
+Four pages in `apps/console/src/screens/CashPurchases.tsx`, their logic in
+`apps/console/src/cash-purchases.ts`:
+
+- **Cash purchases** (Purchasing menu, `#cash_purchases`): a month's purchases at the
+  warehouse or factory worked at, newest first, with supplier, slip, lines, total and
+  whether it was reversed. The entry asks read on cash purchases, suppliers and items, as
+  every 0034 purchase read does.
+- **Record a cash purchase** (`#cash_purchases/new`): an active supplier found by code or
+  name; lines of any active pack of any active item, each with its quantity, what was paid
+  for the whole line in riyals and, only where typed, the expiry on its label. The total is
+  added in BigInt from the halalas. The moment is now or stated, as every stock form's. No
+  VAT rate is typed (§3). It is offered only with write on cash purchases and on stock.
+- **One purchase** (`#cash_purchases/{id}`): its facts, its lines with the lot each began,
+  a link to its stock movement, and **Reverse**, with a reason and, for one who holds it,
+  the override when stock would go below zero.
+- **Daily sheet** (Inventory menu, `#stock_day`): one day at the place worked at, per item
+  opening, what moved by kind and closing, exactly as 0034 answers. Its entry asks read on
+  stock and items. "Today" is Riyadh's calendar day; the page adds nothing up.
+
+Nothing is offered organisation-wide, at a branch or at an office. No route names a facility
+or a day. Each 0034 refusal, and the three lot-expiry refusals a receipt line can meet, is
+worded in English and Arabic. The console does not know which items have a lot rule, so the
+expiry field is on every line and 0029's seam answers by name if it is missing or not wanted.
+Module 14's lots screens may later show it only where needed.
+
+Tests: `apps/console/test/cash-purchases.test.ts`, and the shared write-lifecycle checks in
+`write.test.ts` now cover this page.
+
+## Owner answers (2026-12-16)
+
+- **Question 1, VAT (pack question A):** the amount paid per line, VAT included where the
+  slip shows it; no rate is typed. As built; nothing changes.
+- **Question 2, the payment freeze (pack question B):** recording what was paid stays outside
+  the freeze; it pays, settles and reconciles nothing. As built; nothing changes.
+- **Question 3, approval (pack question C):** no approval; whoever may buy records any amount,
+  within 0034's caps, and it moves stock at once. As built; nothing changes.
+- **Question 4, who (pack question D):** the factory manager at the factory, the warehouse
+  manager at a warehouse and the administrator anywhere record; the general manager and the
+  accountant read only. As the test data; a real database is switched on the same way.
+- **The expiry field (pack question E):** it stays on every line for now, and 0029's seam
+  answers by name when an item needs one or takes none. Showing it only for items with a lot
+  rule is revisited when module 14's lots screens exist.
+- **Where it is switched on (pack question F):** nowhere yet. After the staff session,
+  `procurement.cash_purchases` stays hidden in every real database until the owner names
+  where and for whom; the test data alone opens it. No code changes: the capability is
+  hidden until a decision opens it.

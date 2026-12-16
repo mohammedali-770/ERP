@@ -60,6 +60,10 @@ export type Route =
   | { readonly screen: 'till_sales' }
   | { readonly screen: 'till_sales_import' }
   | { readonly screen: 'till_sales_products' }
+  | { readonly screen: 'cash_purchases' }
+  | { readonly screen: 'cash_purchase_new' }
+  | { readonly screen: 'cash_purchase'; readonly decisionId: string }
+  | { readonly screen: 'stock_day' }
   | { readonly screen: 'unknown'; readonly id: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -171,6 +175,16 @@ export function parseRoute(hash: string): Route {
     if (path.length === 2 && UUID.test(id)) return { screen: 'branch_order', branchOrderId: id.toLowerCase() };
     return unknown;
   }
+  // A cash purchase is bought at the facility worked at (ADR-0041 D3): no route names a facility.
+  if (path[0] === 'cash_purchases') {
+    if (path.length === 1) return { screen: 'cash_purchases' };
+    if (path.length === 2 && path[1] === 'new') return { screen: 'cash_purchase_new' };
+    const id = path[1]!;
+    if (path.length === 2 && UUID.test(id)) return { screen: 'cash_purchase', decisionId: id.toLowerCase() };
+    return unknown;
+  }
+  // The day's sheet is read at the facility worked at, and its day is the page's: no route names either.
+  if (path[0] === 'stock_day') return path.length === 1 ? { screen: 'stock_day' } : unknown;
   // Recipes are read at a factory or organisation-wide, and batches at the factory worked at
   // (ADR-0036 §6): no route names a facility. A recipe's page names its item.
   if (path[0] === 'production') {
@@ -259,6 +273,10 @@ export function formatRoute(route: Route): string {
     case 'till_sales': return '#till_sales';
     case 'till_sales_import': return '#till_sales/import';
     case 'till_sales_products': return '#till_sales/products';
+    case 'cash_purchases': return '#cash_purchases';
+    case 'cash_purchase_new': return '#cash_purchases/new';
+    case 'cash_purchase': return `#cash_purchases/${route.decisionId}`;
+    case 'stock_day': return '#stock_day';
     case 'unknown': return `#${route.id}`;
   }
 }
@@ -270,6 +288,9 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';
   if (route.screen === 'till_sales' || route.screen.startsWith('till_sales_')) return 'till_sales';
   if (route.screen === 'purchase_limits') return 'purchase_limits';
+  if (route.screen === 'cash_purchases' || route.screen === 'cash_purchase_new' || route.screen === 'cash_purchase') return 'cash_purchases';
+  // Before stock's: both begin `stock_`.
+  if (route.screen === 'stock_day') return 'stock_day';
   if (route.screen === 'replenishment_sources' || route.screen === 'replenishment_source') return 'replenishment_sources';
   if (route.screen === 'order_cutoffs' || route.screen === 'order_cutoff') return 'order_cutoffs';
   if (route.screen === 'par_levels' || route.screen === 'par_branch' || route.screen === 'par_item') return 'par_levels';

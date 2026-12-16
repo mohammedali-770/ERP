@@ -112,10 +112,11 @@ export function visibleNavigation<P>(groups: readonly NavGroup<P>[], viewer: Vie
 
 /**
  * The capabilities the console knows about, as registered by 0010, 0011, 0012, 0016, 0018,
- * 0019, 0020, 0022, 0023, 0024, 0026, 0027, 0028 and 0031. The screens arrive in Phase 4, module by module, each
+ * 0019, 0020, 0022, 0023, 0024, 0026, 0027, 0028, 0031 and 0034. The screens arrive in Phase 4, module by module, each
  * behind its capability: items (module 1), suppliers (module 2), transfer prices (module 3),
  * facilities (module 4), stock (module 5), stock alerts (module 7), purchase orders
- * (module 8), ordering setup (module 9), branch orders (module 10), branch order reports (module 12), production (module 13) and till sales (module 18) have screens; the rest are entries with nothing
+ * (module 8), ordering setup (module 9), branch orders (module 10), branch order reports (module 12), production (module 13), till sales (module 18) and cash purchases and the
+ * day's sheet (module 15) have screens; the rest are entries with nothing
  * behind them yet, and stay hidden until their capability is recorded open.
  */
 export const NAVIGATION: readonly NavGroup[] = [
@@ -135,6 +136,8 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'transfer_prices', labelKey: 'transfer_prices', capability: 'inventory.transfer_prices', action: 'read', alsoReads: ['inventory.items'] },
       // Every 0020 read asks for read on items too: a balance names an item.
       { id: 'current_stock', labelKey: 'current_stock', capability: 'inventory.stock', action: 'read', alsoReads: ['inventory.items'] },
+      // 0034's erp.stock_day() asks for read on stock and items: the day's sheet is the ledger's, never a supplier's.
+      { id: 'stock_day', labelKey: 'stock_day', capability: 'inventory.stock', action: 'read', alsoReads: ['inventory.items'] },
       // Every 0022 read asks for read on stock and items too: a minimum stands beside stock on hand.
       { id: 'stock_alerts', labelKey: 'stock_alerts', capability: 'inventory.stock_alerts', action: 'read', alsoReads: ['inventory.stock', 'inventory.items'] },
     ],
@@ -145,6 +148,8 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'suppliers', labelKey: 'suppliers', capability: 'procurement.suppliers', action: 'read' },
       // Every 0023 order read asks for read on suppliers and items too: an order names both.
       { id: 'purchase_orders', labelKey: 'purchase_orders', capability: 'procurement.purchase_orders', action: 'read', alsoReads: ['procurement.suppliers', 'inventory.items'] },
+      // Every 0034 purchase read asks for read on suppliers and items too: a cash purchase names both.
+      { id: 'cash_purchases', labelKey: 'cash_purchases', capability: 'procurement.cash_purchases', action: 'read', alsoReads: ['procurement.suppliers', 'inventory.items'] },
       // Its own entry: 0023's limit read asks for limits alone, and a limit-setter need not read orders.
       { id: 'purchase_limits', labelKey: 'purchase_limits', capability: 'procurement.purchase_limits', action: 'read' },
     ],

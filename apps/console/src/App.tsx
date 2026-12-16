@@ -44,6 +44,8 @@ import { productionPlace, productionRights } from './production.ts';
 import { BatchNew, BatchPage, BatchesList, RecipeItem, RecipesList } from './screens/Production.tsx';
 import { tillSalesRights } from './till-sales.ts';
 import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
+import { cashPurchaseRights } from './cash-purchases.ts';
+import { CashPurchaseNew, CashPurchasePage, CashPurchasesList, StockDay } from './screens/CashPurchases.tsx';
 import { holdsOverride, stockWritable, workingFacility } from './stock.ts';
 import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
@@ -80,6 +82,10 @@ const BRANCH_ORDERS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.
 const BRANCH_ORDER_REPORTS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_order_reports')!;
 const PRODUCTION: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'production')!;
 const TILL_SALES: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'till_sales')!;
+const CASH = {
+  purchases: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'cash_purchases')!,
+  day: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'stock_day')!,
+};
 
 function storage(kind: 'sessionStorage' | 'localStorage'): StorageLike | null {
   try {
@@ -368,6 +374,8 @@ export function App() {
     // Organisation-wide only: every 0031 route asks with no facility (ADR-0039 §6).
     tillSales: tillSalesRights(facilityId, viewer, TILL_SALES, itemIsVisible, itemIsWritable,
       itemIsVisible(ITEMS, viewer), itemIsVisible(BRANCH_ORDER_REPORTS, viewer)),
+    // As stock: cash purchases and the day's sheet only AT a warehouse or a factory, where 0034 asks.
+    cashPurchases: cashPurchaseRights(workingFacility(data.facilities, facilityId), viewer, CASH, itemIsVisible),
     navigate: (r, notice) => {
       setArrival(notice === undefined ? null : { hash: formatRoute(r), text: notice });
       // A form's own way out after a save asks nothing; only a real change of hash uses the pass.
@@ -586,6 +594,18 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'till_sales_import': return <TillSalesImport ctx={ctx} />;
       case 'till_sales_products': return <TillProducts ctx={ctx} />;
     }
+  }
+  if (navIdOf(route) === 'cash_purchases') {
+    // Refused without the right; with it, organisation-wide, at a branch or an office the page says where purchases are.
+    if (!itemIsVisible(CASH.purchases, ctx.viewer)) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'cash_purchases': return <CashPurchasesList ctx={ctx} />;
+      case 'cash_purchase_new': return <CashPurchaseNew ctx={ctx} />;
+      case 'cash_purchase': return <CashPurchasePage ctx={ctx} decisionId={route.decisionId} />;
+    }
+  }
+  if (navIdOf(route) === 'stock_day') {
+    return itemIsVisible(CASH.day, ctx.viewer) ? <StockDay ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
   }
   if (navIdOf(route) === 'branch_orders') {
     if (!ctx.branchOrders.sees) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
