@@ -57,6 +57,11 @@ export type Route =
   | { readonly screen: 'purchase_order_new' }
   | { readonly screen: 'purchase_limits' }
   | { readonly screen: 'branch_closings' }
+  | { readonly screen: 'messages' }
+  | { readonly screen: 'message_new' }
+  | { readonly screen: 'conversation'; readonly conversationId: string }
+  | { readonly screen: 'teams' }
+  | { readonly screen: 'team'; readonly teamId: string }
   | { readonly screen: 'purchase_order'; readonly purchaseOrderId: string }
   | { readonly screen: 'replenishment_sources' }
   | { readonly screen: 'replenishment_source'; readonly itemId: string }
@@ -304,6 +309,20 @@ export function parseRoute(hash: string): Route {
   // A facility's approval limit: its own entry, read without orders (0023).
   if (path[0] === 'purchase_limits') return path.length === 1 ? { screen: 'purchase_limits' } : unknown;
   if (path[0] === 'branch_closings') return path.length === 1 ? { screen: 'branch_closings' } : unknown;
+  // A person's conversations, and teams (0090, ADR-0100): a page names its conversation or team.
+  if (path[0] === 'messages') {
+    if (path.length === 1) return { screen: 'messages' };
+    if (path.length === 2 && path[1] === 'new') return { screen: 'message_new' };
+    const id = path[1]!;
+    if (path.length === 2 && UUID.test(id)) return { screen: 'conversation', conversationId: id.toLowerCase() };
+    return unknown;
+  }
+  if (path[0] === 'teams') {
+    if (path.length === 1) return { screen: 'teams' };
+    const id = path[1]!;
+    if (path.length === 2 && UUID.test(id)) return { screen: 'team', teamId: id.toLowerCase() };
+    return unknown;
+  }
   // The bell's page: the person's own, from every facility they may open.
   if (path[0] === 'notifications') return path.length === 1 ? { screen: 'notifications' } : unknown;
   if (path[0] === 'transfer_prices') {
@@ -365,6 +384,11 @@ export function formatRoute(route: Route): string {
     case 'purchase_order_new': return '#purchase_orders/new';
     case 'purchase_limits': return '#purchase_limits';
     case 'branch_closings': return '#branch_closings';
+    case 'messages': return '#messages';
+    case 'message_new': return '#messages/new';
+    case 'conversation': return `#messages/${route.conversationId}`;
+    case 'teams': return '#teams';
+    case 'team': return `#teams/${route.teamId}`;
     case 'purchase_order': return `#purchase_orders/${route.purchaseOrderId}`;
     case 'replenishment_sources': return '#replenishment_sources';
     case 'replenishment_source': return `#replenishment_sources/${route.itemId}`;
@@ -418,6 +442,8 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'purchase_limits') return 'purchase_limits';
   // Before branch orders': both begin `branch_`.
   if (route.screen === 'branch_closings') return 'branch_closings';
+  if (route.screen === 'messages' || route.screen === 'message_new' || route.screen === 'conversation') return 'messages';
+  if (route.screen === 'teams' || route.screen === 'team') return 'teams';
   if (route.screen === 'cash_purchases' || route.screen === 'cash_purchase_new' || route.screen === 'cash_purchase') return 'cash_purchases';
   // Before stock's: both begin `stock_`.
   if (route.screen === 'stock_day') return 'stock_day';

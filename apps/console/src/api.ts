@@ -897,6 +897,131 @@ export interface NotificationBranchOrder {
   readonly supplier_code: string;
 }
 
+/** A person a message or a team may name: active, by name and number (0090, ADR-0100). */
+export interface PersonChoice {
+  readonly person_id: string;
+  readonly employee_number: string;
+  readonly full_name_en: string | null;
+  readonly full_name_ar: string | null;
+}
+
+/** A team, as erp.teams() lists it. */
+export interface TeamRow {
+  readonly team_id: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly status: 'active' | 'retired';
+  readonly members: number;
+  readonly as_of_decision_id: string;
+}
+
+export interface TeamDecision {
+  readonly decision_id: string;
+  readonly kind: 'team_created' | 'team_renamed' | 'member_added' | 'member_removed' | 'team_retired';
+  readonly person_id: string | null;
+  readonly name_en: string | null;
+  readonly name_ar: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+}
+
+/** One team, as erp.get_team() answers it: its members now, and its history, newest first. */
+export interface Team {
+  readonly team_id: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly status: 'active' | 'retired';
+  readonly as_of_decision_id: string;
+  readonly members: readonly (PersonChoice & { readonly person_status: string })[];
+  readonly history: readonly TeamDecision[];
+}
+
+export interface CreateTeamInput {
+  readonly decision_id: string;
+  readonly team_id: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+}
+
+export interface RenameTeamInput {
+  readonly decision_id: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+}
+
+/** Who a person may write to (T2): every other active person, and every active team. */
+export interface Recipients {
+  readonly people: readonly PersonChoice[];
+  readonly teams: readonly { readonly team_id: string; readonly name_en: string; readonly name_ar: string }[];
+}
+
+/** One conversation in a person's list, newest message first. A seq is decimal text. */
+export interface ConversationRow {
+  readonly conversation_id: string;
+  readonly kind: 'people' | 'team';
+  readonly subject: string;
+  readonly team_id: string | null;
+  readonly team_name_en: string | null;
+  readonly team_name_ar: string | null;
+  readonly started_by: string;
+  readonly started_at: string;
+  readonly last_seq: string;
+  readonly last_sender_id: string;
+  readonly last_sent_at: string;
+  readonly unread: number;
+  readonly people: number;
+}
+
+export interface ConversationPage {
+  /** Every unread message in every conversation the person may read, not this page's alone. */
+  readonly unread: number;
+  readonly conversations: readonly ConversationRow[];
+}
+
+export interface Message {
+  readonly message_id: string;
+  readonly seq: string;
+  readonly sender_id: string;
+  readonly sender_name_en: string | null;
+  readonly sender_name_ar: string | null;
+  readonly body: string;
+  readonly sent_at: string;
+}
+
+/** One conversation, as erp.get_conversation() answers it: its messages newest first. */
+export interface Conversation {
+  readonly conversation_id: string;
+  readonly kind: 'people' | 'team';
+  readonly subject: string;
+  readonly started_by: string;
+  readonly started_at: string;
+  readonly team: { readonly team_id: string; readonly name_en: string; readonly name_ar: string; readonly status: 'active' | 'retired' } | null;
+  readonly people: readonly { readonly person_id: string; readonly full_name_en: string | null; readonly full_name_ar: string | null }[];
+  /** The last message seq the person has read, or null. */
+  readonly read_to: string | null;
+  readonly messages: readonly Message[];
+}
+
+/** Starting a conversation: its kind's fields only, and where it is written from, null for the organisation. */
+export type StartConversationInput = {
+  readonly facility_id: string | null;
+  readonly conversation_id: string;
+  readonly message_id: string;
+  readonly subject: string;
+  readonly body: string;
+} & ({ readonly kind: 'people'; readonly person_ids: readonly string[] } | { readonly kind: 'team'; readonly team_id: string });
+
+export interface ReplyInput {
+  readonly facility_id: string | null;
+  readonly message_id: string;
+  readonly body: string;
+}
+
+export interface MarkConversationReadInput {
+  readonly facility_id: string | null;
+  readonly message_id: string;
+}
+
 export interface NotificationPage {
   readonly notifications: readonly Notification[];
   /** The page after this one ends before this seq; null when this is the last. */
@@ -3196,6 +3321,23 @@ export interface Api {
   starScreen(screenId: string, decisionId: string, starred: boolean): Promise<Answer<{ decision_id: string }>>;
   /** Answers how many were marked: none, for ones already read, which is no error. */
   markNotificationsRead(facilityId: string | null, mark: MarkRead): Promise<Answer<number>>;
+  /** 0090 (ADR-0100). Teams are the organisation's: no facility is sent. The team is the one the path names. */
+  teams(): Promise<Answer<readonly TeamRow[]>>;
+  getTeam(teamId: string): Promise<Answer<Team>>;
+  teamPeople(): Promise<Answer<readonly PersonChoice[]>>;
+  createTeam(input: CreateTeamInput): Promise<Answer<{ decision_id: string }>>;
+  renameTeam(teamId: string, input: RenameTeamInput): Promise<Answer<{ decision_id: string }>>;
+  /** Adding and removing are their own paths: no body names a kind of member change. */
+  addTeamMember(teamId: string, input: { decision_id: string; person_id: string }): Promise<Answer<{ decision_id: string }>>;
+  removeTeamMember(teamId: string, input: { decision_id: string; person_id: string }): Promise<Answer<{ decision_id: string }>>;
+  retireTeam(teamId: string, input: { decision_id: string }): Promise<Answer<{ decision_id: string }>>;
+  /** Messages are asked where the person works; the conversation is the one the path names. */
+  messageRecipients(facilityId: string | null): Promise<Answer<Recipients>>;
+  myConversations(facilityId: string | null, before?: string | null): Promise<Answer<ConversationPage>>;
+  getConversation(facilityId: string | null, conversationId: string, before?: string | null): Promise<Answer<Conversation>>;
+  startConversation(input: StartConversationInput): Promise<Answer<{ message_id: string }>>;
+  replyToConversation(conversationId: string, input: ReplyInput): Promise<Answer<{ message_id: string }>>;
+  markConversationRead(conversationId: string, input: MarkConversationReadInput): Promise<Answer<{ message_id: string }>>;
   stockMinimums(query: MinimumQuery): Promise<Answer<MinimumList>>;
   stockMinimumHistory(facilityId: string, itemId: string, before?: string | null): Promise<Answer<MinimumHistory>>;
   setStockMinimum(input: SetMinimumInput): Promise<Answer<{ decision_id: string }>>;
@@ -3566,6 +3708,28 @@ export function createApi(config: ApiConfig): Api {
         facility_id: facilityId,
         ...('all' in mark ? { all: true } : { notification_ids: mark.notificationIds }),
       }, (b) => Number(b['marked'])),
+    teams: () => call('GET', '/teams', undefined, (b) => b['teams'] as TeamRow[]),
+    getTeam: (teamId) => call('GET', `/teams/${encodeURIComponent(teamId)}`, undefined, (b) => b['team'] as Team),
+    teamPeople: () => call('GET', '/teams/people', undefined, (b) => b['people'] as PersonChoice[]),
+    createTeam: (input) => call('POST', '/teams', input, decision),
+    renameTeam: (teamId, input) => call('POST', `/teams/${encodeURIComponent(teamId)}/rename`, input, decision),
+    addTeamMember: (teamId, input) => call('POST', `/teams/${encodeURIComponent(teamId)}/add`, input, decision),
+    removeTeamMember: (teamId, input) => call('POST', `/teams/${encodeURIComponent(teamId)}/remove`, input, decision),
+    retireTeam: (teamId, input) => call('POST', `/teams/${encodeURIComponent(teamId)}/retire`, input, decision),
+    messageRecipients: (facilityId) =>
+      call('GET', `/messages/recipients${query({ facility_id: facilityId })}`, undefined,
+        (b) => ({ people: b['people'] as PersonChoice[], teams: b['teams'] as Recipients['teams'] })),
+    myConversations: (facilityId, before = null) =>
+      call('GET', `/messages${query({ facility_id: facilityId, before })}`, undefined,
+        (b) => ({ unread: Number(b['unread']), conversations: b['conversations'] as ConversationRow[] })),
+    getConversation: (facilityId, conversationId, before = null) =>
+      call('GET', `/messages/${encodeURIComponent(conversationId)}${query({ facility_id: facilityId, before })}`, undefined,
+        (b) => b['conversation'] as Conversation),
+    startConversation: (input) => call('POST', '/messages', input, (b) => ({ message_id: String(b['message_id']) })),
+    replyToConversation: (conversationId, input) =>
+      call('POST', `/messages/${encodeURIComponent(conversationId)}/reply`, input, (b) => ({ message_id: String(b['message_id']) })),
+    markConversationRead: (conversationId, input) =>
+      call('POST', `/messages/${encodeURIComponent(conversationId)}/read`, input, (b) => ({ message_id: String(b['message_id']) })),
 
     stockMinimums: (q) =>
       call('GET', `/stock-alerts${query({

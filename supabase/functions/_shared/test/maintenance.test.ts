@@ -27,6 +27,7 @@ import type { RolesDb } from '../roles-db.ts';
 import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
+import { messagesNotUsed } from './messages-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 import type { MaintenanceDb, MaintenanceJobRow } from '../maintenance-db.ts';
 const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', {
@@ -159,6 +160,7 @@ function fakeDb(person: string | null, fail: Error | null = null, rows: Maintena
     resolveSession: async () => session,
     viewer: async () => { throw new Error('not used'); },
     ...itemsNotUsed,
+    ...messagesNotUsed,
     ...preferencesNotUsed,
     ...rolesNotUsed,
     ...supplierInvoicesNotUsed,

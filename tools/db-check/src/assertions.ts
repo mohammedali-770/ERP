@@ -2862,6 +2862,110 @@ export const SEED_ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'teams-match-their-decisions',
+    title: 'every team and member equals the latest decision about it, and every decision names one',
+    because:
+      'I-8, as person-preferences-match-their-decisions holds it: a team must EQUAL the latest ' +
+      'decision that made, renamed or retired it, carrying the names of the latest that named ' +
+      'it and retired exactly when one retired it; a member must EQUAL the latest decision that ' +
+      'added or removed them (ADR-0100, T1). Messages to a team reach its members as the ' +
+      'projection holds them, so a drifted member would read, or miss, what nobody decided.',
+    sql: `select 'team ' || t.team_id as violation
+          from erp.team t
+          left join lateral (select d.* from erp.team_decision d
+                             where d.team_id = t.team_id and d.kind in ('team_created', 'team_renamed', 'team_retired')
+                             order by d.seq desc limit 1) l on true
+          left join lateral (select d.name_en, d.name_ar from erp.team_decision d
+                             where d.team_id = t.team_id and d.kind in ('team_created', 'team_renamed')
+                             order by d.seq desc limit 1) n on true
+          where l.decision_id is distinct from t.as_of_decision_id
+             or (n.name_en, n.name_ar) is distinct from (t.name_en, t.name_ar)
+             or (t.status = 'retired') <> exists (select 1 from erp.team_decision d
+                                                    where d.team_id = t.team_id and d.kind = 'team_retired')
+          union all
+          select 'member ' || m.person_id || ' of team ' || m.team_id
+          from erp.team_member m
+          left join lateral (select d.* from erp.team_decision d
+                             where d.team_id = m.team_id and d.person_id = m.person_id
+                             order by d.seq desc limit 1) l on true
+          where l.decision_id is distinct from m.as_of_decision_id
+             or m.status <> case l.kind when 'member_added' then 'member' else 'removed' end
+          union all
+          select 'decision ' || d.decision_id || ' names no team, or no member row'
+          from erp.team_decision d
+          where not exists (select 1 from erp.team t where t.team_id = d.team_id)
+             or (d.person_id is not null
+                 and not exists (select 1 from erp.team_member m where m.team_id = d.team_id and m.person_id = d.person_id))
+          union all
+          select 'team ' || x.team_id || ': its first decision is not its one creation'
+          from (select d.team_id, (array_agg(d.kind order by d.seq))[1] as first_kind,
+                       count(*) filter (where d.kind = 'team_created') as births
+                from erp.team_decision d group by d.team_id) x
+          where x.first_kind <> 'team_created' or x.births <> 1`,
+  },
+  {
+    id: 'conversations-hold-together',
+    title: 'every conversation names who it is between, opens with its starter\'s message, and every read mark is of someone who may read it',
+    because:
+      'ADR-0100: who may read a conversation is fixed when it starts. Between people, its ' +
+      'people include the starter and at least one other; to a team, it names nobody, since the ' +
+      'team\'s members read it. Its first message is the starter\'s, sent as it started. A read ' +
+      'mark of someone who was never in it would mean a route marked what it never showed.',
+    sql: `select 'conversation ' || c.conversation_id || ' does not name who it is between' as violation
+          from erp.conversation c
+          where (c.kind = 'people'
+                 and (not exists (select 1 from erp.conversation_person p
+                                   where p.conversation_id = c.conversation_id and p.person_id = c.started_by)
+                      or (select count(*) from erp.conversation_person p where p.conversation_id = c.conversation_id) < 2))
+             or (c.kind = 'team'
+                 and exists (select 1 from erp.conversation_person p where p.conversation_id = c.conversation_id))
+          union all
+          select 'conversation ' || c.conversation_id || ' does not open with its starter''s message'
+          from erp.conversation c
+          left join lateral (select m.sender_id, m.sent_at from erp.message m
+                             where m.conversation_id = c.conversation_id order by m.seq limit 1) f on true
+          where f.sender_id is distinct from c.started_by or f.sent_at is distinct from c.started_at
+          union all
+          select 'read mark of ' || r.person_id || ' in ' || r.conversation_id || ' is of someone never in it'
+          from erp.conversation_read r
+          join erp.conversation c on c.conversation_id = r.conversation_id
+          where r.person_id <> c.started_by
+            and not exists (select 1 from erp.conversation_person p
+                             where p.conversation_id = r.conversation_id and p.person_id = r.person_id)
+            and not exists (select 1 from erp.team_decision d
+                             where d.team_id = c.team_id and d.person_id = r.person_id and d.kind = 'member_added')`,
+  },
+  {
+    id: 'team-and-message-guard-triggers-exist',
+    title: 'teams, members, conversations, messages and read marks carry their enabled guard triggers, TRUNCATE included',
+    because:
+      'A team is retired and a member removed, never deleted; a conversation, its people and its ' +
+      'messages are written once; a read mark moves only forward (ADR-0100). The team log is ' +
+      'covered by every-decision-log-is-append-only; the rest is held here, binding the owner too.',
+    sql: `select x.what || ' on ' || x.rel::text as violation
+          from (values
+                  ('erp.team'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.team_is_fixed()'::regprocedure),
+                  ('erp.team'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.team_is_fixed()'::regprocedure),
+                  ('erp.team_member'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.team_is_fixed()'::regprocedure),
+                  ('erp.team_member'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.team_is_fixed()'::regprocedure),
+                  ('erp.conversation'::regclass, 58, 0, 'BEFORE UPDATE OR DELETE OR TRUNCATE statement trigger',
+                   'erp.message_is_written_once()'::regprocedure),
+                  ('erp.conversation_person'::regclass, 58, 0, 'BEFORE UPDATE OR DELETE OR TRUNCATE statement trigger',
+                   'erp.message_is_written_once()'::regprocedure),
+                  ('erp.message'::regclass, 58, 0, 'BEFORE UPDATE OR DELETE OR TRUNCATE statement trigger',
+                   'erp.message_is_written_once()'::regprocedure),
+                  ('erp.conversation_read'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.conversation_read_moves_forward()'::regprocedure),
+                  ('erp.conversation_read'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.conversation_read_moves_forward()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'transfer-prices-match-their-decisions',
     title: 'every transfer price equals the latest decision about it, and none was backdated',
     because:
