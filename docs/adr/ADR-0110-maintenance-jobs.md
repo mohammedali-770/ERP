@@ -90,3 +90,22 @@ Whoever marked a job done does not close it, as PRC-004 keeps an approval from i
 - pgTAP `supabase/tests/1000_maintenance_jobs_test.sql` (50 cases).
 - db:check: `maintenance-job-guard-triggers-exist`, `maintenance-jobs-match-their-decisions`,
   every decision log append-only (found by name), and a retry probe on each of the four routes.
+
+## Addendum, 2026-12-16: step 2, the maintenance edge function
+
+`supabase/functions/maintenance` serves 0100's routes, every one signed in, as the
+payment-requests function does: the actor is the token's person, shape alone is checked at the
+edge, and every rule is 0100's refusal.
+
+- `GET /maintenance/jobs` (at `?facility_id=` or organisation-wide), `GET /maintenance/jobs/mine`,
+  `GET /maintenance/jobs/{id}`, `GET /maintenance/technicians`.
+- `POST /maintenance/jobs` reports; `/assign`, `/start`, `/done`, `/close`, `/reopen` and
+  `/cancel` on `/maintenance/jobs/{id}` are the six steps, so no body names a kind or a state.
+- A report's `facility_id` is required: missing, empty or `null` is a 400. A `due_on` is
+  `'YYYY-MM-DD'`. On `/assign` and `/close` the reason is stated, `null` for none; on `/reopen`
+  and `/cancel` it is text. `/start` and `/done` take no technician: the technician is the token.
+- The job number is the report's `seq`, sent as decimal text, and pages the lists.
+- A retry is 409 `already_recorded` on `maintenance_job_decision_pkey`.
+
+Verified by `supabase/functions/_shared/test/maintenance.test.ts` and
+`supabase/functions/_deno/test/maintenance.test.ts`.

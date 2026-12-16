@@ -1,0 +1,374 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Db, SessionAnswer } from '../db.ts';
+import type { Deps } from '../http.ts';
+import type { ItemsDb } from '../items-db.ts';
+import type { SuppliersDb } from '../suppliers-db.ts';
+import type { TransferPricesDb } from '../transfer-prices-db.ts';
+import type { FacilitiesDb } from '../facilities-db.ts';
+import type { StockDb } from '../stock-db.ts';
+import type { NotificationsDb } from '../notifications-db.ts';
+import type { StockAlertsDb } from '../stock-alerts-db.ts';
+import type { ChangeLogDb } from '../change-log-db.ts';
+import type { PurchaseOrdersDb } from '../purchase-orders-db.ts';
+import type { OrderingSetupDb } from '../ordering-setup-db.ts';
+import type { BranchOrdersDb } from '../branch-orders-db.ts';
+import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
+import type { ProductionDb } from '../production-db.ts';
+import type { LotsDb } from '../lots-db.ts';
+import type { CashPurchasesDb } from '../cash-purchases-db.ts';
+import { maintenance } from '../maintenance.ts';
+import { Refusal } from '../refusal.ts';
+import type { TillSalesDb } from '../till-sales-db.ts';
+import type { HomeDb } from '../home-db.ts';
+import type { CostingDb } from '../costing-db.ts';
+import type { PreferencesDb } from '../preferences-db.ts';
+import type { RolesDb } from '../roles-db.ts';
+import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
+import type { PaymentRequestsDb } from '../payment-requests-db.ts';
+import { notUsed } from './not-used.ts';
+import type { BranchStockDb } from '../branch-stock-db.ts';
+import type { MaintenanceDb, MaintenanceJobRow } from '../maintenance-db.ts';
+const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', { branchClosings: true, setBranchClosing: true });
+const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
+const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
+  supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
+  recordSupplierInvoice: true, decideSupplierInvoice: true,
+});
+const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
+  paymentRequests: true, getPaymentRequest: true, supplierInvoicesToPay: true, raisePaymentRequest: true,
+  decidePaymentRequest: true, markPaymentRequestPaid: true, paymentChanges: true, getPaymentChange: true,
+  requestPaymentChange: true, decidePaymentChange: true,
+});
+
+const TOKEN = 'ef'.repeat(32);
+const ADMIN = '01936f00-0000-7000-8000-000000000900';
+const MANAGER = '01936f00-0000-7000-8000-000000000904';
+const BRANCH = '01936f00-0000-7000-8000-000000000401';
+const WORKER = '01936f00-0000-7000-8000-000000000901';
+type Call = { method: string; actor: string; args: unknown[] };
+
+const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
+  importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
+  tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
+});
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true, managementFigures: true });
+const costingNotUsed = notUsed<CostingDb>('costing', {
+  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
+});
+const preferencesNotUsed = notUsed<PreferencesDb>('preferences', { myPreferences: true, saveMyPreference: true });
+const rolesNotUsed = notUsed<RolesDb>('roles', {
+  listRoles: true, roleHistory: true, createRole: true, renameRole: true, changeRolePermissions: true,
+  retireRole: true, listPeople: true, grantRole: true, revokeRole: true,
+});
+const itemsNotUsed = notUsed<ItemsDb>('items', {
+  listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,
+  changeItemStatus: true, addItemUnit: true, retireItemUnit: true, importItems: true,
+});
+const suppliersNotUsed = notUsed<SuppliersDb>('suppliers', {
+  listSuppliers: true, getSupplier: true, supplierHistory: true, itemSuppliers: true, createSupplier: true,
+  amendSupplier: true, changeSupplierStatus: true, setSupplierContact: true, addSupplierItem: true,
+  amendSupplierItem: true, retireSupplierItem: true, importSuppliers: true,
+});
+const transferPricesNotUsed = notUsed<TransferPricesDb>('transfer prices', {
+  listTransferPrices: true, itemTransferPrices: true, transferPriceHistory: true, setTransferPrice: true,
+  withdrawTransferPrice: true,
+});
+const facilitiesNotUsed = notUsed<FacilitiesDb>('facilities', {
+  listFacilities: true, getFacility: true, facilityHistory: true, createFacility: true, amendFacility: true,
+  setFacilityArea: true, changeFacilityStatus: true,
+});
+const stockNotUsed = notUsed<StockDb>('stock', {
+  stockOnHand: true, stockHistory: true, getStockDecision: true, recordStockAdjustment: true, recordStockCount: true,
+  reverseStockDecision: true, importOpeningStock: true, openingStockImports: true,
+});
+const notificationsNotUsed = notUsed<NotificationsDb>('notifications', {
+  listNotifications: true, countUnreadNotifications: true, markNotificationsRead: true,
+});
+const purchaseOrdersNotUsed = notUsed<PurchaseOrdersDb>('purchase orders', {
+  purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, purchaseSuggestions: true, raisePurchaseOrder: true,
+  decidePurchaseOrder: true, receivePurchaseOrder: true, reversePurchaseReceipt: true,
+  supplierReturnable: true, supplierReturns: true, returnToSupplier: true, setPurchaseLimit: true,
+  clearPurchaseLimit: true,
+});
+const orderingSetupNotUsed = notUsed<OrderingSetupDb>('ordering setup', {
+  replenishmentSources: true, replenishmentSourceHistory: true, orderCutoffs: true, orderCutoffHistory: true,
+  parLevels: true, parLevelHistory: true, setReplenishmentSource: true, clearReplenishmentSource: true,
+  setOrderCutoff: true, clearOrderCutoff: true, setParLevel: true, clearParLevel: true,
+});
+const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
+  branchOrders: true, getBranchOrder: true, branchOrderCatalogue: true, branchOrderQuickFill: true, placeBranchOrder: true, changeBranchOrder: true,
+  approveBranchOrder: true, rejectBranchOrder: true, cancelBranchOrder: true, dispatchBranchOrder: true,
+  receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true, addDeliveryPhoto: true, deliveryPhotos: true, deliveryPhotoContent: true,
+});
+const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
+  branchOrderItemSummary: true, branchOrderBranchTotals: true,
+});
+const productionNotUsed = notUsed<ProductionDb>('production', {
+  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,
+  setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
+});
+const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
+  stockMinimums: true, stockMinimumHistory: true, setStockMinimum: true, clearStockMinimum: true,
+});
+const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
+  cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
+});
+const lotsNotUsed = notUsed<LotsDb>('lots', {
+  stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
+});
+
+const D1 = '01936f00-0000-7000-8000-0000000fa001';
+const JOB = '01936f00-0000-7000-8000-0000000fa051';
+const TECH = '01936f00-0000-7000-8000-0000000ea002';
+const SUPERVISOR = '01936f00-0000-7000-8000-0000000ea001';
+
+const ROW: MaintenanceJobRow = {
+  maintenance_job_id: JOB, job_no: '41', facility_id: BRANCH, facility_code: 'BR-001', facility_name_en: 'Branch one',
+  facility_name_ar: 'الفرع الأول', title: 'Fryer two does not heat', category: 'equipment', priority: 'high',
+  state: 'assigned', technician_id: TECH, technician_name_en: 'Technician', technician_name_ar: 'فني', due_on: '2026-12-18',
+  overdue: false, reported_by: WORKER, reported_at: '2026-12-16T08:00:00.000Z',
+};
+
+/** A maintenance database that records every call, signed in as `person`. */
+function fakeDb(person: string | null, fail: Error | null = null, rows: MaintenanceJobRow[] = [ROW]): Db & { calls: Call[] } {
+  const calls: Call[] = [];
+  const session: SessionAnswer = person === null
+    ? { status: 'invalid' }
+    : { status: 'ok', person_id: person, expires_at: '2026-12-16T20:00:00+00:00' };
+  const record = (method: string) => async (actor: string, ...args: unknown[]) => {
+    calls.push({ method, actor, args });
+    if (fail !== null) throw fail;
+  };
+  const m: MaintenanceDb = {
+    maintenanceJobs: async (actor, q) => { calls.push({ method: 'maintenanceJobs', actor, args: [q] }); return rows; },
+    myMaintenanceJobs: async (actor, q) => { calls.push({ method: 'myMaintenanceJobs', actor, args: [q] }); return rows; },
+    getMaintenanceJob: async (actor, id) => { calls.push({ method: 'getMaintenanceJob', actor, args: [id] }); return { ...ROW }; },
+    maintenanceTechnicians: async (actor) => { calls.push({ method: 'maintenanceTechnicians', actor, args: [] }); return []; },
+    reportMaintenanceJob: record('reportMaintenanceJob'),
+    assignMaintenanceJob: record('assignMaintenanceJob'),
+    workMaintenanceJob: record('workMaintenanceJob'),
+    decideMaintenanceJob: record('decideMaintenanceJob'),
+  };
+  return {
+    calls,
+    signIn: async () => { throw new Error('not used'); },
+    signOut: async () => { throw new Error('not used'); },
+    resolveSession: async () => session,
+    viewer: async () => { throw new Error('not used'); },
+    ...itemsNotUsed,
+    ...preferencesNotUsed,
+    ...rolesNotUsed,
+    ...supplierInvoicesNotUsed,
+    ...paymentRequestsNotUsed,
+    ...changeLogNotUsed,
+    ...costingNotUsed,
+    ...homeNotUsed,
+    ...tillSalesNotUsed,
+    ...suppliersNotUsed,
+    ...transferPricesNotUsed,
+    ...facilitiesNotUsed,
+    ...stockNotUsed,
+    ...notificationsNotUsed,
+    ...stockAlertsNotUsed,
+    ...purchaseOrdersNotUsed,
+    ...orderingSetupNotUsed,
+    ...branchOrdersNotUsed,
+    ...branchOrderReportsNotUsed,
+    ...productionNotUsed,
+    ...lotsNotUsed,
+    ...cashPurchasesNotUsed,
+    ...branchStockNotUsed,
+    ...m,
+  };
+}
+
+const deps = (db: Db): Deps => ({ db, allowedOrigins: new Set() });
+// deno-lint-ignore no-explicit-any
+const json = async (r: Response): Promise<Record<string, any>> => (await r.json()) as Record<string, any>;
+const base = 'https://edge.example.test/functions/v1/maintenance';
+const auth = { authorization: `Bearer ${TOKEN}` };
+const get = (path: string, query = '', headers: Record<string, string> = auth) =>
+  new Request(`${base}${path}${query === '' ? '' : `?${query}`}`, { method: 'GET', headers });
+const post = (path: string, body: unknown, headers: Record<string, string> = auth) =>
+  new Request(`${base}${path}`, {
+    method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+const REPORT = {
+  decision_id: D1, maintenance_job_id: JOB, facility_id: BRANCH, title: 'Fryer two does not heat',
+  description: 'The left fryer stays cold.', category: 'equipment', priority: 'high',
+};
+const ASSIGN = { decision_id: D1, technician_id: TECH, priority: 'urgent', due_on: '2026-12-18', reason: null };
+const WRITES: Array<[string, string, Record<string, unknown>]> = [
+  ['reportMaintenanceJob', '/jobs', REPORT],
+  ['assignMaintenanceJob', `/jobs/${JOB}/assign`, ASSIGN],
+  ['workMaintenanceJob', `/jobs/${JOB}/start`, { decision_id: D1 }],
+  ['workMaintenanceJob', `/jobs/${JOB}/done`, { decision_id: D1, resolution: 'Replaced the thermostat.' }],
+  ['decideMaintenanceJob', `/jobs/${JOB}/close`, { decision_id: D1, reason: null }],
+  ['decideMaintenanceJob', `/jobs/${JOB}/reopen`, { decision_id: D1, due_on: '2026-12-19', reason: 'Still cold.' }],
+  ['decideMaintenanceJob', `/jobs/${JOB}/cancel`, { decision_id: D1, reason: 'Reported twice.' }],
+];
+
+// --- the actor ---------------------------------------------------------------
+
+test('CONTROL: every write is made as the signed-in person, whatever the request names', async () => {
+  for (const [method, path, body] of WRITES) {
+    const db = fakeDb(TECH);
+    const response = await maintenance(post(path, { ...body, actor_id: SUPERVISOR, person_id: SUPERVISOR, technician: SUPERVISOR },
+      { ...auth, 'x-actor-id': SUPERVISOR }), deps(db));
+    assert.equal(response.status, 200, path);
+    assert.equal(db.calls.length, 1, path);
+    assert.equal(db.calls[0]!.method, method, path);
+    assert.equal(db.calls[0]!.actor, TECH, path);
+    assert.doesNotMatch(JSON.stringify(db.calls[0]!.args), new RegExp(SUPERVISOR), path);
+  }
+});
+
+test('without a session nothing reaches the database', async () => {
+  const db = fakeDb(null);
+  assert.equal((await maintenance(get('/jobs', '', {}), deps(db))).status, 401);
+  for (const [, path, body] of WRITES) assert.equal((await maintenance(post(path, body, {}), deps(db))).status, 401);
+  assert.deepEqual(db.calls, []);
+});
+
+test('an unknown path is 404, and nothing is asked', async () => {
+  const db = fakeDb(SUPERVISOR);
+  for (const path of ['', '/job', `/jobs/${JOB}/history`, '/technicians/x', `/jobs/${JOB}/assign/x`]) {
+    assert.equal((await maintenance(get(path), deps(db))).status, 404, path);
+  }
+  for (const path of ['', '/technicians', '/jobs/mine', `/jobs/${JOB}`, `/jobs/${JOB}/approve`, `/jobs/mine/start`]) {
+    assert.equal((await maintenance(post(path, REPORT), deps(db))).status, 404, path);
+  }
+  assert.deepEqual(db.calls, []);
+});
+
+// --- the reads -----------------------------------------------------------------
+
+test('the jobs are read at the facility asked, or organisation-wide, and paged by job number', async () => {
+  const db = fakeDb(SUPERVISOR);
+  const response = await maintenance(get('/jobs', `facility_id=${BRANCH}&state=assigned&limit=1`), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', jobs: [ROW], next_before: '41' });
+  await maintenance(get('/jobs', 'before=41'), deps(db));
+  assert.deepEqual(db.calls.map((c) => c.args[0]), [
+    { facilityId: BRANCH, state: 'assigned', beforeSeq: null, limit: 1 },
+    { facilityId: null, state: null, beforeSeq: '41', limit: 100 },
+  ]);
+  for (const query of ['before=0', 'before=4.1', 'limit=0', 'facility_id=BR-001']) {
+    const d = fakeDb(SUPERVISOR);
+    assert.equal((await maintenance(get('/jobs', query), deps(d))).status, 400, query);
+    assert.deepEqual(d.calls, []);
+  }
+});
+
+test('a technician reads their own jobs, a job by its id, and the supervisor the technicians', async () => {
+  const db = fakeDb(TECH);
+  assert.deepEqual((await json(await maintenance(get('/jobs/mine'), deps(db))))['jobs'], [ROW]);
+  assert.equal((await json(await maintenance(get(`/jobs/${JOB}`), deps(db))))['job']['title'], ROW.title);
+  assert.deepEqual((await json(await maintenance(get('/technicians'), deps(db))))['technicians'], []);
+  assert.deepEqual(db.calls.map((c) => c.method), ['myMaintenanceJobs', 'getMaintenanceJob', 'maintenanceTechnicians']);
+  assert.deepEqual(db.calls[0]!.args[0], { state: null, beforeSeq: null, limit: 100 });
+  assert.equal((await maintenance(get('/jobs/not-a-job'), deps(fakeDb(TECH)))).status, 400);
+});
+
+// --- the writes -------------------------------------------------------------------
+
+test('a report names its facility: missing, empty or null is a 400, never organisation-wide', async () => {
+  for (const facility of [undefined, '', null, 'BR-001']) {
+    const db = fakeDb(WORKER);
+    const body: Record<string, unknown> = { ...REPORT, facility_id: facility };
+    if (facility === undefined) delete body['facility_id'];
+    const response = await maintenance(post('/jobs', body), deps(db));
+    assert.equal(response.status, 400, String(facility));
+    assert.equal((await json(response))['field'], 'facility_id');
+    assert.deepEqual(db.calls, []);
+  }
+});
+
+test('a report carries on only what it is: anything else is dropped', async () => {
+  const db = fakeDb(WORKER);
+  const response = await maintenance(post('/jobs', { ...REPORT, state: 'closed', technician_id: TECH, due_on: '2026-12-18' }), deps(db));
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1, maintenance_job_id: JOB });
+  assert.deepEqual(db.calls[0]!.args[0], {
+    decisionId: D1, maintenanceJobId: JOB, facilityId: BRANCH, title: 'Fryer two does not heat',
+    description: 'The left fryer stays cold.', category: 'equipment', priority: 'high',
+  });
+});
+
+test('the job is the path, whatever the body says, and the step is the path too', async () => {
+  const other = '01936f00-0000-7000-8000-0000000fa052';
+  const db = fakeDb(SUPERVISOR);
+  await maintenance(post(`/jobs/${JOB}/assign`, { ...ASSIGN, maintenance_job_id: other, kind: 'job_closed' }), deps(db));
+  await maintenance(post(`/jobs/${JOB}/start`, { decision_id: D1, resolution: 'ignored', kind: 'job_done' }), deps(db));
+  await maintenance(post(`/jobs/${JOB}/reopen`, { decision_id: D1, due_on: '2026-12-19', reason: 'Still cold.', kind: 'job_cancelled' }), deps(db));
+  assert.deepEqual(db.calls.map((c) => c.args[0]), [
+    { decisionId: D1, maintenanceJobId: JOB, technicianId: TECH, priority: 'urgent', dueOn: '2026-12-18', reason: null },
+    { decisionId: D1, maintenanceJobId: JOB, kind: 'job_started', resolution: null },
+    { decisionId: D1, maintenanceJobId: JOB, kind: 'job_reopened', dueOn: '2026-12-19', reason: 'Still cold.' },
+  ]);
+});
+
+test('a due day is calendar text: a moment, a number or 30 February is a 400', async () => {
+  for (const due_on of ['2026-12-18T00:00:00+03:00', 20261218, '2026-02-30', '', null, undefined]) {
+    for (const path of [`/jobs/${JOB}/assign`, `/jobs/${JOB}/reopen`]) {
+      const db = fakeDb(SUPERVISOR);
+      const response = await maintenance(post(path, { ...ASSIGN, reason: 'r', due_on }), deps(db));
+      assert.equal(response.status, 400, `${path} ${String(due_on)}`);
+      assert.equal((await json(response))['field'], 'due_on');
+      assert.deepEqual(db.calls, []);
+    }
+  }
+});
+
+test('a reason is stated where it may be none: missing is a 400, never read as none', async () => {
+  for (const [path, body] of [[`/jobs/${JOB}/assign`, { ...ASSIGN }], [`/jobs/${JOB}/close`, { decision_id: D1 }]] as const) {
+    const b: Record<string, unknown> = { ...body };
+    delete b['reason'];
+    const db = fakeDb(SUPERVISOR);
+    const response = await maintenance(post(path, b), deps(db));
+    assert.equal(response.status, 400, path);
+    assert.equal((await json(response))['field'], 'reason');
+  }
+  for (const path of [`/jobs/${JOB}/cancel`, `/jobs/${JOB}/reopen`]) {
+    const db = fakeDb(SUPERVISOR);
+    const response = await maintenance(post(path, { decision_id: D1, due_on: '2026-12-19', reason: null }), deps(db));
+    assert.equal(response.status, 400, path);
+    assert.equal((await json(response))['field'], 'reason');
+  }
+  const db = fakeDb(TECH);
+  const response = await maintenance(post(`/jobs/${JOB}/done`, { decision_id: D1 }), deps(db));
+  assert.equal((await json(response))['field'], 'resolution');
+});
+
+// --- refusals ---------------------------------------------------------------------
+
+test('each kind of maintenance refusal is answered as the person can act on it', async () => {
+  const cases: Array<[number, Refusal, number, string]> = [
+    [0, new Refusal('23505', 'decision is already recorded', 'maintenance_job_decision_pkey', null, null), 409, 'already_recorded'],
+    [1, new Refusal('23505', 'decision is already recorded', 'maintenance_job_decision_pkey', null, null), 409, 'already_recorded'],
+    [0, new Refusal('23505', `maintenance job ${JOB} is already reported`, 'maintenance_job_reported_once', null, null), 409, 'conflict'],
+    [0, new Refusal('23001', 'person may not write on capability maintenance.jobs here (IAM-003)', null, null, null), 403, 'forbidden'],
+    [1, new Refusal('23001', 'a job is given to an active technician', 'maintenance_job_technician_may_work_there', null, null), 422, 'refused'],
+    [4, new Refusal('23001', 'you did this job: someone else closes it', 'maintenance_job_self_close', null, null), 422, 'refused'],
+    [1, new Refusal('23514', 'a job is due by a day, not before today', 'maintenance_job_due_on_is_stated', null, null), 422, 'invalid'],
+    [2, new Refusal('P0002', `no maintenance job ${JOB}`, 'maintenance_job_exists', null, null), 404, 'not_found'],
+  ];
+  for (const [index, refusal, http, status] of cases) {
+    const [, path, body] = WRITES[index]!;
+    const response = await maintenance(post(path, body), deps(fakeDb(SUPERVISOR, refusal)));
+    assert.equal(response.status, http, refusal.message);
+    const answer = await json(response);
+    assert.equal(answer['status'], status, refusal.message);
+    assert.equal(answer['message'], refusal.message);
+  }
+});
+
+test('CONTROL: only a route\'s own retry check is answered as a retry', async () => {
+  const native = new Refusal('23505', 'duplicate key value violates unique constraint "maintenance_job_decision_pkey"',
+    'maintenance_job_decision_pkey', 'Key (decision_id)=(…) already exists.', null, false);
+  for (const [, path, body] of WRITES) {
+    const response = await maintenance(post(path, body), deps(fakeDb(SUPERVISOR, native)));
+    assert.equal(response.status, 409, path);
+    assert.equal((await json(response))['status'], 'conflict', `${path}: a native collision is a conflict, not a retry`);
+  }
+});

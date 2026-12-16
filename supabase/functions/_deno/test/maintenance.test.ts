@@ -1,0 +1,188 @@
+/**
+ * The maintenance function end to end: the real router, the real driver, 0100's routes and reads.
+ *
+ *   eval "$(supabase status -o env)"
+ *   ERP_TEST_ADMIN_URL="$DB_URL" deno test --config supabase/functions/deno.json --frozen \
+ *     --allow-net --allow-env --allow-read supabase/functions/_deno/test/
+ *
+ * As branch-stock.test.ts, two parts, against the synthetic seed (0091):
+ *
+ *   1. AS ERP_EDGE, over its own login: a signed-in BR-001 cashier reads their own branch's jobs,
+ *      is refused the warehouse's, and gives no job to anyone.
+ *
+ *   2. AS ERP_EDGE, in one transaction on its own login that is ROLLED BACK: the cashier reports a
+ *      problem and is answered a retry as one; the maintenance supervisor gives it to technician
+ *      one, who reads it among their own, starts it and marks it done; the supervisor closes it.
+ *      Technician two is told it does not exist. The rollback is checked afterwards.
+ *
+ * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
+ */
+import postgres from 'postgres';
+import { connect, makeDb } from '../db.ts';
+import { maintenance } from '../../_shared/maintenance.ts';
+
+const ADMIN = '01936f00-0000-7000-8000-000000000900';
+const BRANCH_ONE = '01936f00-0000-7000-8000-000000000401';
+const BRANCH_TWO = '01936f00-0000-7000-8000-000000000402';
+const WAREHOUSE = '01936f00-0000-7000-8000-000000000403';
+const SUPERVISOR = '01936f00-0000-7000-8000-0000000ea001';
+const TECH_ONE = '01936f00-0000-7000-8000-0000000ea002';
+const TECH_TWO = '01936f00-0000-7000-8000-0000000ea003';
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function equal(actual: unknown, expected: unknown, message: string): void {
+  assert(JSON.stringify(actual) === JSON.stringify(expected),
+    `${message}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+
+const adminUrl = Deno.env.get('ERP_TEST_ADMIN_URL');
+if (adminUrl === undefined) throw new Error('ERP_TEST_ADMIN_URL is not set: point it at a local stack');
+if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(adminUrl).hostname)) {
+  throw new Error('refusing a database that is not on this machine');
+}
+
+const call = (token: string, method: string, path: string, body?: unknown) =>
+  new Request(`http://edge.test/functions/v1/maintenance${path}`, {
+    method,
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+/** erp_edge's connection string, with a password set for the run and cleared after it. */
+async function asErpEdge<T>(run: (url: string) => Promise<T>): Promise<T> {
+  const owner = postgres(adminUrl!, { max: 1, onnotice: () => {} });
+  const password = crypto.randomUUID();
+  await owner.unsafe(`alter role erp_edge password '${password}'`);
+  const edgeUrl = new URL(adminUrl!);
+  edgeUrl.username = 'erp_edge';
+  edgeUrl.password = password;
+  try {
+    return await run(edgeUrl.toString());
+  } finally {
+    await owner.unsafe('alter role erp_edge password null');
+    await owner.end();
+  }
+}
+
+// deno-lint-ignore no-explicit-any
+type Row = Record<string, any>;
+
+Deno.test('as erp_edge, a branch cashier reads their branch\'s jobs and gives none out', () => asErpEdge(async (url) => {
+  const db = connect(url);
+  try {
+    const signedIn = await db.signIn('1001', '100001');
+    assert(signedIn.status === 'ok', 'the seeded cashier signs in');
+    const deps = { db, allowedOrigins: new Set<string>() };
+    const read = await maintenance(call(signedIn.token, 'GET', `/jobs?facility_id=${BRANCH_ONE}`), deps);
+    const body = await read.json() as Row;
+    equal(read.status, 200, 'read');
+    equal((body.jobs as Row[]).map((j) => [j.title, j.state, typeof j.job_no]), [['Fryer two does not heat', 'reported', 'string']],
+      'their own branch\'s job, numbered as text');
+    const other = await maintenance(call(signedIn.token, 'GET', `/jobs?facility_id=${WAREHOUSE}`), deps);
+    equal([other.status, (await other.json()).status], [403, 'forbidden'], 'not the warehouse\'s');
+    const give = await maintenance(call(signedIn.token, 'POST', `/jobs/01936f00-0000-7000-8000-0000000ea051/assign`, {
+      decision_id: crypto.randomUUID(), technician_id: TECH_ONE, priority: 'high', due_on: '2099-01-01', reason: null,
+    }), deps);
+    equal([give.status, (await give.json()).status], [403, 'forbidden'], 'a cashier gives no job out');
+  } finally {
+    await db.end();
+  }
+}));
+
+class Rollback extends Error {}
+
+Deno.test('a job reported, given out, done and closed, as erp_edge, through the router and the driver, rolled back', (t) => asErpEdge(async (url) => {
+  const edge = postgres(url, { max: 1, prepare: false, onnotice: () => {} });
+  const note = `Integration test ${crypto.randomUUID().slice(0, 8)}.`;
+  const id = () => crypto.randomUUID();
+  try {
+    await edge.begin(async (tx) => {
+      for (const [person, pin] of [[SUPERVISOR, '101100'], [TECH_ONE, '101101'], [TECH_TWO, '101102']] as const) {
+        await tx`select erp.set_pin(${id()}::uuid, ${person}::uuid, ${pin}, 'Integration test.', ${ADMIN}::uuid, now())`;
+      }
+      const db = makeDb(tx);
+      const deps = { db, allowedOrigins: new Set<string>() };
+      const token = async (number: string, pin: string) => {
+        const answer = await db.signIn(number, pin);
+        assert(answer.status === 'ok', `${number} signs in`);
+        return answer.token;
+      };
+      const [cashier, supervisor, one, two] = [await token('1001', '100001'), await token('1100', '101100'),
+        await token('1101', '101101'), await token('1102', '101102')];
+      const through = async (who: string, method: string, path: string, body?: unknown) => {
+        try {
+          return await tx.savepoint(async (sp) => {
+            const response = await maintenance(call(who, method, path, body), { ...deps, db: makeDb(sp) });
+            const answer = { http: response.status, body: await response.json() as Row };
+            if (answer.http >= 400) throw Object.assign(new Error('refused'), { answer });
+            return answer;
+          });
+        } catch (error) {
+          const answer = (error as { answer?: { http: number; body: Row } }).answer;
+          if (answer !== undefined) return answer;
+          throw error;
+        }
+      };
+      const job = id();
+      const report = { decision_id: id(), maintenance_job_id: job, facility_id: BRANCH_ONE, title: 'Door hinge broken',
+        description: note, category: 'building', priority: 'normal' };
+
+      await t.step('the cashier reports a problem at their branch, and a retry is answered as one', async () => {
+        equal((await through(cashier, 'POST', '/jobs', report)).http, 200, 'reported');
+        const again = await through(cashier, 'POST', '/jobs', report);
+        equal([again.http, again.body.status], [409, 'already_recorded'], 'the retry');
+        const elsewhere = await through(cashier, 'POST', '/jobs', { ...report, decision_id: id(), maintenance_job_id: id(),
+          facility_id: BRANCH_TWO });
+        equal([elsewhere.http, elsewhere.body.status], [403, 'forbidden'], 'not at another branch');
+      });
+
+      await t.step('the supervisor gives it to technician one, never by a day gone', async () => {
+        const past = await through(supervisor, 'POST', `/jobs/${job}/assign`, {
+          decision_id: id(), technician_id: TECH_ONE, priority: 'high', due_on: '2020-01-01', reason: null });
+        equal([past.http, past.body.constraint], [422, 'maintenance_job_due_on_is_stated'], 'a day gone');
+        const given = await through(supervisor, 'POST', `/jobs/${job}/assign`, {
+          decision_id: id(), technician_id: TECH_ONE, priority: 'high', due_on: '2099-01-01', reason: null });
+        equal(given.http, 200, 'given');
+        const technicians = await through(supervisor, 'GET', '/technicians');
+        equal((technicians.body.technicians as Row[]).map((p) => p.employee_number), ['1101', '1102'], 'who may take it');
+      });
+
+      await t.step('technician one works it; technician two is told it does not exist', async () => {
+        const mine = await through(one, 'GET', '/jobs/mine?state=assigned');
+        assert((mine.body.jobs as Row[]).some((j) => j.maintenance_job_id === job && j.due_on === '2099-01-01'),
+          'among their own, its day as calendar text');
+        const theirs = await through(two, 'POST', `/jobs/${job}/start`, { decision_id: id() });
+        equal([theirs.http, theirs.body.status], [404, 'not_found'], 'not another technician\'s');
+        const seen = await through(two, 'GET', `/jobs/${job}`);
+        equal(seen.http, 404, 'nor read');
+        equal((await through(one, 'POST', `/jobs/${job}/start`, { decision_id: id() })).http, 200, 'started');
+        equal((await through(one, 'POST', `/jobs/${job}/done`, { decision_id: id(), resolution: 'New hinge.' })).http, 200,
+          'done');
+      });
+
+      await t.step('the supervisor closes it, and its history says every step', async () => {
+        equal((await through(supervisor, 'POST', `/jobs/${job}/close`, { decision_id: id(), reason: null })).http, 200, 'closed');
+        const read = await through(cashier, 'GET', `/jobs/${job}`);
+        equal([read.body.job.state, read.body.job.resolution], ['closed', 'New hinge.'], 'the reporter reads it closed');
+        equal((read.body.job.history as Row[]).map((h) => h.kind),
+          ['job_reported', 'job_assigned', 'job_started', 'job_done', 'job_closed'], 'every step');
+      });
+
+      throw new Rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof Rollback)) throw error;
+  } finally {
+    await edge.end();
+  }
+  const owner = postgres(adminUrl!, { max: 1, onnotice: () => {} });
+  try {
+    const [left] = await owner`select count(*)::int as n from erp.maintenance_job_decision where description = ${note}`;
+    equal(left?.['n'], 0, 'after the rollback');
+  } finally {
+    await owner.end();
+  }
+}));

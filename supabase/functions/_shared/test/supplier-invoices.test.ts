@@ -27,6 +27,7 @@ import { Refusal } from '../refusal.ts';
 import type { SupplierInvoiceRow, SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
+import { maintenanceNotUsed } from './maintenance-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', { branchClosings: true, setBranchClosing: true });
 
@@ -151,6 +152,7 @@ function fakeDb(person: string | null, override: Partial<SupplierInvoicesDb> = {
     signOut: async () => { throw new Error('not used'); },
     resolveSession: async () => session,
     viewer: async () => { throw new Error('not used'); },
+    ...maintenanceNotUsed,
     ...costingNotUsed,
     ...rolesNotUsed,
     ...itemsNotUsed,
