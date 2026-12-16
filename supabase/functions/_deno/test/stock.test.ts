@@ -291,6 +291,39 @@ Deno.test('every stock route, as erp_edge, through the router and the driver, ro
         equal([places.http, places.body.constraint], [422, 'stock_quantity_is_valid'], 'six places at most, by 0020\'s rule');
       });
 
+      await t.step('an opening stock file is one count, by code and pack, every failing line named at once (0030)', async () => {
+        const opening = id();
+        const body = {
+          decision_id: opening, facility_id: WAREHOUSE, counted_at: null, file_name: 'opening WH-001.csv',
+          file_sha256: 'ab'.repeat(32), reason,
+          rows: [{ line: '2', item_code: 'rm-chk-breast', unit_key: 'carton', quantity: '11' },
+                 { line: '3', item_code: 'RM-CHK-BREAST', unit_key: 'kg', quantity: '0.5' }],
+        };
+        equal(await send('POST', '/openings', body),
+          { http: 200, body: { status: 'ok', decision_id: opening, lines: 2, items: 1 } }, 'imported');
+        equal((await chicken()).on_hand, '110.5', 'eleven cartons and half a kilogram found');
+        const listed = await send('GET', `/openings?facility_id=${WAREHOUSE}`);
+        const row = (listed.body.imports as Row[])[0];
+        equal([row?.decision_id, row?.file_name, row?.row_count, typeof row?.seq], [opening, 'opening WH-001.csv', 2, 'string'],
+          'the import reads back with its file, its seq as text');
+        const retry = await send('POST', '/openings', { ...body, rows: [{ line: '2', item_code: 'NOPE', unit_key: 'kg', quantity: '1' }] });
+        equal([retry.http, retry.body.status, retry.body.constraint], [409, 'already_recorded', 'stock_decision_pkey'], 'retry');
+        const bad = await send('POST', '/openings', {
+          ...body, decision_id: id(),
+          rows: [{ line: '2', item_code: 'RM-CHK-BREAST', unit_key: 'kg', quantity: '1' },
+                 { line: '3', item_code: 'NOT-AN-ITEM', unit_key: 'kg', quantity: '1' },
+                 { line: '4', item_code: 'SF-CHK-STRIPS', unit_key: 'piece', quantity: '1' }],
+        });
+        equal([bad.http, bad.body.status, bad.body.constraint], [422, 'invalid', 'opening_stock_import_refused'], 'refused whole');
+        equal(String(bad.body.detail).split('\n').map((l) => l.slice(0, 7)), ['line 3:', 'line 4:'],
+          'the unknown code and the item that expires, by the file\'s own lines (O1)');
+        equal((await chicken()).on_hand, '110.5', 'and its good line was not saved');
+        const numeric = await send('POST', '/openings', { ...body, decision_id: id(), rows: [{ item_code: 'RM-CHK-BREAST', unit_key: 'kg', quantity: 1 }] });
+        equal([numeric.http, numeric.body], [400, { status: 'malformed', field: 'rows[0].quantity' }], 'a quantity is text');
+        const scoped = await send('POST', '/openings', { ...body, decision_id: id() }, factory.token);
+        equal([scoped.http, scoped.body.status], [403, 'forbidden'], 'the factory manager imports nothing at the warehouse');
+      });
+
       throw new Rollback();
     });
   } catch (error) {

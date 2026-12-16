@@ -60,7 +60,8 @@ const facilitiesNotUsed = notUsed<FacilitiesDb>('facilities', {
 });
 const stockNotUsed = notUsed<StockDb>('stock', {
   stockOnHand: true, stockHistory: true, getStockDecision: true, recordStockAdjustment: true,
-  recordStockCount: true, reverseStockDecision: true,
+  recordStockCount: true, reverseStockDecision: true, importOpeningStock: true,
+  openingStockImports: true,
 });
 const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
   stockMinimums: true, stockMinimumHistory: true, setStockMinimum: true, clearStockMinimum: true,

@@ -32,7 +32,7 @@ import type { ImportSummary, Item } from '../_shared/items-db.ts';
 import type { Supplier, SupplierDetail, SupplierImportSummary } from '../_shared/suppliers-db.ts';
 import { withMinor, type ItemPrice, type PriceListRow } from '../_shared/transfer-prices-db.ts';
 import type { Facility } from '../_shared/facilities-db.ts';
-import type { StockBalance } from '../_shared/stock-db.ts';
+import type { OpeningStockSummary, StockBalance } from '../_shared/stock-db.ts';
 import type { Notification } from '../_shared/notifications-db.ts';
 import type { StockMinimum } from '../_shared/stock-alerts-db.ts';
 import type { PurchaseOrderRow } from '../_shared/purchase-orders-db.ts';
@@ -276,6 +276,20 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.targetDecisionId}::uuid, ${i.reason}::text,
         ${i.overrideReason}::text, ${actor}::uuid, now())`;
     }),
+    // 0030: one count from a file. Its answer is jsonb, whose two counts are small integers.
+    importOpeningStock: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.import_opening_stock(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.countedAt}::timestamptz, ${i.fileName}::text,
+        ${i.fileSha256}::text, ${sql.json(i.rows as unknown as postgres.JSONValue)}::jsonb, ${i.reason}::text,
+        ${actor}::uuid, now()) as summary`;
+      return row?.['summary'] as OpeningStockSummary;
+    }),
+    // A seq stays text, as stockHistory's; a business date is cast to text, for the reason above.
+    openingStockImports: (actor, facilityId) => run(async () =>
+      [...await sql`
+        select decision_id, seq, occurred_at, business_date::text as business_date, file_name, file_sha256, row_count,
+               reason, actor_id, recorded_at
+          from erp.opening_stock_imports(${actor}::uuid, ${facilityId}::uuid)`]),
 
     // A seq (int8) comes back from postgres.js as a string, and stays one: it is the page
     // cursor, and a number would round it past 2^53. The items' balances are text inside
