@@ -194,7 +194,10 @@ begin
       v_errors := v_errors || ('line ' || v_line || ': item ' || v_code || ' is retired and admits no new work');
       continue;
     end if;
-    -- O1: an item that expires waits for an expiry per lot (ADR-0038).
+    -- O1: an item that expires waits for an expiry per lot (ADR-0038). The rule's own key,
+    -- shared and held to commit, as 0029's receipt takes it: a rule set while this reads waits
+    -- for the count, and one set before is read after it (found in review).
+    perform pg_advisory_xact_lock_shared(hashtextextended('erp.lot_rule:' || v_item.item_id::text, 0));
     if exists (select 1 from erp.lot_rule l where l.item_id = v_item.item_id and l.warning_days is not null) then
       v_errors := v_errors || ('line ' || v_line || ': ' || v_code
         || ' expires, and opening stock cannot yet state its expiry (ADR-0038, O1)');
