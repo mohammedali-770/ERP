@@ -24,6 +24,8 @@
  */
 const SHELL = 'erp-console-shell-v1';
 const ASSETS = 'erp-console-assets-v1';
+/** Where a new build is written in full before any of it replaces the old one. */
+const NEXT = 'erp-console-assets-next';
 const PAGE = '/';
 
 /** The /assets/ files a page, script or style sheet names. The .woff twins of .woff2 fonts are left: no browser that runs a worker asks for them. */
@@ -54,14 +56,39 @@ async function build(html) {
   return files;
 }
 
-/** Keeps a page and its build. Nothing is replaced unless every file arrived. */
+/**
+ * Keeps a page and its build. Nothing is replaced unless every file arrived and was
+ * stored: the build is written to a cache of its own first, so a write refused halfway
+ * (storage full) leaves the old build and the page that names it whole (found in review).
+ * Only then are the files copied over and the page kept.
+ */
 async function keep(html, page) {
   const files = await build(html);
-  await caches.delete(ASSETS);
+  await caches.delete(NEXT);
+  const next = await caches.open(NEXT);
+  try {
+    for (const [path, response] of files) await next.put(path, response);
+  } catch (e) {
+    await caches.delete(NEXT);
+    throw e;
+  }
+  // Every file is stored: the old build goes, and the new one is copied in before the page
+  // that names it is kept. A failure from here leaves a kept page whose files are still all
+  // there, the old page's included, because the old files go only after the new page is kept.
   const assets = await caches.open(ASSETS);
-  for (const [path, response] of files) await assets.put(path, response);
+  for (const [path] of files) {
+    const stored = await next.match(path);
+    if (stored === undefined) throw new Error(`${path}: not stored`);
+    await assets.put(path, stored);
+  }
   const shell = await caches.open(SHELL);
   await shell.put(PAGE, page);
+  const current = new Set(files.keys());
+  for (const request of await assets.keys()) {
+    const path = typeof request === 'string' ? request : new URL(request.url).pathname;
+    if (!current.has(path)) await assets.delete(request);
+  }
+  await caches.delete(NEXT);
 }
 
 /** The page from the network, kept when it is a new build; the kept page when there is no network. */
@@ -93,7 +120,15 @@ async function asset(request, path) {
   const kept = await assets.match(path);
   if (kept !== undefined) return kept;
   const fresh = await fetch(request);
-  if (fresh.ok) await assets.put(path, fresh.clone());
+  if (fresh.ok) {
+    // Keeping it is a convenience: a refused write (storage full) must not turn a file
+    // that arrived into a network error, and stop the console opening online (found in review).
+    try {
+      await assets.put(path, fresh.clone());
+    } catch {
+      // Served, not kept.
+    }
+  }
   return fresh;
 }
 

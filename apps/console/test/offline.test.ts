@@ -132,6 +132,8 @@ function worker() {
   const handlers = new Map<string, (event: unknown) => void>();
   const stores = new Map<string, Map<string, Response>>();
   const net = { up: true, site: site('a') as Site, asked: [] as string[] };
+  /** Storage refuses a write whose key this matches, as a full quota does. */
+  const storage = { refuses: (_key: string) => false };
   let claimed = false;
   let skipped = false;
 
@@ -150,8 +152,11 @@ function worker() {
         },
         async put(key: string, response: Response) {
           assert.equal(typeof key, 'string');
+          if (storage.refuses(key)) throw new Error('QuotaExceededError');
           store.set(key, response);
         },
+        async keys() { return [...store.keys()]; },
+        async delete(key: string) { return store.delete(key); },
       };
     },
     async delete(name: string) { return stores.delete(name); },
@@ -193,7 +198,7 @@ function worker() {
     return response;
   }
   const kept = (name: 'erp-console-shell-v1' | 'erp-console-assets-v1') => [...(stores.get(name)?.keys() ?? [])].sort();
-  return { net, stores, lifecycle, request, kept, state: () => ({ claimed, skipped }) };
+  return { net, storage, stores, lifecycle, request, kept, state: () => ({ claimed, skipped }) };
 }
 
 test('installing keeps the first page and every file its build names, but no .woff twin', async () => {
@@ -319,4 +324,30 @@ test('a page that is not HTML, or not a success, is never kept', async () => {
   await w.request(`${ORIGIN}/`, 'GET', 'navigate');
   w.net.up = false;
   assert.equal(await (await w.request(`${ORIGIN}/`, 'GET', 'navigate'))!.text(), html('a'));
+});
+
+test('a new build that storage refuses halfway leaves the old build, and the page naming it, whole', async () => {
+  const w = worker();
+  await w.lifecycle('install');
+  w.net.site = site('d');
+  w.storage.refuses = (key) => key === '/assets/mark-d.svg';
+  const r = await w.request(`${ORIGIN}/`, 'GET', 'navigate');
+  assert.equal(await r!.text(), html('d'), 'the page is still answered');
+  assert.deepEqual(w.kept('erp-console-assets-v1'), [
+    '/assets/font-a.woff2', '/assets/index-a.css', '/assets/index-a.js', '/assets/mark-a.svg',
+  ]);
+  assert.ok(!w.stores.has('erp-console-assets-next'), 'the half-written build is dropped');
+  w.net.up = false;
+  assert.equal(await (await w.request(`${ORIGIN}/`, 'GET', 'navigate'))!.text(), html('a'));
+  assert.equal(await (await w.request(`${ORIGIN}/assets/mark-a.svg`))!.text(), '<svg/>');
+});
+
+test('a file that arrived is served even when storage refuses to keep it', async () => {
+  const w = worker();
+  w.storage.refuses = () => true;
+  w.net.site['/assets/late.js'] = { body: 'late', type: 'text/javascript' };
+  const r = await w.request(`${ORIGIN}/assets/late.js`);
+  assert.equal(r!.status, 200);
+  assert.equal(await r!.text(), 'late');
+  assert.deepEqual(w.kept('erp-console-assets-v1'), []);
 });
