@@ -15,6 +15,7 @@ import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
+import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import type { HomeDb } from '../home-db.ts';
 import { orderingSetup } from '../ordering-setup.ts';
 import { Refusal } from '../refusal.ts';
@@ -95,6 +96,9 @@ const productionNotUsed = notUsed<ProductionDb>('production', {
 const lotsNotUsed = notUsed<LotsDb>('lots', {
   stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
 });
+const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
+  cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
+});
 const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
 
 const METHODS: readonly (keyof OrderingSetupDb)[] = [
@@ -137,6 +141,7 @@ function fakeDb(person: string | null, override: Partial<OrderingSetupDb> = {}):
     ...branchOrderReportsNotUsed,
     ...productionNotUsed,
     ...lotsNotUsed,
+    ...cashPurchasesNotUsed,
     ...homeNotUsed,
     ...routes,
   };
