@@ -299,7 +299,8 @@ The pack evidences RPT-P01, which now names it.
 
 Gap 42 of `docs/program/feature-gap-plan.md` asked for a printable monthly branch statement. It is
 this report's items view for one branch and period, printed: no new read, no migration. The
-console offers "Print statement" only once a single branch's rows are on the page, so the paper
+console offers "Print statement" only once a single branch's rows are on the page, and the
+period's totals, which count its unpriced lines, have answered too, so the paper
 shows exactly what the screen does: each supplier, item and pack, the orders counted, what arrived
 usable (R2) and its value at each line's own price, before VAT. Its total is the BigInt sum of
 those rows (`totalMinor`), and lines with no price are said, as the page says them. Signed by hand

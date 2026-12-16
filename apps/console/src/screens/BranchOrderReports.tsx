@@ -132,9 +132,13 @@ export function BranchOrderReports({ ctx }: { ctx: Ctx }) {
 
   const chosen = branchId === '' ? null : branches.get(branchId) ?? null;
   // A statement is one branch's items report on paper (gap 42): offered only once that branch's
-  // rows for the period are on the page, so it prints exactly what is shown.
+  // rows for the period are on the page, so it prints exactly what is shown, and once the
+  // period's totals have answered too, since they say what is unpriced. Totals are cleared on a
+  // new period and kept only when read, so a total still loading, or refused, offers no print
+  // that would leave its unpriced lines unsaid.
   const statement = view === 'items' && chosen !== null && period !== null && summary !== null && summary.length > 0
-    ? { branch: chosen, period, rows: summary } : null;
+    && totals !== null
+    ? { branch: chosen, period, rows: summary, unpriced: unpricedShown(totals, view, branchId) } : null;
   const unpriced = totals === null ? 0 : unpricedShown(totals, view, branchId === '' ? null : branchId);
   const shownSummary = view === 'items' ? summary : null;
   const shownTotals = view === 'branches' ? totals : null;
@@ -161,7 +165,7 @@ export function BranchOrderReports({ ctx }: { ctx: Ctx }) {
           {statement !== null ? (
             <PrintButton text={t(lang, 'bor_print_statement')} onPrint={() => printer.print(() => branchStatementDoc(
               { lang, units: data.units, now: new Date().toISOString() }, statement.branch, statement.period, statement.rows,
-              place.kind === 'supplier' ? place.facility : null, unpriced))} />
+              place.kind === 'supplier' ? place.facility : null, statement.unpriced))} />
           ) : null}
         </div>
       </header>

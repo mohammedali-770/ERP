@@ -285,5 +285,8 @@ test('a branch statement prints the items report\'s rows for one branch, totalle
 test('the reports page offers the statement only for one branch whose rows are shown', () => {
   const page = read('apps/console/src/screens/BranchOrderReports.tsx');
   assert.match(page, /view === 'items' && chosen !== null && period !== null && summary !== null && summary\.length > 0/);
+  // Codex review of #134: summary answered before totals printed no unpriced warning.
+  assert.match(page, /summary\.length > 0\s*&& totals !== null\s*\?/, 'never before the totals that say what is unpriced');
+  assert.match(page, /statement\.unpriced\)\)/, 'the unpriced count printed is the one read with the statement');
   assert.match(page, /const printer = usePrint\(lang\);/);
 });
