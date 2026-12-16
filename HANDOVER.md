@@ -158,7 +158,8 @@ that PR.
   Lots are read with stock, and rules set with the item master, so nothing new is switched
   on. Step 1b, the bell's expiry alerts, is by PR from `claude/project-thread-y6nsd6`:
   migration `20261216000200_lot_expiry_alerts.sql` and pgTAP 240. The bell sweeps when it
-  is read (§7's first means). Question 4, whether a set hour is needed, stays the owner's.
+  is read (§7's first means); the owner decided on 2026-12-16 that the next click is enough
+  (question 4).
   Steps 2, 3 and 5 come next.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits

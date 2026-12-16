@@ -144,7 +144,9 @@ proposed (question 4).
 3. **A supplier's own lot number.** Should a receipt line keep the supplier's batch number
    from the label, for a recall?
 4. **The bell's timing.** Is "told on the next click" enough, or must the factory be told
-   at a set hour even when no one is signed in?
+   at a set hour even when no one is signed in? **Decided by the owner on 2026-12-16: the
+   next click is enough.** The sweep when the bell is read (§7, step 1b addendum) is the
+   means; no scheduled job is needed.
 
 ## Verification
 
@@ -210,9 +212,9 @@ outside the seed's strips.
 ## Step 1b addendum (2026-12-16): the bell's expiry alerts
 
 `supabase/migrations/20261216000200_lot_expiry_alerts.sql` (0030) builds §7 by its first
-means, the sweep when the bell is read. It changes no hosted configuration. Question 4 stays
-open: if the factory must be told at a set hour with nobody signed in, a scheduled job can
-call the same sweep later, once the owner approves `pg_cron` on the hosted project.
+means, the sweep when the bell is read. It changes no hosted configuration. The owner
+answered question 4 on 2026-12-16: being told on the next click is enough, so no scheduled
+job is built.
 
 - **The sweep.** `erp.sweep_lot_alerts()` looks at every lot that holds something and has an
   expiry, at every facility, by that facility's own day. It reads a lot's stage as

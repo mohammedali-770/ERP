@@ -13,7 +13,8 @@
 -- their bell after a lot has crossed its warning period, or its expiry, finds it, and everyone
 -- who may read that facility's stock and items is told then, once per lot and stage. The
 -- other way, a scheduled job, needs pg_cron on the hosted project, which is owner-approved
--- configuration (CLAUDE.md §4); ADR-0037 question 4 asks whether "on the next click" is enough.
+-- configuration (CLAUDE.md §4); the owner decided on 2026-12-16 that "on the next click" is enough
+-- (ADR-0037 question 4).
 -- Nothing here precludes a job later: it would call the same sweep.
 --
 -- WHAT WAS FOUND IS RECORDED, append-only, in erp.lot_alert_log: the lot, the stage, the
