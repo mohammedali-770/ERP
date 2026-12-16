@@ -23,7 +23,7 @@ type Banner = { tone: 'ok' | 'info'; text: string } | null;
  */
 export function StockDecisionPage({ ctx, decisionId }: { ctx: Ctx; decisionId: string }) {
   const { api, lang, data, onFailure } = ctx;
-  const place = stockPlace(ctx);
+  const place = stockPlace(ctx, true);
   const facilityId = place.facility?.facility_id ?? null;
   const status = useFacilityStatus(ctx, facilityId);
   const [decision, setDecision] = useState<StockDecision | null>(null);

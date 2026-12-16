@@ -157,6 +157,8 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'current_stock', labelKey: 'current_stock', capability: 'inventory.stock', action: 'read', alsoReads: ['inventory.items'] },
       // 0034's erp.stock_day() asks for read on stock and items: the day's sheet is the ledger's, never a supplier's.
       { id: 'stock_day', labelKey: 'stock_day', capability: 'inventory.stock', action: 'read', alsoReads: ['inventory.items'] },
+      // 0070's read asks branch stock alone (ADR-0080): a branch's closing time names no item.
+      { id: 'branch_closings', labelKey: 'branch_closings', capability: 'inventory.branch_stock', action: 'read' },
       // Every 0022 read asks for read on stock and items too: a minimum stands beside stock on hand.
       { id: 'stock_alerts', labelKey: 'stock_alerts', capability: 'inventory.stock_alerts', action: 'read', alsoReads: ['inventory.stock', 'inventory.items'] },
     ],

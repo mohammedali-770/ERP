@@ -1250,6 +1250,30 @@ export interface CutoffHistory {
 }
 
 /** The facility is named in the path; the cut-off is 'HH:MM' text. */
+/** One branch and its closing time, as erp.branch_closings() answers it (0070, ADR-0080). */
+export interface BranchClosingRow {
+  readonly facility_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly status: 'open' | 'closed';
+  readonly tz_name: string;
+  /** 'HH:MM' in the branch's zone, or null: no closing time, so no stock there yet. */
+  readonly closing: string | null;
+  readonly as_of_decision_id: string | null;
+  readonly effective_at: string | null;
+  /** 'YYYY-MM-DD': the business day the branch is in now, or null with no closing time. */
+  readonly business_day: string | null;
+}
+
+export interface SetBranchClosingInput {
+  readonly decision_id: string;
+  readonly closing: string;
+  /** The branch's stamp as read, or null for one that never had a closing time. */
+  readonly expected_decision_id: string | null;
+  readonly reason: string;
+}
+
 export interface SetCutoffInput {
   readonly decision_id: string;
   readonly cutoff: string;
@@ -3081,6 +3105,10 @@ export interface Api {
   /** The item is the one the path names. */
   setReplenishmentSource(itemId: string, input: SetSourceInput): Promise<Answer<{ decision_id: string }>>;
   clearReplenishmentSource(itemId: string, input: ClearSourceInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0070: every branch's closing time, at the facility worked at (a branch reads itself) or organisation-wide. */
+  branchClosings(facilityId: string | null): Promise<Answer<readonly BranchClosingRow[]>>;
+  /** The branch is the one the path names. */
+  setBranchClosing(branchId: string, input: SetBranchClosingInput): Promise<Answer<{ decision_id: string }>>;
   orderCutoffs(query: CutoffQuery): Promise<Answer<CutoffList>>;
   /** Asked at the facility the cut-off is of, which the path names: no other facility is sent. */
   orderCutoffHistory(facilityId: string, before?: string | null): Promise<Answer<CutoffHistory>>;
@@ -3454,6 +3482,11 @@ export function createApi(config: ApiConfig): Api {
       call('POST', `/ordering-setup/sources/${encodeURIComponent(itemId)}`, input, decision),
     clearReplenishmentSource: (itemId, input) =>
       call('POST', `/ordering-setup/sources/${encodeURIComponent(itemId)}/clear`, input, decision),
+    branchClosings: (facilityId) =>
+      call('GET', `/branch-stock/closings${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['closings'] as BranchClosingRow[]),
+    setBranchClosing: (branchId, input) =>
+      call('POST', `/branch-stock/closings/${encodeURIComponent(branchId)}`, input, decision),
     orderCutoffs: (q) =>
       call('GET', `/ordering-setup/cutoffs${query({ facility_id: q.facilityId, after: q.after, limit: q.limit })}`, undefined,
         (b) => ({ cutoffs: b['cutoffs'] as CutoffRow[], next_after: text(b['next_after']) })),

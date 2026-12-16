@@ -4,21 +4,23 @@ import type { Ctx } from '../context.ts';
 import { localName, t } from '../i18n.ts';
 import { unitName } from '../items.ts';
 import { COUNT_LIST_MAX_PAGES, COUNT_LIST_PAGE, COUNT_LIST_SIZES, countList, daysSinceCount, type CountListSize } from '../count-list.ts';
-import { formatQuantity, isNegative, STOCK_FACILITY_TYPES, workingFacility, writableHere } from '../stock.ts';
+import { BRANCH_STOCK_TYPES, formatQuantity, isNegative, STOCK_FACILITY_TYPES, workingFacility, writableHere } from '../stock.ts';
 import { formatRiyadh } from '../transfer-prices.ts';
 import { FailureNotice, Loading, Notice } from './ui.tsx';
 
 /**
  * Where stock is read: the facility being worked at, when it is a warehouse or a factory.
  * Organisation-wide there is no one facility to show, and 0020 would refuse rather than
- * mix them (stock_facility_required); a branch holds no stock until its business day is
- * decided (Q-06), an office none. Each says so, and names where to go.
+ * mix them (stock_facility_required); an office holds none. With `branches`, a branch is a
+ * place too (0070); without, it says purchasing and minimums are a warehouse's or a factory's.
  */
-export function stockPlace(ctx: Ctx): { facility: ViewerFacility; notice: null } | { facility: null; notice: ReactNode } {
+export function stockPlace(ctx: Ctx, branches = false): { facility: ViewerFacility; notice: null } | { facility: null; notice: ReactNode } {
   const { lang, data, facilityId } = ctx;
   const facility = workingFacility(data.facilities, facilityId);
   if (facility === undefined) return { facility: null, notice: <Notice tone="info" text={t(lang, 'stock_choose_facility')} /> };
-  if (!STOCK_FACILITY_TYPES.has(facility.facility_type)) {
+  // 0070: the stock pages themselves read and record at a branch; purchasing, minimums and
+  // costing, which ask stockPlace(ctx), still do not (ADR-0080).
+  if (!(branches ? BRANCH_STOCK_TYPES : STOCK_FACILITY_TYPES).has(facility.facility_type)) {
     const key = facility.facility_type === 'branch' ? 'stock_branch_none' : 'stock_office_none';
     return { facility: null, notice: <Notice tone="info" text={t(lang, key)} /> };
   }
@@ -55,7 +57,7 @@ export function useFacilityStatus(ctx: Ctx, facilityId: string | null): 'open' |
  */
 export function StockList({ ctx }: { ctx: Ctx }) {
   const { api, lang, data } = ctx;
-  const place = stockPlace(ctx);
+  const place = stockPlace(ctx, true);
   const facilityId = place.facility?.facility_id ?? null;
   const status = useFacilityStatus(ctx, facilityId);
   const writable = writableHere(ctx.stockWritable, status);
@@ -136,7 +138,9 @@ export function StockList({ ctx }: { ctx: Ctx }) {
           <div className="actions">
             <a className="button primary" href="#current_stock/adjust">{t(lang, 'record_movement')}</a>
             <a className="button" href="#current_stock/count">{t(lang, 'record_count')}</a>
-            <a className="button" href="#current_stock/opening">{t(lang, 'opening_stock')}</a>
+            {/* 0030's import is a warehouse's or a factory's: a branch starts from its first count. */}
+            {place.facility.facility_type !== 'branch'
+              ? <a className="button" href="#current_stock/opening">{t(lang, 'opening_stock')}</a> : null}
           </div>
         ) : null}
       </header>

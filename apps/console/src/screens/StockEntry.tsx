@@ -205,7 +205,7 @@ export function MomentFields({ lang, legend, when, setWhen, date, setDate, time,
  */
 export function StockAdjust({ ctx }: { ctx: Ctx }) {
   const { lang } = ctx;
-  const place = stockPlace(ctx);
+  const place = stockPlace(ctx, true);
   const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
   const [kind, setKind] = useState<AdjustmentKind>('waste');
   const [when, setWhen] = useState<'now' | 'stated'>('now');
@@ -342,7 +342,7 @@ export function StockAdjust({ ctx }: { ctx: Ctx }) {
  */
 export function StockCount({ ctx }: { ctx: Ctx }) {
   const { lang } = ctx;
-  const place = stockPlace(ctx);
+  const place = stockPlace(ctx, true);
   const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
   const [when, setWhen] = useState<'now' | 'stated'>('now');
   const [date, setDate] = useState('');

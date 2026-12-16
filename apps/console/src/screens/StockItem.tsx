@@ -22,7 +22,7 @@ import { stockPlace } from './StockList.tsx';
  */
 export function StockItem({ ctx, itemId }: { ctx: Ctx; itemId: string }) {
   const { api, lang, data, onFailure } = ctx;
-  const place = stockPlace(ctx);
+  const place = stockPlace(ctx, true);
   const facilityId = place.facility?.facility_id ?? null;
   const [item, setItem] = useState<Item | null>(null);
   const [balance, setBalance] = useState<StockBalance | null | undefined>(undefined);
