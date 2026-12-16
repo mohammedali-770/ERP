@@ -99,8 +99,11 @@ shows a kept copy to be the one imported.
   own. A retry is answered `already_recorded` on `stock_decision_pkey`, confirmed through
   `erp.get_stock_decision()`, as a count's.
 - **db:check asks that every import is one count at its facility, of as many lines as its
-  file had rows, and counted no item with a lot rule in force**
-  (`opening-stock-imports-are-counts`), and probes an overlapping retry.
+  file had rows** (`opening-stock-imports-are-counts`), and probes an overlapping retry. O1 is
+  held by the import reading each item's lot rule under the rule's key, shared and held to
+  commit, as a receipt does, and by a two-session probe: an import while its item's rule is set
+  waits, and refuses the item. An assertion ordering a rule against an import by `recorded_at`
+  was dropped in review: that is each transaction's start, and does not order them.
 
 ## Addendum — step 1, the database layer (2026-12-16)
 
