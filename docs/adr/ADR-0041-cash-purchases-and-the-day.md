@@ -100,7 +100,7 @@ also asks write on stock, read on suppliers and read on items at the facility.
    other way is an amount before VAT and one rate, as purchase orders keep. **Answered by
    the owner 2026-12-16: the amount paid per line, as built.**
 2. **Is recording what was paid outside the payment freeze?** Built as outside: it pays
-   nothing.
+   nothing. **Answered by the owner 2026-12-16: outside the freeze, as built.**
 3. **Should a cash purchase over an amount need approval,** as a purchase order over its
    limit does?
 4. **Who buys for cash in a real database?** Built for the test data as §6.
@@ -186,3 +186,5 @@ Tests: `apps/console/test/cash-purchases.test.ts`, and the shared write-lifecycl
 
 - **Question 1, VAT (pack question A):** the amount paid per line, VAT included where the
   slip shows it; no rate is typed. As built; nothing changes.
+- **Question 2, the payment freeze (pack question B):** recording what was paid stays outside
+  the freeze; it pays, settles and reconciles nothing. As built; nothing changes.
