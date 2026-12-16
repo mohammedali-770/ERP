@@ -347,7 +347,7 @@ test('the yield check passes its period and facility, and answers its percentage
   const answer = await json(await production(get(`/yield?${PERIOD}&facility_id=${FACTORY}&tolerance=50`), deps(db)));
   assert.deepEqual(db.calls.map((c) => [c.method, c.args]),
     [['productionYield', [{ facilityId: FACTORY, from: '2026-12-01', to: '2027-01-01' }]]],
-    'no tolerance is taken from a client: 0035 holds it');
+    'no tolerance is taken from a client: 0036 holds it');
   assert.deepEqual(answer, { status: 'ok', batches: [YIELD_ROW] });
   assert.equal(answer['batches'][0]!['worst_percent'], '-10.0', 'decimal text, never a float');
   assert.equal(answer['batches'][0]!['tolerance_percent'], '5');

@@ -1,6 +1,6 @@
 -- pgTAP · production yield check: each batch's use beside its recipe, flagged past 5%
 --
--- 0035 adds one read over 0028's batch lines (ADR-0044). Cases marked CONTROL are why the suite
+-- 0036 adds one read over 0028's batch lines (ADR-0044). Cases marked CONTROL are why the suite
 -- exists: a batch at exactly 5% is within tolerance, one past it either way is flagged, an item
 -- the recipe does not name is flagged with no percentage, and a reversed batch never is.
 --

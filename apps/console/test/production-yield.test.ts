@@ -26,7 +26,7 @@ function b(batch: string): ProductionBatchRow {
   } as ProductionBatchRow;
 }
 
-test('a percentage is shown signed, as the text 0035 answered, never re-rounded', () => {
+test('a percentage is shown signed, as the text 0036 answered, never re-rounded', () => {
   assert.equal(signedPercent('6.7'), '+6.7%');
   assert.equal(signedPercent('-10.0'), '-10.0%');
   assert.equal(signedPercent('0.0'), '0.0%');
@@ -56,7 +56,7 @@ test('the tolerance shown is the one the database stated', () => {
   assert.equal(toleranceOf([y('a', { tolerance_percent: '5' })]), '5');
   assert.equal(toleranceOf([]), null);
   const MIGRATION = read('supabase/migrations/20261216002100_production_yield.sql');
-  assert.match(MIGRATION, /as \$\$ select 5::numeric \$\$/, '0035 holds 5%');
+  assert.match(MIGRATION, /as \$\$ select 5::numeric \$\$/, '0036 holds 5%');
 });
 
 test('nothing in the console works out a deviation or a flag', () => {

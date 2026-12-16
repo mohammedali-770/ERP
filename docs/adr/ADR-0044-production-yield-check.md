@@ -3,7 +3,7 @@
 - **Status:** Proposed. One read route; no table, no capability, no write
 - **Date:** 2026-12-16
 - **Requirements:** MFG-006 · INV-011 · IAM-006 · PRG-014
-- **Related:** ADR-0036 · `supabase/migrations/20261216002100_production_yield.sql` (0035) ·
+- **Related:** ADR-0036 · `supabase/migrations/20261216002100_production_yield.sql` (0036) ·
   `supabase/tests/310_production_yield_test.sql` · `apps/console/src/production-yield.ts`
 
 ## Context

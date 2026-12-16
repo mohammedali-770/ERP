@@ -111,7 +111,7 @@ export interface BatchRow {
 }
 
 /**
- * One batch of a period with how far its use strayed from its recipe, as 0035's
+ * One batch of a period with how far its use strayed from its recipe, as 0036's
  * erp.production_yield() answers it (ADR-0044). Percentages are decimal text to one place.
  */
 export interface YieldRow {

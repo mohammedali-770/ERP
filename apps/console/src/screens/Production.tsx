@@ -595,7 +595,7 @@ function factoryOf(ctx: Ctx): string | null {
 /**
  * The factory's batches over a month (0028's erp.production_batches()), newest first, by the
  * factory's business day. "This month" is Riyadh's, read when the page opens. Beside each, its
- * yield check (0035's erp.production_yield(), ADR-0044): the line that strayed furthest from the
+ * yield check (0036's erp.production_yield(), ADR-0044): the line that strayed furthest from the
  * recipe, flagged past the tolerance the database states. The two are read together; if the
  * check cannot be read, the batches still are, without it.
  */

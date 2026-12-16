@@ -1680,7 +1680,7 @@ export interface BatchDecision {
   readonly recorded_at: string;
 }
 
-/** One batch's yield check (0035's erp.production_yield(), GET /production/yield; ADR-0044). */
+/** One batch's yield check (0036's erp.production_yield(), GET /production/yield; ADR-0044). */
 export interface YieldRow {
   readonly batch_id: string;
   readonly business_date: string;

@@ -3,7 +3,7 @@
  * the line that strayed furthest from its recipe, and a flag past the tolerance. Kept out of
  * .tsx so test/production-yield.test.ts can read it; the list is screens/Production.tsx's.
  *
- * EVERY FIGURE IS 0035'S. The database works out each line's deviation, picks the worst, applies
+ * EVERY FIGURE IS 0036'S. The database works out each line's deviation, picks the worst, applies
  * the tolerance and says whether the batch is flagged (erp.production_yield(), ADR-0044); the
  * console shows what it was told, the percentage as the text it came as, and states the
  * tolerance the database used, never one of its own. Nothing here divides.

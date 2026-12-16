@@ -6,7 +6,7 @@
  *   GET   /production/requirements                         erp.production_requirements()
  *   GET   /production/batches                              erp.production_batches()
  *   GET   /production/batches/{batch_id}                   erp.get_production_batch()
- *   GET   /production/yield                                erp.production_yield() (0035)
+ *   GET   /production/yield                                erp.production_yield() (0036)
  *   POST  /production/recipes                              erp.set_recipe()
  *   POST  /production/recipes/{recipe_id}/withdraw         erp.withdraw_recipe()
  *   POST  /production/batches                              erp.record_production_batch()

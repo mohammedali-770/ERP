@@ -1,4 +1,4 @@
--- 0035 · Production yield check — each batch's use beside its recipe, flagged past 5%
+-- 0036 · Production yield check — each batch's use beside its recipe, flagged past 5%
 --
 -- Requirements: MFG-006 · INV-011 · IAM-006 · PRG-014
 -- ADR-0036 · ADR-0044 (proposed)
