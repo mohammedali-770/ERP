@@ -16,12 +16,13 @@ import { formatQuantity, isNegative } from '../stock.ts';
 import {
   bodyOf, branchLabels, clearMappingBody, columnProblems, DAY_FORMATS, DEFAULT_VAT_BP, guessColumns, guessDayFormat, holdsMapping,
   importBody, mappingInForce, mappingLines, MAPPING_KINDS, matchBranch, MAX_MAPPING_LINES, MAX_TILL_FILE_BYTES, MAX_TILL_NOTE,
-  MAX_TILL_ROWS, prepareTillImport, riyadhToday, ROLES, setMappingBody, sumMinor, unmappedShare, vatBasisPoints,
+  MAX_TILL_ROWS, prepareTillImport, riyadhToday, ROLES, setMappingBody, sumMinor, tillBranchesCsv, tillProductsCsv,
+  tillReportFileName, tillUsageCsv, unmappedShare, vatBasisPoints,
   type BranchChoice, type BranchLabel, type Columns, type DayFormat, type MappingProblem, type Role, type TillProblem,
 } from '../till-sales.ts';
 import { formatMinor, formatRiyadh } from '../transfer-prices.ts';
 import type { Done, PageHooks } from '../write.ts';
-import { FailureNotice, Field, InDoubt, Loading, Notice, ReasonField } from './ui.tsx';
+import { download, FailureNotice, Field, InDoubt, Loading, Notice, ReasonField } from './ui.tsx';
 import { useWrite } from './useWrite.tsx';
 
 type Banner = { tone: 'ok' | 'info'; text: string } | null;
@@ -218,6 +219,13 @@ export function TillSalesReport({ ctx }: { ctx: Ctx }) {
       {branches !== null && branches.length === 0 ? <p className="muted">{t(lang, 'ts_none')}</p> : null}
       {unmapped > 0n ? <Notice tone="info" text={t(lang, 'ts_unmapped_warning', { amount: formatTotal(lang, unmapped, currency) })} /> : null}
 
+      {branches !== null && branches.length > 0 && period !== null ? (
+        <div className="filters">
+          <button type="button" onClick={() => download(tillReportFileName('branches', period), tillBranchesCsv(lang, branches))}>
+            {t(lang, 'bor_download')}
+          </button>
+        </div>
+      ) : null}
       {branches !== null && branches.length > 0 ? (
         <table className="table">
           <thead>
@@ -257,6 +265,14 @@ export function TillSalesReport({ ctx }: { ctx: Ctx }) {
           <h2><bdi dir="ltr">{chosen.branch_code}</bdi> — {branchName(lang, chosen)}</h2>
           <h3>{t(lang, 'ts_by_product')}</h3>
           {products === null ? <Loading lang={lang} /> : products.length === 0 ? <p className="muted">{t(lang, 'ts_none')}</p> : (
+            <>
+            {period !== null ? (
+              <div className="filters">
+                <button type="button" onClick={() => download(tillReportFileName('products', period, chosen.branch_code), tillProductsCsv(lang, products))}>
+                  {t(lang, 'bor_download')}
+                </button>
+              </div>
+            ) : null}
             <table className="table">
               <thead>
                 <tr>
@@ -276,10 +292,19 @@ export function TillSalesReport({ ctx }: { ctx: Ctx }) {
                 ))}
               </tbody>
             </table>
+            </>
           )}
           <h3>{t(lang, 'ts_usage')}</h3>
           <p className="muted">{t(lang, ctx.tillSales.readsUsage ? 'ts_usage_hint' : 'ts_usage_not_held')}</p>
           {!ctx.tillSales.readsUsage ? null : usage === null ? <Loading lang={lang} /> : usage.length === 0 ? <p className="muted">{t(lang, 'ts_usage_none')}</p> : (
+            <>
+            {period !== null ? (
+              <div className="filters">
+                <button type="button" onClick={() => download(tillReportFileName('usage', period, chosen.branch_code), tillUsageCsv(lang, unit, usage))}>
+                  {t(lang, 'bor_download')}
+                </button>
+              </div>
+            ) : null}
             <table className="table">
               <thead>
                 <tr>
@@ -300,6 +325,7 @@ export function TillSalesReport({ ctx }: { ctx: Ctx }) {
                 ))}
               </tbody>
             </table>
+            </>
           )}
         </>
       ) : null}

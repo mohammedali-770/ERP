@@ -9,7 +9,7 @@ import { localName, t, type Key, type Lang } from '../i18n.ts';
 import { unitName } from '../items.ts';
 import { formatQuantity } from '../stock.ts';
 import { formatMinor } from '../transfer-prices.ts';
-import { FailureNotice, Loading, Notice } from './ui.tsx';
+import { download, FailureNotice, Loading, Notice } from './ui.tsx';
 
 type View = 'items' | 'branches';
 type Mode = 'month' | 'range';
@@ -29,17 +29,6 @@ const supplierName = (lang: Lang, r: { supplier_name_en: string; supplier_name_a
 const itemName = (lang: Lang, r: { item_name_en: string; item_name_ar: string }) =>
   localName(lang, { name_en: r.item_name_en, name_ar: r.item_name_ar });
 
-/** Hands the person a file of what is shown. Nothing is sent anywhere: the text is already here. */
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
 
 /**
  * Module 12's reports (ADR-0035): what branches received, by item or by branch, over a month

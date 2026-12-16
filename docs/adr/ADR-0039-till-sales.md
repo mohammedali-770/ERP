@@ -273,5 +273,17 @@ lines refused by their number; mapping lines; a lost write known by its id; BigI
 and every 0031 refusal worded in both languages. `write.test.ts` holds the two mapping
 forms to the shared lifecycle. `npm run verify`: 817 passed.
 
-Not done here: a CSV download of the report, and a sample export to confirm the column
-words and the day format against Lazywait's own file.
+Not done here: a sample export to confirm the column words and the day format against
+Lazywait's own file.
+
+**Later the same day — review fixes and the owner's answer C.** Back from a product's
+mappings asks the leave guard (`ctx.mayLeave()`) and waits while a write is out or in
+doubt. A blank branch label is never left out, since 0031 records a branch left out by its
+name; labels 0031 reads as one name are left out once, their rows together. The owner
+answered the pack's question C (2026-12-16): the report downloads as CSV. Sales by branch,
+one branch's products and its usage each download what the screen shows, built as module
+12's reports are (`toCsv`, `riyals`, `textField` from `branch-order-reports.ts`): a
+byte-order mark, CRLF, headers in the reader's language, riyals written from BigInt,
+quantities as 0031 answered them, and a typed name never read as a formula. Held by
+`apps/console/test/till-sales.test.ts`. The owner also answered B: Lazywait's amounts always
+include 15% VAT, as the upload assumes by default.
