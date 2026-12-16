@@ -43,6 +43,11 @@
 -- column this statement sets. erp.recipe and erp.production_batch are projections, frozen as
 -- every one is: their guards fix what a version or a batch is, never its timestamps.
 --
+-- 0029's lot_rule_decision and stock_lot_ledger are the twentieth and twenty-first; the lot
+-- ledger has no timestamp, and is named so that a later one is not frozen by accident.
+-- erp.lot_rule and erp.stock_lot are projections, frozen as every one is: their guards fix what
+-- a rule is about and what a lot began as, never their timestamps.
+--
 -- erp.notification (0021) is not a log, but its guard lets a row change only from unread
 -- to read, so it refuses this statement too. The seed holds none (0070).
 
@@ -71,7 +76,7 @@ begin
                             'stock_count_log', 'stock_minimum_decision', 'purchase_limit_decision',
                             'purchase_order_decision', 'replenishment_source_decision', 'order_cutoff_decision',
                             'par_level_decision', 'branch_order_decision', 'recipe_decision', 'production_decision',
-                            'notification')
+                            'lot_rule_decision', 'stock_lot_ledger', 'notification')
       and a.attname in ('created_at', 'enrolled_at', 'ingested_at', 'applied_at', 'updated_at')
   loop
     execute format('update erp.%I set %I = $1 where %I is not null', t.relname, t.attname, t.attname)

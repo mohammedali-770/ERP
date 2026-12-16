@@ -1,0 +1,209 @@
+# ADR-0037 — Lots and expiry: which stock expires when, and which lot each movement took
+
+- **Status:** Proposed. The owner decided L1 to L4 (§1) on 2026-12-16, and module 14's
+  database layer was built under it the same day (step 1 addendum). The questions below are
+  decided before the module is switched on
+- **Date:** 2026-12-16
+- **Requirements:** INV-004 · INV-012 · MFG-007 · MFG-008 · INV-006 · INV-007 · IAM-006 ·
+  IAM-008 · CAP-P02 · CAP-P04 · PRG-014
+- **Related:** ADR-0024 · ADR-0029 · ADR-0032 · ADR-0034 · ADR-0036 · invariants I-6, I-7,
+  I-8 · `supabase/migrations/20261216000100_lots_and_expiry.sql` ·
+  [`../estate/process-mapping-lots-and-expiry.md`](../estate/process-mapping-lots-and-expiry.md)
+
+## Context
+
+The warehouse kept lots for the factory's items only. A trigger on the factory's stock
+counter read a session setting to learn why stock moved. A rise began a lot, dated that day,
+and given an expiry only when production made it. A fall took from the lots that expired
+first, and recorded which lots an order line took so that a return could put them back.
+When the 2026-10-13 fix landed, the lots held only the stock above zero. An order to a
+branch could take expired lots when nothing else was left.
+
+The PRD asks for lots across food and factory stock (INV-004), expiry alerts and
+first-expiry-first-out picking (INV-012), shelf-life rules for what is made (MFG-007), and
+traceability forward and backward between materials, batches and the branches that received
+them (MFG-008).
+
+Every movement in this system already passes one seam, `erp.post_stock()` (ADR-0029). That
+covers the stock route, purchase receipts (ADR-0032), branch dispatches and returns
+(ADR-0034) and production (ADR-0036). Lots are built under it.
+
+## Decision
+
+### 1. The owner's four decisions (2026-12-16)
+
+| | Question | Decided |
+|---|---|---|
+| L1 | Which stock has lots? | **Every warehouse and factory: what is made and what is bought.** A purchase receipt line states the expiry printed on the supplier's label |
+| L2 | Where does a made item's expiry come from? | **A rule per item**, set and changed as a recorded decision: a shelf life in days. A batch's lot expires at its business day plus that shelf life; nobody types another date |
+| L3 | Which lots does stock leave? | **First expiry first out, automatically**, each lot taken recorded against the movement (MFG-008). An expired lot is never dispatched to a branch or used in a batch; it is written off, from its lot |
+| L4 | How are staff told? | **The bell**, at a warning period set per item and again at expiry, told to whoever reads that facility's stock (§7) |
+
+### 2. A lot rule per item
+
+`erp.lot_rule` is the projection of `erp.lot_rule_decision`, one per item, organisation-wide.
+It is set or cleared by whoever may write the item master (`inventory.items`, organisation-
+wide), against the stamp of the rule in force (`expected_decision_id`, as every setting
+here). A set states:
+- **a warning period** in days, 0 to 365, which the bell reads (§7);
+- **a shelf life** in days, 1 to 3650, only for a kind a recipe makes: a semi-finished item
+  or a finished product. A batch of an item without one is refused. A finished product
+  that is bought in, as the cola is, has none; its expiry, like every bought item's, comes
+  from its label.
+
+**An item has a rule if and only if it expires.** A purchase of an item with a rule states
+an expiry on every line, and a purchase of an item without one states none
+(`lot_expiry_stated_iff_rule`). A batch of an item whose rule has no shelf life is refused
+(`lot_rule_has_no_shelf_life`). An item without a rule keeps lots of unknown expiry.
+
+### 3. A lot, and what moved it
+
+`erp.stock_lot` holds one row per lot at a warehouse or factory: its item, a code
+(`<item code>-<yymmdd>-<n>`), the business day it began, its expiry or none, what began it,
+and what it holds now. `erp.stock_lot_ledger` is append-only: one row per lot that a ledger
+entry put stock into or took stock out of, with the base quantity. A lot's holding is its
+opening quantity, plus what went in, less what came out, and never below nothing.
+
+**The lots hold the stock above zero.** For every facility and item, the lots add up to the
+balance when it is positive and to nothing otherwise. A movement into stock first fills any
+shortfall, and only the rest begins a lot. A movement out of stock takes from lots only what
+they hold; the rest is the shortfall D1's override allows.
+
+### 4. Where a lot begins, and what it takes
+
+Each ledger entry of a decision is allocated in line order, inside `erp.post_stock()`, under
+the stock key lock it already holds.
+
+**Into stock.** What is left once any shortfall is filled:
+- **a receipt** begins a lot expiring on the line's stated expiry. An expiry before the
+  receipt's own day is refused (`lot_expiry_already_passed`);
+- **a production output** begins a lot expiring on its business day plus the item's shelf
+  life (§2);
+- **a return from a branch** goes back to the lots its dispatch took, last taken first. The
+  receive route names that dispatch, and nothing already returned to it is returned again;
+- **a reversal of a movement out** goes back to the lots that movement took;
+- **anything else**, an adjustment in or a count that found more, begins a lot of unknown
+  expiry (question 2). So does anything left over from the two before.
+
+**Out of stock.** At most what the lots hold:
+- **a waste, damage or expiry naming a lot** takes from that lot. More than it holds is
+  refused (`stock_lot_holds_less`);
+- **a dispatch, or a batch's use,** takes first expiry first out from the lots in date at
+  its business day. If those cannot cover what the lots must give, it is refused
+  (`stock_lot_only_expired_left`): the expired lots are written off first (L3);
+- **a reversal of a movement in** takes first from the lots that movement put stock into,
+  then first expiry first out;
+- **anything else**, including a count that found less, takes first expiry first out from
+  every lot, expired ones first.
+
+First expiry first out orders by expiry, unknown last, then by the day the lot began, then
+by the order lots began in. A lot is in date through its expiry day, as a label's "use by"
+reads, and expired from the day after, on the facility's business day.
+
+### 5. Stock already held
+
+The migration begins one opening lot per facility and item holding stock, of unknown expiry,
+dated on the business day of the decision that last moved it, and stamped with that decision.
+The seed's stock is synthetic; a real database holds none yet.
+
+### 6. What is read
+
+- `erp.stock_lots()`: the lots of one item, or every item, at one facility, with what each
+  holds and its expiry state that day. Read with stock (`inventory.stock`, read).
+- `erp.lot_trace()`: forward, every movement out of a lot with the branch order or batch it
+  belongs to; backward, for a lot a batch began, the lots that batch used (MFG-008).
+- `erp.lot_rules()` and `erp.lot_rule_history()`: the rules in force and one item's history.
+  Read with items.
+
+### 7. The bell, next
+
+The bell's producers so far fire on writes. An expiry arrives with the calendar, not with a
+write. The alert is built as step 1b, before the data layer, by one of two means. The first
+is a sweep run when the bell is read, so that a lot that crossed its warning period is told
+on the next click, once per lot and stage. The second is a scheduled job, which needs
+`pg_cron` on the hosted project. The first changes no hosted configuration, and is
+proposed (question 4).
+
+## Consequences
+
+- Every movement says which lots it took or began, so a branch delivery is traced to the
+  batches and receipts behind it, and a batch to the lots it used.
+- A dispatch can be refused although the balance covers it, when the stock in date does not.
+  The warehouse sent expired stock in that case.
+- A purchase receipt of an expiring item needs its expiry typed. Module 8's console form
+  gains a field in step 3.
+- The stock route's write-offs gain an optional lot, in step 2.
+
+## Questions before switch-on
+
+1. **Who sets lot rules?** Today it is whoever writes the item master. Should food safety, or
+   the factory manager, set shelf lives instead?
+2. **Stock that appears without a label.** An adjustment in, or a count that found more,
+   begins a lot of unknown expiry, dispatched last. Should an adjustment in of an expiring
+   item state an expiry, and should a count count lot by lot?
+3. **A supplier's own lot number.** Should a receipt line keep the supplier's batch number
+   from the label, for a recall?
+4. **The bell's timing.** Is "told on the next click" enough, or must the factory be told
+   at a set hour even when no one is signed in?
+
+## Verification
+
+- pgTAP `230_lots_and_expiry_test.sql`.
+- `db:check`: guard triggers on the lot tables, `lot-rules-match-their-decisions`,
+  `stock-lots-match-their-ledger`, and a retry probe on both rule routes.
+
+## Step 1 addendum (2026-12-16): the database layer
+
+`supabase/migrations/20261216000100_lots_and_expiry.sql` (0029) builds §2 to §6.
+
+- **Lot rules.** `erp.lot_rule_decision` and its projection `erp.lot_rule`, set by
+  `erp.set_lot_rule()` and cleared by `erp.clear_lot_rule()`. Each asks write and read on
+  items organisation-wide, answers a retry on `lot_rule_decision_pkey`, and checks the stamp
+  read (`lot_rule_stale`). A rule set as it stands is refused (`lot_rule_unchanged`); a
+  shelf life on any other kind is refused (`lot_rule_shelf_life_is_for_what_is_made`). The
+  routes take the rule's advisory key exclusively. The seam takes it shared before reading a
+  rule for a receipt or a batch, so a line is judged by the rule before or after a change,
+  never half of each. No two-session probe holds this yet.
+- **Lots.** `erp.stock_lot` holds what each lot holds, stamped with the decision that last
+  moved it. `erp.stock_lot_ledger` records each lot's share of each ledger entry, under
+  composite keys to the entry and the lot. Guards bind the owner too: a lot's item, code,
+  day, expiry and beginning never change, and a lot is never deleted or truncated.
+- **The seam.** `erp.post_stock()` is replaced whole, a third time, with two changes marked
+  `LOTS`:
+  - It validates three line keys by kind: `expiry_date` on a receipt, `lot_id` on a waste,
+    damage or expiry, and `returns_from` on a return. Any of them on another kind is
+    refused (`stock_line_lot_not_for_kind`).
+  - It calls `erp.allocate_stock_lots()` after the ledger rows and before the balance,
+    under the stock key lock it already holds.
+- **Receipt routes.** 0023's purchase receipt route now accepts `expiry_date` on a line.
+  0026's branch receipt route passes the order's standing dispatch as `returns_from`.
+- **Opening lots.** `erp.open_stock_lots()` opens them (§5). The migration calls it.
+  Seed `0089_lots.sql` states the seed's opening lots, and the strips' rule (warned a day
+  before, 3 days' shelf life), as literal rows, so that two builds are identical.
+- **Reads.** `erp.stock_lots()`, `erp.lot_trace()`, `erp.lot_rules()` and
+  `erp.lot_rule_history()` (§6). A lot's state is `expired`, `due`, `in_date` or
+  `unknown`, by the facility's day.
+
+**Verification.**
+- pgTAP `230_lots_and_expiry_test.sql`: 64 cases.
+  - pgTAP 220 now sets a lot rule for the items its suite makes.
+- `db:check`:
+  - `lot-guard-triggers-exist`;
+  - `lot-rules-match-their-decisions`;
+  - `stock-lots-match-their-ledger`, run on the seed and again after the probes;
+  - retry probes on `set_lot_rule` and `clear_lot_rule`.
+  - A control that breaks one lot's holding makes `stock-lots-match-their-ledger` report
+    both the balance and the lot.
+
+**Not built yet:**
+- the bell (step 1b, §7);
+- the edge routes: `lot_id` on the stock route's write-offs, `expiry_date` on a purchase
+  receipt line, and the lot reads (step 2);
+- the screens (step 3);
+- the staff testing pack (step 5).
+
+Until step 2, the purchase edge drops `expiry_date`. A purchase of an item that has a rule
+is therefore refused by name (`lot_expiry_stated_iff_rule`). Rules are set only by
+whoever writes the item master, and the module is not switched on, so no such rule is set
+outside the seed's strips.
+
