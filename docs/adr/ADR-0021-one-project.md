@@ -143,3 +143,35 @@ apply given a fiction. The absence of data removes the *need* for it, not its de
 warehouse system is a validated specification for F3 and a working bilingual UI, both
 of which were expensive to produce and neither of which is improved by being thrown
 away.
+
+## Addendum 2026-12-16 — the console without a connection
+
+Phase 3 carried "offline support" for the console with no plan behind it. The console is
+the back office; the PRD's offline operation (OFF-001 to OFF-014: order entry, cash,
+kitchen printing, a durable outbox) is the branch runtime's and the POS's, proved by
+`spikes/offline-sync`, and is not this. For the console, offline support is **tell and
+hold**:
+
+1. **It says so.** Every screen, the sign-in page and the page that opens a session
+   included, shows a notice for as long as the browser reports no connection
+   (`apps/console/src/offline.ts`). `navigator.onLine` true is never taken as a promise
+   that the edge answers.
+2. **Nothing is queued, and nothing is sent on its own.** A change sent without a
+   connection gets no answer and is in doubt, as ADR-0024's write lifecycle already
+   holds: Retry sends exactly that request, Start over reads the record first. Every
+   write states the stamp it was made against and the facility it acts from, so a change
+   kept in the browser and sent hours later would be refused as stale, or would record
+   a decision nobody made at that moment.
+3. **Nothing is asked on its own when the connection returns.** Every request moves the
+   session's idle clock (0014), so the console waits for the person: Retry on a form,
+   Try again on the page that opens a session, or any link.
+4. **It opens without a connection.** A service worker (`apps/console/public/sw.js`,
+   production builds only) keeps the console's own page and the files its build names,
+   asks the network for the page first every time, and swaps in a new build only once
+   every file of it has arrived. It touches no request but a GET of its own origin's page
+   or `/assets/`, so nothing the edge answers — the records, which are `no-store` — is
+   ever kept.
+
+Held by `apps/console/test/offline.test.ts`, which loads the worker and drives every
+event it handles. Queuing changes for later would need its own ADR, against ADR-0024.
+
