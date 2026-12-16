@@ -1502,9 +1502,9 @@ export interface BranchOrderSummaryRow {
 
 /** 0032's cards (ADR-0040), in its order. */
 export type HomeCardKey =
-  | 'branch_orders_pending' | 'branch_orders_approved' | 'branch_orders_dispatched'
+  | 'branch_orders_pending' | 'branch_orders_approved' | 'branch_orders_dispatched' | 'branch_orders_placed_today'
   | 'purchase_orders_pending' | 'purchase_orders_approved' | 'stock_low' | 'lots_due' | 'lots_expired'
-  | 'production_today' | 'branch_orders_received' | 'items_unorderable';
+  | 'production_today' | 'branch_orders_received' | 'items_unorderable' | 'items_unsupplied';
 
 /** One home card (erp.home_cards()): a count, the oldest of what it counts, and its value in halalas. */
 export interface HomeCard {

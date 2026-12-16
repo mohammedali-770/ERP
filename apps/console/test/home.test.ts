@@ -103,4 +103,6 @@ test('work waiting is marked only where something is counted, and receipts or ba
   assert.equal(needsAttention(card('stock_low', 0)), false, 'nought is nothing waiting');
   assert.equal(needsAttention(card('branch_orders_received', 4, 120000)), false);
   assert.equal(needsAttention(card('production_today', 3)), false);
+  assert.equal(needsAttention(card('branch_orders_placed_today', 2, 80000)), false, 'orders placed today are news, not work');
+  assert.equal(needsAttention(card('items_unsupplied', 5)), true);
 });

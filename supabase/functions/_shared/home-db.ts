@@ -19,9 +19,9 @@
 
 /** The cards 0032 answers, and nothing else: one the edge does not know is an error. */
 export const HOME_CARDS = [
-  'branch_orders_pending', 'branch_orders_approved', 'branch_orders_dispatched',
+  'branch_orders_pending', 'branch_orders_approved', 'branch_orders_dispatched', 'branch_orders_placed_today',
   'purchase_orders_pending', 'purchase_orders_approved', 'stock_low', 'lots_due', 'lots_expired',
-  'production_today', 'branch_orders_received', 'items_unorderable',
+  'production_today', 'branch_orders_received', 'items_unorderable', 'items_unsupplied',
 ] as const;
 
 export type HomeCardKey = (typeof HOME_CARDS)[number];

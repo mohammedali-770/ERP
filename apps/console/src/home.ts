@@ -25,9 +25,9 @@ import { monthOf, REPORT_TIME_ZONE } from './branch-order-reports.ts';
 
 /** 0032's cards, in its order: the edge refuses any other, and test/home.test.ts reads them from the migration. */
 export const HOME_CARD_KEYS: readonly HomeCardKey[] = [
-  'branch_orders_pending', 'branch_orders_approved', 'branch_orders_dispatched',
+  'branch_orders_pending', 'branch_orders_approved', 'branch_orders_dispatched', 'branch_orders_placed_today',
   'purchase_orders_pending', 'purchase_orders_approved', 'stock_low', 'lots_due', 'lots_expired',
-  'production_today', 'branch_orders_received', 'items_unorderable',
+  'production_today', 'branch_orders_received', 'items_unorderable', 'items_unsupplied',
 ];
 
 export interface CardView {
@@ -49,6 +49,7 @@ export const CARD_VIEWS: Readonly<Record<HomeCardKey, CardView>> = {
   branch_orders_pending: { title: 'home_branch_orders_pending', hint: 'home_branch_orders_pending_hint', href: '#branch_orders', attention: true },
   branch_orders_approved: { title: 'home_branch_orders_approved', hint: 'home_branch_orders_approved_hint', href: '#branch_orders', attention: true },
   branch_orders_dispatched: { title: 'home_branch_orders_dispatched', hint: 'home_branch_orders_dispatched_hint', href: '#branch_orders', attention: true },
+  branch_orders_placed_today: { title: 'home_branch_orders_placed_today', hint: 'home_branch_orders_placed_today_hint', href: '#branch_orders', attention: false },
   purchase_orders_pending: { title: 'home_purchase_orders_pending', hint: 'home_purchase_orders_pending_hint', href: '#purchase_orders', attention: true },
   purchase_orders_approved: { title: 'home_purchase_orders_approved', hint: 'home_purchase_orders_approved_hint', href: '#purchase_orders', attention: true },
   stock_low: { title: 'home_stock_low', hint: 'home_stock_low_hint', href: '#stock_alerts', attention: true },
@@ -57,6 +58,7 @@ export const CARD_VIEWS: Readonly<Record<HomeCardKey, CardView>> = {
   production_today: { title: 'home_production_today', hint: 'home_production_today_hint', href: '#production/batches', attention: false },
   branch_orders_received: { title: 'home_branch_orders_received', hint: 'home_branch_orders_received_hint', href: '#branch_order_reports', attention: false },
   items_unorderable: { title: 'home_items_unorderable', hint: 'home_items_unorderable_hint', href: '#transfer_prices', attention: true },
+  items_unsupplied: { title: 'home_items_unsupplied', hint: 'home_items_unsupplied_hint', href: '#replenishment_sources', attention: true },
 };
 
 /** The month the home asks about: Riyadh's, by its first day. */
