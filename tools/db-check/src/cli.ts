@@ -504,6 +504,14 @@ try {
        'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
     ['clear_lot_rule', (d) => `select erp.clear_lot_rule(${d}, ${id('000000004110')}, ${decisionOf('set_lot_rule')},
        'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
+    // 0034's two write routes, against 0070's seed: the same lock, under the stock log. The
+    // administrator buys 5 kg of rice for cash at WH-001 from the seeded supplier, then reverses
+    // it. Both are stock decisions, so they answer on stock_decision_pkey.
+    ['record_cash_purchase', (d) => `select erp.record_cash_purchase(${d}, ${id('000000000403')}, ${id('000000005101')},
+       null, '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "5", "amount_minor": 2250}]'::jsonb,
+       'SLIP-RETRY', ${admin}, now())`, 'stock_decision_pkey'],
+    ['reverse_cash_purchase', (d) => `select erp.reverse_cash_purchase(${d}, ${id('000000000403')}, ${decisionOf('record_cash_purchase')},
+       'db-check retry probe', null, ${admin}, now())`, 'stock_decision_pkey'],
     // 0033's one write route, against the seed: the same lock, under its own log. The accountant
     // sets WH-001's rice at 40.00 a bag, where it never had a cost.
     ['set_stock_cost', (d) => `select erp.set_stock_cost(${d}, ${id('000000000403')}, ${id('000000004226')}, 4000, null,
