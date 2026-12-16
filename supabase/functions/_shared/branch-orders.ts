@@ -14,6 +14,10 @@
  *   POST  /branch-orders/{branch_order_id}/receive             erp.receive_branch_order()
  *   POST  /branch-orders/{branch_order_id}/dispatch/reverse    erp.reverse_branch_order_dispatch()
  *   POST  /branch-orders/{branch_order_id}/receipt/reverse     erp.reverse_branch_order_receipt()
+ *   GET   /branch-orders/{branch_order_id}/photos              erp.delivery_photos() (0045)
+ *   GET   /branch-orders/{branch_order_id}/photos/{photo_id}   erp.delivery_photo_content() (0045)
+ *   POST  /branch-orders/{branch_order_id}/photos              erp.add_delivery_photo() (0045): the photo's
+ *                                                              bytes as standard base64, at most 1 MiB
  *
  * As ./purchase-orders.ts, line for line where the routes allow:
  *
@@ -61,7 +65,10 @@ import {
   facilityOf, form, listLimit, Malformed, noSuchRoute, ok, optionalText, routeOf, shaped, text, uuid, UUID,
   type Source,
 } from './fields.ts';
-import type { BranchOrderLine, BranchReceiptLine, Position } from './branch-orders-db.ts';
+import {
+  PHOTO_MAX_BYTES, PHOTO_TYPES, type BranchOrderLine, type BranchReceiptLine, type PhotoType, type Position,
+} from './branch-orders-db.ts';
+import { Refusal } from './refusal.ts';
 
 /** Decimal text, as ./purchase-orders.ts's. How many digits is 0026's rule. */
 const QUANTITY = /^\d{1,40}(\.\d{1,40})?$/;
@@ -79,6 +86,59 @@ export const DOCUMENT_LIMIT = 64 * 1024;
 const ON_AN_ORDER: ReadonlySet<string> = new Set([
   'change', 'approve', 'reject', 'cancel', 'dispatch', 'receive', 'dispatch/reverse', 'receipt/reverse',
 ]);
+
+/** A photo's body: 1 MiB of image is 1,398,104 characters of base64, with room for the rest. */
+export const PHOTO_BODY_LIMIT = 1_500_000;
+
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+/** Standard base64, padded, to bytes: anything else, or nothing, or past 1 MiB, is malformed. */
+export function photoBytes(source: Source, field: string): Uint8Array {
+  const v = source[field];
+  if (typeof v !== 'string' || v.length === 0 || !BASE64.test(v)) throw new Malformed(field);
+  const binary = atob(v);
+  if (binary.length === 0 || binary.length > PHOTO_MAX_BYTES) throw new Malformed(field);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+/** Bytes to standard base64, a chunk at a time so a large photo never overflows the call stack. */
+export function base64Of(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+function photoType(source: Source): PhotoType {
+  const v = source['content_type'];
+  if (typeof v !== 'string' || !(PHOTO_TYPES as readonly string[]).includes(v)) throw new Malformed('content_type');
+  return v as PhotoType;
+}
+
+/** The photos of an order (0045, ADR-0054): listed, one read whole, or one added by the branch side. */
+async function photos(request: Request, actor: string, deps: Deps, branchOrderId: string, photoId: string | null): Promise<Reply> {
+  if (request.method === 'GET') {
+    const facilityId = facilityOf(request);
+    if (photoId === null) return ok({ photos: await deps.db.deliveryPhotos(actor, facilityId, branchOrderId) });
+    const photo = await deps.db.deliveryPhotoContent(actor, facilityId, photoId);
+    // A photo of another order is no photo of this one, answered as 0045 answers a missing one.
+    if (photo.branch_order_id !== branchOrderId) {
+      throw new Refusal('P0002', `no delivery photo ${photoId}`, 'delivery_photo_exists', null, null);
+    }
+    return ok({
+      photo: { photo_id: photo.photo_id, content_type: photo.content_type, sha256: photo.sha256, content_base64: base64Of(photo.content) },
+    });
+  }
+  if (photoId !== null) return noSuchRoute;
+  const b = await form(request, PHOTO_BODY_LIMIT);
+  const id = uuid(b, 'photo_id');
+  await deps.db.addDeliveryPhoto(actor, {
+    photoId: id, facilityId: actingFrom(b), branchOrderId, receiptDecisionId: uuid(b, 'receipt_decision_id'),
+    contentType: photoType(b), content: photoBytes(b, 'content_base64'),
+  });
+  return ok({ photo_id: id });
+}
 
 /** Where a write acts from: present, and a UUID or null for the organisation. Absent or empty is malformed. */
 function actingFrom(source: Source): string | null {
@@ -248,6 +308,10 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
       const branchOrderId = uuid({ branch_order_id: path[0] }, 'branch_order_id');
       return ok({ order: await deps.db.getBranchOrder(actor, facilityOf(request), branchOrderId) });
     }
+    if ((path.length === 2 || path.length === 3) && path[1] === 'photos' && path[0] !== 'catalogue') {
+      const branchOrderId = uuid({ branch_order_id: path[0] }, 'branch_order_id');
+      return photos(request, actor, deps, branchOrderId, path.length === 3 ? uuid({ photo_id: path[2] }, 'photo_id') : null);
+    }
     return noSuchRoute;
   }
 
@@ -267,6 +331,9 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
       position: position(b),
     });
     return ok({ decision_id: decisionId, branch_order_id: branchOrderId });
+  }
+  if (path.length === 2 && path[1] === 'photos' && path[0] !== 'catalogue') {
+    return photos(request, actor, deps, uuid({ branch_order_id: path[0] }, 'branch_order_id'), null);
   }
   const action = path.slice(1).join('/');
   if (path.length < 2 || path[0] === 'catalogue' || !ON_AN_ORDER.has(action)) return noSuchRoute;

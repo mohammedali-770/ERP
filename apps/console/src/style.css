@@ -381,6 +381,7 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; 
 }
 
 /* The home's cards (module 19): each a link to the list it counts, laid out as .grid is. */
+.delivery-photo { display: block; max-width: min(100%, 32rem); height: auto; margin-block-start: 0.5rem; border-radius: 4px; }
 .home-figures { margin-block-start: 1.5rem; }
 .home-figures h2 { font-size: 1.1rem; margin: 0 0 0.25rem; }
 .table th.figure, .table td.figure { text-align: end; white-space: nowrap; }
