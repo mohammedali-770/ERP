@@ -143,3 +143,41 @@ now expects `branch_closing_time_unset` at BR-002, which has no closing time.
   `inventory.branch_stock` there, and the override with its approve, as `erp.stock_right_at()`
   asks. The opening import, purchasing, cash purchases, minimums and costing stay a warehouse's
   or a factory's, and say so at a branch.
+
+## Addendum — 2026-12-16: the closing count (step 2a, migration 0071)
+
+**The owner's answer (W3-A, 2026-12-16):** a count entered after closing closes the last day the
+branch closed, automatically, if it is entered within 6 hours of that close; later it is refused.
+(The recommended option, staff picking the day, was not chosen.)
+
+- `erp.record_branch_closing_count()` takes the branch, the lines and a reason, and no day or
+  moment. Under the branch's closing lock (shared) it reads the clock, finds the last closing
+  moment by the closing time in force then (`erp.branch_last_closed()`), refuses one more than
+  `erp.branch_closing_count_window()` (6 hours) after it (`branch_closing_count_too_late`), and
+  posts an ordinary count at that moment through the seam. The closing moment belongs to the day
+  it closes, so the count is dated that day, and 0020's late-count rule (D3) counts it against
+  the book as it stood then: what moved after the close stays in the next day.
+- One per branch and day (`branch_closing_count_taken`), under an advisory lock on the pair; a
+  correction is an ordinary count or adjustment. A day that closed with no closing time in force
+  is refused as `branch_closing_time_unset`; a warehouse or factory as
+  `branch_closing_count_is_a_branchs`.
+- `erp.branch_closing_count_log` records which count closed which day, bound to the count's own
+  facility, moment and business date by a foreign key. Its name ends in `_log`, so db-check holds
+  it append-only with every other log. Usage between two counts (step 3) reads it.
+- `erp.branch_closing_count_due()` answers, at one branch, the last day it closed, when, until
+  when a closing count is taken, and the count that closed it.
+- Edge: `GET` and `POST /branch-stock/closing-counts/{facility_id}`. A line carries on only its
+  pack and quantity as decimal text; a retry is answered on `stock_decision_pkey`.
+- Console: at a branch, the count page offers "This count closes business day …" while the
+  window is open, sends it without a moment, and says when the day already has one or the time
+  has passed.
+
+- **The closing moment is an instant** (found in review). 0020 reads a stated moment as a typed
+  minute and refuses a count in a minute with a movement. 0071 copies the seam whole and treats
+  the count its route marks, at exactly the last closing moment, as an instant
+  (`moment_stated` false), so a sale at 02:00:30 after a 02:00 close neither blocks the count
+  nor is held up by it. An ordinary count typed at that minute is still asked which side it was.
+
+**Verification:** pgTAP 710; db-check `branch-closing-counts-match-their-stock` (seed and after
+the probes), a retry overlapping its original, and two closing counts of one day at once (the
+second waits and is refused by name; without the lock it collided on the count's minute).

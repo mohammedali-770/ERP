@@ -17,7 +17,7 @@
  *
  * Requirements: INV-003 · INV-007 · PRG-014
  */
-import type { BranchClosingRow, SetBranchClosingInput, ViewerFacility } from './api.ts';
+import type { BranchClosingRow, ClosingCountDue, ClosingCountInput, SetBranchClosingInput, StockLineInput, ViewerFacility } from './api.ts';
 import { latinDigits } from './format.ts';
 import { NAVIGATION, itemIsVisible, itemIsWritable, type NavItem, type Viewer } from './navigation.ts';
 
@@ -69,4 +69,25 @@ export function closingRecorded(rows: readonly BranchClosingRow[], facilityId: s
 /** The branch worked at, when it is one: the stock pages read its closing time from the list. */
 export function workingBranch(facility: ViewerFacility | undefined): ViewerFacility | undefined {
   return facility?.facility_type === 'branch' ? facility : undefined;
+}
+
+/**
+ * Whether a closing count is offered now (0071, W3-A): the last day the branch closed is due
+ * until six hours after its close, unless a count already closed it. 'open' offers it; 'done'
+ * and 'closed' say why not; null when no closing time was in force then. The clock is only a
+ * courtesy: 0071 reads its own, and refuses a late one by name.
+ */
+export function closingCountOffer(due: ClosingCountDue | null, now: number): 'open' | 'done' | 'closed' | null {
+  if (due === null) return null;
+  if (due.decision_id !== null) return 'done';
+  return now <= Date.parse(due.open_until) ? 'open' : 'closed';
+}
+
+/** The body a closing count sends: the decision, each line's pack and quantity, the reason. No branch, day or moment. */
+export function closingCountBody(ids: { decision_id: string }, lines: readonly StockLineInput[], reason: string): ClosingCountInput {
+  return {
+    decision_id: ids.decision_id,
+    lines: lines.map((l) => ({ item_unit_id: l.item_unit_id, quantity: l.quantity })),
+    reason: reason.trim(),
+  };
 }
