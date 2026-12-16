@@ -593,6 +593,9 @@ declare
 begin
   perform erp.assert_permitted(p_actor_id, 'procurement.purchase_orders', 'write', p_facility_id);
   perform erp.assert_permitted(p_actor_id, 'inventory.stock', 'write', p_facility_id);
+  perform erp.assert_permitted(p_actor_id, 'procurement.purchase_orders', 'read', p_facility_id);
+  perform erp.assert_permitted(p_actor_id, 'procurement.suppliers', 'read', p_facility_id);
+  perform erp.assert_permitted(p_actor_id, 'inventory.items', 'read', p_facility_id);
   perform erp.assert_stock_decision_is_new(p_decision_id);
   perform erp.assert_stock_facility_named(p_facility_id);
   -- One return of a receipt at a time, so two cannot together send back more than came in.
@@ -726,6 +729,8 @@ as $$
 begin
   perform erp.assert_permitted(p_actor_id, 'procurement.purchase_orders', 'read', p_facility_id);
   perform erp.assert_permitted(p_actor_id, 'inventory.stock', 'read', p_facility_id);
+  perform erp.assert_permitted(p_actor_id, 'procurement.suppliers', 'read', p_facility_id);
+  perform erp.assert_permitted(p_actor_id, 'inventory.items', 'read', p_facility_id);
   perform erp.assert_stock_facility_named(p_facility_id);
   if not exists (select 1 from erp.purchase_receipt r where r.decision_id = p_receipt_decision_id and r.facility_id = p_facility_id) then
     raise exception 'no receipt % here', p_receipt_decision_id
@@ -757,6 +762,8 @@ as $$
 begin
   perform erp.assert_permitted(p_actor_id, 'procurement.purchase_orders', 'read', p_facility_id);
   perform erp.assert_permitted(p_actor_id, 'inventory.stock', 'read', p_facility_id);
+  perform erp.assert_permitted(p_actor_id, 'procurement.suppliers', 'read', p_facility_id);
+  perform erp.assert_permitted(p_actor_id, 'inventory.items', 'read', p_facility_id);
   perform erp.assert_stock_facility_named(p_facility_id);
   if p_from is null or p_to is null or p_to <= p_from or p_to - p_from > 366 then
     raise exception 'a period is 1 to 366 days, from its first day up to the day after its last'

@@ -353,7 +353,7 @@ test('every write states where it acts from, and is built once; Start over finds
   assert.match(SCREEN, /setLeaveGuard\(\(\) => lines\.length > 0 \|\| supplierId !== ''\);/, 'a chosen supplier is work too');
   // While the position is read, the fields wait too: what is sent is what was on screen.
   assert.equal([...SCREEN.matchAll(/<fieldset className="plain" disabled=\{locating\}>/g)].length, 3, 'change, cancel and receive');
-  assert.match(SCREEN, /<fieldset className="plain" disabled=\{locked \|\| locating\}>/);
+  assert.match(SCREEN, /<fieldset className="plain" disabled=\{locked \|\| locating \|\| filling\}>/, 'a quick fill out holds the new order too (ADR-0051, 0043)');
   // Only an open supplier, from the cut-offs a branch may read.
   assert.match(SCREEN, /api\.orderCutoffs\(\{ facilityId: atBranch, limit: 500 \}\)/);
   assert.match(SCREEN, /answer\.value\.cutoffs\.filter\(\(c\) => c\.status === 'open'\)/);

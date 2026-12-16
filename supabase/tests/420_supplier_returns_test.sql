@@ -18,7 +18,7 @@
 -- Fixture ids are …0e42NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(24);
+select plan(26);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -50,6 +50,15 @@ $f$;
 create function pg_temp.undo(p_id text, p_target text) returns void language sql as $f$
   select erp.reverse_stock_decision(pg_temp.u(p_id), pg_temp.u('403'), pg_temp.u(p_target), 'testing', null,
                                     pg_temp.u('904'), now())
+$f$;
+
+-- A capability hidden organisation-wide, recorded as 0010's route would record it.
+create function pg_temp.hide(p_capability text, p_decision text) returns void language sql as $f$
+  insert into erp.capability_decision (decision_id, capability_key, facility_id, state, reason, actor_id, actor_type, decided_at)
+  values (pg_temp.u(p_decision), p_capability, null, 'hidden', 'testing', pg_temp.u('900'), 'administrator', now());
+  insert into erp.capability_state (capability_key, facility_id, state, as_of_decision_id)
+  values (p_capability, erp.capability_org_scope(), 'hidden', pg_temp.u(p_decision))
+  on conflict (capability_key, facility_id) do update set state = excluded.state, as_of_decision_id = excluded.as_of_decision_id;
 $f$;
 
 -- What each receipt line may still send back, as line:returnable.
@@ -228,6 +237,14 @@ select is(pg_temp.refusal($$select pg_temp.receive()$$, $$select pg_temp.send('e
   'P0002 purchase_receipt_exists', 'a receipt is sent back only from the facility it came in at');
 select is(pg_temp.refusal($$select pg_temp.receive()$$, $$select pg_temp.send('e4202', pg_temp.l(1, '1'), '907')$$),
   '23001 -', 'the accountant, who reads orders and holds no stock, sends nothing back');
+select is(pg_temp.refusal($$select pg_temp.receive()$$, $$select pg_temp.hide('procurement.suppliers', 'e4230')$$,
+                          $$select pg_temp.send('e4202', pg_temp.l(1, '1'))$$)
+          || ' / ' || pg_temp.refusal($$select pg_temp.receive()$$, $$select pg_temp.hide('procurement.suppliers', 'e4231')$$,
+                                      $$select pg_temp.left_()$$),
+  '23001 - / 23001 -', 'IAM-006: with suppliers hidden, a return, which names its supplier, is neither made nor read');
+select is(pg_temp.refusal($$select pg_temp.hide('inventory.items', 'e4232')$$,
+                          $$select erp.supplier_returns(pg_temp.u('904'), pg_temp.u('403'), current_date, current_date + 1)$$),
+  '23001 -', 'IAM-006: nor with items hidden, since every line names its item');
 select is(pg_temp.refusal($$select erp.supplier_returns(pg_temp.u('904'), pg_temp.u('403'), current_date, current_date)$$),
   '22023 supplier_return_period', 'a period is at least a day');
 

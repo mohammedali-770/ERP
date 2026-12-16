@@ -387,9 +387,9 @@ function useSuppliers(ctx: Ctx, place: OrderPlace, branch: ViewerFacility | unde
  * its usual for the weekday the order will be for, put in the form to check. Nothing is sent:
  * the person still places the order. Packs with no price now are left out and counted.
  */
-function QuickFill({ ctx, facilityId, supplier, catalogue, hasLines, onFill }: {
+function QuickFill({ ctx, facilityId, supplier, catalogue, hasLines, onFill, onPending }: {
   ctx: Ctx; facilityId: string | null; supplier: CutoffRow | undefined; catalogue: readonly CatalogueRow[];
-  hasLines: boolean; onFill: (lines: DraftBranchLine[]) => void;
+  hasLines: boolean; onFill: (lines: DraftBranchLine[]) => void; onPending: (pending: boolean) => void;
 }) {
   const { api, lang } = ctx;
   const [busy, setBusy] = useState(false);
@@ -403,11 +403,15 @@ function QuickFill({ ctx, facilityId, supplier, catalogue, hasLines, onFill }: {
   async function fill(basis: 'last' | 'weekday') {
     if (busy || supplier === undefined) return;
     if (hasLines && !window.confirm(t(lang, 'qf_replace_confirm'))) return;
+    // The form is held while the fill is out, so no line typed and no supplier chosen meanwhile
+    // is overwritten by an answer about what the form said before.
     setBusy(true);
+    onPending(true);
     setFailure(null);
     setSaid(null);
     const answer = await api.branchOrderQuickFill(facilityId, supplier.facility_id, basis, basis === 'weekday' ? forDate : null);
     setBusy(false);
+    onPending(false);
     if (!answer.ok) {
       if (!ctx.onFailure(answer)) setFailure(answer);
       return;
@@ -444,6 +448,7 @@ export function BranchOrderNew({ ctx }: { ctx: Ctx }) {
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
+  const [filling, setFilling] = useState(false);
   const [busy, setBusy] = useState(false);
   const [inDoubt, setInDoubt] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -541,7 +546,7 @@ export function BranchOrderNew({ ctx }: { ctx: Ctx }) {
         ? <InDoubt lang={lang} busy={busy} onRetry={() => void send(sent.current!)} onStartOver={() => void startOver()} /> : null}
       <form className="form" onSubmit={(e) => void submit(e)}>
         {/* Locked while a request is out, not only once it is in doubt: what Retry resends is what was on screen. */}
-        <fieldset className="plain" disabled={locked || locating}>
+        <fieldset className="plain" disabled={locked || locating || filling}>
           {place.kind === 'org' ? (
             <Field label={t(lang, 'bo_branch')}>
               <select required value={chosenBranch} onChange={(e) => restart(() => { setChosenBranch(e.target.value); setSupplierId(''); })}>
@@ -568,12 +573,13 @@ export function BranchOrderNew({ ctx }: { ctx: Ctx }) {
           {supplierId !== '' && catalogue !== null && cutoffs !== null
             ? <QuickFill ctx={ctx} facilityId={facilityId} supplier={cutoffs.find((s) => s.facility_id === supplierId)}
                 catalogue={catalogue} hasLines={lines.length > 0}
-                onFill={(drafts) => setLines(drafts.map((d) => ({ ...d, key: `l${++keySeq.current}` })))} /> : null}
+                onFill={(drafts) => setLines(drafts.map((d) => ({ ...d, key: `l${++keySeq.current}` })))}
+                onPending={setFilling} /> : null}
           {supplierId !== '' && catalogue !== null
             ? <LinesEditor ctx={ctx} catalogue={catalogue} lines={lines} setLines={setLines} keySeq={keySeq} /> : null}
           <NoteField lang={lang} value={note} onChange={setNote} required={false} />
           {asksPosition(place) ? <p className="muted">{t(lang, 'bo_position_asked')}</p> : null}
-          <button type="submit" className="primary" disabled={busy || locating || supplierId === ''}>
+          <button type="submit" className="primary" disabled={busy || locating || filling || supplierId === ''}>
             {locating ? t(lang, 'bo_locating') : busy ? t(lang, 'saving') : t(lang, 'bo_place')}
           </button>
         </fieldset>
