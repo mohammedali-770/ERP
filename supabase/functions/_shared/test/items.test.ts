@@ -16,6 +16,7 @@ import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
+import type { HomeDb } from '../home-db.ts';
 import { notUsed } from './not-used.ts';
 import { asRefusal, Refusal, refusalReply } from '../refusal.ts';
 import type { FacilitiesDb } from '../facilities-db.ts';
@@ -96,6 +97,7 @@ const lotsNotUsed = notUsed<LotsDb>('lots', {
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
 });
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
 
 /** An items database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<ItemsDb> = {}): Db & { calls: Call[] } {
@@ -131,6 +133,7 @@ function fakeDb(person: string | null, override: Partial<ItemsDb> = {}): Db & { 
     ...productionNotUsed,
     ...lotsNotUsed,
     ...cashPurchasesNotUsed,
+    ...homeNotUsed,
     listItems: record('listItems'),
     getItem: record('getItem'),
     itemHistory: record('itemHistory'),

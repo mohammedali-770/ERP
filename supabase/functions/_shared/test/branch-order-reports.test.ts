@@ -16,6 +16,7 @@ import type { BranchOrderReportsDb, BranchTotalRow, ItemSummaryRow } from '../br
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
+import type { HomeDb } from '../home-db.ts';
 import { branchOrderReports, day } from '../branch-order-reports.ts';
 import { Malformed } from '../fields.ts';
 import { Refusal } from '../refusal.ts';
@@ -93,6 +94,7 @@ const productionNotUsed = notUsed<ProductionDb>('production', {
 const lotsNotUsed = notUsed<LotsDb>('lots', {
   stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
 });
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
 
 const METHODS: readonly (keyof BranchOrderReportsDb)[] = ['branchOrderItemSummary', 'branchOrderBranchTotals'];
 
@@ -130,6 +132,7 @@ function fakeDb(person: string | null, override: Partial<BranchOrderReportsDb> =
     ...productionNotUsed,
     ...lotsNotUsed,
     ...cashPurchasesNotUsed,
+    ...homeNotUsed,
     ...Object.fromEntries(METHODS.map((m) => [m, record(m)])) as unknown as BranchOrderReportsDb,
   };
 }

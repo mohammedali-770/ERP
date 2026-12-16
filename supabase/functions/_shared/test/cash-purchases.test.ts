@@ -15,6 +15,7 @@ import type { BranchOrdersDb } from '../branch-orders-db.ts';
 import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
+import type { HomeDb } from '../home-db.ts';
 import type { CashPurchaseRow, CashPurchasesDb } from '../cash-purchases-db.ts';
 import { cashPurchases } from '../cash-purchases.ts';
 import { Refusal } from '../refusal.ts';
@@ -92,6 +93,7 @@ const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
 const lotsNotUsed = notUsed<LotsDb>('lots', {
   stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
 });
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
 
 
 /** A cash purchases database that records every call, signed in as `person`. */
@@ -130,6 +132,7 @@ function fakeDb(person: string | null, override: Partial<CashPurchasesDb> = {}):
     ...branchOrderReportsNotUsed,
     ...productionNotUsed,
     ...lotsNotUsed,
+    ...homeNotUsed,
     cashPurchases: record('cashPurchases') as CashPurchasesDb['cashPurchases'],
     getCashPurchase: record('getCashPurchase') as CashPurchasesDb['getCashPurchase'],
     stockDay: record('stockDay') as CashPurchasesDb['stockDay'],
