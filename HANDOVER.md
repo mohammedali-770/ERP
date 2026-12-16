@@ -166,8 +166,9 @@ that PR.
   (recommended), or the warehouse's five role homes. Step 1, the database layer, is on
   `claude/module-19-home-dashboards`: migration `20261216001900_home_cards.sql`, pgTAP 270,
   [ADR-0040](docs/adr/ADR-0040-home-cards.md), RPT-P02. `erp.home_cards()` asks each card's
-  list's own rights, so it adds no capability and switches nothing on. Each later step is
-  stacked on the one before: `-edge`, `-screens`, `-uat`.
+  list's own rights, so it adds no capability and switches nothing on. Step 2, the `home`
+  edge function (the sixteenth), is on `claude/module-19-home-dashboards-edge`. Each later
+  step is stacked on the one before: `-screens`, `-uat`.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
@@ -312,7 +313,7 @@ project. Every step is the owner's. Values go in the dashboards, never in a file
   platform differences: PostgreSQL 17's `m` (MAINTAIN) privilege in owner ACLs,
   creator memberships, and roles being cluster-level.
 - Check the seed's rows exist.
-- Check the fifteen functions are listed.
+- Check the sixteen functions are listed.
 
 ---
 

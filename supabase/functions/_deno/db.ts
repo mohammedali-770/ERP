@@ -25,7 +25,7 @@
  */
 import postgres from 'postgres';
 import {
-  asSessionAnswer, asSignInAnswer, asSignOutAnswer, asViewerAnswer,
+  asSessionAnswer, asSignInAnswer, asSignOutAnswer, asViewerAnswer, UnexpectedAnswer,
   type Db,
 } from '../_shared/db.ts';
 import type { ImportSummary, Item } from '../_shared/items-db.ts';
@@ -40,6 +40,7 @@ import type { OrderCutoff, ParLevel, ReplenishmentSource } from '../_shared/orde
 import type { BranchOrderRow, CatalogueRow } from '../_shared/branch-orders-db.ts';
 import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-reports-db.ts';
 import type { BatchRow, RecipeRow, RecipeVersion, RequirementRow } from '../_shared/production-db.ts';
+import { HOME_CARDS, type HomeCard } from '../_shared/home-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -579,6 +580,17 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.batchId}::uuid, ${i.note}::text, ${i.overrideReason}::text,
         ${actor}::uuid, now())`;
     }),
+
+    // 0032. The cards come back in 0032's order, and one this edge does not know is an
+    // error, not a card to pass on: a migration and an edge out of step. Values are bigints,
+    // which postgres.js answers as text; withMinor() makes each a number, or keeps null.
+    homeCards: (actor, q) => run(async () => (await sql`
+      select card, total, oldest_at, value_minor, currency
+        from erp.home_cards(${actor}::uuid, ${q.facilityId}::uuid, ${q.month}::date)`
+    ).map((row) => {
+      if (!(HOME_CARDS as readonly unknown[]).includes(row['card'])) throw new UnexpectedAnswer('erp.home_cards', { status: `card ${String(row['card'])}` });
+      return withMinor<HomeCard>('erp.home_cards', row, ['value_minor']);
+    })),
   };
 }
 

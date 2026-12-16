@@ -140,3 +140,28 @@ console signed in, as the bell would (ADR-0030's step 3 addendum).
   Every other count is compared with the list its card opens.
 - `db:check` and `db:fixtures`, unchanged: the route is discovered and gated, and no table is
   added.
+
+## Addendum, 2026-12-16 — step 2, the data layer
+
+The `home` edge function, the sixteenth, serves `erp.home_cards()` as one read:
+
+- `GET /home?facility_id=…&month=YYYY-MM-DD`. The actor is the person the token resolves to
+  (ADR-0025); no field of the query names one.
+- **The facility** is the query's `facility_id`, as every read's, or none for the
+  organisation.
+- **The month is sent or left out.** When sent, it is a calendar day as text, and a day off
+  the calendar is a 400 naming `month` before anything reaches the database. Which day it is
+  — the first of a month — is 0032's to judge, and its refusal comes back as 422
+  `home_month`. When it is not sent, the month's receipts are left out. The edge never
+  defaults it: its clock is UTC, and for three hours each month UTC is still in the month
+  before Riyadh's.
+- **The cards pass as 0032 answered them**, in its order. A card the edge does not know is
+  an error, not a card: the list it knows is read from the migration by the Node tests, so a
+  card added to one and not the other fails `npm test`.
+- Amounts are whole halalas or null; the oldest moment is a moment with its offset.
+
+Verified by `supabase/functions/_shared/test/home.test.ts` (10 cases, the actor, the month
+and the card list CONTROLs among them) and `_deno/test/home.test.ts`, end to end as
+`erp_edge` over the seed: a BR-001 cashier is shown BR-001's orders and nothing at the
+warehouse or organisation-wide; the warehouse manager is shown WH-001's ten cards with their
+amounts, and the refusals come back by name.
