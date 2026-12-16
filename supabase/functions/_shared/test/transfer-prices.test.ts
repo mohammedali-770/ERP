@@ -17,6 +17,7 @@ import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { PreferencesDb } from '../preferences-db.ts';
+import type { ChangeLogDb } from '../change-log-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import type { HomeDb } from '../home-db.ts';
 import type { CostingDb } from '../costing-db.ts';
@@ -96,6 +97,7 @@ const lotsNotUsed = notUsed<LotsDb>('lots', {
 const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
   myPreferences: true, saveMyPreference: true,
 });
+const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
 });
@@ -141,6 +143,7 @@ function fakeDb(person: string | null, override: Partial<TransferPricesDb> = {})
     ...productionNotUsed,
     ...lotsNotUsed,
     ...preferencesNotUsed,
+    ...changeLogNotUsed,
     ...cashPurchasesNotUsed,
     ...tillSalesNotUsed,
     ...homeNotUsed,

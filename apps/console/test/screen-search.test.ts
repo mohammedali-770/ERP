@@ -41,7 +41,8 @@ const PERSON = '0b7d2c0e-9a43-4f3e-8f0e-2f6f1b9d1a11';
 test('the entries are the menu as the viewer sees it, and nothing the menu hides', () => {
   const v = viewer(['inventory.items']);
   const entries = screenEntries(visibleNavigation(NAVIGATION, v), false);
-  assert.deepEqual(entries.map((e) => e.id), ['items']);
+  // The change log follows items (ADR-0045), so it is shown wherever items are.
+  assert.deepEqual(entries.map((e) => e.id), ['change_log', 'items']);
   assert.deepEqual(searchScreens(entries, 'stock'), [], 'stock is hidden from this viewer, so it is never found');
 });
 

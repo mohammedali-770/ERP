@@ -42,6 +42,7 @@ import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-rep
 import type { BatchRow, RecipeRow, RecipeVersion, RequirementRow, YieldRow } from '../_shared/production-db.ts';
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
+import type { ChangeLogRow } from '../_shared/change-log-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
 import type {
   TillBranchRow, TillMappingRow, TillProductRow, TillProductSalesRow, TillSalesImportRow, TillSalesImportSummary,
@@ -654,6 +655,19 @@ export function makeDb(sql: Sql): Db {
         ${i.kind === 'language_set' ? i.language : null}::text,
         ${i.kind === 'language_set' ? null : i.screenId}::text, now())`;
     }),
+    // decided_at is answered twice: as a moment, and as microsecond text in UTC for the next page.
+    // The cursor goes back as TEXT, cast in SQL: a parameter the server types timestamptz is
+    // serialised by the driver through a JavaScript Date, which keeps milliseconds only, so a
+    // page resumed after a row decided at .889762 skipped every row decided at .889 (found by
+    // the Deno change-log test).
+    changeLog: (actor, q) => run(async () => (await sql`
+      select source, decision_id, kind, decided_at,
+             to_char(decided_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
+             actor_id, record_id, record_code, record_name_en, record_name_ar, facility_id, reason
+        from erp.change_log(${actor}::uuid, ${q.facilityId}::uuid, ${q.source}::text, ${q.from}::date, ${q.to}::date,
+                            ${q.search}::text, ${q.mineOnly}::boolean, ${q.beforeAt}::text::timestamptz, ${q.beforeId}::uuid,
+                            ${q.limit}::integer)`
+    ) as unknown as ChangeLogRow[]),
 
     // 0034. Days are cast to text, so no Date ever carries one; quantities are text already. A
     // total is an int8, which postgres.js answers as text: withMinor() makes it a whole

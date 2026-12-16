@@ -16,6 +16,7 @@ import type { BranchOrderReportsDb, BranchTotalRow, ItemSummaryRow } from '../br
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { PreferencesDb } from '../preferences-db.ts';
+import type { ChangeLogDb } from '../change-log-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import type { HomeDb } from '../home-db.ts';
 import type { CostingDb } from '../costing-db.ts';
@@ -108,6 +109,7 @@ const costingNotUsed = notUsed<CostingDb>('costing', {
 const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
   myPreferences: true, saveMyPreference: true,
 });
+const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 
 const METHODS: readonly (keyof BranchOrderReportsDb)[] = ['branchOrderItemSummary', 'branchOrderBranchTotals'];
 
@@ -145,6 +147,7 @@ function fakeDb(person: string | null, override: Partial<BranchOrderReportsDb> =
     ...productionNotUsed,
     ...lotsNotUsed,
     ...preferencesNotUsed,
+    ...changeLogNotUsed,
     ...cashPurchasesNotUsed,
     ...tillSalesNotUsed,
     ...homeNotUsed,

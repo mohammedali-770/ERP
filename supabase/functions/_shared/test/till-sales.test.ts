@@ -25,6 +25,7 @@ import { tillSales } from '../till-sales.ts';
 import { Refusal } from '../refusal.ts';
 import type { CostingDb } from '../costing-db.ts';
 import type { PreferencesDb } from '../preferences-db.ts';
+import type { ChangeLogDb } from '../change-log-db.ts';
 import { notUsed } from './not-used.ts';
 
 const TOKEN = 'ab'.repeat(32);
@@ -74,6 +75,7 @@ const USAGE_ROW: TillUsageRow = {
 type Call = { method: string; actor: string; args: unknown[] };
 
 const preferencesNotUsed = notUsed<PreferencesDb>('preferences', { myPreferences: true, saveMyPreference: true });
+const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 const itemsNotUsed = notUsed<ItemsDb>('items', {
   listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,
   changeItemStatus: true, addItemUnit: true, retireItemUnit: true, importItems: true,
@@ -164,6 +166,7 @@ function fakeDb(person: string | null, override: Partial<TillSalesDb> = {}): Db 
     resolveSession: async () => session,
     viewer: async () => { throw new Error('not used'); },
     ...itemsNotUsed,
+    ...changeLogNotUsed,
     ...preferencesNotUsed,
     ...suppliersNotUsed,
     ...transferPricesNotUsed,

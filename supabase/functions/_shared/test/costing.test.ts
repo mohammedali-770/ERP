@@ -22,6 +22,7 @@ import { Refusal } from '../refusal.ts';
 import type { TillSalesDb } from '../till-sales-db.ts';
 import type { HomeDb } from '../home-db.ts';
 import type { PreferencesDb } from '../preferences-db.ts';
+import type { ChangeLogDb } from '../change-log-db.ts';
 import { notUsed } from './not-used.ts';
 
 const TOKEN = 'ef'.repeat(32);
@@ -50,6 +51,7 @@ const lotsNotUsed = notUsed<LotsDb>('lots', {
 });
 
 const preferencesNotUsed = notUsed<PreferencesDb>('preferences', { myPreferences: true, saveMyPreference: true });
+const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 const itemsNotUsed = notUsed<ItemsDb>('items', {
   listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,
   changeItemStatus: true, addItemUnit: true, retireItemUnit: true, importItems: true,
@@ -126,6 +128,7 @@ function fakeDb(person: string | null, override: Partial<CostingDb> = {}): Db & 
     viewer: async () => { throw new Error('not used'); },
     ...cashPurchasesNotUsed,
     ...itemsNotUsed,
+    ...changeLogNotUsed,
     ...preferencesNotUsed,
     ...suppliersNotUsed,
     ...transferPricesNotUsed,

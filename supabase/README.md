@@ -40,6 +40,7 @@ functions/     edge functions (ADR-0023, ADR-0025), one directory each, the
                                    module 12, ADR-0035
                  production        module 13, ADR-0036
                  lots              module 14, ADR-0037
+                 change-log        Phase 1 gap 16, ADR-0045
                  cash-purchases    module 15, ADR-0041
                  till-sales        module 18, ADR-0039
                  home              module 19, ADR-0040
