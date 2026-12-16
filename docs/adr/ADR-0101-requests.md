@@ -109,3 +109,10 @@ request links back to it only where the console knows the route.
 The due day is checked against the today 0091 answers (Riyadh's), never the browser's clock. A
 request sends no raiser; a lost raise or step is known by its own id. No request page asks on a
 timer. Held by `apps/console/test/requests.test.ts` and `write.test.ts`.
+
+## Addendum — 2026-12-16: closed requests newest first (0093)
+
+0091 listed closed requests by due day, oldest first, and cut open and closed together at 200, so a
+request closed today could fall off the list. Since 0093 each list holds its open requests by due
+day (at most 200), then, when asked, its closed requests by the decision that closed them, newest
+first (at most 200 more). Held by pgTAP `930_messages_and_requests_review_fixes_test.sql`.

@@ -1582,6 +1582,40 @@ try {
         (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
   }
 
+  {
+    // MESSAGES (0093). A member removed from a team while they reply in its conversation: the
+    // reply waits on the team's lock and is refused, since it asks after the lock. 0090 asked
+    // before it, against the old membership, and sent the reply once the removal committed.
+    cluster.sql(`select erp.start_conversation(${id('0000000d9301')}, ${id('0000000d9302')}, 'team',
+      ${id('0000000e9910')}, null, 'Removal probe', 'Synthetic: db-check removal probe.', ${admin}, null, now())`);
+    const [removed, reply] = await overlap(
+      `select erp.change_team_member(${id('0000000d9303')}, ${id('0000000e9910')}, ${id('000000000904')},
+        'member_removed', ${admin}, now())`,
+      `select erp.send_message(${id('0000000d9304')}, ${id('0000000d9301')}, 'Synthetic: sent while removed.',
+        ${id('000000000904')}, null, now())`, 'team_removal');
+    report(removed.status === 0 && raisedAs(reply.stderr, 'P0002', 'conversation_exists'),
+      'send_message: a reply racing its sender\'s removal from the team waits, and is refused',
+      `send_message: a reply racing its sender's removal was answered "${reply.status === 0 ? 'sent' : errorOf(reply)}"` +
+        (removed.status === 0 ? '' : `; the removal failed too: ${errorOf(removed)}`));
+  }
+
+  {
+    // MESSAGES (0093). Two replies at once in one conversation: the second waits on the
+    // conversation's lock, so when it is written the first is already there to read. Without it
+    // the second committed first with the later seq, and a reader's mark could pass the first.
+    const [first, second] = await overlap(
+      `select erp.send_message(${id('0000000d9305')}, ${id('0000000e9920')}, 'Synthetic: first of two.',
+        ${id('000000000904')}, null, now())`,
+      `select erp.send_message(${id('0000000d9306')}, ${id('0000000e9920')}, 'Synthetic: second of two.',
+        ${id('000000000901')}, ${id('000000000401')}, now());
+       select 'first seen ' || exists (select 1 from erp.message m where m.message_id = ${id('0000000d9305')})`,
+      'conversation_order');
+    report(first.status === 0 && second.status === 0 && second.stdout.includes('first seen t'),
+      'send_message: two replies at once in one conversation are written one after the other',
+      `send_message: the second of two replies at once was answered "${second.stdout.trim() || errorOf(second)}"` +
+        (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
+  }
+
   // And the ledger's rules again, over everything the probes above posted through the
   // routes, races included — costed first, as a costing read would.
   cluster.sql('select erp.cost_stock()');
