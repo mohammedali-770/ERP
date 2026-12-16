@@ -147,6 +147,13 @@ Deno.test('every production route, as erp_edge, through the router and the drive
         equal((october.body.requirements as Row[]).map((r) => r.expected_base), ['8', '1'], 'and by October\'s, for a batch made then');
       });
 
+      await t.step('0041: the plan for a day nobody ordered for lists nothing, as text arrays', async () => {
+        const plan = await through('GET', `/plan?facility_id=${FACTORY}&day=${tomorrow}`);
+        equal([plan.http, plan.body.products, plan.body.ingredients], [200, [], []], 'nothing ordered from FA-001 for tomorrow');
+        const bad = await through('GET', `/plan?facility_id=${FACTORY}`);
+        equal([bad.http, bad.body.field], [400, 'day'], 'a plan states its day');
+      });
+
       await t.step('a batch is refused below zero, then recorded with an override, and a retry is a retry', async () => {
         const short = await through('POST', '/batches', batch);
         equal([short.http, short.body.constraint], [422, 'stock_would_go_negative'], 'FA-001 holds -10 kg of chicken');

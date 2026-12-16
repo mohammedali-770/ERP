@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type {
+  ProductionPlan as ProductionPlanAnswer,
   Failure, Item, ProductionBatch, ProductionBatchRow, RecipeRow, RecipeVersion, RecordBatchInput, RequirementRow, YieldRow,
 } from '../api.ts';
 import { lastDay, monthOf, monthPeriod, shiftMonth } from '../branch-order-reports.ts';
@@ -15,6 +16,7 @@ import {
   withdrawable, withdrawRecipeBody, type DraftProductionLine, type ProductionLineProblem,
 } from '../production.ts';
 import { batchesShown, toleranceOf, yieldByBatch, yieldCell } from '../production-yield.ts';
+import { isPositive, planDay, planDayDefault } from '../ordering-help.ts';
 import { formatQuantity, isNegative, stockMoment, WOULD_GO_NEGATIVE } from '../stock.ts';
 import { formatRiyadh, momentInput } from '../transfer-prices.ts';
 import type { Done, PageHooks } from '../write.ts';
@@ -40,13 +42,14 @@ function placeNotice(ctx: Ctx) {
 }
 
 /** The tabs: recipes everywhere production is read, batches at a factory. */
-function Tabs({ ctx, current }: { ctx: Ctx; current: 'recipes' | 'batches' }) {
+function Tabs({ ctx, current }: { ctx: Ctx; current: 'recipes' | 'batches' | 'plan' }) {
   const { lang } = ctx;
   if (!ctx.production.seesBatches) return null;
   return (
     <p className="actions">
       {current === 'recipes' ? <strong>{t(lang, 'pr_recipes')}</strong> : <a href="#production">{t(lang, 'pr_recipes')}</a>}
       {current === 'batches' ? <strong>{t(lang, 'pr_batches')}</strong> : <a href="#production/batches">{t(lang, 'pr_batches')}</a>}
+      {current === 'plan' ? <strong>{t(lang, 'pl_tab')}</strong> : <a href="#production/plan">{t(lang, 'pl_tab')}</a>}
     </p>
   );
 }
@@ -720,6 +723,114 @@ const BATCH_IDS = ['decision_id', 'batch_id'] as const;
  * recipe is stated, "0" if none was used; anything else used is added. One stock decision takes
  * what was used out and puts what was made in.
  */
+/**
+ * What to make for a day (0041's erp.production_plan() and its ingredients, ADR-0051 §4): the
+ * products branches ordered from this factory for the day, on orders still waiting or
+ * approved, less what is held; and what making them uses, by the recipe in force that day,
+ * beside what is held. Riyadh's tomorrow until another day is picked. It records nothing.
+ */
+export function ProductionPlan({ ctx }: { ctx: Ctx }) {
+  const { api, lang, data, onFailure } = ctx;
+  const facilityId = factoryOf(ctx);
+  const [raw, setRaw] = useState(() => planDayDefault(new Date()));
+  const day = planDay(raw);
+  const [plan, setPlan] = useState<ProductionPlanAnswer | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  useEffect(() => {
+    setPlan(null);
+    setFailure(null);
+    if (facilityId === null || day === null) return;
+    let live = true;
+    void api.productionPlan(facilityId, day).then((answer) => {
+      if (!live) return;
+      if (answer.ok) setPlan(answer.value);
+      else if (!onFailure(answer)) setFailure(answer);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, onFailure, facilityId, day]);
+  const unit = (key: string) => unitName(lang, data.units, key);
+  if (facilityId === null) {
+    return (
+      <section>
+        <header className="page-header"><h1>{t(lang, 'pl_title')}</h1></header>
+        <Notice tone="info" text={t(lang, 'pr_batches_at_factory')} />
+      </section>
+    );
+  }
+  return (
+    <section>
+      <header className="page-header">
+        <h1>{t(lang, 'pl_title')}</h1>
+        {ctx.production.recordsBatches ? <a className="button primary" href="#production/batches/new">{t(lang, 'pr_record_batch')}</a> : null}
+      </header>
+      <Tabs ctx={ctx} current="plan" />
+      <p className="muted">{t(lang, 'pl_hint')}</p>
+      <div className="filters">
+        <label>{t(lang, 'pl_day')}{' '}<input type="date" dir="ltr" value={raw} onChange={(e) => setRaw(e.target.value)} /></label>
+      </div>
+      {day === null ? <Notice tone="info" text={t(lang, 'pl_day_bad')} /> : null}
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {day !== null && plan === null && failure === null ? <Loading lang={lang} /> : null}
+      {plan !== null && plan.products.length === 0 ? <p className="muted">{t(lang, 'pl_empty')}</p> : null}
+      {plan !== null && plan.products.length > 0 ? (
+        <>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{t(lang, 'item_code')}</th>
+                <th>{lang === 'ar' ? t(lang, 'name_ar') : t(lang, 'name_en')}</th>
+                <th>{t(lang, 'pl_ordered')}</th>
+                <th>{t(lang, 'pl_orders')}</th>
+                <th>{t(lang, 'on_hand')}</th>
+                <th>{t(lang, 'pl_to_make')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {plan.products.map((r) => (
+                <tr key={r.item_id}>
+                  <td className="code"><bdi dir="ltr">{r.code}</bdi></td>
+                  <td>{localName(lang, r)}{r.recipe_id === null ? <> · <em>{t(lang, 'pl_no_recipe')}</em></> : null}</td>
+                  <td><bdi dir="ltr">{formatQuantity(r.ordered)}</bdi> {unit(r.base_unit_key)}</td>
+                  <td>{r.orders}</td>
+                  <td><bdi dir="ltr">{formatQuantity(r.on_hand)}</bdi> {unit(r.base_unit_key)}</td>
+                  <td><strong><bdi dir="ltr">{formatQuantity(r.to_make)}</bdi> {unit(r.base_unit_key)}</strong></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <h2>{t(lang, 'pl_ingredients')}</h2>
+          {plan.ingredients.length === 0 ? <p className="muted">{t(lang, 'pl_empty')}</p> : (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>{t(lang, 'item_code')}</th>
+                  <th>{lang === 'ar' ? t(lang, 'name_ar') : t(lang, 'name_en')}</th>
+                  <th>{t(lang, 'pl_needed')}</th>
+                  <th>{t(lang, 'on_hand')}</th>
+                  <th>{t(lang, 'pl_short')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {plan.ingredients.map((r) => (
+                  <tr key={r.item_id}>
+                    <td className="code"><bdi dir="ltr">{r.code}</bdi></td>
+                    <td>{localName(lang, r)}</td>
+                    <td><bdi dir="ltr">{formatQuantity(r.needed)}</bdi> {unit(r.base_unit_key)}</td>
+                    <td className={isNegative(r.on_hand) ? 'negative' : undefined}><bdi dir="ltr">{formatQuantity(r.on_hand)}</bdi> {unit(r.base_unit_key)}</td>
+                    <td className={isPositive(r.short) ? 'negative' : undefined}><bdi dir="ltr">{formatQuantity(r.short)}</bdi> {unit(r.base_unit_key)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 export function BatchNew({ ctx }: { ctx: Ctx }) {
   const { api, lang, data } = ctx;
   const facilityId = factoryOf(ctx);

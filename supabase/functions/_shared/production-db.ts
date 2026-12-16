@@ -203,12 +203,43 @@ export interface ReverseBatch {
   readonly overrideReason: string | null;
 }
 
+/** One product ordered from a factory for a day, as 0041's erp.production_plan() answers it (ADR-0051 §4). */
+export interface PlanRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  /** Decimal text, in the base unit. */
+  readonly ordered: string;
+  readonly orders: number;
+  readonly on_hand: string;
+  readonly to_make: string;
+  /** The recipe in force at the start of the day; null where the item has none. */
+  readonly recipe_id: string | null;
+}
+
+/** What the plan's products still to make use, per ingredient: erp.production_plan_ingredients(). */
+export interface PlanIngredientRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly needed: string;
+  readonly on_hand: string;
+  readonly short: string;
+}
+
 export interface ProductionDb {
   recipes(actor: string, facilityId: string | null): Promise<readonly RecipeRow[]>;
   itemRecipes(actor: string, facilityId: string | null, itemId: string): Promise<readonly RecipeVersion[]>;
   productionRequirements(actor: string, query: RequirementsQuery): Promise<readonly RequirementRow[]>;
   productionBatches(actor: string, query: BatchesQuery): Promise<readonly BatchRow[]>;
   productionYield(actor: string, query: BatchesQuery): Promise<readonly YieldRow[]>;
+  productionPlan(actor: string, facilityId: string | null, day: string): Promise<{ products: readonly PlanRow[]; ingredients: readonly PlanIngredientRow[] }>;
   getProductionBatch(actor: string, facilityId: string | null, batchId: string): Promise<Record<string, unknown>>;
   setRecipe(actor: string, input: SetRecipe): Promise<void>;
   withdrawRecipe(actor: string, input: WithdrawRecipe): Promise<void>;

@@ -78,7 +78,7 @@ const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
   stockMinimums: true, stockMinimumHistory: true, setStockMinimum: true, clearStockMinimum: true,
 });
 const purchaseOrdersNotUsed = notUsed<PurchaseOrdersDb>('purchase orders', {
-  purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, raisePurchaseOrder: true,
+  purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, purchaseSuggestions: true, raisePurchaseOrder: true,
   decidePurchaseOrder: true, receivePurchaseOrder: true, reversePurchaseReceipt: true, setPurchaseLimit: true,
   clearPurchaseLimit: true,
 });
@@ -91,7 +91,7 @@ const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order re
   branchOrderItemSummary: true, branchOrderBranchTotals: true,
 });
 const productionNotUsed = notUsed<ProductionDb>('production', {
-  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, getProductionBatch: true,
+  recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
 });
 const lotsNotUsed = notUsed<LotsDb>('lots', {
@@ -114,7 +114,7 @@ const costingNotUsed = notUsed<CostingDb>('costing', {
 });
 
 const METHODS: readonly (keyof BranchOrdersDb)[] = [
-  'branchOrders', 'getBranchOrder', 'branchOrderCatalogue', 'placeBranchOrder', 'changeBranchOrder', 'approveBranchOrder',
+  'branchOrders', 'getBranchOrder', 'branchOrderCatalogue', 'branchOrderQuickFill', 'placeBranchOrder', 'changeBranchOrder', 'approveBranchOrder',
   'rejectBranchOrder', 'cancelBranchOrder', 'dispatchBranchOrder', 'receiveBranchOrder', 'reverseBranchOrderDispatch',
   'reverseBranchOrderReceipt',
 ];
@@ -552,5 +552,29 @@ test('a read refused for want of permission says so; an error says nothing', asy
     assert.doesNotMatch(await response.text(), /relation|erp\./, 'PostgreSQL\'s words never reach the person');
   } finally {
     console.error = original;
+  }
+});
+
+// --- quick fill (0041, ADR-0051 §1) ------------------------------------------------
+
+test('a quick fill passes its supplier, basis and day as stated, and places nothing', async () => {
+  const db = fakeDb(WORKER);
+  const r = await branchOrders(get(`/quick-fill?facility_id=${BRANCH}&supplier_id=${WAREHOUSE}&basis=weekday&for_date=2026-12-17&actor_id=${ADMIN}`), deps(db));
+  assert.equal(r.status, 200);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.actor, c.args]), [['branchOrderQuickFill', WORKER,
+    [{ facilityId: BRANCH, supplierId: WAREHOUSE, basis: 'weekday', forDate: '2026-12-17' }]]]);
+  const last = fakeDb(WORKER);
+  await branchOrders(get(`/quick-fill?facility_id=${BRANCH}&supplier_id=${WAREHOUSE}&basis=last`), deps(last));
+  assert.deepEqual(last.calls[0]!.args, [{ facilityId: BRANCH, supplierId: WAREHOUSE, basis: 'last', forDate: null }]);
+  for (const [path, field] of [
+    [`/quick-fill?supplier_id=${WAREHOUSE}`, 'basis'], [`/quick-fill?supplier_id=${WAREHOUSE}&basis=usual`, 'basis'],
+    [`/quick-fill?basis=last`, 'supplier_id'], [`/quick-fill?supplier_id=${WAREHOUSE}&basis=weekday`, 'for_date'],
+    [`/quick-fill?supplier_id=${WAREHOUSE}&basis=weekday&for_date=2026-02-30`, 'for_date'],
+  ] as const) {
+    const none = fakeDb(WORKER);
+    const answer = await branchOrders(get(path), deps(none));
+    assert.equal(answer.status, 400, path);
+    assert.equal((await json(answer))['field'], field, path);
+    assert.equal(none.calls.length, 0, path);
   }
 });

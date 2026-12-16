@@ -146,10 +146,39 @@ export interface ClearPurchaseLimit {
   readonly reason: string;
 }
 
+/** One item's suggested purchase at a warehouse or factory, as 0041's erp.purchase_suggestions() answers it (ADR-0051 §2). */
+export interface SuggestionRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  /** Decimal text in the base unit: used over `days`, per day, held, still to come, suggested. */
+  readonly used: string;
+  readonly days: number;
+  readonly daily_use: string;
+  readonly on_hand: string;
+  readonly on_order: string;
+  readonly cover_days: number;
+  readonly suggested: string;
+  /** The preferred active supply, or null where the item has none. */
+  readonly supplier_item_id: string | null;
+  readonly supplier_id: string | null;
+  readonly supplier_code: string | null;
+  readonly supplier_name_en: string | null;
+  readonly supplier_name_ar: string | null;
+  readonly item_unit_id: string | null;
+  readonly unit_key: string | null;
+  readonly factor: string | null;
+  /** Whole packs, as decimal text; null with no supply. */
+  readonly suggested_packs: string | null;
+}
+
 export interface PurchaseOrdersDb {
   purchaseOrders(actor: string, query: PurchaseOrderQuery): Promise<readonly PurchaseOrderRow[]>;
   getPurchaseOrder(actor: string, facilityId: string | null, purchaseOrderId: string): Promise<Record<string, unknown>>;
   purchaseLimitHistory(actor: string, query: PurchaseLimitQuery): Promise<readonly Record<string, unknown>[]>;
+  purchaseSuggestions(actor: string, facilityId: string | null, days: number): Promise<readonly SuggestionRow[]>;
   raisePurchaseOrder(actor: string, input: RaisePurchaseOrder): Promise<void>;
   decidePurchaseOrder(actor: string, input: DecidePurchaseOrder): Promise<void>;
   receivePurchaseOrder(actor: string, input: ReceivePurchaseOrder): Promise<void>;

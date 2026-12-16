@@ -42,7 +42,7 @@ import { branchOrderRights, orderPlace } from './branch-orders.ts';
 import { BranchOrderReports } from './screens/BranchOrderReports.tsx';
 import { reportPlace } from './branch-order-reports.ts';
 import { productionPlace, productionRights } from './production.ts';
-import { BatchNew, BatchPage, BatchesList, RecipeItem, RecipesList } from './screens/Production.tsx';
+import { BatchNew, BatchPage, BatchesList, ProductionPlan, RecipeItem, RecipesList } from './screens/Production.tsx';
 import { tillSalesRights } from './till-sales.ts';
 import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
 import { cashPurchaseRights } from './cash-purchases.ts';
@@ -717,6 +717,7 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'production': return <RecipesList ctx={ctx} />;
       case 'production_recipe': return <RecipeItem ctx={ctx} itemId={route.itemId} />;
       case 'production_batches': return <BatchesList ctx={ctx} />;
+      case 'production_plan': return <ProductionPlan ctx={ctx} />;
       case 'production_batch_new': return <BatchNew ctx={ctx} />;
       case 'production_batch': return <BatchPage ctx={ctx} batchId={route.batchId} />;
     }

@@ -170,6 +170,14 @@ Deno.test('every purchase-orders route, as erp_edge, through the router and the 
           'the factory\'s order asked for at the warehouse answers as a missing one');
       });
 
+      await t.step('0041: suggestions show what is still to come, as text, and suggest nothing unused', async () => {
+        const r = await send('GET', `/suggestions?facility_id=${WAREHOUSE}`);
+        equal(r.http, 200, 'suggestions read');
+        const rice = (r.body.suggestions as Row[]).find((s) => s.item_id === RICE);
+        equal([rice?.used, rice?.days, rice?.on_hand, rice?.cover_days, rice?.suggested, rice?.unit_key],
+          ['0', 28, '100', 7, '0', 'bag'], 'quantities as text, days as numbers, in the preferred bag');
+      });
+
       await t.step('an order reads whole: quantities as text, prices as numbers', async () => {
         const o = await order(RICE_AND_COLA);
         equal([o.state, o.progress, o.subtotal_minor, o.vat_minor], ['approved', 'none', 126000, 0], 'approved by the limit, 0% VAT');
