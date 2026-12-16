@@ -555,6 +555,24 @@ try {
      'supplier_invoice_decision_pkey'],
     ['decide_supplier_invoice', (d) => `select erp.decide_supplier_invoice(${d}, ${id('0000000d5001')}, 'invoice_voided',
        'db-check retry probe', ${id('000000000907')}, now())`, 'supplier_invoice_decision_pkey'],
+    // 0051's three write routes. 1 kg more arrives against the same order and is billed,
+    // matched, as INV-PAY (…d5002, 1,495 halalas with its VAT); the accountant asks for 1,000
+    // of it (…d5101), the seed's CFO approves, and the accountant marks it paid by hand. The
+    // 495 left are what the race below asks for twice.
+    ['receive_purchase_order (to pay)', (d) => `select erp.receive_purchase_order(${d}, ${id('000000000403')},
+       ${id('0000000d0801')}, null, '[{"line_no": 1, "quantity": "1"}]'::jsonb, 'DN-PAY', ${id('000000000904')}, now())`,
+     'stock_decision_pkey'],
+    ['record_supplier_invoice (to pay)', (d) => `select erp.record_supplier_invoice(${d}, ${id('0000000d5002')},
+       ${id('0000000d0801')}, 'INV-PAY', (now() at time zone 'Asia/Riyadh')::date, null, 195, 1495,
+       '[{"line_no": 1, "quantity": "1", "price_minor": 1300}]'::jsonb, 'db-check retry probe', ${id('000000000907')}, now())`,
+     'supplier_invoice_decision_pkey'],
+    ['raise_payment_request', (d) => `select erp.raise_payment_request(${d}, ${id('0000000d5101')}, ${id('0000000d5002')},
+       1000, null, 'db-check retry probe', ${id('000000000907')}, now())`, 'payment_request_decision_pkey'],
+    ['decide_payment_request', (d) => `select erp.decide_payment_request(${d}, ${id('0000000d5101')}, 'request_approved',
+       'db-check retry probe', ${id('000000000950')}, now())`, 'payment_request_decision_pkey'],
+    ['mark_payment_request_paid', (d) => `select erp.mark_payment_request_paid(${d}, ${id('0000000d5101')},
+       (now() at time zone 'Asia/Riyadh')::date, 'bank_transfer', 'TRX-RETRY', 'db-check retry probe',
+       ${id('000000000907')}, now())`, 'payment_request_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {
@@ -887,10 +905,11 @@ try {
   // PURCHASING (0023). Each race is two real sessions, as above.
   {
     // Two receipts against one order line, each within what is still to come, together beyond
-    // it: the 10 kg order the retry probes raised, whose 4 kg receipt was reversed, so all 10
-    // are to come. Each takes the order's row lock before it reads what has arrived, so the
-    // second waits, sees the first, and is refused; read before the first committed, both
-    // took 6 kg and the line received 12 of 10.
+    // it: the 10 kg order the retry probes raised, whose 4 kg receipt was reversed and which the
+    // invoice and payment probes then received 3 kg and 1 kg of, so 6 are to come. Each takes
+    // the order's row lock before it reads what has arrived, so the second waits, sees the
+    // first, and is refused; read before the first committed, both took 6 kg and the line
+    // received 16 of 10.
     const receive = (d: string) => `select erp.receive_purchase_order(${id(d)}, ${warehouse}, ${id('0000000d0801')}, null,
       '[{"line_no": 1, "quantity": "6"}]'::jsonb, null, ${manager}, now())`;
     const [first, second] = await overlap(receive('0000000d0802'), receive('0000000d0803'), 'purchase_receipt');
@@ -1311,6 +1330,22 @@ try {
       cluster.sql(`select erp.decide_supplier_invoice(${id(`0000000d50${n}6`)}, ${id(`0000000d50${n}4`)}, 'invoice_voided',
                      'db-check invoice probe', ${id('000000000907')}, now())`);
     }
+  }
+
+  {
+    // PAYMENT REQUESTS (0051). Two requests raised at once over one invoice's remainder, each
+    // within it, together beyond it: INV-PAY's 495 halalas left, asked for as 300 twice. Each
+    // takes the invoice's row lock before it reads what is requested, so the second waits,
+    // sees the first, and is refused; read before the first committed, both were raised and
+    // the invoice was asked for 1,600 of its 1,495 (ADR-0061 §3).
+    const ask = (d: string, r: string) => `select erp.raise_payment_request(${id(d)}, ${id(r)}, ${id('0000000d5002')},
+      300, null, 'db-check payment probe', ${id('000000000907')}, now())`;
+    const [first, second] = await overlap(ask('0000000d5111', '0000000d5112'), ask('0000000d5113', '0000000d5114'),
+      'payment_request');
+    report(first.status === 0 && raisedAs(second.stderr, '23001', 'payment_request_more_than_left'),
+      'raise_payment_request: two requests that together exceed an invoice — the second waits, and is refused',
+      `raise_payment_request: the second of two requests exceeding an invoice was answered "${errorOf(second)}"` +
+        (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
   }
 
   // And the ledger's rules again, over everything the probes above posted through the

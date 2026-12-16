@@ -183,4 +183,41 @@ insert into erp.role_permission (role_key, capability_key, action) values
   ('accountant',        'finance.supplier_invoices', 'read'),
   ('accountant',        'finance.supplier_invoices', 'write'),
   ('general_manager',   'finance.supplier_invoices', 'read'),
-  ('general_manager',   'finance.supplier_invoices', 'approve');
+  ('general_manager',   'finance.supplier_invoices', 'approve'),
+  -- finance.payment_requests (0051). The accountant raises a request to pay an invoice and
+  -- marks it paid once the money has gone by hand; the CFO alone approves (the owner,
+  -- 2026-12-16), and 0051 grants the CFO, as a real database needs it. The general manager
+  -- reads. The managers and branch workers hold nothing here: the IAM-003 control in 510.
+  ('accountant',        'finance.payment_requests', 'read'),
+  ('accountant',        'finance.payment_requests', 'write'),
+  ('general_manager',   'finance.payment_requests', 'read');
+
+-- ---------------------------------------------------------------------------
+-- The CFO (0051), organisation-wide. Seeded here rather than in 0015 because 0051 makes the
+-- role. …0950 approves payment requests in 510 and the edge's tests.
+-- ---------------------------------------------------------------------------
+
+insert into erp.identity_decision (
+  decision_id, kind, subject_person_id, status, role_key, scope_facility_id,
+  reason, actor_id, actor_type, decided_at, recorded_at
+) values
+  ('01936f00-0000-7000-8000-00000000d050', 'person_created', '01936f00-0000-7000-8000-000000000950',
+   'active', null, null, 'Chief financial officer.',
+   '01936f00-0000-7000-8000-000000000900', 'administrator',
+   timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00'),
+  ('01936f00-0000-7000-8000-00000000d051', 'role_granted', '01936f00-0000-7000-8000-000000000950',
+   null, 'cfo', null, 'Approves supplier payments.',
+   '01936f00-0000-7000-8000-000000000900', 'administrator',
+   timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00');
+
+insert into erp.person (
+  person_id, employee_number, full_name_en, full_name_ar, person_type, status,
+  primary_facility_id, as_of_decision_id, created_at, updated_at
+) values
+  ('01936f00-0000-7000-8000-000000000950', '1050', 'Test CFO (synthetic)', 'مدير مالي تجريبي',
+   'employee', 'active', null,
+   '01936f00-0000-7000-8000-00000000d050', timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00');
+
+insert into erp.person_role (person_id, role_key, scope_facility_id, as_of_decision_id, updated_at) values
+  ('01936f00-0000-7000-8000-000000000950', 'cfo', erp.org_scope(),
+   '01936f00-0000-7000-8000-00000000d051', timestamptz '2026-09-20 00:00:00+00');

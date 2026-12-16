@@ -688,6 +688,29 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'payment-request-guard-triggers-exist',
+    title: 'erp.payment_request refuses every change but a state moving forward, TRUNCATE included, and a voided invoice is never paid',
+    because:
+      'ADR-0061: a payment request is fixed as raised and cancelled or rejected, never deleted, and an ' +
+      'invoice a request stands on is not voided — only because 0051\'s triggers say so, binding the owner ' +
+      'too. The log is covered by every-decision-log-is-append-only; the projection is not a log by name, ' +
+      'so it is named here. A consistent seed passes with any of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.payment_request'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.payment_request_is_fixed()'::regprocedure),
+                  ('erp.payment_request'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.payment_request_is_fixed()'::regprocedure),
+                  ('erp.supplier_invoice'::regclass, 19, 1, 'BEFORE UPDATE row trigger',
+                   'erp.supplier_invoice_not_voided_under_a_request()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'ordering-setup-guard-triggers-exist',
     title: 'erp.replenishment_source, erp.order_cutoff and erp.par_level carry their enabled guard triggers, TRUNCATE included',
     because:
@@ -2141,6 +2164,56 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           where i.state not in ('rejected', 'voided')
           group by i.supplier_id, i.number_key
           having count(*) > 1`,
+  },
+  {
+    id: 'payment-requests-match-their-decisions',
+    title: 'every payment request equals its raise and its latest decision, and no invoice is asked for more than its total',
+    because:
+      'I-8 and ADR-0061: what is paid is read from the projection, so a request that drifted from its ' +
+      'decisions would be paid at an amount, or in a state, nobody decided. Keys bind the stamps and the ' +
+      'invoice\'s supplier; these are the rules no key states: the request is its raise\'s, its state its ' +
+      'latest decision\'s, an approval is never its raiser\'s, a paid request was approved first, the ' +
+      'standing requests of an invoice ask for no more than its total, and an invoice a request stands on ' +
+      'is matched or approved. Asked of the seed and again after the probes, which raise requests through ' +
+      'the route.',
+    sql: `select 'payment request ' || r.payment_request_id || ' is not its raise' as violation
+          from erp.payment_request r
+          join erp.payment_request_decision d on d.decision_id = r.raised_decision_id
+          where (d.supplier_invoice_id, d.supplier_id, d.currency, d.amount_minor, d.pay_by, d.actor_id, d.decided_at)
+                is distinct from
+                (r.supplier_invoice_id, r.supplier_id, r.currency, r.amount_minor, r.pay_by, r.requested_by, r.requested_at)
+          union all
+          select 'payment request ' || r.payment_request_id || ' is not in the state of its latest decision'
+          from erp.payment_request r
+          join erp.payment_request_decision d on d.decision_id = r.as_of_decision_id
+          where d.state <> r.state
+             or exists (select 1 from erp.payment_request_decision l
+                         where l.payment_request_id = r.payment_request_id and l.seq > d.seq)
+          union all
+          select 'payment request ' || r.payment_request_id || ' was ' || d.kind || ' by the person who raised it'
+          from erp.payment_request r
+          join erp.payment_request_decision d on d.payment_request_id = r.payment_request_id
+          where d.kind in ('request_approved', 'request_rejected') and d.actor_id = r.requested_by
+          union all
+          select 'payment request ' || r.payment_request_id || ' is paid without an approval before it'
+          from erp.payment_request r
+          join erp.payment_request_decision p on p.payment_request_id = r.payment_request_id and p.kind = 'request_paid'
+          where not exists (select 1 from erp.payment_request_decision a
+                             where a.payment_request_id = r.payment_request_id and a.kind = 'request_approved'
+                               and a.seq < p.seq)
+          union all
+          select 'invoice ' || i.number || ' is asked for ' || sum(r.amount_minor) || ' halalas of its ' || i.total_minor
+          from erp.supplier_invoice i
+          join erp.payment_request r on r.supplier_invoice_id = i.supplier_invoice_id
+          where r.state in ('requested', 'approved', 'paid')
+          group by i.supplier_invoice_id, i.number, i.total_minor
+          having sum(r.amount_minor) > i.total_minor
+          union all
+          select 'invoice ' || i.number || ' is ' || i.state || ' with a payment request standing on it'
+          from erp.supplier_invoice i
+          where i.state not in ('matched', 'approved')
+            and exists (select 1 from erp.payment_request r
+                         where r.supplier_invoice_id = i.supplier_invoice_id and r.state in ('requested', 'approved', 'paid'))`,
   },
 ];
 

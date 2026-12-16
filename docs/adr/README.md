@@ -74,3 +74,5 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0043](./ADR-0043-person-preferences.md) | Person preferences: a person's own language and favourite screens |
 | [ADR-0050](./ADR-0050-losses-and-value-on-a-day.md) | Losses at cost, and stock value on a day |
 | [ADR-0051](./ADR-0051-ordering-help.md) | Ordering help: quick fill, suggested purchase orders, the production plan |
+| [ADR-0060](./ADR-0060-finance-foundation-and-supplier-invoices.md) | Finance: one foundation for payables, and supplier invoices checked three ways |
+| [ADR-0061](./ADR-0061-payment-requests.md) | Payment requests: the CFO approves, and a payment is marked paid by hand |
