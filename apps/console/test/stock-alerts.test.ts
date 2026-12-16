@@ -196,7 +196,7 @@ test('the screens read and write only at the facility worked at, and every write
 test('a low-stock notification opens the decision that took the item across, at its facility', () => {
   const n: Notification = {
     notification_id: D, seq: '9', kind: 'stock_low', facility_id: WAREHOUSE, facility_code: 'WH-001', stock_decision_id: SET,
-    created_at: '2026-10-07T06:00:00.000Z', read_at: null,
+    created_at: '2026-10-07T06:00:00.000Z', read_at: null, branch_order: null,
     items: [{ item_id: ITEM, code: 'RM-CHK-BREAST', name_en: 'Chicken', name_ar: 'دجاج', base_unit_key: 'kg', on_hand: '91.5', minimum: '100' }],
   };
   assert.deepEqual(openTarget(n, WAREHOUSE, []), { kind: 'here', route: { screen: 'stock_decision', decisionId: SET } });

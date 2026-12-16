@@ -853,6 +853,18 @@ export interface Notification {
   readonly created_at: string;
   readonly read_at: string | null;
   readonly items: readonly NotificationItem[];
+  /** On a branch order notification only (0032): the order, read now. Null on every other kind. */
+  readonly branch_order: NotificationBranchOrder | null;
+}
+
+/** The order a branch order notification is about: its number and both sides' codes, read when the bell is read. */
+export interface NotificationBranchOrder {
+  readonly branch_order_id: string;
+  readonly number: string;
+  readonly branch_id: string;
+  readonly branch_code: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
 }
 
 export interface NotificationPage {
