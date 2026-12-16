@@ -77,3 +77,4 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0052](./ADR-0052-returns-to-a-supplier.md) | Returns to a supplier, against the receipt the goods came in on |
 | [ADR-0060](./ADR-0060-finance-foundation-and-supplier-invoices.md) | Finance: one foundation for payables, and supplier invoices checked three ways |
 | [ADR-0061](./ADR-0061-payment-requests.md) | Payment requests: the CFO approves, and a payment is marked paid by hand |
+| [ADR-0062](./ADR-0062-payment-changes.md) | Payment changes: adjustments and payments taken back, only as the CFO approves |

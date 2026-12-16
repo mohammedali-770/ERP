@@ -581,6 +581,20 @@ try {
     ['mark_payment_request_paid', (d) => `select erp.mark_payment_request_paid(${d}, ${id('0000000d5101')},
        (now() at time zone 'Asia/Riyadh')::date, 'bank_transfer', 'TRX-RETRY', 'db-check retry probe',
        ${id('000000000907')}, now())`, 'payment_request_decision_pkey'],
+    // 0052's two write routes. The accountant asks for 100 halalas off INV-PAY as a discount and
+    // the CFO approves it, so its amount to pay is 1,395; then asks for the payment just marked
+    // to be taken back, which the CFO approves, so …d5101 is approved again and still asks
+    // 1,000. The 395 left are what the payment race below asks for twice.
+    ['request_payment_change (adjustment)', (d) => `select erp.request_payment_change(${d}, ${id('0000000d5201')},
+       'invoice_adjustment', ${id('0000000d5002')}, 'discount', 100, null, 'db-check retry probe',
+       ${id('000000000907')}, now())`, 'payment_change_decision_pkey'],
+    ['decide_payment_change (adjustment)', (d) => `select erp.decide_payment_change(${d}, ${id('0000000d5201')},
+       'change_approved', 'db-check retry probe', ${id('000000000950')}, now())`, 'payment_change_decision_pkey'],
+    ['request_payment_change (reversal)', (d) => `select erp.request_payment_change(${d}, ${id('0000000d5202')},
+       'payment_reversal', null, null, null, ${id('0000000d5101')}, 'db-check retry probe',
+       ${id('000000000907')}, now())`, 'payment_change_decision_pkey'],
+    ['decide_payment_change (reversal)', (d) => `select erp.decide_payment_change(${d}, ${id('0000000d5202')},
+       'change_approved', 'db-check retry probe', ${id('000000000950')}, now())`, 'payment_change_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {
@@ -1365,10 +1379,10 @@ try {
 
   {
     // PAYMENT REQUESTS (0051). Two requests raised at once over one invoice's remainder, each
-    // within it, together beyond it: INV-PAY's 495 halalas left, asked for as 300 twice. Each
-    // takes the invoice's row lock before it reads what is requested, so the second waits,
-    // sees the first, and is refused; read before the first committed, both were raised and
-    // the invoice was asked for 1,600 of its 1,495 (ADR-0061 §3).
+    // within it, together beyond it: INV-PAY's 395 halalas left of its 1,395 to pay, asked for
+    // as 300 twice. Each takes the invoice's row lock before it reads what is requested, so the
+    // second waits, sees the first, and is refused; read before the first committed, both were
+    // raised and the invoice was asked for 1,600 of its 1,395 (ADR-0061 §3).
     const ask = (d: string, r: string) => `select erp.raise_payment_request(${id(d)}, ${id(r)}, ${id('0000000d5002')},
       300, null, 'db-check payment probe', ${id('000000000907')}, now())`;
     const [first, second] = await overlap(ask('0000000d5111', '0000000d5112'), ask('0000000d5113', '0000000d5114'),
@@ -1376,6 +1390,26 @@ try {
     report(first.status === 0 && raisedAs(second.stderr, '23001', 'payment_request_more_than_left'),
       'raise_payment_request: two requests that together exceed an invoice — the second waits, and is refused',
       `raise_payment_request: the second of two requests exceeding an invoice was answered "${errorOf(second)}"` +
+        (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
+  }
+
+  {
+    // PAYMENT CHANGES (0052). Two discounts of 60 asked on INV-PAY, each within the 95 halalas
+    // its requests now leave, together beyond them, approved by the CFO at once. Each approval
+    // takes the invoice's row lock before it reads what is left, so the second waits, sees the
+    // first, and is refused; read before the first committed, both counted and the invoice
+    // would be asked for 1,300 of its 1,275 to pay (ADR-0062 §3).
+    for (const n of ['1', '2']) {
+      cluster.sql(`select erp.request_payment_change(${id(`0000000d522${n}`)}, ${id(`0000000d521${n}`)},
+                     'invoice_adjustment', ${id('0000000d5002')}, 'discount', 60, null, 'db-check change probe',
+                     ${id('000000000907')}, now())`);
+    }
+    const approve = (n: string) => `select erp.decide_payment_change(${id(`0000000d523${n}`)}, ${id(`0000000d521${n}`)},
+      'change_approved', 'db-check change probe', ${id('000000000950')}, now())`;
+    const [first, second] = await overlap(approve('1'), approve('2'), 'payment_change');
+    report(first.status === 0 && raisedAs(second.stderr, '23001', 'payment_change_more_than_left'),
+      'decide_payment_change: two reductions that together take an invoice below its requests — the second waits, and is refused',
+      `decide_payment_change: the second of two reductions beyond what is left was answered "${errorOf(second)}"` +
         (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
   }
 
