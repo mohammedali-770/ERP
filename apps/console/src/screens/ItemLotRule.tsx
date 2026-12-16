@@ -22,7 +22,10 @@ export function ItemLotRule({ ctx, item, canChange }: { ctx: Ctx; item: Item; ca
   const [history, setHistory] = useState<readonly LotRuleDecision[] | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
-  const [form, setForm] = useState<'set' | 'clear' | null>(null);
+  // The form open, and for a clear the rule it opened on. Held here, not under canChange: a
+  // form whose request is out or in doubt stays until it is settled, even when another form
+  // on the page retires the item (found in review).
+  const [form, setForm] = useState<{ kind: 'set' } | { kind: 'clear'; rule: LotRuleDecision } | null>(null);
   const seq = useRef(0);
 
   const load = useCallback(async () => {
@@ -69,18 +72,18 @@ export function ItemLotRule({ ctx, item, canChange }: { ctx: Ctx; item: Item; ca
       )}
       {canChange && history !== null && form === null ? (
         <p className="actions">
-          <button type="button" onClick={() => { setBanner(null); setForm('set'); }}>
+          <button type="button" onClick={() => { setBanner(null); setForm({ kind: 'set' }); }}>
             {t(lang, rule === null ? 'lot_rule_set' : 'lot_rule_change')}
           </button>
           {rule !== null ? (
-            <button type="button" className="danger" onClick={() => { setBanner(null); setForm('clear'); }}>{t(lang, 'lot_rule_clear')}</button>
+            <button type="button" className="danger" onClick={() => { setBanner(null); setForm({ kind: 'clear', rule }); }}>{t(lang, 'lot_rule_clear')}</button>
           ) : null}
         </p>
       ) : null}
-      {canChange && history !== null && form === 'set'
+      {history !== null && form?.kind === 'set'
         ? <SetRule ctx={ctx} item={item} history={history} rule={rule} onDone={done} onCancel={() => setForm(null)} /> : null}
-      {canChange && history !== null && rule !== null && form === 'clear'
-        ? <ClearRule ctx={ctx} item={item} rule={rule} onDone={done} onCancel={() => setForm(null)} /> : null}
+      {form?.kind === 'clear'
+        ? <ClearRule ctx={ctx} item={item} rule={form.rule} onDone={done} onCancel={() => setForm(null)} /> : null}
     </>
   );
 }

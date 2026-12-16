@@ -95,6 +95,8 @@ test('changes are offered where item changes are, and every 0029 rule refusal is
   assert.match(DETAIL, /<ItemLotRule ctx=\{ctx\} item=\{item\} canChange=\{canChange\} \/>/);
   assert.match(DETAIL, /const canChange = ctx\.writable && item\.status === 'active'/, 'organisation-wide, as 0029 asks');
   assert.match(SCREEN, /const \[opened\] = useState\(history\)/, 'the stamp is the history the form opened on');
+  assert.match(SCREEN, /\{history !== null && form\?\.kind === 'set'/, 'an open form is not unmounted when the item stops being changeable');
+  assert.doesNotMatch(SCREEN, /canChange[^?]*form(\?\.kind| === 'set'| === 'clear')/, 'retiring the item must not discard a write in doubt (found in review)');
   assert.match(SCREEN, /ctx\.api\.lotRuleHistory\(ctx\.facilityId, itemId\)/, 'a lost write is settled by reading the history');
   const raised = [...new Set([...MIGRATION.matchAll(/constraint = '(lot_rule_[a-z_]+)'/g)].map((m) => m[1]!))]
     .filter((c) => !['lot_rule_decision_pkey', 'lot_rule_fixed', 'lot_rule_never_deleted'].includes(c));
