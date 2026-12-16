@@ -55,3 +55,17 @@ used and ordered. Everything they need is recorded already: branch orders and th
 - No new right: who may read the list a suggestion fills may read the suggestion.
 - Suggestions improve as history builds: a new item has no use to average.
 - Branch use (Wave 3) will be read the same way once branches hold stock.
+
+## Addendum: 0043, from review (2026-12-16)
+
+- **Quick fill "last" copies the order exactly.** Only the weekday's average is rounded (whole
+  packs stay whole, others to three places). 0041 rounded the last order too, so 0.0004 became
+  a line of nothing.
+- **Suggested packs are worked from use itself, not a rounded daily use.** The suggestion is
+  `used × cover ÷ days − on hand − on order`, and packs are the ceiling of that, unrounded, over
+  the pack's factor; the daily use is still shown rounded to six places. 212 kg over 28 days is
+  65 kg short at a 7-day cover, which is 13 bags of 5 kg, not 14.
+- **The console holds the order form while a fill is out**, so an answer can never overwrite
+  lines typed, or a supplier chosen, after it was asked.
+
+pgTAP 410 holds the first two as controls; `apps/console/test/ordering-help.test.ts` the third.

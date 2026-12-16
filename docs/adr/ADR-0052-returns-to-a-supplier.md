@@ -29,7 +29,9 @@ were held, and then went back in part.
    number and a quantity in that line's pack. A line may send back no more than it brought in
    less returns not reversed (`supplier_return_within_receipt`), checked under the receipt's
    advisory lock, so two returns cannot together pass it. Gates: purchase orders write and stock
-   write at the facility. A reversed receipt has nothing to send back.
+   write at the facility, and read on purchase orders, suppliers and items, since a return names
+   all three. Both reads below also ask read on suppliers and items. A reversed receipt has
+   nothing to send back.
 4. **A receipt is not reversed while a return of it stands.** 0023's
    `erp.reverse_purchase_receipt()` is replaced word for word, adding the same lock and the
    refusal `purchase_receipt_has_supplier_returns`: reversing would take out goods already gone.

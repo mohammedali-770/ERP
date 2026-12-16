@@ -167,7 +167,11 @@ that PR.
   write-off line's `lot_id` and a receipt line's `expiry_date`. Step 3a, the console's lots on
   the stock card, a write-off's lot, a receipt's expiry and the bell's lot words, is by PR from
   `claude/project-thread-y6nsd6` (PR #127). Step 3b, an item's expiry rule on its page, is by
-  PR from `claude/module-14-lot-rules`, stacked on it. Step 5, the staff testing pack, comes next.
+  PR from `claude/module-14-lot-rules`, stacked on it. Step 5, the staff testing pack
+  ([`lots`](docs/lab/uat/lots.md), with an Arabic copy, run by the warehouse manager with the
+  administrator and the factory manager), is by PR from `claude/module-14-uat`, stacked on
+  step 3b. The switch-on waits on the pack being signed and on the owner's answers to its
+  questions A to F.
 - **Module 17, data import, is under way (2026-12-16).** Items and suppliers already come in
   from a file, so the module is opening stock. The owner decided O1 that day
   ([ADR-0038](docs/adr/ADR-0038-opening-stock-import.md)): an item that expires is refused by
@@ -547,7 +551,7 @@ This is what the owner has accepted and expects.
    after a big change.
 5. Then, one feature at a time and only as the owner directs. Ask first which branch the
    next step goes on (§0, rule 6). Then:
-   - module 14's step 5, the staff testing pack;
+   - module 14's switch-on, once its pack is signed;
    - module 13's switch-on, once its pack is signed;
    - module 12's switch-on, once its pack is signed;
    - module 10's bell producers, by PR #105 (question 4 answered 2026-12-16);
