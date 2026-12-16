@@ -1530,6 +1530,225 @@ export interface BranchOrderSummaryQuery extends BranchOrderReportQuery {
   readonly branchId: string | null;
 }
 
+/** One line a recipe or a batch states (0028): a pack by id and a quantity as decimal text, nothing else. */
+export interface ProductionLineInput {
+  readonly item_unit_id: string;
+  /** Decimal text in the pack; "0" only on a batch's line of a recipe item. */
+  readonly quantity: string;
+}
+
+/** One item with a recipe, as erp.recipes() lists it: the version in force, and the next one set ahead. */
+export interface RecipeRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly item_status: string;
+  /** The version in force; null where only one set ahead stands. */
+  readonly recipe_id: string | null;
+  readonly yield_unit_id: string | null;
+  readonly unit_key: string | null;
+  readonly factor: string | null;
+  readonly yield_quantity: string | null;
+  readonly yield_base: string | null;
+  readonly effective_from: string | null;
+  readonly line_count: number;
+  readonly next_recipe_id: string | null;
+  readonly next_effective_from: string | null;
+}
+
+/** One line of a version, as 0028's jsonb answers it. Quantities are decimal text. */
+export interface RecipeLine {
+  readonly line_no: number;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  readonly quantity: string;
+  readonly base_quantity: string;
+}
+
+/** One version of an item's recipe, newest moment first (erp.item_recipes()). */
+export interface RecipeVersion {
+  readonly recipe_id: string;
+  readonly yield_unit_id: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  readonly yield_quantity: string;
+  readonly yield_base: string;
+  readonly effective_from: string;
+  readonly status: 'active' | 'withdrawn';
+  readonly in_force: boolean;
+  /** The decision that set it, or the one that withdrew it. */
+  readonly as_of_decision_id: string;
+  readonly set_by: string;
+  readonly set_at: string;
+  readonly set_reason: string;
+  readonly set_decision_id: string;
+  readonly lines: readonly RecipeLine[];
+}
+
+/** What a quantity of an item needs by the recipe in force, per line (erp.production_requirements()). */
+export interface RequirementRow {
+  readonly recipe_id: string;
+  readonly line_no: number;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  /** The pack the recipe states the line in. */
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  /** In the base unit, decimal text. */
+  readonly expected_base: string;
+  /** What the factory holds now, in the base unit, decimal text. */
+  readonly on_hand: string;
+}
+
+/** One batch, as erp.production_batches() lists it. */
+export interface ProductionBatchRow {
+  readonly batch_id: string;
+  readonly business_date: string;
+  readonly produced_at: string;
+  readonly state: 'recorded' | 'reversed';
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  readonly quantity: string;
+  readonly base_quantity: string;
+  readonly recipe_id: string;
+  readonly line_count: number;
+  readonly recorded_by: string;
+  readonly as_of_decision_id: string;
+}
+
+/** One line of a batch: what was used beside what its recipe expected, in the base unit (MFG-006). */
+export interface BatchLine {
+  readonly line_no: number;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  readonly quantity: string;
+  readonly base_quantity: string;
+  readonly expected_base_quantity: string;
+  /** Used less expected, signed decimal text. */
+  readonly variance_base_quantity: string;
+}
+
+export interface BatchDecision {
+  readonly decision_id: string;
+  readonly seq: number;
+  readonly kind: 'batch_recorded' | 'batch_reversed';
+  readonly state: 'recorded' | 'reversed';
+  /** The stock decision it is: the same id (ADR-0036 §5). */
+  readonly stock_decision_id: string;
+  readonly reverses_decision_id: string | null;
+  readonly note: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly recorded_at: string;
+}
+
+/** One batch whole (erp.get_production_batch()). */
+export interface ProductionBatch {
+  readonly batch_id: string;
+  readonly facility_id: string;
+  readonly business_date: string;
+  readonly produced_at: string;
+  readonly state: 'recorded' | 'reversed';
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  readonly factor: string;
+  readonly quantity: string;
+  readonly base_quantity: string;
+  readonly recipe_id: string;
+  readonly recipe_effective_from: string;
+  readonly recorded_by: string;
+  readonly as_of_decision_id: string;
+  readonly lines: readonly BatchLine[];
+  readonly decisions: readonly BatchDecision[];
+}
+
+export interface SetRecipeInput {
+  readonly decision_id: string;
+  /** A factory, or null for the organisation: always stated. */
+  readonly facility_id: string | null;
+  readonly recipe_id: string;
+  readonly yield_unit_id: string;
+  readonly yield_quantity: string;
+  readonly lines: readonly ProductionLineInput[];
+  /** With Riyadh's offset, or null for now. */
+  readonly effective_from: string | null;
+  readonly reason: string;
+}
+
+export interface WithdrawRecipeInput {
+  readonly decision_id: string;
+  readonly facility_id: string | null;
+  readonly reason: string;
+}
+
+export interface RecordBatchInput {
+  readonly decision_id: string;
+  /** The factory: always named. */
+  readonly facility_id: string;
+  readonly batch_id: string;
+  readonly item_unit_id: string;
+  readonly quantity: string;
+  readonly lines: readonly ProductionLineInput[];
+  readonly produced_at: string | null;
+  readonly note: string | null;
+  readonly override_reason: string | null;
+}
+
+export interface ReverseBatchInput {
+  readonly decision_id: string;
+  readonly facility_id: string;
+  readonly note: string;
+  readonly override_reason: string | null;
+}
+
+export interface RequirementsQuery {
+  /** The factory. */
+  readonly facilityId: string;
+  readonly itemUnitId: string;
+  /** Decimal text, in the pack. */
+  readonly quantity: string;
+  /** The moment whose version is asked, with its offset; null for now. */
+  readonly at: string | null;
+}
+
+/** A factory's batches over a period: the first day, and the day after the last, 'YYYY-MM-DD'. */
+export interface ProductionBatchQuery {
+  readonly facilityId: string;
+  readonly from: string;
+  readonly to: string;
+}
+
 export interface ApiConfig {
   /** The functions' base, e.g. `http://127.0.0.1:54321/functions/v1`. No trailing slash needed. */
   readonly base: string;
@@ -1638,6 +1857,17 @@ export interface Api {
   reverseBranchOrderReceipt(branchOrderId: string, input: ReverseBranchOrderInput): Promise<Answer<{ decision_id: string }>>;
   branchOrderItemSummary(query: BranchOrderSummaryQuery): Promise<Answer<readonly BranchOrderSummaryRow[]>>;
   branchOrderBranchTotals(query: BranchOrderReportQuery): Promise<Answer<readonly BranchOrderTotalRow[]>>;
+  recipes(facilityId: string | null): Promise<Answer<readonly RecipeRow[]>>;
+  itemRecipes(facilityId: string | null, itemId: string): Promise<Answer<readonly RecipeVersion[]>>;
+  productionRequirements(query: RequirementsQuery): Promise<Answer<readonly RequirementRow[]>>;
+  productionBatches(query: ProductionBatchQuery): Promise<Answer<readonly ProductionBatchRow[]>>;
+  getProductionBatch(facilityId: string, batchId: string): Promise<Answer<ProductionBatch>>;
+  setRecipe(input: SetRecipeInput): Promise<Answer<{ decision_id: string }>>;
+  /** The version withdrawn is named in the path. */
+  withdrawRecipe(recipeId: string, input: WithdrawRecipeInput): Promise<Answer<{ decision_id: string }>>;
+  recordProductionBatch(input: RecordBatchInput): Promise<Answer<{ decision_id: string }>>;
+  /** The batch reversed is named in the path. */
+  reverseProductionBatch(batchId: string, input: ReverseBatchInput): Promise<Answer<{ decision_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -1918,5 +2148,26 @@ export function createApi(config: ApiConfig): Api {
     branchOrderBranchTotals: (q) =>
       call('GET', `/branch-order-reports/totals${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`,
         undefined, (b) => b['totals'] as BranchOrderTotalRow[]),
+
+    recipes: (facilityId) =>
+      call('GET', `/production/recipes${query({ facility_id: facilityId })}`, undefined, (b) => b['recipes'] as RecipeRow[]),
+    itemRecipes: (facilityId, itemId) =>
+      call('GET', `/production/recipes/${encodeURIComponent(itemId)}${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['versions'] as RecipeVersion[]),
+    productionRequirements: (q) =>
+      call('GET', `/production/requirements${query({
+        facility_id: q.facilityId, item_unit_id: q.itemUnitId, quantity: q.quantity, at: q.at,
+      })}`,
+        undefined, (b) => b['requirements'] as RequirementRow[]),
+    productionBatches: (q) =>
+      call('GET', `/production/batches${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`, undefined,
+        (b) => b['batches'] as ProductionBatchRow[]),
+    getProductionBatch: (facilityId, id) =>
+      call('GET', `/production/batches/${encodeURIComponent(id)}${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['batch'] as ProductionBatch),
+    setRecipe: (input) => call('POST', '/production/recipes', input, decision),
+    withdrawRecipe: (id, input) => call('POST', `/production/recipes/${encodeURIComponent(id)}/withdraw`, input, decision),
+    recordProductionBatch: (input) => call('POST', '/production/batches', input, decision),
+    reverseProductionBatch: (id, input) => call('POST', `/production/batches/${encodeURIComponent(id)}/reverse`, input, decision),
   };
 }
