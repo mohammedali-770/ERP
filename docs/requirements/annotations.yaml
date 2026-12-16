@@ -1152,3 +1152,15 @@ PRC-005:
   owner: "Operations management"
   test_refs:
     - UAT-suppliers
+
+# Module 13, recipes and production (ADR-0036). The pack is the module's step 5, and is cited
+# only where it evidences a requirement whole: every batch records what was made and what
+# was used, each in its pack and quantity, and who recorded it. It exercises parts of
+# MFG-003, MFG-006 and MNU-011 without evidencing them, so it is not cited there: no
+# recipe using another is set in the session; loss, rework and waste are not recorded by a
+# batch; and no second person approves a version (ADR-0036, question 1).
+MFG-005:
+  status: "baselined"
+  owner: "Operations management"
+  test_refs:
+    - UAT-production

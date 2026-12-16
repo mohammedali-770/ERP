@@ -140,9 +140,11 @@ that PR.
   pgTAP 220), merged as PR #87. A batch is a stock decision of kind `production`, so the
   console's stock kinds gained it. Step 2, the `production` edge function (the fifteenth),
   merged as PR #88. Step 3, the console's Production pages (recipes, versions, batches),
-  is on `claude/module-13-production-screens`, by PR. Step 5, the staff testing pack,
-  follows.
-- **The UAT packs are run by real staff, not by agents.** All 20 have Arabic copies under
+  merged as PR #89. Step 5, the staff testing pack (`docs/lab/uat/production.md` and its
+  Arabic copy, run by the factory manager with the warehouse manager), is on
+  `claude/module-13-production-uat`, by PR. The switch-on waits on the pack being signed
+  and on the owner's answers to its questions A to H.
+- **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
 
@@ -469,7 +471,7 @@ This is what the owner has accepted and expects.
    after a big change.
 5. Then, one feature at a time and only as the owner directs. Ask first which branch the
    next step goes on (§0, rule 6). Then:
-   - module 13's steps 3 and 5, after step 2's PR merges;
+   - module 13's switch-on, once its pack is signed;
    - module 12's switch-on, once its pack is signed;
    - module 10's bell producers, once the owner words them (ADR-0034, question 4);
    - the remaining sweep items in §5. Row 8 is now unblocked, since #69 has merged; rows

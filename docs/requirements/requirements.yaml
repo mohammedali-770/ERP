@@ -2456,9 +2456,10 @@ requirements:
     text_en: "Material issue and finished output shall be recorded by batch, quantity, unit and responsible employee."
     text_ar: "يجب تسجيل صرف المواد ومخرجات الإنتاج حسب الدفعة والكمية والوحدة والموظف المسؤول."
     status: "baselined"
-    owner: null
+    owner: "Operations management"
     adr_refs: []
-    test_refs: []
+    test_refs:
+      - "UAT-production"
     estate_refs: []
   - id: "MFG-006"
     module: "MFG"

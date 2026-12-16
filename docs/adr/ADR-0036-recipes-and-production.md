@@ -244,7 +244,10 @@ Its rules:
   six places in BigInt; otherwise it is left blank, with the expectation shown in the base
   unit beside what the factory holds. A recipe line may be `0` and is never removed. Any other
   line is more than nothing. What the recipe expected is never sent. Changing the item, pack,
-  quantity or moment clears the lines, so they are read again.
+  quantity or moment clears the lines, so they are read again, and drops a read still out:
+  its answer would fill the lines in for figures no longer on the form. A recipe line offers
+  every pack its item is kept in, as a line added by hand does, since what was used may not
+  be exact in the recipe's pack (both found in review, PR #89).
 - **Quantities are decimal text, by 0028's own pattern** (read from the migration by the
   test). No screen does arithmetic on a quantity.
 - **Below zero only with the override and its reason**, offered to whoever holds approve on
@@ -258,7 +261,7 @@ Its rules:
 
 Verification:
 
-- **`npm run verify`** is green: 787 tests. `apps/console/test/production.test.ts` covers
+- **`npm run verify`** is green: 788 tests. `apps/console/test/production.test.ts` covers
   the client's paths and bodies, rights by place, routes, the quantity rule, exact division,
   lines, version states, doubt, and every 0028 refusal worded in both languages.
   `write.test.ts` holds the page's three sub-forms and its full-page form.
@@ -268,3 +271,38 @@ Verification:
     with the override and its reason. The batch page showed +0.2 kg. Reversing it left the
     batch marked reversed, with two stock movements.
   - **Arabic on a phone:** the same pages.
+
+## Addendum — 2026-12-16: the staff testing pack (module 13, step 5)
+
+[`docs/lab/uat/production.md`](../lab/uat/production.md), and its Arabic copy, is run by
+the factory manager, the person who keeps the recipes and records what the factory makes.
+The warehouse manager works a second computer, and a branch worker joins for a few
+minutes. It has ten parts:
+
+1. Production is found under Factory, at the factory.
+2. The recipe list: the strips, 1 tray, 2 lines, in force from 1 November 2026.
+3. The strips' history: in force, superseded and withdrawn, and who set each.
+4. A change set ahead, after three refusals: a moment yesterday, the strips as their own
+   line, and chicken on two lines.
+5. That change withdrawn, which is final.
+6. A batch of 2 trays: 9 kg and 1 litre expected, checked by hand; every pack offered on a
+   recipe line; 9.2 kg used, refused below zero, then saved with the override and its
+   reason.
+7. The batch, +0.2 kg beside what was expected, and stock after it: chicken −19.2 kg, oil
+   −1 litre, strips 252 pieces.
+8. Its stock movement, which offers no reversal, then the batch reversed from its page,
+   and stock back where it started.
+9. Read organisation-wide without batches, refused at a warehouse, read at the factory
+   without recording, and absent for a cashier.
+10. The other language.
+
+Every figure and every quotation was run first in a browser against a freshly built
+scratch database. Before the session the owner answers eight questions: this ADR's four
+(A to D), and four the session's staff will meet (E to H):
+- E: whether a version set ahead should be editable;
+- F: whether a batch's use is filled in from the recipe;
+- G: another person shown by the start of their id;
+- H: where production is switched on.
+
+The pack evidences MFG-005, which now names it. It exercises MFG-003, MFG-006 and MNU-011
+without evidencing them, and says so.
