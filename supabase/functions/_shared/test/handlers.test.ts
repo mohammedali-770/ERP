@@ -19,6 +19,7 @@ import type { ProductionDb } from '../production-db.ts';
 import { notUsed } from './not-used.ts';
 import { session, signIn, signOut, withSession, type Session } from '../handlers.ts';
 import type { FacilitiesDb } from '../facilities-db.ts';
+import type { TillSalesDb } from '../till-sales-db.ts';
 
 const TOKEN = 'ab'.repeat(32);
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
@@ -88,6 +89,10 @@ const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
 });
+const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
+  importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
+  tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
+});
 
 /** A database that records what it was asked and answers what it is told to. */
 function fakeDb(answers: {
@@ -108,6 +113,7 @@ function fakeDb(answers: {
     ...orderingSetupNotUsed,
     ...branchOrdersNotUsed,
     ...branchOrderReportsNotUsed,
+    ...tillSalesNotUsed,
     ...productionNotUsed,
     calls,
     async signIn(n, p) {

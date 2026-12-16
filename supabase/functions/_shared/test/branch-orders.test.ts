@@ -17,6 +17,7 @@ import type { ProductionDb } from '../production-db.ts';
 import { branchOrders } from '../branch-orders.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
+import type { TillSalesDb } from '../till-sales-db.ts';
 
 const TOKEN = 'ab'.repeat(32);
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
@@ -87,6 +88,10 @@ const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, getProductionBatch: true,
   setRecipe: true, withdrawRecipe: true, recordProductionBatch: true, reverseProductionBatch: true,
 });
+const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
+  importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
+  tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
+});
 
 const METHODS: readonly (keyof BranchOrdersDb)[] = [
   'branchOrders', 'getBranchOrder', 'branchOrderCatalogue', 'placeBranchOrder', 'changeBranchOrder', 'approveBranchOrder',
@@ -125,6 +130,7 @@ function fakeDb(person: string | null, override: Partial<BranchOrdersDb> = {}): 
     ...orderingSetupNotUsed,
     ...Object.fromEntries(METHODS.map((m) => [m, record(m)])) as unknown as BranchOrdersDb,
     ...branchOrderReportsNotUsed,
+    ...tillSalesNotUsed,
     ...productionNotUsed,
   };
 }

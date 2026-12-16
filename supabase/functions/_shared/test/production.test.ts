@@ -17,6 +17,7 @@ import type { BatchRow, ProductionDb, RecipeRow, RequirementRow } from '../produ
 import { production } from '../production.ts';
 import { Refusal } from '../refusal.ts';
 import { notUsed } from './not-used.ts';
+import type { TillSalesDb } from '../till-sales-db.ts';
 
 const TOKEN = 'ab'.repeat(32);
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
@@ -96,6 +97,10 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
   branchOrderItemSummary: true, branchOrderBranchTotals: true,
 });
+const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
+  importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
+  tillProducts: true, tillProductMappings: true, tillSalesByBranch: true, tillSalesByProduct: true, tillSalesUsage: true,
+});
 
 const METHODS: readonly (keyof ProductionDb)[] = [
   'recipes', 'itemRecipes', 'productionRequirements', 'productionBatches', 'getProductionBatch', 'setRecipe',
@@ -135,6 +140,7 @@ function fakeDb(person: string | null, override: Partial<ProductionDb> = {}): Db
     ...orderingSetupNotUsed,
     ...branchOrdersNotUsed,
     ...branchOrderReportsNotUsed,
+    ...tillSalesNotUsed,
     ...Object.fromEntries(METHODS.map((m) => [m, record(m)])) as unknown as ProductionDb,
   };
 }
