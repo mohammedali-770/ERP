@@ -12,6 +12,9 @@
  *   POST  /purchase-orders/{purchase_order_id}/close         erp.decide_purchase_order(order_closed)
  *   POST  /purchase-orders/{purchase_order_id}/receipts      erp.receive_purchase_order()
  *   POST  /purchase-orders/receipts/{receipt_id}/reverse     erp.reverse_purchase_receipt()
+ *   GET   /purchase-orders/receipts/{receipt_id}/returnable  erp.supplier_returnable() (0042)
+ *   GET   /purchase-orders/returns?from&to                   erp.supplier_returns() (0042)
+ *   POST  /purchase-orders/receipts/{receipt_id}/return      erp.return_to_supplier() (0042)
  *   POST  /purchase-orders/limits                            erp.set_purchase_limit()
  *   POST  /purchase-orders/limits/clear                      erp.clear_purchase_limit()
  *
@@ -58,7 +61,7 @@ import {
   facilityOf, form, listLimit, Malformed, moment, noSuchRoute, ok, optionalText, routeOf, shaped, text, uuid, UUID,
   type Source,
 } from './fields.ts';
-import type { OrderDecisionKind, PurchaseOrderLine, ReceiptLine } from './purchase-orders-db.ts';
+import type { OrderDecisionKind, PurchaseOrderLine, ReceiptLine, SupplierReturnLine } from './purchase-orders-db.ts';
 import { day } from './branch-order-reports.ts';
 
 /** Decimal text, as ./stock.ts's: digits, and a point with digits after it. How many is 0023's rule. */
@@ -133,6 +136,22 @@ function receiptLines(source: Source): ReceiptLine[] {
   });
 }
 
+/**
+ * A return's lines: the receipt line's number and a quantity as decimal text, and nothing
+ * else, so no line names a pack or an item: it goes back in the pack it came in (ADR-0052).
+ */
+function returnLines(source: Source): SupplierReturnLine[] {
+  return lineArray(source).map((l, i) => {
+    const lineNo = l['receipt_line_no'];
+    if (typeof lineNo !== 'number' || !Number.isSafeInteger(lineNo) || lineNo < 1) {
+      throw new Malformed(`lines[${i}].receipt_line_no`);
+    }
+    const quantity = l['quantity'];
+    if (typeof quantity !== 'string' || !QUANTITY.test(quantity)) throw new Malformed(`lines[${i}].quantity`);
+    return { receipt_line_no: lineNo, quantity };
+  });
+}
+
 /** A stamp the form read: present, and a UUID or null. Absent or empty is malformed, never "none". */
 function statedStamp(source: Source): string | null {
   return source['expected_decision_id'] === null ? null : uuid(source, 'expected_decision_id');
@@ -190,7 +209,18 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
       if (raw !== undefined && !/^[1-9]\d{0,2}$/.test(raw)) throw new Malformed('days');
       return ok({ suggestions: await deps.db.purchaseSuggestions(actor, facilityOf(request), raw === undefined ? 28 : Number(raw)) });
     }
-    if (path.length === 1 && path[0] !== 'receipts') {
+    if (path.length === 1 && path[0] === 'returns') {
+      // A period is two calendar days, stated and never defaulted (ADR-0035's rule).
+      const q = Object.fromEntries(new URL(request.url).searchParams);
+      const from = day(q, 'from');
+      const to = day(q, 'to');
+      return ok({ returns: await deps.db.supplierReturns(actor, { facilityId: facilityOf(request), from, to }) });
+    }
+    if (path.length === 3 && path[0] === 'receipts' && path[2] === 'returnable') {
+      const receiptDecisionId = uuid({ receipt_id: path[1] }, 'receipt_id');
+      return ok({ lines: await deps.db.supplierReturnable(actor, facilityOf(request), receiptDecisionId) });
+    }
+    if (path.length === 1 && path[0] !== 'receipts' && path[0] !== 'returns') {
       const purchaseOrderId = uuid({ purchase_order_id: path[0] }, 'purchase_order_id');
       return ok({ order: await deps.db.getPurchaseOrder(actor, facilityOf(request), purchaseOrderId) });
     }
@@ -249,6 +279,20 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
         decisionId,
         facilityId: uuid(b, 'facility_id'),
         receiptDecisionId,
+        reason: text(b, 'reason', 500),
+        overrideReason: optionalText(b, 'override_reason', 500),
+      });
+      return ok({ decision_id: decisionId });
+    }
+    if (path.length === 3 && path[2] === 'return') {
+      const receiptDecisionId = uuid({ receipt_id: path[1] }, 'receipt_id');
+      const b = await form(request, DOCUMENT_LIMIT);
+      const decisionId = uuid(b, 'decision_id');
+      await deps.db.returnToSupplier(actor, {
+        decisionId,
+        facilityId: uuid(b, 'facility_id'),
+        receiptDecisionId,
+        lines: returnLines(b),
         reason: text(b, 'reason', 500),
         overrideReason: optionalText(b, 'override_reason', 500),
       });

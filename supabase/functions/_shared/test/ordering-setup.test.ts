@@ -82,7 +82,8 @@ const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
 });
 const purchaseOrdersNotUsed = notUsed<PurchaseOrdersDb>('purchase orders', {
   purchaseOrders: true, getPurchaseOrder: true, purchaseLimitHistory: true, purchaseSuggestions: true, raisePurchaseOrder: true,
-  decidePurchaseOrder: true, receivePurchaseOrder: true, reversePurchaseReceipt: true, setPurchaseLimit: true,
+  decidePurchaseOrder: true, receivePurchaseOrder: true, reversePurchaseReceipt: true,
+  supplierReturnable: true, supplierReturns: true, returnToSupplier: true, setPurchaseLimit: true,
   clearPurchaseLimit: true,
 });
 const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
