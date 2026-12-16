@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import type { Api, Failure } from '../api.ts';
 import { formatDateTime, latinDigits } from '../format.ts';
 import { t, type Lang } from '../i18n.ts';
@@ -11,10 +11,12 @@ import logoOnPlum from '../assets/brand/logo-on-plum.svg';
  * the database's to judge and record (IAM-008); this screen checks nothing but that both
  * are filled, and shows the database's answer.
  */
-export function SignIn({ api, lang, notice, onSignedIn, onToggleLang }: {
+export function SignIn({ api, lang, notice, offlineNotice, onSignedIn, onToggleLang }: {
   api: Api;
   lang: Lang;
   notice: string | null;
+  /** The app's notice that the browser has no connection, or null (offline.ts). */
+  offlineNotice: ReactNode;
   onSignedIn: (token: string) => void;
   onToggleLang: () => void;
 }) {
@@ -62,6 +64,7 @@ export function SignIn({ api, lang, notice, onSignedIn, onToggleLang }: {
         </div>
         <h2>{t(lang, 'signin_welcome')}</h2>
         <p className="muted">{t(lang, 'signin_hint')}</p>
+        {offlineNotice}
         {notice ? <Notice tone="info" text={notice} /> : null}
         {message ? <Notice tone="error" text={message} /> : null}
         {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
