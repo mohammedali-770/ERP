@@ -161,6 +161,13 @@ that PR.
   is read (§7's first means); the owner decided on 2026-12-16 that the next click is enough
   (question 4).
   Steps 2, 3 and 5 come next.
+- **Module 19, home dashboards, is under way (2026-12-16)**, in a thread of its own beside
+  modules 17 and 18. The owner was asked H1 that day: one home made of cards by permission
+  (recommended), or the warehouse's five role homes. Step 1, the database layer, is on
+  `claude/module-19-home-dashboards`: migration `20261216001900_home_cards.sql`, pgTAP 270,
+  [ADR-0040](docs/adr/ADR-0040-home-cards.md), RPT-P02. `erp.home_cards()` asks each card's
+  list's own rights, so it adds no capability and switches nothing on. Each later step is
+  stacked on the one before: `-edge`, `-screens`, `-uat`.
 - **The UAT packs are run by real staff, not by agents.** All 21 have Arabic copies under
   `docs/lab/uat/ar/`, which need review by a native speaker before use. Each pack waits
   on the owner's answers to its questions and on a session with staff.
