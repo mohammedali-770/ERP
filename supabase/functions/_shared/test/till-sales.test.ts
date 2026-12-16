@@ -138,7 +138,7 @@ const lotsNotUsed = notUsed<LotsDb>('lots', {
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
 });
-const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true });
+const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true, managementFigures: true });
 const costingNotUsed = notUsed<CostingDb>('costing', {
   stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
 });
