@@ -25,6 +25,7 @@ import type {
   ReceiveInput, ReceiptReversalInput, SetLimitInput, ViewerFacility,
 } from './api.ts';
 import { latinDigits } from './format.ts';
+import { isDay } from './branch-order-reports.ts';
 import { holds, stateOf, type NavItem, type Viewer } from './navigation.ts';
 import { quantityInput, STOCK_FACILITY_TYPES } from './stock.ts';
 import { CURRENCY, MAX_MINOR, priceInput } from './transfer-prices.ts';
@@ -172,7 +173,8 @@ export function orderLines(drafts: readonly DraftOrderLine[]):
 export type ReceiptProblem =
   | { readonly kind: 'no_lines' }
   | { readonly kind: 'quantity'; readonly line: number }
-  | { readonly kind: 'exceeds'; readonly line: number };
+  | { readonly kind: 'exceeds'; readonly line: number }
+  | { readonly kind: 'expiry'; readonly line: number };
 
 /**
  * A receipt's lines: for each order line given a quantity, its number and that quantity
@@ -180,8 +182,14 @@ export type ReceiptProblem =
  * none at all is no receipt. Nothing past what is still to come (0023:
  * purchase_receipt_exceeds_order), so the form says which line before sending. A problem
  * names the ORDER's line number, which is what the person reads beside it.
+ *
+ * The expiry on the label (module 14) goes on a line only where one was typed, as a cash
+ * purchase's does: whether its item must have one, or may not, is 0029's
+ * lot_expiry_stated_iff_rule, which the console does not guess at. A typed one off the
+ * calendar is refused here, naming its line.
  */
-export function receiptLines(order: Pick<PurchaseOrder, 'lines'>, typed: Readonly<Record<number, string>>):
+export function receiptLines(order: Pick<PurchaseOrder, 'lines'>, typed: Readonly<Record<number, string>>,
+  expiries: Readonly<Record<number, string>> = {}):
   { ok: true; value: ReceiptLineInput[] } | { ok: false; problem: ReceiptProblem } {
   const lines: ReceiptLineInput[] = [];
   for (const l of order.lines) {
@@ -190,7 +198,9 @@ export function receiptLines(order: Pick<PurchaseOrder, 'lines'>, typed: Readonl
     const q = quantityInput(raw, false);
     if (!q.ok) return { ok: false, problem: { kind: 'quantity', line: l.line_no } };
     if (compareQuantity(q.value, l.remaining) > 0) return { ok: false, problem: { kind: 'exceeds', line: l.line_no } };
-    lines.push({ line_no: l.line_no, quantity: q.value });
+    const expiry = (expiries[l.line_no] ?? '').trim();
+    if (expiry !== '' && !isDay(expiry)) return { ok: false, problem: { kind: 'expiry', line: l.line_no } };
+    lines.push(expiry === '' ? { line_no: l.line_no, quantity: q.value } : { line_no: l.line_no, quantity: q.value, expiry_date: expiry });
   }
   if (lines.length === 0) return { ok: false, problem: { kind: 'no_lines' } };
   return { ok: true, value: lines };

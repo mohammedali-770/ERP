@@ -304,3 +304,39 @@ as text.
 
 **Not built yet:** the console's lot screens, the expiry field on a receipt, the lot picker on
 a write-off and the bell's words (step 3).
+
+## Step 3a addendum (2026-12-16): the console's lots, write-offs, receipts and bell
+
+- **An item's stock card lists its lots** at the facility worked at, first expiry first out as
+  0029 lists them, each with its expiry and its state by the facility's day. A lot's history
+  is read only when the person asks for it, at this facility. A batch's lot names the lots it
+  was made from, and a lot used in a batch names the lot it went into (MFG-008).
+- **A write-off line may name its lot.** Waste, damage and expiry, 0029's write-offs, offer a
+  choice of the lots held here, read once as the line is added, or "First to expire". Nothing
+  else names a lot, and a lot chosen before the kind changed is dropped.
+- **A purchase receipt line takes the expiry on the label**, as a cash purchase's does. It is
+  sent only where it was typed; whether an item must have one is 0029's
+  `lot_expiry_stated_iff_rule`, worded in both languages.
+- **The bell has words for `lot_due` and `lot_expired`.** Each names its lot and expiry, and
+  opens the item's stock card at the lot's facility, after switching there.
+
+Node tests: `apps/console/test/notifications.test.ts`, `stock.test.ts`, `purchase-orders.test.ts`.
+
+**Not built yet:** the staff testing pack (step 5).
+
+## Step 3b addendum (2026-12-16): an item's expiry rule on its page
+
+The item page shows the item's expiry rule: its warning period and, for what a recipe makes,
+its shelf life, or that it is not kept by expiry date. Where the page offers item changes,
+which is organisation-wide on an active item, as 0029's routes ask, it sets, changes and
+clears the rule.
+
+- **The stamp is the history's.** The rule's history is read on the page. A set is stated
+  against its newest decision, a clearing included, or `null` where the item never had a
+  rule. A clear is stated against the rule in force. The stamp is fixed when the form opens.
+- **Days are whole numbers**, sent as JSON numbers within 0029's ranges, read from the
+  migration by the test. A shelf life is offered only for what a recipe makes.
+- Every 0029 rule refusal is worded in both languages. So is a batch's refusal for an item
+  kept by expiry with no shelf life.
+
+Node tests: `apps/console/test/lots.test.ts`.

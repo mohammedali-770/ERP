@@ -103,6 +103,26 @@ test('the answers come back as the edge sent them: a page with its cursor as tex
   assert.deepEqual(marked, { ok: true, value: 2 });
 });
 
+// --- lots ------------------------------------------------------------------------
+
+test('CONTROL: a lot notification opens its item\'s stock card at the lot\'s facility, and shows its lot and expiry', () => {
+  const ITEM = '01936f00-0000-7000-8000-000000004102';
+  const lot = note({
+    kind: 'lot_due', stock_decision_id: null,
+    items: [{ item_id: ITEM, code: 'SF-CHK-STRIPS', name_en: 'Strips', name_ar: 'Strips', base_unit_key: 'piece', on_hand: '40',
+      lot_id: '01936f00-0000-7000-8000-000000006807', lot_code: 'SF-CHK-STRIPS-261216-1', expires_on: '2026-12-19' }],
+  });
+  assert.deepEqual(openTarget(lot, FACTORY, FACILITIES), { kind: 'here', route: { screen: 'stock_item', itemId: ITEM } });
+  assert.deepEqual(openTarget({ ...lot, kind: 'lot_expired' }, WAREHOUSE, FACILITIES),
+    { kind: 'switch', facility: FACILITIES[1], route: { screen: 'stock_item', itemId: ITEM } }, 'after switching to the lot\'s facility');
+  assert.deepEqual(openTarget({ ...lot, items: [] }, FACTORY, FACILITIES), { kind: 'none', reason: 'unsupported' },
+    'with no item to open, nothing is offered');
+  assert.match(SCREEN, /i\.lot_code !== undefined \?/, 'the lot is named only on a lot notification');
+  assert.match(SCREEN, /i\.expires_on !== undefined \?/);
+  assert.notEqual(kindKey('lot_due'), null);
+  assert.notEqual(kindKey('lot_expired'), null);
+});
+
 // --- marking ---------------------------------------------------------------------
 
 test('CONTROL: nothing to mark sends nothing, never an empty list that could be read as all', () => {
@@ -246,10 +266,7 @@ test('every kind the database knows has words, and the bell\'s route parses and 
   const latest = [...MIGRATIONS.matchAll(/constraint notification_kind_is_known\s+check \(kind in \(([^)]*)\)\)/g)].at(-1)!;
   assert.deepEqual(kindsOf(latest), kindsOf([...ALERTS.matchAll(/constraint notification_kind_is_known\s+check \(kind in \(([^)]*)\)\)/g)][0]!),
     'the latest check is 0032\'s, until a later module widens it');
-  // The lot kinds (0030) are worded by module 14's console step, which shows a lot's code and
-  // expiry; until then the bell shows them by their key. Every other kind has words.
-  const awaitingWords = ['lot_due', 'lot_expired'];
-  assert.deepEqual(kindsOf(latest).filter((k) => !awaitingWords.includes(k)), [...NOTIFICATION_KINDS]);
+  assert.deepEqual([...kindsOf(latest)].sort(), [...NOTIFICATION_KINDS].sort(), 'every kind, the lot kinds (0030) included, has words');
   for (const k of NOTIFICATION_KINDS) assert.notEqual(asKey(`notif_${k}`), null, k);
   assert.deepEqual(parseRoute('#notifications'), { screen: 'notifications' });
   assert.equal(formatRoute({ screen: 'notifications' }), '#notifications');

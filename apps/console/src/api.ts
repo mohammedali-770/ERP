@@ -685,11 +685,13 @@ export interface StockDecision {
   readonly counted: readonly StockCounted[];
 }
 
-/** A line as the edge takes it: a conversion, a quantity as decimal text, and a direction on an adjustment. */
+/** A line as the edge takes it: a conversion, a quantity as decimal text, a direction on an adjustment, and on a write-off the lot it takes from, where one is chosen. */
 export interface StockLineInput {
   readonly item_unit_id: string;
   readonly quantity: string;
   readonly direction?: 'in' | 'out';
+  /** A waste, a damage or an expiry only (0029's stock_line_lot_not_for_kind); absent takes first expiry first out. */
+  readonly lot_id?: string;
 }
 
 /**
@@ -765,6 +767,10 @@ export interface NotificationItem {
   readonly on_hand: string;
   /** Decimal text: on a low-stock notification only, the minimum it crossed (0022). */
   readonly minimum?: string;
+  /** On a lot notification only (0030): the lot, its code read when the bell is read, and its expiry as 'YYYY-MM-DD'. */
+  readonly lot_id?: string;
+  readonly lot_code?: string;
+  readonly expires_on?: string;
 }
 
 /**
@@ -1034,6 +1040,8 @@ export interface DecideOrderInput {
 export interface ReceiptLineInput {
   readonly line_no: number;
   readonly quantity: string;
+  /** 'YYYY-MM-DD', the expiry on the label, sent only when typed: 0029 asks it of an item with a lot rule, and refuses it of any other. */
+  readonly expiry_date?: string;
 }
 
 export interface ReceiveInput {
@@ -1769,6 +1777,59 @@ export interface LotRow {
   readonly as_of_decision_id: string;
 }
 
+/** One line of a lot's story, as erp.lot_trace() answers it, oldest first (the lots function, GET /lots/{lot_id}/trace). */
+export interface LotTraceRow {
+  /** 'movement'; 'made_from', a lot this batch's lot was made from; 'went_into', a batch's lot it went into (MFG-008). */
+  readonly relation: string;
+  readonly lot_entry_id: string;
+  readonly direction: 'in' | 'out';
+  /** Decimal text, in the item's base unit. */
+  readonly base_quantity: string;
+  readonly decision_id: string;
+  readonly kind: string;
+  readonly occurred_at: string;
+  /** 'YYYY-MM-DD'. */
+  readonly business_date: string;
+  readonly purchase_order_id: string | null;
+  readonly branch_order_id: string | null;
+  readonly batch_id: string | null;
+  readonly other_lot_id: string | null;
+  readonly other_lot_code: string | null;
+}
+
+/** One decision about an item's lot rule, newest first, as erp.lot_rule_history() answers it (GET /lots/rules/{item_id}). */
+export interface LotRuleDecision {
+  readonly decision_id: string;
+  readonly seq: string;
+  readonly kind: 'lot_rule_set' | 'lot_rule_cleared';
+  readonly warning_days: number | null;
+  readonly shelf_life_days: number | null;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly recorded_at: string;
+  /** The decision the rule stands on now: a set in force, or the clearing that left none. */
+  readonly is_current: boolean;
+}
+
+/** A lot rule set: the item is named in the path, never here; no facility, since a rule is the item's organisation-wide (ADR-0037 §2). */
+export interface SetLotRuleInput {
+  readonly decision_id: string;
+  readonly warning_days: number;
+  /** Only for what a recipe makes; null for none. */
+  readonly shelf_life_days: number | null;
+  /** The newest decision the history marks, or null where the item never had one. */
+  readonly expected_decision_id: string | null;
+  readonly reason: string;
+}
+
+/** A lot rule cleared: against the rule in force, never null. */
+export interface ClearLotRuleInput {
+  readonly decision_id: string;
+  readonly expected_decision_id: string;
+  readonly reason: string;
+}
+
 /** One batch's yield check (0036's erp.production_yield(), GET /production/yield; ADR-0044). */
 export interface YieldRow {
   readonly batch_id: string;
@@ -2218,6 +2279,41 @@ export interface ValuationRow {
   readonly updated_at: string;
 }
 
+/**
+ * What one item lost at one facility in a period for one reason, as erp.stock_losses() answers
+ * it (0040, ADR-0050): net of reversals, its quantity as decimal TEXT in the base unit and its
+ * value in whole halalas at the cost it took out; the part lost while it had no cost apart.
+ */
+export interface LossRow {
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly reason: 'waste' | 'damage' | 'expiry' | 'count_shortfall';
+  readonly entries: number;
+  readonly base_quantity: string;
+  readonly value_minor: number;
+  readonly unpriced_base_quantity: string;
+}
+
+/** One item's stock at one facility at the end of a day, as known now: erp.stock_value_on() (0040). */
+export interface ValueOnRow {
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly item_kind: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly on_hand: string;
+  readonly value_minor: number;
+  readonly has_cost: boolean;
+}
+
 /** One line of an item's cost card, as erp.stock_cost_history() answers it, newest first. */
 export interface CostEntry {
   /** Decimal text of an int8: a page of older entries ends before it. */
@@ -2476,8 +2572,18 @@ export interface Api {
   /** One item's cost card at one facility: 0033 reads it nowhere else. */
   stockCostHistory(facilityId: string, itemId: string, before?: string | null, limit?: number): Promise<Answer<readonly CostEntry[]>>;
   setStockCost(input: SetCostInput): Promise<Answer<{ decision_id: string }>>;
+  /** Losses in a period stated as two calendar days, the second the day after the last; `null` organisation-wide. */
+  stockLosses(facilityId: string | null, from: string, to: string): Promise<Answer<readonly LossRow[]>>;
+  /** The value at the end of a stated calendar day, never "today" by the edge's clock; `null` organisation-wide. */
+  stockValueOn(facilityId: string | null, day: string): Promise<Answer<readonly ValueOnRow[]>>;
   /** The lots of one item at a warehouse or factory, emptied ones too where `heldOnly` is false. */
   stockLots(facilityId: string, itemId: string, heldOnly: boolean): Promise<Answer<readonly LotRow[]>>;
+  /** One lot's story at the facility it is at: 0029 reads it nowhere else. */
+  lotTrace(facilityId: string, lotId: string): Promise<Answer<readonly LotTraceRow[]>>;
+  /** Every decision about one item's lot rule, newest first. */
+  lotRuleHistory(facilityId: string | null, itemId: string): Promise<Answer<readonly LotRuleDecision[]>>;
+  setLotRule(itemId: string, input: SetLotRuleInput): Promise<Answer<{ decision_id: string }>>;
+  clearLotRule(itemId: string, input: ClearLotRuleInput): Promise<Answer<{ decision_id: string }>>;
   changeLog(query: ChangeLogQuery): Promise<Answer<readonly ChangeLogRow[]>>;
 }
 
@@ -2845,9 +2951,21 @@ export function createApi(config: ApiConfig): Api {
       call('GET', `/costing/items/${encodeURIComponent(itemId)}${query({ facility_id: facilityId, before, limit })}`, undefined,
         (b) => b['entries'] as CostEntry[]),
     setStockCost: (input) => call('POST', '/costing/costs', input, decision),
+    stockLosses: (facilityId, from, to) =>
+      call('GET', `/costing/losses${query({ facility_id: facilityId, from, to })}`, undefined, (b) => b['losses'] as LossRow[]),
+    stockValueOn: (facilityId, day) =>
+      call('GET', `/costing/on${query({ facility_id: facilityId, day })}`, undefined, (b) => b['values'] as ValueOnRow[]),
     stockLots: (facilityId, itemId, heldOnly) =>
       call('GET', `/lots${query({ facility_id: facilityId, item_id: itemId, held: heldOnly ? 'true' : 'false' })}`, undefined,
         (b) => b['lots'] as LotRow[]),
+    lotTrace: (facilityId, lotId) =>
+      call('GET', `/lots/${encodeURIComponent(lotId)}/trace${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['trace'] as LotTraceRow[]),
+    lotRuleHistory: (facilityId, itemId) =>
+      call('GET', `/lots/rules/${encodeURIComponent(itemId)}${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['decisions'] as LotRuleDecision[]),
+    setLotRule: (itemId, input) => call('POST', `/lots/rules/${encodeURIComponent(itemId)}`, input, decision),
+    clearLotRule: (itemId, input) => call('POST', `/lots/rules/${encodeURIComponent(itemId)}/clear`, input, decision),
 
     changeLog: (q) =>
       call('GET', `/change-log${query({
