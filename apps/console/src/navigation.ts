@@ -211,6 +211,8 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'messages', labelKey: 'messages', capability: 'people.messages', action: 'read' },
       // Teams are their own right (T1), read and changed organisation-wide.
       { id: 'teams', labelKey: 'teams', capability: 'people.teams', action: 'read' },
+      // 0091 (ADR-0101): requests given to the person and asked by them, asked where they work.
+      { id: 'requests', labelKey: 'requests', capability: 'people.requests', action: 'read' },
     ],
   },
   {

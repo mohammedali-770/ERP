@@ -92,3 +92,20 @@ as every module's function does:
 
 Held by the Node tests (`supabase/functions/_shared/test/messages.test.ts`) and the Deno requests
 test (`supabase/functions/_deno/test/requests.test.ts`).
+
+## Console addendum (2026-12-16)
+
+The People menu gains **Requests** (`people.requests`, read): what is asked of the person and what
+they asked, open ones first, done and cancelled ones on request. A request's page shows its
+history newest first and offers each step only to whom 0091 takes it from (R1): **Mark done** to
+its owner, **Reopen** and **Cancel** to its raiser, **Hand on** and **Change due day** to either
+while it is open. 0091 refuses each again by name, worded in both languages.
+
+**Ask someone about this screen** sits on every page with a menu entry, where requests are
+written. It opens a new request carrying that page in its own route (`#requests/new/<page>`), so
+it survives a reload; the page is held to 0091's patterns and is never a request page, and the
+request links back to it only where the console knows the route.
+
+The due day is checked against the today 0091 answers (Riyadh's), never the browser's clock. A
+request sends no raiser; a lost raise or step is known by its own id. No request page asks on a
+timer. Held by `apps/console/test/requests.test.ts` and `write.test.ts`.

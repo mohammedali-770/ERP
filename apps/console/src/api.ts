@@ -1022,6 +1022,76 @@ export interface MarkConversationReadInput {
   readonly message_id: string;
 }
 
+/** One request, as erp.my_requests() lists it (0091, ADR-0101). A day is calendar text. */
+export interface RequestRow {
+  readonly request_id: string;
+  readonly title: string;
+  /** The menu entry and page it is about, or null. */
+  readonly about_screen: string | null;
+  readonly about_path: string | null;
+  readonly raised_by: string;
+  readonly raised_by_name_en: string | null;
+  readonly raised_by_name_ar: string | null;
+  readonly raised_at: string;
+  readonly owner_id: string;
+  readonly owner_name_en: string | null;
+  readonly owner_name_ar: string | null;
+  readonly due_on: string;
+  readonly status: 'open' | 'done' | 'cancelled';
+  /** Open and due before today, Riyadh's day. */
+  readonly late: boolean;
+  readonly as_of_decision_id: string;
+}
+
+/** A person's requests: those given to them and those they asked, with Riyadh's today. */
+export interface RequestLists {
+  readonly today: string;
+  readonly mine: readonly RequestRow[];
+  readonly asked: readonly RequestRow[];
+}
+
+export type RequestDecisionKind = 'raised' | 'reassigned' | 'due_changed' | 'done' | 'reopened' | 'cancelled';
+
+export interface RequestDecision {
+  readonly decision_id: string;
+  readonly kind: RequestDecisionKind;
+  readonly owner_id: string | null;
+  readonly owner_name_en: string | null;
+  readonly owner_name_ar: string | null;
+  readonly due_on: string | null;
+  readonly reason: string | null;
+  readonly actor_id: string;
+  readonly actor_name_en: string | null;
+  readonly actor_name_ar: string | null;
+  readonly decided_at: string;
+}
+
+/** One request, as erp.get_request() answers it: its body and its history, newest first. */
+export interface RequestDetail extends RequestRow {
+  readonly body: string | null;
+  readonly history: readonly RequestDecision[];
+}
+
+/** Raising a request: where it is written from, null for the organisation; never a raiser. */
+export interface RaiseRequestInput {
+  readonly facility_id: string | null;
+  readonly decision_id: string;
+  readonly request_id: string;
+  readonly title: string;
+  readonly body: string | null;
+  readonly owner_id: string;
+  readonly due_on: string;
+  readonly about_screen: string | null;
+  readonly about_path: string | null;
+}
+
+/** A step on a request: its kind's fields alone, and where it is written from. The request and step are the path. */
+export type RequestStep =
+  | { readonly step: 'reassign'; readonly body: { readonly facility_id: string | null; readonly decision_id: string; readonly owner_id: string; readonly reason: string | null } }
+  | { readonly step: 'due'; readonly body: { readonly facility_id: string | null; readonly decision_id: string; readonly due_on: string } }
+  | { readonly step: 'done'; readonly body: { readonly facility_id: string | null; readonly decision_id: string; readonly note: string | null } }
+  | { readonly step: 'reopen' | 'cancel'; readonly body: { readonly facility_id: string | null; readonly decision_id: string; readonly reason: string } };
+
 export interface NotificationPage {
   readonly notifications: readonly Notification[];
   /** The page after this one ends before this seq; null when this is the last. */
@@ -3239,6 +3309,13 @@ export interface Api {
   startConversation(input: StartConversationInput): Promise<Answer<{ message_id: string }>>;
   replyToConversation(conversationId: string, input: ReplyInput): Promise<Answer<{ message_id: string }>>;
   markConversationRead(conversationId: string, input: MarkConversationReadInput): Promise<Answer<{ message_id: string }>>;
+  /** 0091 (ADR-0101): asked where the person works; the request is the one the path names. */
+  myRequests(facilityId: string | null, closed: boolean): Promise<Answer<RequestLists>>;
+  getRequest(facilityId: string | null, requestId: string): Promise<Answer<RequestDetail>>;
+  requestOwners(facilityId: string | null): Promise<Answer<readonly PersonChoice[]>>;
+  raiseRequest(input: RaiseRequestInput): Promise<Answer<{ decision_id: string }>>;
+  /** The step is the path, never a field of the body. */
+  decideRequest(requestId: string, input: RequestStep): Promise<Answer<{ decision_id: string }>>;
   stockMinimums(query: MinimumQuery): Promise<Answer<MinimumList>>;
   stockMinimumHistory(facilityId: string, itemId: string, before?: string | null): Promise<Answer<MinimumHistory>>;
   setStockMinimum(input: SetMinimumInput): Promise<Answer<{ decision_id: string }>>;
@@ -3619,6 +3696,16 @@ export function createApi(config: ApiConfig): Api {
       call('POST', `/messages/${encodeURIComponent(conversationId)}/reply`, input, (b) => ({ message_id: String(b['message_id']) })),
     markConversationRead: (conversationId, input) =>
       call('POST', `/messages/${encodeURIComponent(conversationId)}/read`, input, (b) => ({ message_id: String(b['message_id']) })),
+    myRequests: (facilityId, closed) =>
+      call('GET', `/requests${query({ facility_id: facilityId, closed: closed ? 'true' : null })}`, undefined, asIs<RequestLists>),
+    getRequest: (facilityId, requestId) =>
+      call('GET', `/requests/${encodeURIComponent(requestId)}${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['request'] as RequestDetail),
+    requestOwners: (facilityId) =>
+      call('GET', `/requests/owners${query({ facility_id: facilityId })}`, undefined, (b) => b['people'] as PersonChoice[]),
+    raiseRequest: (input) => call('POST', '/requests', input, decision),
+    decideRequest: (requestId, input) =>
+      call('POST', `/requests/${encodeURIComponent(requestId)}/${input.step}`, input.body, decision),
 
     stockMinimums: (q) =>
       call('GET', `/stock-alerts${query({

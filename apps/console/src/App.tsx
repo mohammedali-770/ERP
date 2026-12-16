@@ -66,7 +66,9 @@ import { Home } from './screens/Home.tsx';
 import { BranchClosings } from './screens/BranchClosings.tsx';
 import { ConversationScreen, MessageNew, MessagesList } from './screens/Messages.tsx';
 import { TeamPage, TeamsList } from './screens/Teams.tsx';
+import { AskNew, AskPage, AsksList } from './screens/Requests.tsx';
 import { messageRights, teamRights } from './messaging.ts';
+import { askHref, requestRights } from './requests.ts';
 import { seesClosings } from './branch-stock.ts';
 import { ScreenSearch } from './screens/ScreenSearch.tsx';
 import { entriesFor, opensScreenSearch, recentStore, screenEntries, visit } from './screen-search.ts';
@@ -591,6 +593,9 @@ export function App() {
               {t(lang, favourites.includes(currentScreen.id) ? 'favourite_remove' : 'favourite_add')}
             </button>
           ) : null}
+          {/* "Ask someone about this screen" (0091): a new request carrying this page, where requests are written. */}
+          {requestRights(viewer).writes && askHref(route) !== null
+            ? <a className="ask-about link" href={askHref(route)!}>{t(lang, 'request_ask_about')}</a> : null}
           {prefFailed ? <Notice tone="error" text={t(lang, 'preference_not_saved')} /> : null}
           {arrival !== null && arrival.hash === formatRoute(route) ? <Notice tone="info" text={arrival.text} /> : null}
           <Screen ctx={ctx} route={route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />
@@ -713,6 +718,15 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
     switch (route.screen) {
       case 'teams': return <TeamsList ctx={ctx} />;
       case 'team': return <TeamPage ctx={ctx} teamId={route.teamId} />;
+    }
+  }
+  if (navIdOf(route) === 'requests') {
+    // Asked where the person works (0091); a request is read only by its raiser and its owner.
+    if (!requestRights(ctx.viewer).sees) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'requests': return <AsksList ctx={ctx} />;
+      case 'request_new': return <AskNew ctx={ctx} about={route.about} />;
+      case 'request': return <AskPage ctx={ctx} requestId={route.requestId} />;
     }
   }
   if (navIdOf(route) === 'branch_closings') {

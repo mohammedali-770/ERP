@@ -57,6 +57,10 @@ export type Route =
   | { readonly screen: 'conversation'; readonly conversationId: string }
   | { readonly screen: 'teams' }
   | { readonly screen: 'team'; readonly teamId: string }
+  | { readonly screen: 'requests' }
+  /** A new request, and the page it is about ("Ask someone about this screen"), without its '#', or null. */
+  | { readonly screen: 'request_new'; readonly about: string | null }
+  | { readonly screen: 'request'; readonly requestId: string }
   | { readonly screen: 'purchase_order'; readonly purchaseOrderId: string }
   | { readonly screen: 'replenishment_sources' }
   | { readonly screen: 'replenishment_source'; readonly itemId: string }
@@ -91,6 +95,8 @@ export type Route =
   | { readonly screen: 'unknown'; readonly id: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** 0091's `request_about_path_is_a_page`, without its '#'. */
+export const ABOUT_PATH = /^[a-z0-9_/-]{1,199}$/;
 
 export function parseRoute(hash: string): Route {
   let path: string[];
@@ -303,6 +309,19 @@ export function parseRoute(hash: string): Route {
     if (path.length === 2 && UUID.test(id)) return { screen: 'team', teamId: id.toLowerCase() };
     return unknown;
   }
+  // A person's requests (0091, ADR-0101). A new one may carry the page it is about after `new`,
+  // kept to 0091's own pattern and never another request page, so it survives a reload.
+  if (path[0] === 'requests') {
+    if (path.length === 1) return { screen: 'requests' };
+    if (path[1] === 'new') {
+      if (path.length === 2) return { screen: 'request_new', about: null };
+      const about = path.slice(2).join('/');
+      return ABOUT_PATH.test(about) && path[2] !== 'requests' ? { screen: 'request_new', about } : unknown;
+    }
+    const id = path[1]!;
+    if (path.length === 2 && UUID.test(id)) return { screen: 'request', requestId: id.toLowerCase() };
+    return unknown;
+  }
   // The bell's page: the person's own, from every facility they may open.
   if (path[0] === 'notifications') return path.length === 1 ? { screen: 'notifications' } : unknown;
   if (path[0] === 'transfer_prices') {
@@ -364,6 +383,9 @@ export function formatRoute(route: Route): string {
     case 'conversation': return `#messages/${route.conversationId}`;
     case 'teams': return '#teams';
     case 'team': return `#teams/${route.teamId}`;
+    case 'requests': return '#requests';
+    case 'request_new': return route.about === null ? '#requests/new' : `#requests/new/${route.about}`;
+    case 'request': return `#requests/${route.requestId}`;
     case 'purchase_order': return `#purchase_orders/${route.purchaseOrderId}`;
     case 'replenishment_sources': return '#replenishment_sources';
     case 'replenishment_source': return `#replenishment_sources/${route.itemId}`;
@@ -417,6 +439,7 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'branch_closings') return 'branch_closings';
   if (route.screen === 'messages' || route.screen === 'message_new' || route.screen === 'conversation') return 'messages';
   if (route.screen === 'teams' || route.screen === 'team') return 'teams';
+  if (route.screen === 'requests' || route.screen === 'request_new' || route.screen === 'request') return 'requests';
   if (route.screen === 'cash_purchases' || route.screen === 'cash_purchase_new' || route.screen === 'cash_purchase') return 'cash_purchases';
   // Before stock's: both begin `stock_`.
   if (route.screen === 'stock_day') return 'stock_day';
