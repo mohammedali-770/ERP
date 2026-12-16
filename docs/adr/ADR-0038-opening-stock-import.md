@@ -140,7 +140,11 @@ a warehouse or factory where stock is written (`#current_stock/opening`).
   shown, so a kept copy can be checked against the record. An `expiry` column is refused
   before sending (O1).
 - Every cell is sent as the text in the file; nothing on the page turns a quantity into a
-  number. The database names each failing line, and the page shows them all.
+  number. The database names each failing line, and the page shows them all, each in the
+  reader's language: the owner chose translation (answer E, 2026-12-16), so the console reads
+  each of 0030's eleven reasons back from its English into a sentence of either language. The
+  rule's name stays under them, for support. A reason the console does not know is shown as
+  the database wrote it, and a test counts 0030's reasons, so a new one fails `npm test`.
 - The request is built once, at Upload. A lost answer offers Retry, which resends exactly
   it, and Start over, which reads the count by its id. Choosing another file takes a new id,
   and is locked while a request is out or in doubt.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createApi, type Fetch, type ViewerFacility } from '../src/api.ts';
 import { asKey } from '../src/i18n.ts';
-import { failureMessage } from '../src/messages.ts';
+import { OPENING_LINE_REASONS, failureMessage, openingLine } from '../src/messages.ts';
 import { NAVIGATION, itemIsVisible, itemIsWritable } from '../src/navigation.ts';
 import { formatRoute, navIdOf, parseRoute, type Route } from '../src/route.ts';
 import { leaveGuard } from '../src/leave.ts';
@@ -429,7 +429,59 @@ test('the opening page is a stock route, offered beside the count, and a refused
     const m = failureMessage(lang, { ok: false, http: 422, status: 'invalid', message: 'refused', constraint: 'opening_stock_import_refused',
       detail: 'line 3: no item X', field: null });
     assert.notEqual(m.text, failureMessage(lang, { ok: false, http: 422, status: 'invalid', message: 'm', constraint: null, detail: null, field: null }).text);
-    assert.match(m.detail ?? '', /line 3: no item X/, `${lang}: every failing line reaches the person`);
+    assert.deepEqual(m.lines, ['line 3: no item X'], `${lang}: every failing line reaches the person, as written when no reason reads it`);
+    assert.equal(m.detail, '[opening_stock_import_refused]', `${lang}: the rule's name stays, for support`);
   }
   assert.match(OPENING_MIGRATION, /constraint = 'opening_stock_import_refused'/);
+});
+
+// Owner answer E (ADR-0038): the failing lines read in the reader's language. Each sample is
+// what 0030 writes, the pack's wrong file among them; the count holds the list to 0030's loop.
+const OPENING_SAMPLES: ReadonlyArray<readonly [string, string, string]> = [
+  ['line 2: a row is an object', 'Line 2: the row could not be read.', 'السطر 2: تعذّرت قراءة الصف.'],
+  ['line 4: the item code is missing', 'Line 4: the item code is missing.', 'السطر 4: رمز الصنف مفقود.'],
+  ["line 5: no item RM-NOPE in WH-001's brand", 'Line 5: there is no item RM-NOPE in the brand of WH-001.', 'السطر 5: لا يوجد صنف RM-NOPE في علامة WH-001.'],
+  ['line 6: item RM-OLD is retired and admits no new work', 'Line 6: item RM-OLD is retired and takes no new stock.', 'السطر 6: الصنف RM-OLD موقوف ولا يقبل رصيداً جديداً.'],
+  ['line 9: RM-MILK expires, and opening stock cannot yet state its expiry (ADR-0038, O1)',
+    'Line 9: RM-MILK expires, and opening stock cannot state its expiry yet.', 'السطر 9: للصنف RM-MILK تاريخ انتهاء، ولا يمكن للرصيد الافتتاحي ذكره بعد.'],
+  ['line 8: the pack is missing: write kg for the base unit', 'Line 8: the pack is missing. Write kg for the base unit.', 'السطر 8: العبوة مفقودة. اكتب kg للوحدة الأساسية.'],
+  ['line 7: CL-SANITISER has no pack crate in use. In use: ml (0.001 l), l, bottle (5 l)',
+    'Line 7: CL-SANITISER has no pack crate in use. In use: ml (0.001 l), l, bottle (5 l)',
+    'السطر 7: لا توجد للصنف CL-SANITISER عبوة crate مستخدمة. المستخدمة: ml (0.001 l), l, bottle (5 l)'],
+  ['line 10: RM-RICE in kg is already on line 2: add the quantities together',
+    'Line 10: RM-RICE in kg is already on line 2. Add the quantities together.', 'السطر 10: الصنف RM-RICE بالعبوة kg مذكور في السطر 2. اجمع الكميتين معاً.'],
+  ['line 11: a quantity is a number with up to twelve digits and six decimal places, written with a point',
+    'Line 11: a quantity is a number with up to twelve digits and six decimal places, written with a point.',
+    'السطر 11: الكمية رقم من اثنتي عشرة خانة على الأكثر وست خانات عشرية، تُكتب بنقطة.'],
+  ['line 12: 0.0000001 kg is past six decimal places in kg: enter it in a larger pack, or in the base unit',
+    'Line 12: 0.0000001 kg is past six decimal places in kg. Enter it in a larger pack, or in the base unit.',
+    'السطر 12: الكمية 0.0000001 kg تتجاوز ست خانات عشرية بوحدة kg. أدخلها بعبوة أكبر أو بالوحدة الأساسية.'],
+  ['line 13: 999999999999 crate is more than any store holds', 'Line 13: 999999999999 crate is more than any store holds.',
+    'السطر 13: الكمية 999999999999 crate أكبر مما يحمله أي مخزن.'],
+];
+
+test('an opening file\'s failing lines read in the reader\'s language, one sentence per reason 0030 writes', () => {
+  const sites = OPENING_MIGRATION.match(/v_errors := v_errors \|\| \(/g) ?? [];
+  assert.equal(sites.length, OPENING_LINE_REASONS.length, 'a reason 0030 writes has no sentence here, or one here is no longer written');
+  assert.equal(OPENING_SAMPLES.length, OPENING_LINE_REASONS.length, 'a sample for every reason');
+  const keys = new Set<string>();
+  for (const [raw, en, ar] of OPENING_SAMPLES) {
+    assert.equal(openingLine('en', raw), en);
+    assert.equal(openingLine('ar', raw), ar);
+    keys.add(OPENING_LINE_REASONS.find((r) => r.re.test(raw.replace(/^line .+?: /, '')))?.key ?? '');
+  }
+  assert.equal(keys.size, OPENING_LINE_REASONS.length, 'each sample reads by its own reason');
+  const m = failureMessage('ar', { ok: false, http: 422, status: 'invalid', message: 'opening stock import refused: 2 line(s) failed and nothing was saved',
+    constraint: 'opening_stock_import_refused', detail: OPENING_SAMPLES.slice(0, 2).map(([raw]) => raw).join('\n'), field: null });
+  assert.deepEqual(m.lines, OPENING_SAMPLES.slice(0, 2).map(([, , ar]) => ar));
+});
+
+test('CONTROL: a line 0030 does not write, or one with no line, is shown as written, never dropped or guessed', () => {
+  assert.equal(openingLine('ar', 'line 4: something new'), 'line 4: something new');
+  assert.equal(openingLine('ar', 'no line here'), 'no line here');
+  assert.equal(openingLine('ar', "line 5: no item RM-NOPE in WH-001's brand, and more"), "line 5: no item RM-NOPE in WH-001's brand, and more");
+  // Another refusal's detail is unchanged, in the database's words.
+  const m = failureMessage('ar', { ok: false, http: 422, status: 'invalid', message: 'refused', constraint: 'stock_would_go_negative', detail: 'line 3: x', field: null });
+  assert.equal(m.lines, undefined);
+  assert.match(m.detail ?? '', /line 3: x/);
 });

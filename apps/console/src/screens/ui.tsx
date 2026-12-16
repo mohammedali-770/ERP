@@ -5,10 +5,13 @@ import { t } from '../i18n.ts';
 import { failureMessage } from '../messages.ts';
 
 /** A message above a form or a list: a failure, a success, or a plain note. */
-export function Notice({ tone, text, detail }: { tone: 'error' | 'ok' | 'info'; text: string; detail?: string | null }) {
+export function Notice({ tone, text, detail, lines }: {
+  tone: 'error' | 'ok' | 'info'; text: string; detail?: string | null; lines?: readonly string[] | undefined;
+}) {
   return (
     <div className={`notice notice-${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
       <p>{text}</p>
+      {lines && lines.length > 0 ? <ul className="notice-lines">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul> : null}
       {detail ? <pre className="notice-detail" dir="ltr">{detail}</pre> : null}
     </div>
   );
@@ -16,7 +19,7 @@ export function Notice({ tone, text, detail }: { tone: 'error' | 'ok' | 'info'; 
 
 export function FailureNotice({ lang, failure }: { lang: Lang; failure: Failure }) {
   const m = failureMessage(lang, failure);
-  return <Notice tone="error" text={m.text} detail={m.detail} />;
+  return <Notice tone="error" text={m.text} detail={m.detail} lines={m.lines} />;
 }
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
