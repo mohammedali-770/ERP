@@ -1099,6 +1099,15 @@ const EN = {
   home_items_unorderable_hint: 'A warehouse or factory supplies them, but no pack has a price, so no order can include them.',
   home_items_unsupplied: 'Items no one supplies',
   home_items_unsupplied_hint: 'No warehouse or factory supplies them, so no branch can order them. Set where each comes from.',
+  // screen search (Ctrl K) and recent screens
+  finder_open: 'Search screens',
+  finder_title: 'Go to a screen',
+  finder_field: 'Screen name, in English or Arabic',
+  finder_recent: 'Recent screens',
+  finder_start: 'Type part of a screen\'s name. Only the screens you may open here are found.',
+  finder_none: 'No screen you may open here matches “{q}”.',
+  finder_keys: '↑ ↓ to choose, Enter to open, Esc to close',
+  finder_count: '{n} screens found',
 } as const;
 
 export type Key = keyof typeof EN;
@@ -2175,6 +2184,15 @@ const AR: Readonly<Record<Key, string>> = {
   home_items_unorderable_hint: 'يوردها مستودع أو مصنع، لكن لا توجد عبوة مسعّرة، فلا يمكن أن يشملها أي طلب.',
   home_items_unsupplied: 'أصناف لا يورّدها أحد',
   home_items_unsupplied_hint: 'لا يورّدها مستودع ولا مصنع، فلا يستطيع أي فرع طلبها. حدّد مصدر كل منها.',
+  // screen search (Ctrl K) and recent screens
+  finder_open: 'ابحث عن شاشة',
+  finder_title: 'انتقل إلى شاشة',
+  finder_field: 'اسم الشاشة بالعربية أو الإنجليزية',
+  finder_recent: 'الشاشات الأخيرة',
+  finder_start: 'اكتب جزءًا من اسم الشاشة. تظهر فقط الشاشات التي يمكنك فتحها هنا.',
+  finder_none: 'لا توجد شاشة يمكنك فتحها هنا تطابق «{q}».',
+  finder_keys: '↑ ↓ للاختيار، Enter للفتح، Esc للإغلاق',
+  finder_count: 'عدد الشاشات: {n}',
 };
 
 export const STRINGS: Readonly<Record<Lang, Readonly<Record<Key, string>>>> = { en: EN, ar: AR };
