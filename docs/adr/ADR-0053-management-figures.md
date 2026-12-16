@@ -18,7 +18,7 @@ dashboard needs is already read by a page of its own.
 ## Decision
 
 1. **One read, organisation-wide: `erp.management_figures(actor, day)`.** Five figures, each
-   this month and the same days last month, in whole halalas before VAT:
+   this month and the same days last month, in whole halalas, on the basis each page already uses:
    - `sales`: till sales without VAT, as the till sales report totals its branches (0031);
    - `branch_orders_received`: what branches received, at each line's price when ordered, as
      module 12's branch totals count it (0027, R2);
@@ -28,6 +28,12 @@ dashboard needs is already read by a page of its own.
    - `losses`: write-offs and count shortfalls at cost, as `erp.stock_losses()` totals them;
    - `stock_value`: what stock was worth at the end of the day, against the end of the same
      day last month, as `erp.stock_value_on()` reads it.
+   Sales and orders are before VAT. Stock bought for cash is not: 0033 values a cash purchase at
+   what was paid, VAT included where the slip included it (module 15's Q4), so purchases, losses
+   and stock value carry that basis for cash-bought stock, as the stock value page does. The
+   dashboard says so in its hint rather than claim every figure is before VAT; it strips nothing
+   itself, so it never disagrees with the page a figure opens (Codex review of #138). If cash
+   purchases are later costed before VAT, the figures follow with no change here.
    Returns to a supplier are not netted from purchases: a return is credit owed, read on its own
    page at the order's price (ADR-0052).
 2. **M1. Each figure is its page's, asked with its page's right.** A figure whose right is
