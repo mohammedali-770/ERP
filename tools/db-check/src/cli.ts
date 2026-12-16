@@ -511,6 +511,14 @@ try {
        repeat('ab', 32), '[{"line": "2", "item_code": "op-gloves", "unit_key": "carton", "quantity": "4"},
          {"line": "3", "item_code": "OP-GLOVES", "unit_key": "box", "quantity": "3"}]'::jsonb,
        'db-check retry probe', ${id('000000000904')}, now())`, 'stock_decision_pkey'],
+    // 0034's two write routes, against 0070's seed: the same lock, under the stock log. The
+    // administrator buys 5 kg of rice for cash at WH-001 from the seeded supplier, then reverses
+    // it. Both are stock decisions, so they answer on stock_decision_pkey.
+    ['record_cash_purchase', (d) => `select erp.record_cash_purchase(${d}, ${id('000000000403')}, ${id('000000005101')},
+       null, '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "5", "amount_minor": 2250}]'::jsonb,
+       'SLIP-RETRY', ${admin}, now())`, 'stock_decision_pkey'],
+    ['reverse_cash_purchase', (d) => `select erp.reverse_cash_purchase(${d}, ${id('000000000403')}, ${decisionOf('record_cash_purchase')},
+       'db-check retry probe', null, ${admin}, now())`, 'stock_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {
