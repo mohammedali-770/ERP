@@ -25,7 +25,7 @@
 -- Fixture ids are …0e29NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(63);
+select plan(64);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -338,6 +338,16 @@ select is(pg_temp.after(
       '[{"line_no": 1, "short_quantity": "1", "damaged_quantity": "0"},
         {"line_no": 2, "short_quantity": "0", "damaged_quantity": "5"}]'::jsonb, 'testing', null, null, null, pg_temp.u('904'), now())$$),
   'opening:111.5 / 1', 'a carton short goes back to the lot its dispatch took, against that take, and begins none');
+select is(pg_temp.after($$select pg_temp.lots('4101') || ' / ' || pg_temp.hold()$$,
+  $$select erp.dispatch_branch_order(pg_temp.u('e2910'), pg_temp.u('403'), pg_temp.u('6403'), 'testing', null, pg_temp.u('904'), now())$$,
+  $$select erp.receive_branch_order(pg_temp.u('e2911'), null, pg_temp.u('6403'),
+      '[{"line_no": 1, "short_quantity": "2", "damaged_quantity": "0"},
+        {"line_no": 2, "short_quantity": "0", "damaged_quantity": "0"}]'::jsonb, 'testing', null, null, null, pg_temp.u('904'), now())$$,
+  $$select erp.reverse_branch_order_receipt(pg_temp.u('e2914'), pg_temp.u('403'), pg_temp.u('6403'), 'testing', null, pg_temp.u('904'), now())$$,
+  $$select erp.receive_branch_order(pg_temp.u('e2915'), null, pg_temp.u('6403'),
+      '[{"line_no": 1, "short_quantity": "2", "damaged_quantity": "0"},
+        {"line_no": 2, "short_quantity": "0", "damaged_quantity": "0"}]'::jsonb, 'testing', null, null, null, pg_temp.u('904'), now())$$),
+  'opening:121.5 / 0', 'CONTROL: a receipt reversed and made again sends the shortage back to the same lot, and begins none');
 select is(pg_temp.after($$select pg_temp.lots('4101') || ' / ' || pg_temp.lots('4104')$$,
   $$select erp.dispatch_branch_order(pg_temp.u('e2910'), pg_temp.u('403'), pg_temp.u('6403'), 'testing', null, pg_temp.u('904'), now())$$,
   $$select erp.reverse_branch_order_dispatch(pg_temp.u('e2912'), pg_temp.u('403'), pg_temp.u('6403'), 'testing', null, pg_temp.u('904'), now())$$),

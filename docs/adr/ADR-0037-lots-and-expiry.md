@@ -185,7 +185,7 @@ proposed (question 4).
   `unknown`, by the facility's day.
 
 **Verification.**
-- pgTAP `230_lots_and_expiry_test.sql`: 63 cases.
+- pgTAP `230_lots_and_expiry_test.sql`: 64 cases.
   - pgTAP 220 now sets a lot rule for the items its suite makes.
 - `db:check`:
   - `lot-guard-triggers-exist`;

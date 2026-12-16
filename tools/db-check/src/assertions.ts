@@ -1624,7 +1624,8 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
       'ADR-0037 §3 and §4, I-8: for every facility and item the lots add up to the balance when it ' +
       'is positive and to nothing otherwise; each lot holds its opening quantity plus what went in ' +
       'less what came out, and is stamped with the decision that last moved it; no entry is split ' +
-      'into more than it moved, and nothing is put back against a take for more than that take; a ' +
+      'into more than it moved, and nothing is put back against a take for more than that take, net ' +
+      'of what was taken out of a put-back again, as a reversed return is (found in review); a ' +
       'lot begun by an entry is that entry\'s first share; a receipt\'s lot never expired before ' +
       'its day, and a batch\'s expires on its day plus a shelf life; and L3 — no dispatch or ' +
       'batch took from a lot expired on its day. The warehouse kept lots for the factory alone, ' +
@@ -1658,11 +1659,13 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           group by e.entry_id, e.base_quantity
           having sum(x.base_quantity) > e.base_quantity or count(distinct x.direction) > 1
           union all
-          select 'take ' || t.lot_entry_id || ' has ' || sum(a.base_quantity) || ' put back against ' || t.base_quantity
+          select 'take ' || t.lot_entry_id || ' has ' || sum(a.net) || ' put back against ' || t.base_quantity
           from erp.stock_lot_ledger t
-          join erp.stock_lot_ledger a on a.against_lot_entry_id = t.lot_entry_id
+          join (select a.*, a.base_quantity - coalesce((select sum(b.base_quantity) from erp.stock_lot_ledger b
+                                                         where b.against_lot_entry_id = a.lot_entry_id), 0) as net
+                  from erp.stock_lot_ledger a) a on a.against_lot_entry_id = t.lot_entry_id
           group by t.lot_entry_id, t.base_quantity
-          having sum(a.base_quantity) > t.base_quantity
+          having sum(a.net) > t.base_quantity or bool_or(a.net < 0)
              or bool_or(a.lot_id <> t.lot_id) or bool_or(a.direction = t.direction)
           union all
           select 'lot ' || l.code || ' did not begin with its entry'

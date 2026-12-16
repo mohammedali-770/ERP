@@ -480,10 +480,15 @@ begin
       v_rest := e.base_quantity - least(e.base_quantity, greatest(-v_bal, 0));
       -- Back where it came from: a reversal into the lots its target took, a return into the
       -- lots its dispatch took, last taken first, never more than each took and is still out.
+      -- What was put back against a take is counted net of what was taken out of that put-back
+      -- again, as a reversed return is: the return made again goes back to the same lot.
       if v_rest > 0 and (d.kind = 'reversal' or (d.kind = 'return' and v_line ? 'returns_from')) then
         for r in
           select o.lot_entry_id, o.lot_id,
-                 o.base_quantity - coalesce((select sum(a.base_quantity) from erp.stock_lot_ledger a
+                 o.base_quantity - coalesce((select sum(a.base_quantity
+                                                        - coalesce((select sum(b.base_quantity) from erp.stock_lot_ledger b
+                                                                     where b.against_lot_entry_id = a.lot_entry_id), 0))
+                                               from erp.stock_lot_ledger a
                                               where a.against_lot_entry_id = o.lot_entry_id), 0) as avail
             from erp.stock_lot_ledger o
            where o.direction = 'out' and o.facility_id = e.facility_id and o.item_id = e.item_id
