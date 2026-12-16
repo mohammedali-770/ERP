@@ -281,3 +281,98 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; 
 .notification-items { margin: 0.5rem 0; padding-inline-start: 1.25rem; }
 .pill { font-size: 0.75rem; padding: 0.05rem 0.45rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }
 .order-decisions { margin: 0.75rem 0; }
+
+/*
+ * Print (Phase 3). A document (screens/Print.tsx) is drawn under <body>, outside the
+ * console, and is never shown on screen. While <body> carries `printing`, paper holds the
+ * document alone; a print asked for from the browser's own menu still leaves the console's
+ * chrome and its forms off the page. Paper is always light, whatever the screen's scheme,
+ * and black ink carries everything: a stamp is bordered as well as coloured, so a
+ * black-and-white printer still says it.
+ */
+.print-root { display: none; }
+
+@media print {
+  @page { size: A4; margin: 12mm 12mm 14mm; }
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --text: #000000;
+    --muted: #444444;
+    --line: #999999;
+    --accent: #81494c;
+  }
+  body { background: #ffffff; color: #000000; }
+  .topbar, .menu, .actions, .no-print, form, button, .notice { display: none !important; }
+  .body { display: block; min-height: 0; }
+  .content { padding: 0; overflow: visible; }
+  a { color: inherit; text-decoration: none; }
+
+  body.printing > :not(.print-root) { display: none !important; }
+  body.printing > .print-root { display: block; }
+}
+
+.print-doc { font-size: 10pt; line-height: 1.4; color: #000000; }
+.print-head {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0 4mm;
+  padding-block-end: 3mm;
+  border-block-end: 2px solid #81494c;
+}
+.print-logo { width: 15mm; height: auto; }
+.print-company { display: grid; }
+.print-company strong { font-size: 12pt; }
+.print-company span, .print-title span { color: #444444; font-size: 9pt; }
+.print-title { display: grid; justify-items: end; text-align: end; }
+.print-title h1 { margin: 0; font-family: inherit; font-weight: 700; font-size: 16pt; line-height: 1.2; }
+.print-number { font-size: 12pt; margin-block-start: 1mm; }
+.print-stamp {
+  margin: 4mm 0 0;
+  padding: 2mm 3mm;
+  border: 2px solid #a1231f;
+  color: #a1231f;
+  font-weight: 700;
+  text-align: center;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.print-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5mm 8mm;
+  margin: 4mm 0;
+}
+.print-facts div { display: flex; gap: 2mm; }
+.print-facts dt { color: #444444; flex: 0 0 auto; }
+.print-facts dt::after { content: ":"; }
+.print-facts dd { margin: 0; font-weight: 600; }
+.print-lines { width: 100%; border-collapse: collapse; margin-block-start: 2mm; }
+.print-lines th, .print-lines td { border: 1px solid #999999; padding: 1.5mm 2mm; text-align: start; vertical-align: top; }
+.print-lines thead th { background: #f2eaea; font-size: 9pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.print-lines .num { text-align: end; white-space: nowrap; }
+.print-lines tbody td { min-height: 7mm; }
+.print-lines tr { break-inside: avoid; }
+.print-lines tfoot th { text-align: end; font-weight: 400; }
+.print-lines tfoot tr.strong th, .print-lines tfoot tr.strong td { font-weight: 700; font-size: 11pt; }
+.print-note { margin: 3mm 0 0; color: #444444; font-size: 9pt; }
+.print-signatures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(45mm, 1fr));
+  gap: 6mm;
+  margin-block-start: 10mm;
+  break-inside: avoid;
+}
+.print-signatures div { display: grid; gap: 4mm; }
+.print-signatures span { border-block-end: 1px solid #000000; padding-block-start: 4mm; font-size: 8pt; color: #444444; }
+.print-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-block-start: 8mm;
+  padding-block-start: 2mm;
+  border-block-start: 1px solid #999999;
+  font-size: 8pt;
+  color: #444444;
+}
