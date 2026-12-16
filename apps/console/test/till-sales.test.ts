@@ -11,7 +11,7 @@ import {
   branchLabels, bodyOf, clearMappingBody, columnProblems, guessColumns, guessDayFormat, holdsImport, holdsMapping, importBody,
   MAPPING_KINDS, mappingInForce, mappingLines, mappingQuantity, matchBranch, MAX_MAPPING_LINES, MAX_TILL_FILE_BYTES, MAX_TILL_NOTE,
   MAX_TILL_ROWS, NO_TILL_SALES_RIGHTS, prepareTillImport, readAmount, readDay, readQuantity, riyadhToday, ROW_AMOUNT, ROW_QUANTITY,
-  setMappingBody, sumMinor, TILL_SALES, tillSalesRights, unmappedShare, vatBasisPoints, type BranchChoice, type Columns,
+  setMappingBody, sumMinor, TILL_SALES, tillBranchesCsv, tillProductsCsv, tillReportFileName, tillSalesRights, tillUsageCsv, unmappedShare, vatBasisPoints, type BranchChoice, type Columns,
 } from '../src/till-sales.ts';
 import { toViewer } from '../src/viewer.ts';
 
@@ -327,6 +327,47 @@ test('Back from a product asks before dropping typed lines, and waits while a wr
   assert.match(SCREEN, /<button type="button" className="link" disabled=\{held > 0\} onClick=\{\(\) => \{ if \(ctx\.mayLeave\(\)\) onBack\(\); \}\}>/);
   assert.doesNotMatch(SCREEN, /onClick=\{\(\) => \{ setOpen\(null\)/, 'no Back closes the product without asking');
   assert.match(APP, /mayLeave: \(\) => guard\.allows\(\),/);
+});
+
+test('CONTROL: the report downloads as shown, UTF-8 with a byte-order mark, CRLF, riyals from BigInt and no formula', () => {
+  const branches = [
+    { branch_id: NORTH, branch_code: 'SM-N', branch_name_en: 'Spicy North', branch_name_ar: 'سبايسي الشمال', day_count: 3,
+      amount_minor: 107500, unmapped_amount_minor: 12500, unmapped_line_count: 2, currency: 'SAR' },
+    { branch_id: SOUTH, branch_code: 'SM-S', branch_name_en: '=cmd', branch_name_ar: 'سبايسي الجنوب', day_count: 1,
+      amount_minor: 29, unmapped_amount_minor: 0, unmapped_line_count: 0, currency: 'SAR' },
+  ];
+  const csv = tillBranchesCsv('en', branches);
+  assert.ok(csv.startsWith('﻿'), 'Excel reads UTF-8 only after a byte-order mark');
+  assert.deepEqual(csv.slice(1).split('\r\n'), [
+    'Branch code,Branch,Days,Sales without VAT (SAR),Of products not mapped (SAR)',
+    'SM-N,Spicy North,3,1075.00,125.00',
+    "SM-S,'=cmd,1,0.29,0.00",
+    ',Total,,1075.29,125.00',
+    '',
+  ]);
+  assert.match(tillBranchesCsv('ar', branches), /سبايسي الشمال/);
+
+  const products = tillProductsCsv('en', [
+    { till_product_id: PRODUCT, code: 'C1', name: 'Cola, large', quantity: '20', amount_minor: 4600, unmapped_quantity: '0', currency: 'SAR' },
+    { till_product_id: D, code: 'F1', name: 'Fries', quantity: '-1', amount_minor: -500, unmapped_quantity: '-1', currency: 'SAR' },
+  ]);
+  assert.deepEqual(products.slice(1).split('\r\n'), [
+    'Product code,Product name,Quantity,Sales without VAT (SAR),Not mapped',
+    'C1,"Cola, large",20,46.00,0',
+    'F1,Fries,-1,-5.00,-1',
+    ',Total,,41.00,',
+    '',
+  ]);
+  const usage = tillUsageCsv('en', (k) => (k === 'l' ? 'litre' : k), [
+    { item_id: PACK, code: 'OIL', name_en: 'Oil', name_ar: 'زيت', item_kind: 'raw_ingredient', base_unit_key: 'l',
+      expected_base_quantity: '0.4', received_base_quantity: '10', difference_base_quantity: '9.6' },
+  ]);
+  assert.equal(usage.slice(1).split('\r\n')[1], 'OIL,Oil,litre,0.4,10,9.6');
+
+  const period = { from: '2026-12-01', to: '2027-01-01' };
+  assert.equal(tillReportFileName('branches', period), 'till-sales-branches_2026-12-01_2026-12-31.csv');
+  assert.equal(tillReportFileName('products', period, 'SM/N'), 'till-sales-products_SM_N_2026-12-01_2026-12-31.csv');
+  for (const kind of ['branches', 'products', 'usage']) assert.match(SCREEN, new RegExp(`download\\(tillReportFileName\\('${kind}'`));
 });
 
 // --- mappings ------------------------------------------------------------------

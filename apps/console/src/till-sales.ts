@@ -23,8 +23,12 @@
  * Requirements: INV-010 · POS-P01 · PRG-014 · ADR-0039
  */
 import type {
-  ClearTillMappingInput, ImportTillSalesInput, SetTillMappingInput, TillMappingLineInput, TillMappingRow, ViewerFacility,
+  ClearTillMappingInput, ImportTillSalesInput, SetTillMappingInput, TillBranchRow, TillMappingLineInput, TillMappingRow,
+  TillProductSalesRow, TillUsageRow, ViewerFacility,
 } from './api.ts';
+import { lastDay, riyals, textField, toCsv, type Period } from './branch-order-reports.ts';
+import { localName, t, type Lang } from './i18n.ts';
+import { formatQuantity } from './stock.ts';
 import { latinDigits } from './format.ts';
 import type { CsvRecord } from './csv.ts';
 import type { NavItem, Viewer } from './navigation.ts';
@@ -472,3 +476,49 @@ export function mappingInForce(rows: readonly TillMappingRow[]): TillMappingRow 
 
 /** The item kinds a mapping line may name (0031, by erp.assert_item_active()). */
 export const MAPPING_KINDS: ReadonlySet<string> = new Set(['raw_ingredient', 'semi_finished', 'finished_product', 'packaging']);
+
+// --- the report as a file (owner's answer C, 2026-12-16) ----------------------------
+
+/**
+ * What the report shows, as CSV, built as the branch order reports' are: a byte-order
+ * mark, CRLF, headers in the reader's language, amounts in riyals to two decimals written
+ * from BigInt, quantities as the decimal text 0031 answered, and every typed name kept
+ * from being read as a formula. Nothing is asked again: the file is what is on the screen.
+ */
+export function tillBranchesCsv(lang: Lang, rows: readonly TillBranchRow[]): string {
+  const currency = rows[0]?.currency ?? 'SAR';
+  const header = ['bor_branch_code', 'bor_branch', 'ts_days', 'ts_csv_sales_net', 'ts_csv_unmapped_sales'] as const;
+  const body = rows.map((r) => [
+    textField(r.branch_code), textField(localName(lang, { name_en: r.branch_name_en, name_ar: r.branch_name_ar })),
+    String(r.day_count), riyals(r.amount_minor), riyals(r.unmapped_amount_minor),
+  ]);
+  const total = ['', textField(t(lang, 'ts_total')), '', riyals(sumMinor(rows)), riyals(unmappedShare(rows))];
+  return toCsv([header.map((k) => textField(t(lang, k, { currency }))), ...body, total]);
+}
+
+/** One branch's products, as the table under it shows them. */
+export function tillProductsCsv(lang: Lang, rows: readonly TillProductSalesRow[]): string {
+  const currency = rows[0]?.currency ?? 'SAR';
+  const header = ['ts_col_code', 'ts_col_name', 'quantity', 'ts_csv_sales_net', 'ts_unmapped_quantity'] as const;
+  const body = rows.map((r) => [
+    textField(r.code), textField(r.name), formatQuantity(r.quantity), riyals(r.amount_minor), formatQuantity(r.unmapped_quantity),
+  ]);
+  const total = ['', textField(t(lang, 'ts_total')), '', riyals(sumMinor(rows)), ''];
+  return toCsv([header.map((k) => textField(t(lang, k, { currency }))), ...body, total]);
+}
+
+/** What one branch's sales should have used, against what it received, in each item's base unit. */
+export function tillUsageCsv(lang: Lang, unit: (key: string) => string, rows: readonly TillUsageRow[]): string {
+  const header = ['item_code', 'bor_item', 'bor_base_unit', 'ts_expected', 'ts_received', 'ts_difference'] as const;
+  const body = rows.map((r) => [
+    textField(r.code), textField(localName(lang, r)), textField(unit(r.base_unit_key)),
+    formatQuantity(r.expected_base_quantity), formatQuantity(r.received_base_quantity), formatQuantity(r.difference_base_quantity),
+  ]);
+  return toCsv([header.map((k) => textField(t(lang, k))), ...body]);
+}
+
+/** The file's name: what it is, the branch where there is one, and the days it counts, both included. */
+export function tillReportFileName(kind: 'branches' | 'products' | 'usage', period: Period, branchCode: string | null = null): string {
+  const branch = branchCode === null ? '' : `_${branchCode.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+  return `till-sales-${kind}${branch}_${period.from}_${lastDay(period)}.csv`;
+}
