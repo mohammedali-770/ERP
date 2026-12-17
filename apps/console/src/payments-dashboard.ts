@@ -6,8 +6,10 @@
  *
  * Plain TypeScript, so the Node tests drive it.
  */
-import type { ExpenseAlertRow, PaymentsBreakdownRow, PaymentsReportGroup } from './api.ts';
+import type { BudgetRow, ExpenseAlertRow, PaymentsApprovalsWaiting, PaymentsBreakdownRow, PaymentsReportGroup } from './api.ts';
 import { addDays, daysBetween, type Period } from './branch-order-reports.ts';
+import { budgetLeft } from './budgets.ts';
+import type { Key } from './i18n.ts';
 
 export const REPORT_GROUPS: readonly PaymentsReportGroup[] = ['category', 'cost_centre', 'supplier'];
 
@@ -100,4 +102,42 @@ export function alertCounts(alerts: readonly Pick<ExpenseAlertRow, 'certainty'>[
   let facts = 0;
   for (const a of alerts) if (a.certainty === 'fact') facts++;
   return { facts, possibles: alerts.length - facts };
+}
+
+/** One count of what else waits for the CFO (0350), with the page that lists it. */
+export interface WaitingFigure {
+  readonly key: Key;
+  readonly count: number;
+  /** Whole halalas, or null where the figure is a count alone. */
+  readonly minor: number | null;
+  readonly href: string;
+}
+
+/**
+ * What else waits for the CFO, in the order it is read: payment changes, budgets, petty cash
+ * boxes, top-ups, then boxes running low. A figure 0350 answered null (petty cash, to whoever does
+ * not read it) is left out, never shown as nought.
+ */
+export function waitingFigures(w: PaymentsApprovalsWaiting): readonly WaitingFigure[] {
+  const all: Array<WaitingFigure | null> = [
+    { key: 'pdash_changes_waiting', count: w.changes_waiting, minor: null, href: '#payment_requests/changes' },
+    { key: 'pdash_budgets_waiting', count: w.budgets_waiting, minor: null, href: '#payment_requests/budgets' },
+    w.boxes_waiting === null ? null : { key: 'pdash_boxes_waiting', count: w.boxes_waiting, minor: null, href: '#petty_cash' },
+    w.top_ups_waiting === null ? null
+      : { key: 'pdash_top_ups_waiting', count: w.top_ups_waiting, minor: w.top_ups_waiting_minor, href: '#petty_cash' },
+    w.boxes_low === null ? null : { key: 'pdash_boxes_low', count: w.boxes_low, minor: null, href: '#petty_cash' },
+  ];
+  return all.filter((f): f is WaitingFigure => f !== null);
+}
+
+/**
+ * The month's approved budgets with the least left first, over budget leading, compared in
+ * BigInt; at most `limit` of them. A budget with no approved figure has nothing to be over.
+ */
+export function budgetsByPressure(rows: readonly BudgetRow[], limit = 5): readonly BudgetRow[] {
+  return rows.filter((r) => r.approved_minor !== null).slice().sort((a, b) => {
+    const la = BigInt(budgetLeft(a)!);
+    const lb = BigInt(budgetLeft(b)!);
+    return la < lb ? -1 : la > lb ? 1 : 0;
+  }).slice(0, limit);
 }

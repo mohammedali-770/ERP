@@ -172,6 +172,7 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     if (method === 'recordPaymentPart') return { paid_minor: 400, left_minor: 600, state: 'approved' };
     if (method === 'paymentRequestParts') return [];
     if (method === 'paymentsOverview') return { today: '2026-12-17', overdue_count: 0 };
+    if (method === 'paymentsApprovalsWaiting') return { changes_waiting: 0, budgets_waiting: 0 };
     if (method === 'paymentsBreakdown' || method === 'expenseAlerts' || method === 'paymentReminders') return [];
     if (method === 'markPaymentRemindersRead') return 1;
     if (method === 'secondApprovalLimit') return null;
@@ -264,6 +265,7 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     voidPaymentPart: record('voidPaymentPart') as PaymentRequestsDb['voidPaymentPart'],
     paymentRequestParts: record('paymentRequestParts') as PaymentRequestsDb['paymentRequestParts'],
     paymentsOverview: record('paymentsOverview') as PaymentRequestsDb['paymentsOverview'],
+    paymentsApprovalsWaiting: record('paymentsApprovalsWaiting') as PaymentRequestsDb['paymentsApprovalsWaiting'],
     paymentsBreakdown: record('paymentsBreakdown') as PaymentRequestsDb['paymentsBreakdown'],
     expenseAlerts: record('expenseAlerts') as PaymentRequestsDb['expenseAlerts'],
     paymentReminders: record('paymentReminders') as PaymentRequestsDb['paymentReminders'],
@@ -462,7 +464,7 @@ test('every payment requests read asks as the signed-in person, and never at a f
                  ['budgets', '/budgets?month=2027-01-01'], ['getBudget', `/budgets/${BUDGET}?`],
                  ['paymentRequestBudget', `/${REQUEST}/budget?`], ['paymentRequestSplit', `/${REQUEST}/split?`],
                  ['paymentRequestParts', `/${REQUEST}/parts?`],
-                 ['paymentsOverview', '/dashboard?'], ['expenseAlerts', '/alerts?'], ['paymentReminders', '/reminders?'],
+                 ['paymentsOverview', '/dashboard?'], ['paymentsApprovalsWaiting', '/dashboard/waiting?'], ['expenseAlerts', '/alerts?'], ['paymentReminders', '/reminders?'],
                  ['secondApprovalLimit', '/second-approval-limit?'], ['paymentSecondApprovals', '/second-approvals?'],
                  ['paymentSecondApprovals', `/${REQUEST}/second-approval?`], ['purchaseBudgets', '/purchase-budgets?month=2027-01-01'],
                  ['paymentsBreakdown', '/report?from=2026-12-01&to=2027-01-01&by=supplier'],
