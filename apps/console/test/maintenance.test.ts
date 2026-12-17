@@ -464,8 +464,9 @@ test('every word the license screens use, and every 0103 refusal, is in both lan
 const ASSET = '01936f00-0000-7000-8000-0000000fa074';
 const AFIELDS = {
   assetKind: 'vehicle', code: ' van-01 ', name: ' Delivery van one ', plateNumber: ' abc 1234 ', makeModel: ' ', serialNumber: '',
-  inServiceOn: '', reason: ' ',
+  inServiceOn: '', driverId: '', reason: ' ',
 };
+const ADRIVER = '01936f00-0000-7000-8000-0000000e8001';
 
 test('CONTROL: an asset is the path; what there is none of goes as null, and no actor, kind of decision or state', async () => {
   const f = fake();
@@ -482,12 +483,16 @@ test('CONTROL: an asset is the path; what there is none of goes as null, and no 
   ]);
   assert.deepEqual(f.sent[0]!.body, {
     decision_id: D, facility_id: FACILITY, asset_kind: 'vehicle', code: 'VAN-01', name: 'Delivery van one',
-    plate_number: 'abc 1234', make_model: null, serial_number: null, in_service_on: null, expected_decision_id: null, reason: null,
+    plate_number: 'abc 1234', make_model: null, serial_number: null, in_service_on: null, driver_id: null,
+    expected_decision_id: null, reason: null,
   });
   const second = f.sent[1]!.body as Record<string, unknown>;
   assert.equal(second['expected_decision_id'], STAMP);
   assert.equal(second['plate_number'], null, 'a plate typed before the kind changed is not sent: only a vehicle has one');
   assert.deepEqual(f.sent[2]!.body, { decision_id: D, expected_decision_id: STAMP, reason: 'Sold.' });
+  // A vehicle's driver is sent as chosen; equipment has none, whatever was chosen before the kind changed (0302).
+  assert.equal(assetBody({ decision_id: D }, FACILITY, null, { ...AFIELDS, driverId: ADRIVER }).driver_id, ADRIVER);
+  assert.equal(assetBody({ decision_id: D }, FACILITY, null, { ...AFIELDS, assetKind: 'equipment', driverId: ADRIVER }).driver_id, null);
   for (const s of f.sent) {
     assert.ok(!keys(s.body).some((k) => ['actor_id', 'person_id', 'kind', 'status', 'maintenance_asset_id'].includes(k)),
       `${s.url} names nothing the path or the token says`);

@@ -4749,6 +4749,10 @@ export interface MaintenanceAssetRow {
   readonly plate_number: string | null;
   readonly make_model: string | null;
   readonly status: 'active' | 'retired';
+  /** The vehicle's usual driver (0302), or null. */
+  readonly driver_id: string | null;
+  readonly driver_name_en: string | null;
+  readonly driver_name_ar: string | null;
   readonly open_jobs: number;
   readonly last_job_id: string | null;
   readonly last_job_state: string | null;
@@ -4767,6 +4771,7 @@ export interface MaintenanceAssetDecision {
   readonly make_model: string | null;
   readonly serial_number: string | null;
   readonly in_service_on: string | null;
+  readonly driver_id: string | null;
   readonly reason: string | null;
   readonly actor_id: string;
   readonly decided_at: string;
@@ -4797,6 +4802,9 @@ export interface MaintenanceAsset {
   readonly serial_number: string | null;
   readonly in_service_on: string | null;
   readonly status: 'active' | 'retired';
+  readonly driver_id: string | null;
+  readonly driver_name_en: string | null;
+  readonly driver_name_ar: string | null;
   readonly as_of_decision_id: string;
   readonly history: readonly MaintenanceAssetDecision[];
   readonly jobs: readonly MaintenanceAssetJob[];
@@ -4813,8 +4821,18 @@ export interface SetMaintenanceAssetInput {
   readonly make_model: string | null;
   readonly serial_number: string | null;
   readonly in_service_on: string | null;
+  /** The vehicle's usual driver, stated: null for none (0302). */
+  readonly driver_id: string | null;
   readonly expected_decision_id: string | null;
   readonly reason: string | null;
+}
+
+/** A driver a vehicle may be given to (0302). */
+export interface MaintenanceAssetDriver {
+  readonly driver_id: string;
+  readonly employee_number: string;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
 }
 
 /** An asset retired, against the stamp read, saying why. */
@@ -5456,6 +5474,8 @@ export interface Api {
   maintenanceAssets(facilityId: string | null): Promise<Answer<readonly MaintenanceAssetRow[]>>;
   getMaintenanceAsset(maintenanceAssetId: string): Promise<Answer<MaintenanceAsset>>;
   setMaintenanceAsset(maintenanceAssetId: string, input: SetMaintenanceAssetInput): Promise<Answer<{ decision_id: string }>>;
+  /** Whom a vehicle may be given to, where the supervisor registers assets (0302). */
+  maintenanceAssetDrivers(facilityId: string | null): Promise<Answer<readonly MaintenanceAssetDriver[]>>;
   retireMaintenanceAsset(maintenanceAssetId: string, input: RetireMaintenanceAssetInput): Promise<Answer<{ decision_id: string }>>;
   /** 0106: a job's spare parts, and parts handed over for it from the facility's stock. */
   maintenanceJobParts(maintenanceJobId: string): Promise<Answer<readonly MaintenanceJobPart[]>>;
@@ -6194,6 +6214,9 @@ export function createApi(config: ApiConfig): Api {
     getMaintenanceAsset: (id) =>
       call('GET', `/maintenance/assets/${encodeURIComponent(id)}`, undefined, (b) => b['asset'] as MaintenanceAsset),
     setMaintenanceAsset: (id, input) => call('POST', `/maintenance/assets/${encodeURIComponent(id)}`, input, decision),
+    maintenanceAssetDrivers: (facilityId) =>
+      call('GET', `/maintenance/asset-drivers${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['drivers'] as MaintenanceAssetDriver[]),
     retireMaintenanceAsset: (id, input) =>
       call('POST', `/maintenance/assets/${encodeURIComponent(id)}/retire`, input, decision),
     maintenanceJobParts: (id) =>

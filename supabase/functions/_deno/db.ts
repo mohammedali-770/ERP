@@ -49,7 +49,7 @@ import type {
   BranchClosing, BranchTransfer, BranchTransferLine, BranchUsageRow, ClosingCountDue, TillDeduction, TransferBranch, WastePhotoRow,
 } from '../_shared/branch-stock-db.ts';
 import type {
-  MaintenanceAssetRow, MaintenanceBillCopy, MaintenanceBillRow, MaintenanceBillToInvoiceRow, MaintenanceContractor, MaintenanceCostRow, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
+  MaintenanceAssetRow, MaintenanceAssetDriver, MaintenanceBillCopy, MaintenanceBillRow, MaintenanceBillToInvoiceRow, MaintenanceContractor, MaintenanceCostRow, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
 } from '../_shared/maintenance-db.ts';
 import type {
   DeliveryBoardRow, DriverPerformanceRow, DriverRouteRow, MyDeliveryRow, PickingLine,
@@ -1706,14 +1706,15 @@ export function makeDb(sql: Sql): Db {
     // 0104 (ADR-0113). Days as text.
     maintenanceAssets: (actor, facilityId) => run(async () => (await sql`
       select maintenance_asset_id, facility_id, facility_code, facility_name_en, facility_name_ar, asset_kind, code, name,
-             plate_number, make_model, status, open_jobs, last_job_id, last_job_state, last_reported_at, as_of_decision_id
+             plate_number, make_model, status, driver_id, driver_name_en, driver_name_ar,
+             open_jobs, last_job_id, last_job_state, last_reported_at, as_of_decision_id
         from erp.maintenance_assets(${actor}::uuid, ${facilityId}::uuid)`
     ) as unknown as MaintenanceAssetRow[]),
     getMaintenanceAsset: (actor, maintenanceAssetId) => run(async () => {
       const [row] = await sql`
         select maintenance_asset_id, facility_id, facility_code, facility_name_en, facility_name_ar, asset_kind, code, name,
-               plate_number, make_model, serial_number, in_service_on::text as in_service_on, status, as_of_decision_id,
-               history, jobs
+               plate_number, make_model, serial_number, in_service_on::text as in_service_on, status,
+               driver_id, driver_name_en, driver_name_ar, as_of_decision_id, history, jobs
           from erp.get_maintenance_asset(${actor}::uuid, ${maintenanceAssetId}::uuid)`;
       return (row ?? {}) as Record<string, unknown>;
     }),
@@ -1721,8 +1722,12 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.set_maintenance_asset(
         ${i.decisionId}::uuid, ${i.maintenanceAssetId}::uuid, ${i.facilityId}::uuid, ${i.assetKind}::text, ${i.code}::text,
         ${i.name}::text, ${i.plateNumber}::text, ${i.makeModel}::text, ${i.serialNumber}::text, ${i.inServiceOn}::date,
-        ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+        ${i.driverId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    maintenanceAssetDrivers: (actor, facilityId) => run(async () => (await sql`
+      select driver_id, employee_number, full_name_en, full_name_ar
+        from erp.maintenance_asset_drivers(${actor}::uuid, ${facilityId}::uuid)`
+    ) as unknown as MaintenanceAssetDriver[]),
     retireMaintenanceAsset: (actor, i) => run(async () => {
       await sql`select erp.retire_maintenance_asset(
         ${i.decisionId}::uuid, ${i.maintenanceAssetId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text,

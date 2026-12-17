@@ -942,7 +942,7 @@ try {
     // 0104's three write routes. The supervisor registers BR-001's mixer (…da004), a cashier there
     // reports a problem about it (job …da005), then the supervisor retires it against its stamp.
     ['set_maintenance_asset', (d) => `select erp.set_maintenance_asset(${d}, ${id('0000000da004')},
-       ${id('000000000401')}, 'equipment', 'DBCHECK-MIX', 'Mixer', null, null, null, null, null, null,
+       ${id('000000000401')}, 'equipment', 'DBCHECK-MIX', 'Mixer', null, null, null, null, null, null, null,
        ${id('0000000ea001')}, now())`,
      'maintenance_asset_decision_pkey'],
     ['report_maintenance_job_about_asset', (d) => `select erp.report_maintenance_job_about_asset(${d},

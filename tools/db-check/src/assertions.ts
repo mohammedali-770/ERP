@@ -1796,9 +1796,9 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           from erp.maintenance_asset a
           join erp.maintenance_asset_decision d on d.decision_id = a.as_of_decision_id
           where (d.facility_id, d.asset_kind, d.code, d.name, d.plate_number, d.make_model, d.serial_number,
-                 d.in_service_on, d.status)
+                 d.in_service_on, d.driver_id, d.status)
                 is distinct from (a.facility_id, a.asset_kind, a.code, a.name, a.plate_number, a.make_model,
-                                  a.serial_number, a.in_service_on, a.status)
+                                  a.serial_number, a.in_service_on, a.driver_id, a.status)
              or exists (select 1 from erp.maintenance_asset_decision x
                          where x.maintenance_asset_id = a.maintenance_asset_id and x.seq > d.seq)
           union all
