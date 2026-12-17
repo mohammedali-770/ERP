@@ -45,7 +45,7 @@ import type { BatchRow, PlanIngredientRow, PlanRow, RecipeRow, RecipeVersion, Re
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
 import type { ChangeLogRow } from '../_shared/change-log-db.ts';
-import type { BranchClosing, ClosingCountDue } from '../_shared/branch-stock-db.ts';
+import type { BranchClosing, ClosingCountDue, WastePhotoRow } from '../_shared/branch-stock-db.ts';
 import type { MaintenanceJobRow, MaintenanceTechnician } from '../_shared/maintenance-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
 import type {
@@ -492,6 +492,30 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.record_branch_closing_count(
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb,
         ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0072. Each photo's bytes cross as hex text, as 0045's do, and are decoded in their order.
+    recordBranchWaste: (actor, i) => run(async () => {
+      await sql`select erp.record_branch_waste(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.kind}::text, ${i.occurredAt}::timestamptz,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.reason}::text, ${i.overrideReason}::text,
+        ${i.photos.map((p) => p.contentType)}::text[],
+        (select array_agg(decode(x.h, 'hex') order by x.n)
+           from unnest(${i.photos.map((p) => toHex(p.content))}::text[]) with ordinality as x(h, n)),
+        ${actor}::uuid, now())`;
+    }),
+    wastePhotos: (actor, facilityId, decisionId) => run(async () => (await sql`
+      select seq, content_type, byte_size, sha256, added_at
+        from erp.branch_waste_photos(${actor}::uuid, ${facilityId}::uuid, ${decisionId}::uuid)`
+    ) as unknown as WastePhotoRow[]),
+    wastePhotoContent: (actor, facilityId, decisionId, seq) => run(async () => {
+      const [row] = await sql`
+        select seq, content_type, encode(content, 'hex') as content_hex, sha256
+          from erp.branch_waste_photo_content(${actor}::uuid, ${facilityId}::uuid, ${decisionId}::uuid, ${seq}::integer)`;
+      if (row === undefined) throw new UnexpectedAnswer('erp.branch_waste_photo_content', { status: 'no row' });
+      return {
+        seq: row['seq'] as number, content_type: row['content_type'], sha256: row['sha256'] as string,
+        content: fromHex(row['content_hex'] as string),
+      };
     }),
     setOrderCutoff: (actor, i) => run(async () => {
       await sql`select erp.set_order_cutoff(

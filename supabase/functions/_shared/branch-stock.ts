@@ -6,6 +6,9 @@
  *   POST  /branch-stock/closings/{facility_id}       erp.set_branch_closing()
  *   GET   /branch-stock/closing-counts/{facility_id} erp.branch_closing_count_due()     (0071)
  *   POST  /branch-stock/closing-counts/{facility_id} erp.record_branch_closing_count() (0071)
+ *   POST  /branch-stock/waste/{facility_id}          erp.record_branch_waste()         (0072)
+ *   GET   /branch-stock/waste/{facility_id}/{decision_id}/photos        erp.branch_waste_photos()
+ *   GET   /branch-stock/waste/{facility_id}/{decision_id}/photos/{seq}  erp.branch_waste_photo_content()
  *
  * As ./ordering-setup.ts's cut-offs, line for line where the routes allow:
  *
@@ -33,11 +36,24 @@
  * 0071 closes the last day the branch closed, within six hours of it, and refuses a later one
  * by name. Its lines carry on only a conversion and a quantity as decimal text, a count's two
  * fields. A retry is answered on stock_decision_pkey, as every stock route's.
+ *
+ * A WASTE OR A DAMAGE AT A BRANCH (0072, W3-B) names its branch in the path and carries its
+ * photos with it, one to three, so the write-off and its pictures are one request and one
+ * transaction: neither stands without the other. Its lines, moment, reason and override are
+ * 0020's, read by ./stock.ts's own shape; each photo carries on only its type and its bytes as
+ * standard base64, 1 byte to 1 MiB, ./branch-orders.ts's rule for a delivery photo. That a kind
+ * is a waste or a damage, that each photo is the image its bytes say, and how many there are,
+ * are 0072's to refuse by name. A photo answers whole as base64, as a delivery photo does.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
-import { facilityOf, form, Malformed, noSuchRoute, ok, routeOf, shaped, text, UUID, uuid, type Source } from './fields.ts';
-import type { ClosingCountLine } from './branch-stock-db.ts';
+import {
+  facilityOf, form, Malformed, moment, noSuchRoute, ok, optionalText, routeOf, shaped, text, UUID, uuid, type Source,
+} from './fields.ts';
+import type { ClosingCountLine, WastePhoto } from './branch-stock-db.ts';
+import { PHOTO_TYPES, type PhotoType } from './branch-orders-db.ts';
+import { base64Of, PHOTO_BODY_LIMIT, photoBytes } from './branch-orders.ts';
+import { DOCUMENT_LIMIT, lines } from './stock.ts';
 
 /** 'HH:MM' in shape: which hours and minutes are a time of day is 0070's rule. */
 const CLOSING = /^\d{2}:\d{2}$/;
@@ -66,6 +82,36 @@ function countLines(source: Source): ClosingCountLine[] {
   });
 }
 
+/** A write-off and its photos: up to three of a delivery photo's body, and a stock document. */
+export const WASTE_BODY_LIMIT = 3 * PHOTO_BODY_LIMIT + DOCUMENT_LIMIT;
+
+/** 1 to 3 photos, each only its type and its bytes. How many is 0072's to say past this shape. */
+function wastePhotos(source: Source): WastePhoto[] {
+  const v = source['photos'];
+  if (!Array.isArray(v) || v.length < 1 || v.length > 3) throw new Malformed('photos');
+  return v.map((photo: unknown, i: number) => {
+    if (typeof photo !== 'object' || photo === null || Array.isArray(photo)) throw new Malformed(`photos[${i}]`);
+    const p = photo as Source;
+    const type = p['content_type'];
+    if (typeof type !== 'string' || !(PHOTO_TYPES as readonly string[]).includes(type)) {
+      throw new Malformed(`photos[${i}].content_type`);
+    }
+    let content: Uint8Array;
+    try {
+      content = photoBytes(p, 'content_base64');
+    } catch {
+      throw new Malformed(`photos[${i}].content_base64`);
+    }
+    return { contentType: type as PhotoType, content };
+  });
+}
+
+/** A photo's place: 1, 2 or 3. */
+function photoSeq(v: string): number {
+  if (!/^[123]$/.test(v)) throw new Malformed('seq');
+  return Number(v);
+}
+
 function statedStamp(source: Source): string | null {
   // Only null is none: absent and empty fail uuid(), and are malformed.
   return source['expected_decision_id'] === null ? null : uuid(source, 'expected_decision_id');
@@ -82,6 +128,15 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     if (path.length === 2 && path[0] === 'closing-counts') {
       const facilityId = uuid({ facility_id: path[1] }, 'facility_id');
       return ok({ due: await deps.db.closingCountDue(actor, facilityId) });
+    }
+    if ((path.length === 4 || path.length === 5) && path[0] === 'waste' && path[3] === 'photos') {
+      const facilityId = uuid({ facility_id: path[1] }, 'facility_id');
+      const decisionId = uuid({ decision_id: path[2] }, 'decision_id');
+      if (path.length === 4) return ok({ photos: await deps.db.wastePhotos(actor, facilityId, decisionId) });
+      const photo = await deps.db.wastePhotoContent(actor, facilityId, decisionId, photoSeq(path[4]!));
+      return ok({
+        photo: { seq: photo.seq, content_type: photo.content_type, sha256: photo.sha256, content_base64: base64Of(photo.content) },
+      });
     }
     return noSuchRoute;
   }
@@ -101,6 +156,22 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     const b = await form(request, 128 * 1024);
     const decisionId = uuid(b, 'decision_id');
     await deps.db.recordClosingCount(actor, { decisionId, facilityId, lines: countLines(b), reason: text(b, 'reason', 500) });
+    return ok({ decision_id: decisionId });
+  }
+  if (path.length === 2 && path[0] === 'waste') {
+    const facilityId = uuid({ facility_id: path[1] }, 'facility_id');
+    const b = await form(request, WASTE_BODY_LIMIT);
+    const decisionId = uuid(b, 'decision_id');
+    await deps.db.recordBranchWaste(actor, {
+      decisionId,
+      facilityId,
+      kind: text(b, 'kind', 32),
+      occurredAt: moment(b, 'occurred_at'),
+      lines: lines(b),
+      reason: text(b, 'reason', 500),
+      overrideReason: optionalText(b, 'override_reason', 500),
+      photos: wastePhotos(b),
+    });
     return ok({ decision_id: decisionId });
   }
   return noSuchRoute;

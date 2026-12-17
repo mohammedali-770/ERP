@@ -167,6 +167,33 @@ Deno.test('closing times and branch stock, as erp_edge, through the routers and 
         equal([counted.http, counted.body.constraint], [422, 'branch_closing_time_unset'], '0071\'s refusal, by name');
       });
 
+      await t.step('a waste at BR-002 needs its photo: the stock function refuses it, and branch stock takes it with one', async () => {
+        const waste = { kind: 'waste', lines: [{ item_unit_id: KG, quantity: '0.5' }], reason: note };
+        const bare = await through(stock, 'stock', 'POST', '/adjustments', { ...waste, decision_id: id(), facility_id: BRANCH_TWO });
+        equal([bare.http, bare.body.constraint], [422, 'branch_waste_needs_a_photo'], 'no photo, refused by name');
+        const decision = id();
+        const jpeg = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46));
+        const taken = await through(branchStock, 'branch-stock', 'POST', `/waste/${BRANCH_TWO}`, {
+          ...waste, decision_id: decision, occurred_at: null, override_reason: null,
+          photos: [{ content_type: 'image/jpeg', content_base64: jpeg }],
+        });
+        equal(taken.http, 200, 'with a photo');
+        const again = await through(branchStock, 'branch-stock', 'POST', `/waste/${BRANCH_TWO}`, {
+          ...waste, decision_id: decision, occurred_at: null, override_reason: null,
+          photos: [{ content_type: 'image/jpeg', content_base64: jpeg }],
+        });
+        equal([again.http, again.body.status], [409, 'already_recorded'], 'the retry');
+        const photos = await through(branchStock, 'branch-stock', 'GET', `/waste/${BRANCH_TWO}/${decision}/photos`);
+        equal((photos.body.photos as Row[]).map((p) => [p.seq, p.content_type, p.byte_size]), [[1, 'image/jpeg', 10]], 'listed');
+        const one = await through(branchStock, 'branch-stock', 'GET', `/waste/${BRANCH_TWO}/${decision}/photos/1`);
+        equal(one.body.photo.content_base64, jpeg, 'and read whole, byte for byte');
+        const fake = await through(branchStock, 'branch-stock', 'POST', `/waste/${BRANCH_TWO}`, {
+          ...waste, decision_id: id(), occurred_at: null, override_reason: null,
+          photos: [{ content_type: 'image/png', content_base64: jpeg }],
+        });
+        equal([fake.http, fake.body.constraint], [422, 'branch_waste_photo_is_an_image'], 'a JPEG called a PNG is refused');
+      });
+
       throw new Rollback();
     });
   } catch (error) {

@@ -2,7 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createApi, type BranchClosingRow, type Fetch } from '../src/api.ts';
+import { preparePhoto } from '../src/delivery-photos.ts';
+import { adjustmentBody } from '../src/stock.ts';
 import {
+  branchWasteBody, readyPhotos, wasteNeedsPhoto, WASTE_PHOTO_KINDS, WASTE_PHOTOS_MAX,
   closingCountBody, closingCountOffer, CLOSING_PATTERN, closesAfterMidnight, closingEditable, closingInput, closingRecorded, seesClosings, setClosingBody, setsClosings,
 } from '../src/branch-stock.ts';
 import { asKey, STRINGS } from '../src/i18n.ts';
@@ -24,6 +27,8 @@ const SCREEN = read('apps/console/src/screens/BranchClosings.tsx');
 const COUNTS = read('supabase/migrations/20261216007100_branch_closing_counts.sql');
 const ENTRY = read('apps/console/src/screens/StockEntry.tsx');
 const APP = read('apps/console/src/App.tsx');
+const WASTE = read('supabase/migrations/20261216007200_branch_waste_photos.sql');
+const DECISION = read('apps/console/src/screens/StockDecision.tsx');
 
 const BRANCH = '01936f00-0000-7000-8000-000000000401';
 const D = '01936f00-0000-7000-8000-0000000f7001';
@@ -201,5 +206,84 @@ test('every refusal 0071 raises is worded in both languages', () => {
   }
   for (const key of [...ENTRY.matchAll(/t\(lang, '(closing_count\w*)'/g)].map((m) => m[1]!)) {
     for (const lang of ['en', 'ar'] as const) assert.ok((STRINGS[lang] as Record<string, string>)[key], `${key} (${lang})`);
+  }
+});
+
+// --- waste and damage with a photo (0072, W3-B) --------------------------------------------
+
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+
+test('at a branch, a waste or a damage needs a photo, as 0072 refuses it without; nothing else does', () => {
+  const kinds = /if p_kind in \(([^)]+)\) and erp\.stock_right_at\(p_facility_id\) = 'inventory\.branch_stock' then/.exec(WASTE);
+  assert.ok(kinds, '0070\'s route refuses a branch write-off without its photo');
+  assert.deepEqual([...WASTE_PHOTO_KINDS].sort(), kinds[1]!.split(',').map((k) => k.trim().replace(/'/g, '')).sort());
+  assert.match(WASTE, /if v_n not between 1 and (\d) or/);
+  assert.equal(WASTE_PHOTOS_MAX, Number(/if v_n not between 1 and (\d) or/.exec(WASTE)![1]));
+  const branch = { facility_type: 'branch' as const };
+  assert.equal(wasteNeedsPhoto(branch, 'waste'), true);
+  assert.equal(wasteNeedsPhoto(branch, 'damage'), true);
+  assert.equal(wasteNeedsPhoto(branch, 'expiry'), false, 'an expiry, which the answer did not cover');
+  assert.equal(wasteNeedsPhoto(branch, 'adjustment'), false);
+  assert.equal(wasteNeedsPhoto({ facility_type: 'warehouse' }, 'waste'), false, 'nor anything at a warehouse');
+  assert.equal(wasteNeedsPhoto(null, 'waste'), false);
+});
+
+test('CONTROL: a branch\'s waste names no branch in its body, and carries only its photos\' types and bytes', async () => {
+  const adjustment = adjustmentBody({ decision_id: D }, {
+    facilityId: BRANCH, kind: 'waste', occurredAt: null, lines: [{ item_unit_id: 'u', quantity: '1.5', lot_id: 'l' }],
+    reason: ' dropped ', overrideReason: '',
+  });
+  const photo = preparePhoto(JPEG);
+  assert.ok(photo.ok);
+  const body = branchWasteBody(adjustment, readyPhotos([photo, preparePhoto(new Uint8Array([1, 2, 3]))]));
+  assert.deepEqual(body, {
+    decision_id: D, kind: 'waste', occurred_at: null, lines: [{ item_unit_id: 'u', quantity: '1.5', lot_id: 'l' }],
+    reason: 'dropped', override_reason: null, photos: [{ content_type: 'image/jpeg', content_base64: Buffer.from(JPEG).toString('base64') }],
+  });
+  assert.equal(Object.hasOwn(body, 'facility_id'), false, 'the branch is the path');
+  assert.throws(() => branchWasteBody({ ...adjustment, kind: 'expiry' }, []));
+  assert.equal(readyPhotos([photo, photo, photo, photo]).length, 3, 'never more than three');
+  const f = fake();
+  const api = createApi({ base: 'https://edge.test/functions/v1', fetch: f.fetch, token: () => 'ab'.repeat(32) });
+  await api.recordBranchWaste(BRANCH, body);
+  await api.wastePhotos(BRANCH, D);
+  await api.wastePhoto(BRANCH, D, 2);
+  assert.deepEqual(f.sent.map((x) => [x.method, x.url]), [
+    ['POST', `https://edge.test/functions/v1/branch-stock/waste/${BRANCH}`],
+    ['GET', `https://edge.test/functions/v1/branch-stock/waste/${BRANCH}/${D}/photos`],
+    ['GET', `https://edge.test/functions/v1/branch-stock/waste/${BRANCH}/${D}/photos/2`],
+  ]);
+});
+
+test('the movement form sends a branch\'s waste with its photos to 0072\'s route, and refuses one with none', () => {
+  assert.match(ENTRY, /const needsPhoto = wasteNeedsPhoto\(place\.facility, kind\);/);
+  assert.match(ENTRY, /if \(needsPhoto && ready\.length === 0\) return setProblem\(t\(lang, 'waste_photo_required'\)\);/);
+  assert.match(ENTRY, /\? \{ photo: true, branchId: facilityId, body: branchWasteBody\(adjustment, ready\) \}\s+: \{ photo: false, body: adjustment \}/);
+  assert.match(ENTRY, /body\.photo\s+\? await ctx\.api\.recordBranchWaste\(body\.branchId, body\.body\)\s+: await ctx\.api\.recordStockAdjustment\(body\.body\)/);
+  assert.match(ENTRY, /shrinkPhoto\(file\)/, 'a photo is shrunk and re-drawn before sending, as a delivery photo is');
+  assert.match(DECISION, /wasteNeedsPhoto\(place\.facility, decision\.kind\)\s+\? <WastePhotos/, 'and shown with its write-off');
+});
+
+test('every refusal 0072 raises is worded in both languages, and every word the screens use exists', () => {
+  const raised = [...new Set([...WASTE.matchAll(/constraint = '(branch_waste_\w+)'/g)].map((m) => m[1]!))];
+  assert.deepEqual(raised.sort(), [
+    'branch_waste_exists', 'branch_waste_has_one_to_three_photos', 'branch_waste_is_a_branchs', 'branch_waste_needs_a_photo',
+    'branch_waste_photo_exists', 'branch_waste_photo_is_an_image', 'branch_waste_photo_is_fixed', 'branch_waste_photo_is_kept_90_days',
+    'branch_waste_photo_is_small',
+  ].sort());
+  // The guard's two are the owner's, never a route's answer, so the console words neither.
+  const guard = new Set(['branch_waste_photo_is_fixed', 'branch_waste_photo_is_kept_90_days']);
+  const none = (lang: 'en' | 'ar') =>
+    failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: null, detail: null, field: null }).text;
+  for (const c of raised.filter((c) => !guard.has(c))) {
+    for (const lang of ['en', 'ar'] as const) {
+      assert.notEqual(failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: c, detail: null, field: null }).text,
+        none(lang), `${c} (${lang})`);
+    }
+  }
+  for (const src of [ENTRY, DECISION]) {
+    for (const key of [...src.matchAll(/t\(lang, '(waste_\w+)'/g)].map((m) => m[1]!)) {
+      for (const lang of ['en', 'ar'] as const) assert.ok((STRINGS[lang] as Record<string, string>)[key], `${key} (${lang})`);
+    }
   }
 });

@@ -1257,7 +1257,7 @@ function ReverseReceipt({ ctx, order, facilityId, page, onDone }: FormProps) {
  * side and saved as JPEG, at lower qualities until it is within 0045's 1 MiB. Drawing it again
  * also leaves behind what the camera wrote into the file, the place it was taken included.
  */
-async function shrinkPhoto(file: File): Promise<PreparedPhoto> {
+export async function shrinkPhoto(file: File): Promise<PreparedPhoto> {
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });

@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
-import type { ClosingCountDue, ClosingCountInput, Failure, Item, LotRow, StockAdjustmentInput, StockCountInput } from '../api.ts';
-import { closingCountBody, closingCountOffer } from '../branch-stock.ts';
+import type {
+  BranchWasteInput, ClosingCountDue, ClosingCountInput, Failure, Item, LotRow, StockAdjustmentInput, StockCountInput,
+} from '../api.ts';
+import { branchWasteBody, closingCountBody, closingCountOffer, readyPhotos, wasteNeedsPhoto, WASTE_PHOTOS_MAX } from '../branch-stock.ts';
+import { photoSize, type PreparedPhoto } from '../delivery-photos.ts';
+import { shrinkPhoto } from './BranchOrders.tsx';
 import { formatRiyadh } from '../transfer-prices.ts';
 import type { Ctx } from '../context.ts';
 import { formatFactor } from '../format.ts';
@@ -218,13 +222,17 @@ export function StockAdjust({ ctx }: { ctx: Ctx }) {
   const [lines, setLines] = useState<readonly FormLine[]>([]);
   const [reason, setReason] = useState('');
   const [override, setOverride] = useState('');
+  // At a branch, a waste or a damage goes with one to three photos (0072, W3-B).
+  const [photos, setPhotos] = useState<readonly PreparedPhoto[]>([]);
+  const [preparing, setPreparing] = useState(false);
+  const [fileKey, setFileKey] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [inDoubt, setInDoubt] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const keySeq = useRef(0);
   // The request as first sent: Retry resends exactly this, never the fields as they are now.
-  const sent = useRef<StockAdjustmentInput | null>(null);
+  const sent = useRef<{ photo: false; body: StockAdjustmentInput } | { photo: true; branchId: string; body: BranchWasteInput } | null>(null);
   // One request at a time: two quick Enters sent the same id twice (found in review).
   const out = useRef(false);
   const status = useFacilityStatus(ctx, place.facility?.facility_id ?? null);
@@ -239,19 +247,36 @@ export function StockAdjust({ ctx }: { ctx: Ctx }) {
   if (status === 'closed') return <Notice tone="info" text={t(lang, 'rule_facility_no_new_work')} />;
   if (!writableHere(ctx.stockWritable, status)) return <Notice tone="info" text={t(lang, 'read_only_stock')} />;
   const facilityId = place.facility.facility_id;
+  const needsPhoto = wasteNeedsPhoto(place.facility, kind);
+  const ready = readyPhotos(photos);
 
-  async function send(body: StockAdjustmentInput) {
+  async function pick(files: FileList | null) {
+    if (files === null || files.length === 0) return;
+    setPreparing(true);
+    const room = WASTE_PHOTOS_MAX - readyPhotos(photos).length;
+    const made: PreparedPhoto[] = [];
+    for (const file of room > 0 ? [...files].slice(0, room) : []) made.push(await shrinkPhoto(file));
+    // A photo that could not be made is said until the next pick, and never sent: only ready ones are.
+    setPhotos((ps) => [...readyPhotos(ps), ...made]);
+    setPreparing(false);
+    setFileKey((k) => k + 1);
+  }
+
+  async function send(body: NonNullable<typeof sent.current>) {
     sent.current = body;
     if (out.current) return;
     out.current = true;
     setBusy(true);
     setFailure(null);
-    const answer = await ctx.api.recordStockAdjustment(body);
+    // A branch's waste or damage goes with its photos to 0072's route; anything else to 0020's.
+    const answer = body.photo
+      ? await ctx.api.recordBranchWaste(body.branchId, body.body)
+      : await ctx.api.recordStockAdjustment(body.body);
     out.current = false;
     setBusy(false);
     const outcome = writeOutcome(answer);
     if (outcome === 'saved' || outcome === 'already') {
-      ctx.navigate({ screen: 'stock_decision', decisionId: body.decision_id },
+      ctx.navigate({ screen: 'stock_decision', decisionId: body.body.decision_id },
         outcome === 'already' ? t(lang, 'stock_already_recorded') : t(lang, 'saved'));
       return;
     }
@@ -266,10 +291,14 @@ export function StockAdjust({ ctx }: { ctx: Ctx }) {
     if (!moment.ok) return setProblem(t(lang, 'stock_bad_moment'));
     const built = stockLines(kind, lines);
     if (!built.ok) return setProblem(problemText(lang, built.problem));
-    setProblem(null);
-    void send(adjustmentBody(ids, {
+    const adjustment = adjustmentBody(ids, {
       facilityId, kind, occurredAt: moment.value, lines: built.value, reason, overrideReason: ctx.stockOverride ? override : '',
-    }));
+    });
+    if (needsPhoto && ready.length === 0) return setProblem(t(lang, 'waste_photo_required'));
+    setProblem(null);
+    void send(needsPhoto
+      ? { photo: true, branchId: facilityId, body: branchWasteBody(adjustment, ready) }
+      : { photo: false, body: adjustment });
   }
 
   /** Is the decision there? Then the lost attempt made it. If not, nothing was recorded yet: a new id. */
@@ -323,13 +352,28 @@ export function StockAdjust({ ctx }: { ctx: Ctx }) {
             date={date} setDate={setDate} time={time} setTime={setTime} dateRef={dateRef} timeRef={timeRef} />
           <ItemFinder ctx={ctx} facilityId={facilityId} onAdd={add} />
           <Lines ctx={ctx} lines={lines} setLines={setLines} withDirection={kind === 'adjustment'} withLot={LOT_KINDS.has(kind)} />
+          {needsPhoto ? (
+            <Field label={t(lang, 'waste_photos')} hint={t(lang, 'waste_photos_hint')}>
+              <input key={fileKey} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" multiple
+                disabled={preparing || ready.length >= WASTE_PHOTOS_MAX} onChange={(e) => void pick(e.target.files)} />
+            </Field>
+          ) : null}
+          {needsPhoto && preparing ? <p className="muted">{t(lang, 'bo_photo_preparing')}</p> : null}
+          {needsPhoto ? photos.map((p, i) => p.ok ? (
+            <p key={i} className="muted">
+              {t(lang, 'waste_photo_ready', { n: String(i + 1), size: photoSize(p.bytes) })}{' '}
+              <button type="button" onClick={() => setPhotos((ps) => ps.filter((_, k) => k !== i))}>
+                {t(lang, 'remove')}
+              </button>
+            </p>
+          ) : <Notice key={i} tone="info" text={t(lang, `bo_photo_${p.problem}`)} />) : null}
           <ReasonField lang={lang} value={reason} onChange={setReason} />
           {ctx.stockOverride ? (
             <Field label={t(lang, 'override_reason')} hint={t(lang, 'override_reason_hint')}>
               <input type="text" maxLength={500} value={override} onChange={(e) => setOverride(e.target.value)} />
             </Field>
           ) : null}
-          <button type="submit" className="primary" disabled={busy}>{busy ? t(lang, 'saving') : t(lang, 'record_movement')}</button>
+          <button type="submit" className="primary" disabled={busy || preparing}>{busy ? t(lang, 'saving') : t(lang, 'record_movement')}</button>
         </fieldset>
       </form>
     </section>

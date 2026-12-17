@@ -181,3 +181,38 @@ branch closed, automatically, if it is entered within 6 hours of that close; lat
 **Verification:** pgTAP 710; db-check `branch-closing-counts-match-their-stock` (seed and after
 the probes), a retry overlapping its original, and two closing counts of one day at once (the
 second waits and is refused by name; without the lock it collided on the count's minute).
+
+## Addendum — 2026-12-17: waste and damage with a photo (step 2b, migration 0072)
+
+**The owner's answer (W3-B, 2026-12-17, decision card):** at a branch, waste and damage are
+recorded only with a photo. The recommended option, "Required for waste and damage", was chosen
+over an optional photo and none.
+
+- `erp.record_branch_waste()` takes a waste or a damage at a branch with one to three photos and
+  posts it through 0071's seam unchanged, keeping the photos in `erp.branch_waste_photo` in the
+  same transaction. It asks what 0070's `record_stock_adjustment()` asks, at the branch's own
+  right (`inventory.branch_stock`), so D1, D3, lots and the override hold as they do there.
+- 0070's `record_stock_adjustment()` now refuses a waste or a damage at a branch
+  (`branch_waste_needs_a_photo`), so the old way in cannot skip the photo. An expiry, an
+  adjustment, a count and a reversal need none, nor does anything at a warehouse or a factory:
+  the answer named waste and damage at a branch.
+- A photo follows ADR-0054's rules for a delivery photo: JPEG, PNG or WebP by its first bytes as
+  well as its stated type, 1 byte to 1 MiB, never changed, kept 90 days and then purged by the
+  owner, never by the runtime. The table's name ends in neither `_log` nor `_decision`, since it
+  is deleted past 90 days; db-check names its guard.
+- Reads: `erp.branch_waste_photos()` lists a write-off's photos without their bytes, and
+  `erp.branch_waste_photo_content()` answers one whole, to whoever reads that branch's stock; a
+  write-off at another facility answers as missing.
+- Edge: `POST /branch-stock/waste/{facility_id}` carries the write-off and its photos in one
+  request (three photos of a full MiB fit its body limit); `GET
+  /branch-stock/waste/{facility_id}/{decision_id}/photos[/{seq}]` reads them. A retry is answered
+  on `stock_decision_pkey`.
+- Console: at a branch, the movement form asks for one to three photos when the kind is waste
+  or damage, shrinks and re-draws each as a delivery photo is (so no camera position is kept),
+  and refuses to send without one. The decision page lists the photos, each opened on request.
+
+**Verification:** pgTAP 720 (and 700's branch waste now goes through the photo route); db-check
+`branch-waste-has-its-photos` (seed and after the probes), `branch-waste-photo-guard-triggers-exist`
+and a retry overlapping its original; Node tests (`supabase/functions/_shared/test/branch-stock.test.ts`,
+`apps/console/test/branch-stock.test.ts`) and the Deno branch-stock test.
+
