@@ -537,14 +537,16 @@ facility's own state before the organisation's. The owner chose the warehouse al
 the pilot (2026-10-06).
 
 **It is held.** The consolidation plan's step 6, and the migration's header,
-name five things that must hold first:
+name five things that must hold first, and a sixth was added on 2026-12-17:
 1. the stock pack is signed by staff;
 2. operations has signed off the process mapping (MFG-012; Q-23 leaves the sign-off to
    the merging PR);
 3. module 1 is switched on, since every stock read asks read on items too, and items are
    made only organisation-wide;
 4. the owner has answered the pack's questions;
-5. the real warehouse code replaces the synthetic seed's.
+5. the real warehouse code replaces the synthetic seed's;
+6. the lots pack is signed too (added 2026-12-17): lots have no capability of their own
+   and go on wherever stock and items do (ADR-0037's switch-on addendum).
 
 **A migration cannot name a facility that does not exist yet.** A facility-scoped
 decision references `erp.facility`, and facilities are made at run time (0019). So the
