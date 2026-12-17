@@ -170,8 +170,11 @@ that PR.
   PR from `claude/module-14-lot-rules`, stacked on it. Step 5, the staff testing pack
   ([`lots`](docs/lab/uat/lots.md), with an Arabic copy, run by the warehouse manager with the
   administrator and the factory manager), is by PR from `claude/module-14-uat`, stacked on
-  step 3b. The switch-on waits on the pack being signed and on the owner's answers to its
-  questions A to F.
+  step 3b. The owner answered its questions A to F on 2026-12-16 and 17 (ADR-0037's answers
+  addendum): everything as built, switched on everywhere at once once the pack is signed;
+  C adds an optional supplier batch number on a receipt line, a step of its own, built as migration
+  `20261217000100_supplier_lot_on_receipts.sql` (0110) with its edge and console (ADR-0037 supplier batch
+  number addendum).
 - **Module 17, data import, is under way (2026-12-16).** Items and suppliers already come in
   from a file, so the module is opening stock. The owner decided O1 that day
   ([ADR-0038](docs/adr/ADR-0038-opening-stock-import.md)): an item that expires is refused by
