@@ -14,8 +14,10 @@
 --   a Lazywait employee not yet linked is LINKED to the ERP person with the same employee number,
 --     or ADDED as a new person through 0011's own route, erp.create_person(), at the branch the
 --     Lazywait branch is matched to (0120's L3), or at none;
---   a linked person no longer on the list is SWITCHED OFF (suspended) through 0011's
---     erp.change_person_status(), so 0011's guard still keeps every protected role held;
+--   a linked person no longer on the list, and linked from no other brand, is SWITCHED OFF
+--     (suspended) through 0011's erp.change_person_status(), so 0011's guard still keeps every
+--     protected role held. A person is one for the whole organisation: one who moved to another
+--     brand's list is that brand's to keep;
 --   a person this sync switched off who is on the list again is SWITCHED ON again. A person an
 --     administrator switched off stays as the administrator left them.
 -- Every step is recorded as by whoever connected Lazywait (0120's L1), so 0011 asks them for write
@@ -276,7 +278,8 @@ begin
     into v_active, v_leaving
     from erp.lazywait_employee e
     join erp.person p on p.person_id = e.person_id
-   where e.brand_id = p_brand_id;
+   where e.brand_id = p_brand_id
+     and not exists (select 1 from erp.lazywait_employee o where o.person_id = e.person_id and o.brand_id <> p_brand_id);
   if v_leaving > 0 and v_leaving * 2 > v_active then
     insert into erp.lazywait_staff_sync_log (sync_id, brand_id, connection_decision_id, outcome, reason,
                                              staff_count, actor_id, started_at)
@@ -368,12 +371,14 @@ begin
     end if;
   end loop;
 
-  -- Those no longer on the list: switched off, unless that would leave a protected role unheld.
+  -- Those no longer on the list, and on no other brand's: switched off, unless that would leave a
+  -- protected role unheld. A person is organisation-wide, so one another brand links is its to keep.
   for r in
     select e.lazywait_employee_id as lw_id, e.person_id
       from erp.lazywait_employee e
       join erp.person p on p.person_id = e.person_id
      where e.brand_id = p_brand_id and p.status = 'active' and not (e.lazywait_employee_id = any (v_seen))
+       and not exists (select 1 from erp.lazywait_employee o where o.person_id = e.person_id and o.brand_id <> p_brand_id)
      order by e.lazywait_employee_id collate "C"
   loop
     v_line := v_line + 1;

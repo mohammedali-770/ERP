@@ -40,8 +40,10 @@ connection, so a right taken away stops the sync.
 - A Lazywait employee not yet linked is **linked** to the ERP person who has the same employee
   number. If no ERP person has it, they are **added** through 0011's `erp.create_person()`, at the
   branch their Lazywait branch is matched to (ADR-0120 L3), or at none.
-- A linked person who is no longer on the list is **switched off** (suspended) through 0011's
-  `erp.change_person_status()`.
+- A linked person who is no longer on the list, and is not linked from another brand, is
+  **switched off** (suspended) through 0011's `erp.change_person_status()`. A person is one for
+  the whole organisation, so someone who moved to another brand's list is that brand's to keep,
+  and does not count towards the half that stops a night (found in review).
 - A person a sync switched off is **switched on** again when they are back on the list. A person
   an administrator switched off stays switched off: the sync tells them apart by the identity
   decision the person's status stands on.
