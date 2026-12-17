@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createApi, type Fetch, type PaymentsBreakdownRow } from '../src/api.ts';
+import { createApi, type BudgetRow, type Fetch, type PaymentsBreakdownRow } from '../src/api.ts';
 import { label } from '../src/i18n.ts';
 import {
-  ALERT_KINDS, alertCounts, alertHref, columnTotal, percentAbove, previousPeriod, REPORT_GROUPS, sideBySide, weekOf,
+  ALERT_KINDS, alertCounts, alertHref, budgetsByPressure, columnTotal, percentAbove, previousPeriod, REPORT_GROUPS, sideBySide,
+  waitingFigures, weekOf,
 } from '../src/payments-dashboard.ts';
 import { parseRoute, formatRoute } from '../src/route.ts';
 
@@ -80,4 +81,51 @@ test('the dashboard and the alerts are pages of payments, read under their path,
   await api.expenseAlerts();
   assert.deepEqual(sent, ['GET /payment-requests/dashboard', 'GET /payment-requests/report?from=2026-12-01&to=2027-01-01&by=cost_centre',
     'GET /payment-requests/alerts']);
+});
+
+// 0350 (ADR-0306's approvals waiting addendum): what else waits for the CFO, and the month's budgets.
+const WAITING = read('supabase/migrations/20261219600000_payments_approvals_waiting.sql');
+
+function budget(cc: string, approved: number | null, spent: number): BudgetRow {
+  return {
+    budget_id: approved === null ? null : cc, month: '2026-12-01', expense_category_id: 'cat', expense_category_code: 'RENT',
+    expense_category_name_en: 'Rent', expense_category_name_ar: 'إيجار', cost_centre_id: cc, cost_centre_code: cc,
+    cost_centre_name_en: cc, cost_centre_name_ar: cc, approved_minor: approved, proposed_minor: null, proposed_by: null,
+    spent_minor: spent, as_of_decision_id: null,
+  };
+}
+
+test('what else waits is every figure 0350 answers, petty cash left out where it answered null, never nought', () => {
+  const columns = /returns table \(([\s\S]*?)\)\s*language/.exec(WAITING)![1]!.split(',').map((c) => c.trim().split(/\s+/)[0]);
+  const all = waitingFigures({ changes_waiting: 1, budgets_waiting: 2, boxes_waiting: 0, top_ups_waiting: 3, top_ups_waiting_minor: 4500, boxes_low: 1 });
+  assert.deepEqual(all.map((f) => f.key), ['pdash_changes_waiting', 'pdash_budgets_waiting', 'pdash_boxes_waiting', 'pdash_top_ups_waiting', 'pdash_boxes_low']);
+  for (const f of all) {
+    assert.ok(columns.includes(f.key.replace('pdash_', '')), `${f.key} is a column of 0350`);
+    assert.notEqual(label('en', f.key), f.key);
+    assert.notEqual(label('ar', f.key), label('en', f.key), `${f.key} in Arabic`);
+  }
+  assert.equal(all.find((f) => f.key === 'pdash_top_ups_waiting')!.minor, 4500);
+  const noPetty = waitingFigures({ changes_waiting: 0, budgets_waiting: 0, boxes_waiting: null, top_ups_waiting: null, top_ups_waiting_minor: null, boxes_low: null });
+  assert.deepEqual(noPetty.map((f) => f.key), ['pdash_changes_waiting', 'pdash_budgets_waiting'], 'CONTROL: a null is left out');
+});
+
+test('CONTROL: budgets are listed least left first in BigInt, over budget leading, only those approved, at most five', () => {
+  const big = 2 ** 53 - 1;
+  const rows = [budget('A', 1000, 100), budget('B', 1000, 1500), budget('C', null, 9000), budget('D', big, big - 1), budget('E', 500, 0),
+    budget('F', 800, 0), budget('G', 950, 0)];
+  assert.deepEqual(budgetsByPressure(rows).map((r) => r.cost_centre_id), ['B', 'D', 'E', 'F', 'A']);
+  assert.deepEqual(budgetsByPressure(rows, 10).map((r) => r.cost_centre_id), ['B', 'D', 'E', 'F', 'A', 'G']);
+});
+
+test('what else waits is read under the dashboard\'s path, and the budgets\' month is the database\'s today', async () => {
+  const sent: string[] = [];
+  const fetch: Fetch = async (url, init) => {
+    sent.push(`${init?.method ?? 'GET'} ${url.replace('https://edge.test/functions/v1', '')}`);
+    return new Response(JSON.stringify({ status: 'ok', waiting: {} }), { status: 200 });
+  };
+  const api = createApi({ base: 'https://edge.test/functions/v1', fetch, token: () => 'ab'.repeat(32) });
+  await api.paymentsApprovalsWaiting();
+  assert.deepEqual(sent, ['GET /payment-requests/dashboard/waiting']);
+  assert.match(SCREEN, /overview\.today\.slice\(0, 7\)/);
+  assert.doesNotMatch(SCREEN, /api\.budgets\(monthOf/);
 });

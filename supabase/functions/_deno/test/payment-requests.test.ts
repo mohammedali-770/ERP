@@ -545,6 +545,15 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         equal(Array.isArray(alerts.body.alerts), true, 'a list');
       });
 
+      await t.step('what else waits for the CFO is counted beside the dashboard (0350)', async () => {
+        const waiting = await byCfo('GET', '/dashboard/waiting');
+        equal(waiting.http, 200, 'read');
+        const w = waiting.body.waiting as Row;
+        equal(typeof w.changes_waiting, 'number', 'counts as JSON numbers');
+        equal(typeof w.top_ups_waiting_minor, 'number', 'the CFO reads petty cash, in halalas');
+        equal((await byCfo('GET', '/dashboard/waiting/more')).http, 404, 'nothing below it');
+      });
+
       await t.step('a payment due in two days reminds at three, and each reader marks their own read (0307)', async () => {
         const soon = id();
         const due = new Date(Date.parse(`${riyadhDay()}T00:00:00Z`) + 2 * 86400000).toISOString().slice(0, 10);

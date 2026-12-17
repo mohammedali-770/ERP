@@ -25,6 +25,7 @@
  *   POST  /payment-requests/recurring/{id}/retire       erp.retire_recurring_payment()
  *   GET   /payment-requests/calendar?from=&to=          erp.payables_calendar()
  *   GET   /payment-requests/dashboard                   erp.payments_overview()
+ *   GET   /payment-requests/dashboard/waiting           erp.payments_approvals_waiting()
  *   GET   /payment-requests/report?from=&to=&by=        erp.payments_breakdown()
  *   GET   /payment-requests/alerts                      erp.expense_alerts()
  *   GET   /payment-requests/reminders                   erp.payment_reminders() (0307)
@@ -528,6 +529,8 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   // 0306 (ADR-0306): the dashboard and the alerts read Riyadh's today in the database, as the
   // calendar's overdue does; a report's period is stated, never defaulted, and its grouping named.
   if (path[0] === 'dashboard') {
+    // 0350 (ADR-0306's approvals waiting addendum): what else waits for the CFO.
+    if (path.length === 2 && path[1] === 'waiting') return ok({ waiting: await db.paymentsApprovalsWaiting(actor) });
     if (path.length !== 1) return noSuchRoute;
     return ok({ overview: await db.paymentsOverview(actor) });
   }

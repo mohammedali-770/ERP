@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
-import type { ExpenseAlertRow, Failure, PaymentReminderRow, PaymentsBreakdownRow, PaymentsOverview, PaymentsReportGroup } from '../api.ts';
+import type {
+  BudgetRow, ExpenseAlertRow, Failure, PaymentReminderRow, PaymentsApprovalsWaiting, PaymentsBreakdownRow, PaymentsOverview,
+  PaymentsReportGroup,
+} from '../api.ts';
 import type { Ctx } from '../context.ts';
 import { formatTotal, lastDay, monthOf, monthPeriod, rangePeriod, type Period } from '../branch-order-reports.ts';
 import { dayIn } from '../cash-purchases.ts';
 import { label, localName, t } from '../i18n.ts';
 import {
-  ALERT_KINDS, alertCounts, alertHref, columnTotal, percentAbove, previousPeriod, REPORT_GROUPS, sideBySide, weekOf,
-  type SideBySideRow,
+  ALERT_KINDS, alertCounts, alertHref, budgetsByPressure, columnTotal, percentAbove, previousPeriod, REPORT_GROUPS, sideBySide,
+  waitingFigures, weekOf, type SideBySideRow,
 } from '../payments-dashboard.ts';
+import { budgetLeft } from '../budgets.ts';
 import { byStage, reminderCounts, reminderHref, unseenMarks } from '../payment-reminders.ts';
 import { FailureNotice, Loading, Notice } from './ui.tsx';
 
@@ -31,6 +35,10 @@ export function PaymentsDashboard({ ctx }: { ctx: Ctx }) {
   const [by, setBy] = useState<PaymentsReportGroup>('category');
   const [rows, setRows] = useState<readonly SideBySideRow[] | null>(null);
   const [reportFailure, setReportFailure] = useState<Failure | null>(null);
+  // 0350: what else waits for the CFO, and the month's budgets, least left first.
+  const [waiting, setWaiting] = useState<PaymentsApprovalsWaiting | null>(null);
+  const [budgets, setBudgets] = useState<readonly BudgetRow[] | null>(null);
+  const [extraFailure, setExtraFailure] = useState<Failure | null>(null);
 
   const chosen: Period | null = (() => {
     if (mode === 'month') { const p = monthPeriod(month); return p.ok ? p.period : null; }
@@ -48,6 +56,27 @@ export function PaymentsDashboard({ ctx }: { ctx: Ctx }) {
     });
     return () => { live = false; };
   }, [api, onFailure]);
+
+  useEffect(() => {
+    let live = true;
+    void api.paymentsApprovalsWaiting().then((answer) => {
+      if (!live) return;
+      if (answer.ok) setWaiting(answer.value); else if (!onFailure(answer)) setExtraFailure(answer);
+    });
+    return () => { live = false; };
+  }, [api, onFailure]);
+
+  // The budgets' month is the database's today, never the browser's clock.
+  const budgetMonth = overview === null ? null : `${overview.today.slice(0, 7)}-01`;
+  useEffect(() => {
+    if (budgetMonth === null) return;
+    let live = true;
+    void api.budgets(budgetMonth).then((answer) => {
+      if (!live) return;
+      if (answer.ok) setBudgets(budgetsByPressure(answer.value)); else if (!onFailure(answer)) setExtraFailure(answer);
+    });
+    return () => { live = false; };
+  }, [api, onFailure, budgetMonth]);
 
   useEffect(() => {
     if (chosen === null) return;
@@ -100,6 +129,56 @@ export function PaymentsDashboard({ ctx }: { ctx: Ctx }) {
           </dl>
         </>
       )}
+
+      {extraFailure ? <FailureNotice lang={lang} failure={extraFailure} /> : null}
+      {waiting !== null ? (
+        <>
+          <h2>{t(lang, 'pdash_also_waiting')}</h2>
+          <ul className="home-cards">
+            {waitingFigures(waiting).map((f) => (
+              <li key={f.key}>
+                <a className={f.key === 'pdash_boxes_low' && f.count > 0 ? 'home-card attention' : 'home-card'} href={f.href}>
+                  <h2>{t(lang, f.key)}</h2>
+                  <span className="home-count"><bdi dir="ltr">{f.count}</bdi></span>
+                  {f.minor === null ? null : <span className="muted"><bdi dir="ltr">{money(BigInt(f.minor))}</bdi></span>}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {budgets !== null ? (
+        <>
+          <h2>{t(lang, 'pdash_budgets')}</h2>
+          {budgets.length === 0 ? <Notice tone="info" text={t(lang, 'pdash_budgets_none')} /> : (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>{t(lang, 'pdash_budget_cc')}</th><th>{t(lang, 'pdash_budget_cat')}</th>
+                  <th>{t(lang, 'pdash_budget_set')}</th><th>{t(lang, 'pdash_budget_spent')}</th><th>{t(lang, 'pdash_budget_left')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {budgets.map((r) => {
+                  const left = BigInt(budgetLeft(r)!);
+                  return (
+                    <tr key={`${r.cost_centre_id}|${r.expense_category_id}`}>
+                      <td><bdi dir="ltr">{r.cost_centre_code}</bdi> — {localName(lang, { name_en: r.cost_centre_name_en, name_ar: r.cost_centre_name_ar })}</td>
+                      <td><bdi dir="ltr">{r.expense_category_code}</bdi> — {localName(lang, { name_en: r.expense_category_name_en, name_ar: r.expense_category_name_ar })}</td>
+                      <td><bdi dir="ltr">{money(BigInt(r.approved_minor!))}</bdi></td>
+                      <td><bdi dir="ltr">{money(BigInt(r.spent_minor))}</bdi></td>
+                      <td>{left < 0n
+                        ? <strong>{t(lang, 'pdash_budget_over')}: <bdi dir="ltr">{money(-left)}</bdi></strong>
+                        : <bdi dir="ltr">{money(left)}</bdi>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+          <p><a href="#payment_requests/budgets">{t(lang, 'pdash_budgets_all')}</a></p>
+        </>
+      ) : null}
 
       <h2>{t(lang, 'pdash_report')}</h2>
       <div className="actions">
