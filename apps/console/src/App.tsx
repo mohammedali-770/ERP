@@ -50,6 +50,7 @@ import { paymentRequestRights } from './payment-requests.ts';
 import { maintenanceRights } from './maintenance.ts';
 import { JobNew, JobPage, JobsList, MyJobs } from './screens/Maintenance.tsx';
 import { ScheduleNew, SchedulePage, SchedulesList } from './screens/MaintenanceSchedules.tsx';
+import { LicenseNew, LicensePage, LicensesList } from './screens/MaintenanceLicenses.tsx';
 import { ChangeNew, ChangePage, ChangesList } from './screens/PaymentChanges.tsx';
 import { RequestNew, RequestPage, RequestsList } from './screens/PaymentRequests.tsx';
 import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
@@ -844,6 +845,9 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'maintenance_schedules': return <SchedulesList ctx={ctx} />;
       case 'maintenance_schedule_new': return <ScheduleNew ctx={ctx} />;
       case 'maintenance_schedule': return <SchedulePage ctx={ctx} maintenanceScheduleId={route.maintenanceScheduleId} />;
+      case 'maintenance_licenses': return <LicensesList ctx={ctx} />;
+      case 'maintenance_license_new': return <LicenseNew ctx={ctx} />;
+      case 'maintenance_license': return <LicensePage ctx={ctx} maintenanceLicenseId={route.maintenanceLicenseId} />;
     }
   }
   if (navIdOf(route) === 'my_jobs') {

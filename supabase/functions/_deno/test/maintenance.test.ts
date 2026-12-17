@@ -17,7 +17,8 @@
  *
  *   3. In the same transaction: the supervisor sets a schedule at BR-001 due today; the cashier
  *      reading their branch's schedules raises its job, which the supervisor's list then holds
- *      (0102, ADR-0111); a stale change is answered stale, and the schedule is retired.
+ *      (0102, ADR-0111); a stale change is answered stale, and the schedule is retired. A license
+ *      running out within its renewal days raises its renewal once, as the branch reads (0103).
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
@@ -199,6 +200,26 @@ Deno.test('a job reported, given out, done and closed, as erp_edge, through the 
         equal((one.body.schedule.history as Row[]).map((h) => h.kind), ['schedule_set', 'schedule_raised'], 'its history');
         equal((await through(supervisor, 'POST', `/schedules/${schedule}/retire`, { decision_id: id(),
           expected_decision_id: one.body.schedule.as_of_decision_id, reason: 'Fryers replaced.' })).http, 200, 'retired');
+      });
+
+      await t.step('a license close to running out raises its renewal when its branch reads, once', async () => {
+        const [today] = await tx`select ((now() at time zone 'Asia/Riyadh')::date + 10)::text as d`;
+        const license = id();
+        const set = { decision_id: id(), facility_id: BRANCH_ONE, license_kind: 'trade', title: note.slice(0, 60),
+          license_number: null, issuer: 'Municipality', issued_on: null, expires_on: today!['d'], renew_lead_days: 30,
+          expected_decision_id: null, reason: null };
+        equal((await through(supervisor, 'POST', `/licenses/${license}`, set)).http, 200, 'recorded');
+        const again = await through(supervisor, 'POST', `/licenses/${license}`, set);
+        equal([again.http, again.body.status], [409, 'already_recorded'], 'the retry');
+        const listed = await through(cashier, 'GET', `/licenses?facility_id=${BRANCH_ONE}`);
+        const row = (listed.body.licenses as Row[]).find((r) => r.maintenance_license_id === license)!;
+        equal([row.renewal_job_state, row.renewal_raised_for, row.expired, row.renew_lead_days], ['reported', today!['d'], false, 30],
+          'its renewal is raised, waiting, for its expiry');
+        await through(cashier, 'GET', `/licenses?facility_id=${BRANCH_ONE}`);
+        const one = await through(supervisor, 'GET', `/licenses/${license}`);
+        equal((one.body.license.history as Row[]).map((h) => h.kind), ['license_set', 'license_renewal_raised'], 'raised once');
+        equal((await through(supervisor, 'POST', `/licenses/${license}/retire`, { decision_id: id(),
+          expected_decision_id: one.body.license.as_of_decision_id, reason: 'Closed.' })).http, 200, 'retired');
       });
 
       throw new Rollback();

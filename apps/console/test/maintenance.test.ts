@@ -9,7 +9,7 @@ import {
   assignBody, decideJobBody, JOB_CATEGORIES, JOB_PRIORITIES, JOB_STATES, jobActions, jobHoldsDecision, MAINTENANCE_JOBS,
   MAINTENANCE_WORK, MAX_DESCRIPTION, MAX_REASON, MAX_RESOLUTION, MAX_TITLE, maintenanceRights, NO_MAINTENANCE_RIGHTS, reportBody,
   MAX_EVERY_DAYS, MAX_LEAD_DAYS, retireScheduleBody, scheduleBody, scheduleHoldsDecision, scheduleProblem, setsNewSchedule,
-  statedReason, workBody,
+  statedReason, workBody, LICENSE_KINDS, licenseBody, licenseHoldsDecision, licenseProblem, MAX_RENEW_LEAD_DAYS, retireLicenseBody,
 } from '../src/maintenance.ts';
 import { isDay } from '../src/branch-order-reports.ts';
 
@@ -21,6 +21,8 @@ const SCREEN = read('apps/console/src/screens/Maintenance.tsx');
 const APP = read('apps/console/src/App.tsx');
 const SCHEDULES = read('supabase/migrations/20261216010200_maintenance_schedules.sql');
 const SCHEDULE_SCREEN = read('apps/console/src/screens/MaintenanceSchedules.tsx');
+const LICENSES = read('supabase/migrations/20261216010300_maintenance_licenses.sql');
+const LICENSE_SCREEN = read('apps/console/src/screens/MaintenanceLicenses.tsx');
 
 const JOB = '01936f00-0000-7000-8000-0000000fa051';
 const D = '01936f00-0000-7000-8000-0000000fa001';
@@ -342,5 +344,105 @@ test('every word the schedule screens use, and every 0102 refusal, is in both la
   assert.doesNotMatch(messages, /maintenance_schedule_decision_pkey:|maintenance_schedule_pkey:/);
   for (const c of [...messages.matchAll(/^\s+(maintenance_schedule_\w+): '/gm)].map((m) => m[1]!)) {
     assert.ok(SCHEDULES.includes(`constraint = '${c}'`) || SCHEDULES.includes(`constraint ${c}`), `${c} is one 0102 raises`);
+  }
+});
+
+// --- licenses and documents (0103, ADR-0112) ---------------------------------------------
+
+const LICENSE = '01936f00-0000-7000-8000-0000000fa072';
+const LFIELDS = {
+  licenseKind: 'civil_defence', title: ' Civil defence certificate ', licenseNumber: ' ', issuer: ' Civil Defence ', issuedOn: '',
+  expiresOn: '2027-06-30', renewLeadDays: ' 30 ', reason: ' ',
+};
+
+test('CONTROL: a license is the path; what is not known goes as null, its days as a JSON integer, and no actor or kind', async () => {
+  const f = fake();
+  const a = api(f);
+  await a.setMaintenanceLicense(LICENSE, licenseBody({ decision_id: D }, FACILITY, null, LFIELDS));
+  await a.setMaintenanceLicense(LICENSE, licenseBody({ decision_id: D }, FACILITY, STAMP, { ...LFIELDS, issuedOn: '2026-07-01', reason: 'Renewed.' }));
+  await a.retireMaintenanceLicense(LICENSE, retireLicenseBody({ decision_id: D }, STAMP, ' Branch closed. '));
+  await a.maintenanceLicenses(null);
+  await a.maintenanceLicenses(FACILITY);
+  await a.getMaintenanceLicense(LICENSE);
+  assert.deepEqual(f.sent.map((s) => `${s.method} ${path(s.url)}`), [
+    `POST /maintenance/licenses/${LICENSE}`, `POST /maintenance/licenses/${LICENSE}`, `POST /maintenance/licenses/${LICENSE}/retire`,
+    'GET /maintenance/licenses', `GET /maintenance/licenses?facility_id=${FACILITY}`, `GET /maintenance/licenses/${LICENSE}`,
+  ]);
+  assert.deepEqual(f.sent[0]!.body, {
+    decision_id: D, facility_id: FACILITY, license_kind: 'civil_defence', title: 'Civil defence certificate', license_number: null,
+    issuer: 'Civil Defence', issued_on: null, expires_on: '2027-06-30', renew_lead_days: 30, expected_decision_id: null, reason: null,
+  });
+  const second = f.sent[1]!.body as Record<string, unknown>;
+  assert.equal(second['expected_decision_id'], STAMP);
+  assert.equal(second['issued_on'], '2026-07-01');
+  assert.deepEqual(f.sent[2]!.body, { decision_id: D, expected_decision_id: STAMP, reason: 'Branch closed.' });
+  for (const s of f.sent) {
+    assert.ok(!keys(s.body).some((k) => ['actor_id', 'person_id', 'kind', 'status', 'set_by', 'maintenance_license_id'].includes(k)),
+      `${s.url} names nothing the path or the token says`);
+  }
+});
+
+test('a license\'s days are checked as 0103 checks them, before sending; one already run out may be recorded', () => {
+  const today = '2026-12-17';
+  const p = (renewLeadDays: string, expiresOn: string, issuedOn = '') => licenseProblem({ renewLeadDays, expiresOn, issuedOn }, today, isDay);
+  assert.equal(p('30', '2027-06-30'), null);
+  assert.equal(p('0', '2026-01-01'), null, 'run out already: recorded, and its renewal raised urgent');
+  assert.equal(p(String(MAX_RENEW_LEAD_DAYS), '2027-06-30', today), null);
+  for (const lead of ['', '366', '1.5', '-1', '1e2', ' ']) assert.equal(p(lead, '2027-06-30'), 'mnt_lic_bad_lead', lead);
+  for (const exp of ['', '2027-02-30', '30/06/2027']) assert.equal(p('30', exp), 'mnt_lic_bad_expires', exp);
+  for (const iss of ['2026-12-18', '2027-07-01', '2026-02-30']) assert.equal(p('30', '2027-06-30', iss), 'mnt_lic_bad_issued', iss);
+  assert.equal(p('30', '2026-06-30', '2026-07-01'), 'mnt_lic_bad_issued', 'issued after it runs out');
+  // 0103's own words.
+  assert.match(LICENSES, new RegExp(`renew_lead_days between 0 and ${MAX_RENEW_LEAD_DAYS}`));
+  const kinds = LICENSES.match(/license_kind in \(([^)]*)\)/)![1]!.split(',').map((x) => x.trim().replace(/^'|'$/g, ''));
+  assert.deepEqual(kinds, [...LICENSE_KINDS]);
+});
+
+test('a new license is offered only to the supervisor, at a facility; a change or a retirement against the stamp read', () => {
+  assert.match(LICENSE_SCREEN, /if \(!setsNewSchedule\(ctx\.maintenance, facilityId\) \|\| facilityId === null\) return/);
+  assert.match(LICENSE_SCREEN, /const body = licenseBody\(ids, facilityId, null, f\);/, 'a new one states no stamp');
+  assert.match(LICENSE_SCREEN, /const body = licenseBody\(ids, license\.facility_id, license\.as_of_decision_id, f\);/,
+    'a change keeps its facility and states the stamp read');
+  assert.match(LICENSE_SCREEN, /const body = retireLicenseBody\(ids, license\.as_of_decision_id, reason\);/);
+  assert.match(LICENSE_SCREEN, /const changes = ctx\.maintenance\.supervises && license\.status === 'active';/);
+  assert.doesNotMatch(LICENSE_SCREEN, /actor_id:|person_id:|kind:/);
+  assert.equal([...LICENSE_SCREEN.matchAll(/licenseHoldsDecision\(seen, ids\.decision_id\), undefined, page\);/g)].length, 2,
+    'both forms report to the page, so one in doubt holds the other');
+});
+
+test('a license read after a lost answer is known by its own decision', () => {
+  assert.equal(licenseHoldsDecision({ history: [{ decision_id: STAMP }, { decision_id: D }] }, D), true);
+  assert.equal(licenseHoldsDecision({ history: [{ decision_id: STAMP }] }, D), false);
+  assert.equal(licenseHoldsDecision(null, D), false);
+});
+
+test('the license routes round-trip and belong to the jobs\' door', () => {
+  for (const r of [{ screen: 'maintenance_licenses' }, { screen: 'maintenance_license_new' },
+    { screen: 'maintenance_license', maintenanceLicenseId: LICENSE }] as Route[]) {
+    assert.deepEqual(parseRoute(formatRoute(r)), r);
+    assert.equal(navIdOf(r), 'maintenance');
+  }
+  assert.equal(parseRoute('#maintenance/licenses/not-an-id').screen, 'unknown');
+  assert.equal(parseRoute(`#maintenance/licenses/${LICENSE}/retire`).screen, 'unknown');
+});
+
+test('every word the license screens use, and every 0103 refusal, is in both languages', () => {
+  const i18n = read('apps/console/src/i18n.ts');
+  const kinds = LICENSES.match(/check \(kind in \(([^)]*)\)\)/)![1]!.split(',').map((x) => x.trim().replace(/^'|'$/g, ''));
+  for (const k of [...kinds.map((x) => `mnt_kind_${x}`), ...LICENSE_KINDS.map((x) => `mnt_lic_kind_${x}`),
+    'mnt_lic_bad_lead', 'mnt_lic_bad_expires', 'mnt_lic_bad_issued',
+    ...[...LICENSE_SCREEN.matchAll(/t\(lang, '(\w+)'/g)].map((m) => m[1]!)]) {
+    assert.equal([...i18n.matchAll(new RegExp(`^  ${k}: `, 'gm'))].length, 2, k);
+  }
+  const owners = new Set(['maintenance_license_never_deleted', 'maintenance_license_pkey', 'maintenance_license_decision_pkey',
+    'facility_exists']);
+  const raised = [...new Set([...LICENSES.matchAll(/constraint = '(\w+)'/g)].map((m) => m[1]!))].filter((c) => !owners.has(c));
+  assert.ok(raised.length >= 12, raised.join(', '));
+  for (const lang of ['en', 'ar'] as const) {
+    const generic = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: null, detail: null, field: null }).text;
+    for (const c of raised) {
+      const m = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: c, detail: null, field: null });
+      assert.notEqual(m.text, generic, `${lang}: ${c}`);
+    }
   }
 });

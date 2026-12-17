@@ -862,6 +862,26 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'maintenance-license-guard-triggers-exist',
+    title: 'erp.maintenance_license refuses a delete, a move of facility and any change once retired, TRUNCATE included',
+    because:
+      'ADR-0112: a license stays at its facility and is retired, never deleted, and a retired one stays ' +
+      'retired — only because 0103\'s triggers say so, binding the owner too. The log is covered by ' +
+      'every-decision-log-is-append-only. A consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.maintenance_license'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.maintenance_license_is_kept()'::regprocedure),
+                  ('erp.maintenance_license'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.maintenance_license_is_kept()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'ordering-setup-guard-triggers-exist',
     title: 'erp.replenishment_source, erp.order_cutoff and erp.par_level carry their enabled guard triggers, TRUNCATE included',
     because:
@@ -1264,6 +1284,44 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
             and ((r.facility_id, r.title, r.description, r.category, r.priority, r.actor_id)
                  is distinct from (d.facility_id, d.title, d.description, d.category, d.priority, d.set_by)
                  or r.decided_at <> d.decided_at)`,
+  },
+  {
+    id: 'maintenance-licenses-match-their-decisions',
+    title: 'every license equals its latest decision, its renewal was raised once per expiry, and each renewal job is its license\'s',
+    because:
+      'I-8 and ADR-0112: the sweep reads the projection to raise renewals, so a license that drifted from its ' +
+      'decisions would raise a renewal nobody asked for, or none. These are the rules no key states: the ' +
+      'license is its latest decision whole; the renewal it last raised is its latest raise, for that ' +
+      'raise\'s expiry and job; and the job a raise names was reported at the license\'s facility, by ' +
+      'whoever set it, in the same moment. Asked of the seed and again after the probes.',
+    sql: `select 'license ' || l.maintenance_license_id || ' is not its latest decision' as violation
+          from erp.maintenance_license l
+          join erp.maintenance_license_decision d on d.decision_id = l.as_of_decision_id
+          where (d.facility_id, d.license_kind, d.title, d.license_number, d.issuer, d.issued_on, d.expires_on,
+                 d.renew_lead_days, d.status, d.set_by)
+                is distinct from (l.facility_id, l.license_kind, l.title, l.license_number, l.issuer, l.issued_on,
+                                  l.expires_on, l.renew_lead_days, l.status, l.set_by)
+             or exists (select 1 from erp.maintenance_license_decision x
+                         where x.maintenance_license_id = l.maintenance_license_id and x.seq > d.seq)
+          union all
+          select 'license ' || l.maintenance_license_id || ' does not hold its latest renewal'
+          from erp.maintenance_license l
+          left join lateral (
+            select r.raised_for, r.maintenance_job_id from erp.maintenance_license_decision r
+             where r.maintenance_license_id = l.maintenance_license_id and r.kind = 'license_renewal_raised'
+             order by r.seq desc limit 1) r on true
+          where (r.raised_for, r.maintenance_job_id) is distinct from (l.renewal_raised_for, l.renewal_job_id)
+          union all
+          select 'license decision ' || d.decision_id || ' has no projection'
+          from erp.maintenance_license_decision d
+          where not exists (select 1 from erp.maintenance_license l where l.maintenance_license_id = d.maintenance_license_id)
+          union all
+          select 'license ' || d.maintenance_license_id || ' raised job ' || d.maintenance_job_id || ' that is not its renewal'
+          from erp.maintenance_license_decision d
+          join erp.maintenance_job j on j.maintenance_job_id = d.maintenance_job_id
+          join erp.maintenance_job_decision r on r.decision_id = j.reported_decision_id
+          where d.kind = 'license_renewal_raised'
+            and ((r.facility_id, r.actor_id) is distinct from (d.facility_id, d.set_by) or r.decided_at <> d.decided_at)`,
   },
   {
     id: 'branch-closings-match-their-decisions',

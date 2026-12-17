@@ -3439,6 +3439,74 @@ export interface RetireMaintenanceScheduleInput {
   readonly reason: string;
 }
 
+/** One license as erp.maintenance_licenses() lists it, soonest to run out first (0103, ADR-0112). */
+export interface MaintenanceLicenseRow {
+  readonly maintenance_license_id: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly facility_name_en: string;
+  readonly facility_name_ar: string;
+  readonly license_kind: string;
+  readonly title: string;
+  readonly license_number: string | null;
+  readonly issuer: string | null;
+  readonly expires_on: string;
+  readonly renew_lead_days: number;
+  readonly status: 'active' | 'retired';
+  readonly expired: boolean;
+  readonly renewal_raised_for: string | null;
+  readonly renewal_job_id: string | null;
+  readonly renewal_job_state: string | null;
+  readonly as_of_decision_id: string;
+}
+
+/** One decision about a license, the license as it then stood. */
+export interface MaintenanceLicenseDecision {
+  readonly decision_id: string;
+  readonly kind: 'license_set' | 'license_renewal_raised' | 'license_retired';
+  readonly license_kind: string;
+  readonly title: string;
+  readonly license_number: string | null;
+  readonly issuer: string | null;
+  readonly issued_on: string | null;
+  readonly expires_on: string;
+  readonly renew_lead_days: number;
+  readonly maintenance_job_id: string | null;
+  readonly raised_for: string | null;
+  readonly reason: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+}
+
+/** One license whole (erp.get_maintenance_license()). */
+export interface MaintenanceLicense extends Omit<MaintenanceLicenseRow, 'renewal_job_state'> {
+  readonly issued_on: string | null;
+  readonly set_by: string;
+  readonly history: readonly MaintenanceLicenseDecision[];
+}
+
+/** A license recorded, changed or renewed: the license is the path; what is not known is null. */
+export interface SetMaintenanceLicenseInput {
+  readonly decision_id: string;
+  readonly facility_id: string;
+  readonly license_kind: string;
+  readonly title: string;
+  readonly license_number: string | null;
+  readonly issuer: string | null;
+  readonly issued_on: string | null;
+  readonly expires_on: string;
+  readonly renew_lead_days: number;
+  readonly expected_decision_id: string | null;
+  readonly reason: string | null;
+}
+
+/** A license retired, against the stamp read, saying why. */
+export interface RetireMaintenanceLicenseInput {
+  readonly decision_id: string;
+  readonly expected_decision_id: string;
+  readonly reason: string;
+}
+
 /** A payment change asked (0052): an adjustment names its invoice, kind and halalas; a payment taken back, its request. */
 export type RequestPaymentChangeInput = {
   readonly decision_id: string;
@@ -3792,6 +3860,10 @@ export interface Api {
   getMaintenanceSchedule(maintenanceScheduleId: string): Promise<Answer<MaintenanceSchedule>>;
   setMaintenanceSchedule(maintenanceScheduleId: string, input: SetMaintenanceScheduleInput): Promise<Answer<{ decision_id: string }>>;
   retireMaintenanceSchedule(maintenanceScheduleId: string, input: RetireMaintenanceScheduleInput): Promise<Answer<{ decision_id: string }>>;
+  maintenanceLicenses(facilityId: string | null): Promise<Answer<readonly MaintenanceLicenseRow[]>>;
+  getMaintenanceLicense(maintenanceLicenseId: string): Promise<Answer<MaintenanceLicense>>;
+  setMaintenanceLicense(maintenanceLicenseId: string, input: SetMaintenanceLicenseInput): Promise<Answer<{ decision_id: string }>>;
+  retireMaintenanceLicense(maintenanceLicenseId: string, input: RetireMaintenanceLicenseInput): Promise<Answer<{ decision_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -4337,5 +4409,13 @@ export function createApi(config: ApiConfig): Api {
     setMaintenanceSchedule: (id, input) => call('POST', `/maintenance/schedules/${encodeURIComponent(id)}`, input, decision),
     retireMaintenanceSchedule: (id, input) =>
       call('POST', `/maintenance/schedules/${encodeURIComponent(id)}/retire`, input, decision),
+    maintenanceLicenses: (facilityId) =>
+      call('GET', `/maintenance/licenses${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['licenses'] as MaintenanceLicenseRow[]),
+    getMaintenanceLicense: (id) =>
+      call('GET', `/maintenance/licenses/${encodeURIComponent(id)}`, undefined, (b) => b['license'] as MaintenanceLicense),
+    setMaintenanceLicense: (id, input) => call('POST', `/maintenance/licenses/${encodeURIComponent(id)}`, input, decision),
+    retireMaintenanceLicense: (id, input) =>
+      call('POST', `/maintenance/licenses/${encodeURIComponent(id)}/retire`, input, decision),
   };
 }

@@ -16,8 +16,9 @@
  * Requirements: AST-004 · AST-005 · EMP-009 · PRG-014
  */
 import type {
-  AssignMaintenanceJobInput, DecideMaintenanceJobInput, MaintenanceJob, MaintenanceSchedule, ReportMaintenanceJobInput,
-  RetireMaintenanceScheduleInput, SetMaintenanceScheduleInput, WorkMaintenanceJobInput,
+  AssignMaintenanceJobInput, DecideMaintenanceJobInput, MaintenanceJob, MaintenanceLicense, MaintenanceSchedule,
+  ReportMaintenanceJobInput, RetireMaintenanceLicenseInput, RetireMaintenanceScheduleInput, SetMaintenanceLicenseInput,
+  SetMaintenanceScheduleInput, WorkMaintenanceJobInput,
 } from './api.ts';
 import { holds, stateOf, type NavItem, type Viewer } from './navigation.ts';
 
@@ -233,4 +234,74 @@ export function scheduleHoldsDecision(seen: unknown, decisionId: string): boolea
 /** A new schedule is offered to whoever supervises, AT a facility: 0102 keeps it there for good. */
 export function setsNewSchedule(rights: MaintenanceRights, facilityId: string | null): boolean {
   return rights.supervises && facilityId !== null;
+}
+
+// --- licenses and documents (0103, ADR-0112) -------------------------------------------------
+
+/** 0103's kinds of license (maintenance_license_kind_is_known), in its order. */
+export const LICENSE_KINDS = ['trade', 'municipality', 'civil_defence', 'health', 'insurance', 'other'] as const;
+
+/** 0103's bounds. */
+export const MAX_LICENSE_NUMBER = 64;
+export const MAX_ISSUER = 120;
+export const MAX_RENEW_LEAD_DAYS = 365;
+
+export interface LicenseFields {
+  readonly licenseKind: string;
+  readonly title: string;
+  readonly licenseNumber: string;
+  readonly issuer: string;
+  /** Empty for not known. */
+  readonly issuedOn: string;
+  readonly expiresOn: string;
+  readonly renewLeadDays: string;
+  readonly reason: string;
+}
+
+export type LicenseProblem = 'mnt_lic_bad_lead' | 'mnt_lic_bad_expires' | 'mnt_lic_bad_issued' | null;
+
+/** What 0103 would refuse in the days, said before sending. `today` is Riyadh's. A license already run out may be recorded. */
+export function licenseProblem(f: Pick<LicenseFields, 'issuedOn' | 'expiresOn' | 'renewLeadDays'>, today: string,
+                               isDay: (s: string) => boolean): LicenseProblem {
+  const lead = f.renewLeadDays.trim();
+  if (!/^\d{1,3}$/.test(lead) || Number(lead) > MAX_RENEW_LEAD_DAYS) return 'mnt_lic_bad_lead';
+  const expires = f.expiresOn.trim();
+  if (!isDay(expires)) return 'mnt_lic_bad_expires';
+  const issued = f.issuedOn.trim();
+  if (issued !== '' && (!isDay(issued) || issued > expires || issued > today)) return 'mnt_lic_bad_issued';
+  return null;
+}
+
+/** Text that may be none: what was typed, trimmed, or null — never left out (the edge's addendum). */
+function statedOrNull(raw: string): string | null {
+  const v = raw.trim();
+  return v === '' ? null : v;
+}
+
+/** A license set: the facility it is kept at, the stamp read (null for a new one), days as typed. */
+export function licenseBody(ids: { decision_id: string }, facilityId: string, expected: string | null,
+                            f: LicenseFields): SetMaintenanceLicenseInput {
+  return {
+    decision_id: ids.decision_id,
+    facility_id: facilityId,
+    license_kind: f.licenseKind,
+    title: f.title.trim(),
+    license_number: statedOrNull(f.licenseNumber),
+    issuer: statedOrNull(f.issuer),
+    issued_on: statedOrNull(f.issuedOn),
+    expires_on: f.expiresOn.trim(),
+    renew_lead_days: Number(f.renewLeadDays.trim()),
+    expected_decision_id: expected,
+    reason: statedReason(f.reason),
+  };
+}
+
+/** A license retired, against the stamp read, saying why. */
+export function retireLicenseBody(ids: { decision_id: string }, expected: string, reason: string): RetireMaintenanceLicenseInput {
+  return { decision_id: ids.decision_id, expected_decision_id: expected, reason: reason.trim() };
+}
+
+/** Whether a license read after a lost answer holds the decision in doubt. */
+export function licenseHoldsDecision(seen: unknown, decisionId: string): boolean {
+  return ((seen as MaintenanceLicense | null)?.history ?? []).some((h) => h.decision_id === decisionId);
 }
