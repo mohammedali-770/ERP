@@ -87,3 +87,22 @@ ahead than it repeats, and when set it next falls due today or later.
   the sweep moves a late schedule only past today.
 - db:check: `maintenance-schedule-guard-triggers-exist`, `maintenance-schedules-match-their-decisions`,
   the log append-only (found by name), and a retry probe on both write routes.
+
+## Addendum, 2026-12-17: the schedules on the maintenance edge function
+
+`supabase/functions/maintenance` serves 0102's routes beside 0100's, every one signed in, the
+actor the token's person:
+
+- `GET /maintenance/schedules` (at `?facility_id=` or organisation-wide) and
+  `GET /maintenance/schedules/{id}`; each read may raise due jobs, as 0102's reads do.
+- `POST /maintenance/schedules/{id}` makes or changes a schedule; `POST
+  /maintenance/schedules/{id}/retire` retires it. The schedule is named only in the path.
+- A set names its `facility_id` (missing, empty or `null` is a 400); `every_days` and
+  `lead_days` are JSON integers, never text or a fraction; `next_due` is `'YYYY-MM-DD'`;
+  `expected_decision_id` is stated, `null` only for a schedule not yet made; `reason` is stated,
+  `null` for none. A retirement states its stamp and a reason.
+- A retry is 409 `already_recorded` on `maintenance_schedule_decision_pkey`; a stamp moved is
+  409 `stale` on `maintenance_schedule_stale`.
+
+Verified by `supabase/functions/_shared/test/maintenance.test.ts` and
+`supabase/functions/_deno/test/maintenance.test.ts`.

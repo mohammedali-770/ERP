@@ -14,6 +14,11 @@
  *   POST  /maintenance/jobs/{id}/reopen           erp.decide_maintenance_job(), job_reopened
  *   POST  /maintenance/jobs/{id}/cancel           erp.decide_maintenance_job(), job_cancelled
  *
+ *   GET   /maintenance/schedules                  erp.maintenance_schedules(), at ?facility_id= or organisation-wide
+ *   GET   /maintenance/schedules/{id}             erp.get_maintenance_schedule()
+ *   POST  /maintenance/schedules/{id}             erp.set_maintenance_schedule(): made or changed (0102)
+ *   POST  /maintenance/schedules/{id}/retire      erp.retire_maintenance_schedule()
+ *
  * As ./payment-requests.ts, line for line where the routes allow:
  *
  *   THE ACTOR is the person the caller's token resolves to, through withSession, passed as its
@@ -35,6 +40,12 @@
  *
  *   A DAY IS CALENDAR TEXT, AND A REASON IS STATED: due_on is 'YYYY-MM-DD'; on /assign and
  *   /close the reason is text or null, and missing is a 400, never read as none.
+ *
+ * A SCHEDULE (ADR-0111) is named in its path, made and changed by one route, and names its
+ * facility on every set, never null. Its every_days and lead_days are JSON integers, never text
+ * or a fraction; next_due is calendar text; expected_decision_id is stated, null only for a
+ * schedule not yet made; its reason is stated, null for none. A retirement states the stamp it
+ * read and why. A retry is 409 on maintenance_schedule_decision_pkey.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
@@ -58,6 +69,19 @@ function beforeSeq(query: Source): string | null {
   return v;
 }
 
+/** A whole number of days, as JSON's number: never text, never a fraction. Its range is 0102's. */
+function days(source: Source, field: string): number {
+  const v = source[field];
+  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw new Malformed(field);
+  return v;
+}
+
+/** The stamp the form read: present, a UUID or null. Absent or empty is malformed, never "none". */
+function statedStamp(source: Source): string | null {
+  if (!('expected_decision_id' in source)) throw new Malformed('expected_decision_id');
+  return source['expected_decision_id'] === null ? null : uuid(source, 'expected_decision_id');
+}
+
 /** A reason stated: text of up to 500 characters, or null; missing is a 400. */
 function statedReason(source: Source): string | null {
   if (!('reason' in source)) throw new Malformed('reason');
@@ -69,6 +93,16 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   const db = deps.db;
   if (path.length === 1 && path[0] === 'technicians') {
     return ok({ technicians: await db.maintenanceTechnicians(actor) });
+  }
+  if (path[0] === 'schedules') {
+    if (path.length === 1) {
+      return ok({ schedules: await db.maintenanceSchedules(actor, optionalUuid(q, 'facility_id')) });
+    }
+    if (path.length === 2) {
+      const maintenanceScheduleId = uuid({ maintenance_schedule_id: path[1] }, 'maintenance_schedule_id');
+      return ok({ schedule: await db.getMaintenanceSchedule(actor, maintenanceScheduleId) });
+    }
+    return noSuchRoute;
   }
   if (path[0] !== 'jobs') return noSuchRoute;
   if (path.length === 1 || (path.length === 2 && path[1] === 'mine')) {
@@ -88,6 +122,27 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   return noSuchRoute;
 }
 
+/** POST /maintenance/schedules/{id} sets; /retire retires. The schedule is the path. */
+async function schedule(request: Request, path: string[], actor: string, deps: Deps): Promise<Reply> {
+  if (path.length !== 2 && !(path.length === 3 && path[2] === 'retire')) return noSuchRoute;
+  const maintenanceScheduleId = uuid({ maintenance_schedule_id: path[1] }, 'maintenance_schedule_id');
+  const b = await form(request);
+  const decisionId = uuid(b, 'decision_id');
+  if (path.length === 3) {
+    await deps.db.retireMaintenanceSchedule(actor, {
+      decisionId, maintenanceScheduleId, expectedDecisionId: uuid(b, 'expected_decision_id'), reason: text(b, 'reason', 500),
+    });
+  } else {
+    await deps.db.setMaintenanceSchedule(actor, {
+      decisionId, maintenanceScheduleId, facilityId: uuid(b, 'facility_id'), title: text(b, 'title', 120),
+      description: text(b, 'description', 2000), category: text(b, 'category', 16), priority: text(b, 'priority', 16),
+      everyDays: days(b, 'every_days'), leadDays: days(b, 'lead_days'), nextDue: day(b, 'next_due'),
+      expectedDecisionId: statedStamp(b), reason: statedReason(b),
+    });
+  }
+  return ok({ decision_id: decisionId, maintenance_schedule_id: maintenanceScheduleId });
+}
+
 async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply> {
   const path = routeOf(request, 'maintenance');
   const actor = s.personId;
@@ -95,6 +150,7 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
 
   // POST. The route is resolved before any field is read, so an unknown path is 404, not 400.
   const db = deps.db;
+  if (path[0] === 'schedules') return schedule(request, path, actor, deps);
   if (path[0] !== 'jobs') return noSuchRoute;
   if (path.length === 1) {
     const b = await form(request);

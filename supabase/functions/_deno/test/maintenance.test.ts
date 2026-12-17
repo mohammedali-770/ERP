@@ -15,6 +15,10 @@
  *      one, who reads it among their own, starts it and marks it done; the supervisor closes it.
  *      Technician two is told it does not exist. The rollback is checked afterwards.
  *
+ *   3. In the same transaction: the supervisor sets a schedule at BR-001 due today; the cashier
+ *      reading their branch's schedules raises its job, which the supervisor's list then holds
+ *      (0102, ADR-0111); a stale change is answered stale, and the schedule is retired.
+ *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
 import postgres from 'postgres';
@@ -169,6 +173,32 @@ Deno.test('a job reported, given out, done and closed, as erp_edge, through the 
         equal([read.body.job.state, read.body.job.resolution], ['closed', 'New hinge.'], 'the reporter reads it closed');
         equal((read.body.job.history as Row[]).map((h) => h.kind),
           ['job_reported', 'job_assigned', 'job_started', 'job_done', 'job_closed'], 'every step');
+      });
+
+      await t.step('a schedule due today raises its job when its branch reads, and is retired against its stamp', async () => {
+        const [today] = await tx`select ((now() at time zone 'Asia/Riyadh')::date)::text as d`;
+        const schedule = id();
+        const set = { decision_id: id(), facility_id: BRANCH_ONE, title: 'Clean the fryers', description: note,
+          category: 'equipment', priority: 'normal', every_days: 30, lead_days: 0, next_due: today!['d'],
+          expected_decision_id: null, reason: null };
+        equal((await through(supervisor, 'POST', `/schedules/${schedule}`, set)).http, 200, 'set');
+        const again = await through(supervisor, 'POST', `/schedules/${schedule}`, set);
+        equal([again.http, again.body.status], [409, 'already_recorded'], 'the retry');
+        const theirs = await through(cashier, 'POST', `/schedules/${id()}`, { ...set, decision_id: id() });
+        equal([theirs.http, theirs.body.status], [403, 'forbidden'], 'a cashier sets no schedule');
+        const listed = await through(cashier, 'GET', `/schedules?facility_id=${BRANCH_ONE}`);
+        const row = (listed.body.schedules as Row[]).find((r) => r.maintenance_schedule_id === schedule)!;
+        equal([row.last_job_state, row.last_raised_for, row.every_days], ['reported', today!['d'], 30],
+          'the read raised its job, waiting, for the day it was due');
+        const jobs = await through(supervisor, 'GET', `/jobs?facility_id=${BRANCH_ONE}&state=reported`);
+        assert((jobs.body.jobs as Row[]).some((j) => j.maintenance_job_id === row.last_job_id), 'the supervisor lists it');
+        const stale = await through(supervisor, 'POST', `/schedules/${schedule}`, { ...set, decision_id: id(),
+          expected_decision_id: set.decision_id });
+        equal([stale.http, stale.body.status], [409, 'stale'], 'a change against the set it read, since raised, is stale');
+        const one = await through(supervisor, 'GET', `/schedules/${schedule}`);
+        equal((one.body.schedule.history as Row[]).map((h) => h.kind), ['schedule_set', 'schedule_raised'], 'its history');
+        equal((await through(supervisor, 'POST', `/schedules/${schedule}/retire`, { decision_id: id(),
+          expected_decision_id: one.body.schedule.as_of_decision_id, reason: 'Fryers replaced.' })).http, 200, 'retired');
       });
 
       throw new Rollback();

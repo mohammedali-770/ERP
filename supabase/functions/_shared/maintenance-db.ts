@@ -1,6 +1,6 @@
 /**
  * What the maintenance function asks the database: 0100's four write routes and four reads,
- * one method each (Wave 8, ADR-0110).
+ * and 0102's two schedule routes and two reads, one method each (Wave 8, ADR-0110, ADR-0111).
  *
  * As ./payment-requests-db.ts: every method takes the actor FIRST and as its own argument,
  * never inside an input object. The only caller is ./maintenance.ts, which passes
@@ -95,6 +95,55 @@ export interface DecideMaintenanceJob {
   readonly reason: string | null;
 }
 
+/** One schedule as erp.maintenance_schedules() lists it, soonest due first. */
+export interface MaintenanceScheduleRow {
+  readonly maintenance_schedule_id: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly facility_name_en: string;
+  readonly facility_name_ar: string;
+  readonly title: string;
+  readonly category: string;
+  readonly priority: string;
+  readonly every_days: number;
+  readonly lead_days: number;
+  /** 'YYYY-MM-DD'. */
+  readonly next_due: string;
+  readonly status: 'active' | 'retired';
+  /** The last job the schedule raised, its state and the day it was due for; null before any. */
+  readonly last_job_id: string | null;
+  readonly last_job_state: MaintenanceJobState | null;
+  readonly last_raised_for: string | null;
+  readonly as_of_decision_id: string;
+}
+
+export interface SetMaintenanceSchedule {
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly maintenanceScheduleId: string;
+  /** Where the work is: always stated, and kept (ADR-0111 §3). */
+  readonly facilityId: string;
+  readonly title: string;
+  readonly description: string;
+  readonly category: string;
+  readonly priority: string;
+  readonly everyDays: number;
+  readonly leadDays: number;
+  /** 'YYYY-MM-DD'. */
+  readonly nextDue: string;
+  /** The decision the form read; null for a schedule that does not exist yet. */
+  readonly expectedDecisionId: string | null;
+  readonly reason: string | null;
+}
+
+export interface RetireMaintenanceSchedule {
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly maintenanceScheduleId: string;
+  readonly expectedDecisionId: string;
+  readonly reason: string;
+}
+
 export interface MaintenanceDb {
   maintenanceJobs(actor: string, query: MaintenanceJobQuery): Promise<readonly MaintenanceJobRow[]>;
   myMaintenanceJobs(actor: string, query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<readonly MaintenanceJobRow[]>;
@@ -104,4 +153,8 @@ export interface MaintenanceDb {
   assignMaintenanceJob(actor: string, input: AssignMaintenanceJob): Promise<void>;
   workMaintenanceJob(actor: string, input: WorkMaintenanceJob): Promise<void>;
   decideMaintenanceJob(actor: string, input: DecideMaintenanceJob): Promise<void>;
+  maintenanceSchedules(actor: string, facilityId: string | null): Promise<readonly MaintenanceScheduleRow[]>;
+  getMaintenanceSchedule(actor: string, maintenanceScheduleId: string): Promise<Record<string, unknown>>;
+  setMaintenanceSchedule(actor: string, input: SetMaintenanceSchedule): Promise<void>;
+  retireMaintenanceSchedule(actor: string, input: RetireMaintenanceSchedule): Promise<void>;
 }
