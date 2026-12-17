@@ -71,9 +71,10 @@ test('the page writes nothing, holds no timer and names no actor', () => {
   assert.doesNotMatch(SCREEN, /setInterval|setTimeout|useWrite|actor/);
 });
 
-const PAYABLES = read('supabase/migrations/20261219501500_books_keep_payables.sql');
+const PAYABLES = read('supabase/migrations/20261219501500_books_keep_payables.sql')
+  + read('supabase/migrations/20261219501600_books_keep_branches.sql');
 
-test('every entry 0315 books is worded: what erp.gl_book() and erp.gl_book_mirror() are told it is about', () => {
+test('every entry 0315 and 0316 book is worded: what erp.gl_book() and erp.gl_book_mirror() are told it is about', () => {
   const abouts = new Set<string>();
   for (const m of PAYABLES.matchAll(/perform erp\.gl_book(?:_mirror)?\('[a-z_]+', [a-z_.]+, '([a-z_]+)', (?:'([a-z_]+)'|null|[a-z_.]+)/g)) {
     abouts.add(m[1]!);
