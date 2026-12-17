@@ -34,7 +34,7 @@ const ALL_ITEMS = NAVIGATION.flatMap((g) => g.items);
 const PLANNED = ALL_ITEMS.filter((i) => i.planned === true);
 
 test('a planned entry is shown to everyone signed in, even with no right at all, and never as a door', () => {
-  assert.ok(PLANNED.length >= 7, 'every feature of the plan not built yet has its entry (barcodes, settings, help, journals, month end, statements, VAT, fixed assets, the bank, the auditor export and the staff list since built)');
+  assert.ok(PLANNED.length >= 6, 'every feature of the plan not built yet has its entry (barcodes, settings, help, journals, month end, statements, VAT, fixed assets, the bank, the auditor export, the staff list and scheduling since built)');
   const groups = menuGroups(NAVIGATION, NOBODY);
   const shown = groups.flatMap((g) => g.entries);
   for (const item of PLANNED) {
@@ -115,7 +115,7 @@ test('the applications are the Spicy Meal ERP\'s eleven, in its order, and every
 test('a tile opens its first built screen, or its first planned one when none is built', () => {
   const groups = menuGroups(NAVIGATION, viewer({ 'maintenance.jobs': 'enabled' }, ['maintenance.jobs:read']));
   assert.equal(appHref(groups.find((g) => g.id === 'maintenance')!), '#maintenance');
-  assert.equal(appHref(groups.find((g) => g.id === 'staff')!), '#scheduling', 'planned only to this viewer: its first planned screen');
+  assert.equal(appHref(groups.find((g) => g.id === 'staff')!), '#attendance', 'planned only to this viewer: its first planned screen');
   const count = (id: string) => tileCount(groups.find((g) => g.id === id)!);
   assert.deepEqual(count('maintenance'), { key: 'lx_one_screen', n: 1 });
   assert.deepEqual(count('staff'), { key: 'lx_soon_only', n: 0 });

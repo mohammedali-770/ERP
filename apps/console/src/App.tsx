@@ -82,6 +82,7 @@ import { FixedAssets } from './screens/FixedAssets.tsx';
 import { BankReconciliation } from './screens/BankReconciliation.tsx';
 import { AuditorExport } from './screens/AuditorExport.tsx';
 import { Staff } from './screens/Staff.tsx';
+import { Scheduling } from './screens/Scheduling.tsx';
 import { FinancialStatements } from './screens/FinancialStatements.tsx';
 import { PurchaseBudgets } from './screens/PurchaseBudgets.tsx';
 import { PayablesCalendar } from './screens/PayablesCalendar.tsx';
@@ -991,6 +992,7 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
   if (navIdOf(route) === 'bank_reconciliation') return <BankReconciliation ctx={ctx} />;
   if (navIdOf(route) === 'auditor_export') return <AuditorExport ctx={ctx} />;
   if (navIdOf(route) === 'staff') return <Staff ctx={ctx} />;
+  if (navIdOf(route) === 'scheduling') return <Scheduling ctx={ctx} />;
   if (navIdOf(route) === 'financial_statements') return <FinancialStatements key="fs" ctx={ctx} view="pl" />;
   if (navIdOf(route) === 'vat_return') return <FinancialStatements key="vat" ctx={ctx} view="vat" />;
   if (navIdOf(route) === 'lazywait') {

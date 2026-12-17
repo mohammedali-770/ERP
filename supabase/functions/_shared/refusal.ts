@@ -182,6 +182,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   // 0319: a bank statement imported and a bank line's decisions (ADR-0320).
   'bank_import_log_pkey', 'bank_line_decision_pkey',
   'staff_profile_decision_pkey', 'staff_import_log_pkey',
+  // 0322: scheduling facts (ADR-0323).
+  'staff_facts_decision_pkey', 'workplace_facts_decision_pkey', 'scheduling_rules_decision_pkey',
   // 0045: a photo is its own record, named by its id, so a retry collides on its key (ADR-0054).
   'delivery_photo_pkey',
   // 0070: a branch's closing time (ADR-0080).
@@ -233,6 +235,7 @@ const STALE: ReadonlySet<string> = new Set([
   'gl_account_stale',
   'fixed_asset_stale',
   'staff_profile_stale',
+  'staff_facts_stale', 'workplace_facts_stale', 'scheduling_rules_stale',
 ]);
 
 export function refusalReply(r: Refusal): Reply {

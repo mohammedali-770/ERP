@@ -121,6 +121,33 @@ Deno.test('every staff route, as erp_edge, through the router and the driver, ro
         equal(((await a('GET', '/imports')).body['imports'] as Row[]).length, 1, 'the import is listed');
       });
 
+      await t.step('scheduling facts, a workplace\'s, the rules and the check (0322)', async () => {
+        const facts = { scheduling: 'scheduled', status_note: null, roles: ['support'], shifts: [], daily_hours: 8.5, day_off: 'fri',
+          cannot_days: ['fri'], relief: null, preferred: [], covers: [], note: null, checked: true };
+        const d = id();
+        equal((await a('POST', `/scheduling/people/${CASHIER_TWO}`, { decision_id: d, expected_decision_id: null, facts })).http, 200, 'facts set');
+        const late = await a('POST', `/scheduling/people/${CASHIER_TWO}`, { decision_id: id(), expected_decision_id: null, facts });
+        equal([late.http, late.body['status']], [409, 'stale'], 'a form that read nothing is stale');
+        const bad = await a('POST', `/scheduling/people/${CASHIER_TWO}`, { decision_id: id(), expected_decision_id: d,
+          facts: { ...facts, roles: ['chef'] } });
+        equal([bad.http, bad.body['status']], [422, 'invalid'], 'a job not on the list');
+        const person = ((await a('GET', '/scheduling/people')).body['people'] as Row[]).find((r) => r['person_id'] === CASHIER_TWO)!;
+        equal([person['roles'], person['daily_hours'], person['checked'], person['as_of_decision_id']], [['support'], '8.5', true, d], 'read back');
+        const place = { shift_pattern: 'evening', day_start: null, day_end: null, eve_start: '16:00', eve_end: '23:59',
+          hours: { fri: { closed: true } }, needs: { cashier_eve: 2 }, busy: {}, support_rank: 3, note: null };
+        equal((await a('POST', `/scheduling/places/${encodeURIComponent('w:Call centre')}`,
+          { decision_id: id(), expected_decision_id: null, facts: place })).http, 200, 'workplace set');
+        const read = ((await a('GET', '/scheduling/places')).body['places'] as Row[]).find((r) => r['place_ref'] === 'w:Call centre')!;
+        equal([read['eve_start'], read['needs'], read['support_rank']], ['16:00', { cashier_eve: 2 }, 3], 'workplace read back');
+        const rules = await a('GET', '/scheduling/rules');
+        equal([rules.http, rules.body['rules']['as_of_decision_id']], [200, null], 'no rules yet');
+        const findings = (await a('GET', '/scheduling/check')).body['findings'] as Row[];
+        equal(findings.filter((f) => f['person_id'] === CASHIER_TWO).map((f) => f['kind']).sort(),
+          ['missing', 'off_also_cannot', 'support_no_places'], 'the check points at what does not fit');
+        const refused = await through(cashier.token, 'GET', '/scheduling/people');
+        equal([refused.http, refused.body.status], [403, 'forbidden'], 'the cashier reads no facts');
+      });
+
       await t.step('the cashier is refused every route', async () => {
         for (const answer of [
           await through(cashier.token, 'GET', ''),
