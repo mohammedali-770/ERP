@@ -303,7 +303,14 @@ function dispatch(config: LazywaitConfig) {
       const code = text(b, 'code', 512);
       const verifier = b64url(b, 'code_verifier', 43, 128);
       const redirect = redirectUri(b, deps);
-      await db.lazywaitStatus(actor);
+      // A retry whose first answer was lost is answered as one BEFORE the code is spent again:
+      // Lazywait takes a code once, so exchanging it twice would answer signed_out for a
+      // connection that was recorded. The connection in force names the decision that made it.
+      const brands = await db.lazywaitStatus(actor);
+      if (brands.some((row) => row.as_of_decision_id === decisionId)) {
+        throw new Refusal('23505', 'this Lazywait connection is already recorded',
+          'lazywait_connection_decision_pkey', null, null);
+      }
       let granted: Granted;
       let branchCount: number;
       try {

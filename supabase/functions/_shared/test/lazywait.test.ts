@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Db, SessionAnswer } from '../db.ts';
 import type { Deps } from '../http.ts';
-import type { LazywaitDb, PullDay, PullTarget } from '../lazywait-db.ts';
+import type { LazywaitDb, LazywaitStatusRow, PullDay, PullTarget } from '../lazywait-db.ts';
 import { lazywait, pullBrand, riyadhYesterday, sameSecret, uuidv7, type LazywaitConfig } from '../lazywait.ts';
 import { halalas, ONLY_TOOLS, type Fetch } from '../lazywait-mcp.ts';
 import { open, seal, sealKey } from '../lazywait-seal.ts';
@@ -346,6 +346,35 @@ test('connecting registers with an admitted redirect, exchanges the code, proves
   assert.doesNotMatch(JSON.stringify(input), /access-1|refresh-1/);
   assert.equal((await open(c.key, BRAND, input['tokenSealed']!)).access_token, 'access-1');
   assert.doesNotMatch(JSON.stringify(answered), /access-1|refresh-1/, 'no answer carries a token');
+});
+
+/** A connected brand's status row, made by the decision named. */
+function statusRow(decision: string): LazywaitStatusRow {
+  return {
+    brand_id: BRAND, brand_name_en: 'Spicy Meal', brand_name_ar: 'سبايسي ميل', status: 'connected',
+    client_id: 'lwmcpc_test', connected_by: ADMIN, connected_by_name_en: 'Admin', connected_by_name_ar: 'المدير',
+    connected_at: '2026-12-17T01:00:00+00:00', as_of_decision_id: decision,
+  };
+}
+
+test('a connect retried after a lost answer is already_recorded, and its code is not spent again', async () => {
+  const body = {
+    decision_id: D1, brand_id: BRAND, client_id: 'lwmcpc_test', code: 'lwmcp_code_x', code_verifier: 'v'.repeat(43),
+    redirect_uri: `${ORIGIN}/lazywait/callback`,
+  };
+  const lw = fakeLazywait({});
+  const recorded = fakeDb([], { lazywaitStatus: async () => [statusRow(D1)] });
+  const retry = await lazywait(await config(recorded, lw))(post('/connect', body), deps(ADMIN));
+  assert.equal(retry.status, 409);
+  assert.equal((await json(retry))['status'], 'already_recorded');
+  assert.equal(lw.tokenForms.length, 0, 'the code is not exchanged again');
+  assert.equal(recorded.calls.some((x) => x.method === 'connectLazywait'), false);
+
+  // CONTROL: another decision in force is no retry, and the code is exchanged.
+  const other = fakeDb([], { lazywaitStatus: async () => [statusRow(CONNECTION)] });
+  const fresh = await lazywait(await config(other, lw))(post('/connect', body), deps(ADMIN));
+  assert.equal(fresh.status, 200);
+  assert.equal(lw.tokenForms.length, 1);
 });
 
 test('a seal opened for another brand, or with another key, is refused', async () => {
