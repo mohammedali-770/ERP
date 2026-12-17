@@ -172,6 +172,8 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     if (method === 'paymentsOverview') return { today: '2026-12-17', overdue_count: 0 };
     if (method === 'paymentsBreakdown' || method === 'expenseAlerts' || method === 'paymentReminders') return [];
     if (method === 'markPaymentRemindersRead') return 1;
+    if (method === 'secondApprovalLimit') return null;
+    if (method === 'paymentSecondApprovals') return [];
     if (method === 'costCentreImports') return [];
     if (method === 'pettyCashBoxes' || method === 'pettyCashTopUps' || method === 'pettyCashReceipts' || method === 'pettyCashKeepers'
         || method === 'pettyCashSpendLists') return [];
@@ -262,6 +264,10 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     expenseAlerts: record('expenseAlerts') as PaymentRequestsDb['expenseAlerts'],
     paymentReminders: record('paymentReminders') as PaymentRequestsDb['paymentReminders'],
     markPaymentRemindersRead: record('markPaymentRemindersRead') as PaymentRequestsDb['markPaymentRemindersRead'],
+    secondApprovalLimit: record('secondApprovalLimit') as PaymentRequestsDb['secondApprovalLimit'],
+    setSecondApprovalLimit: record('setSecondApprovalLimit') as PaymentRequestsDb['setSecondApprovalLimit'],
+    paymentSecondApprovals: record('paymentSecondApprovals') as PaymentRequestsDb['paymentSecondApprovals'],
+    decideSecondApproval: record('decideSecondApproval') as PaymentRequestsDb['decideSecondApproval'],
     costCentreImports: record('costCentreImports') as PaymentRequestsDb['costCentreImports'],
     proposeBudget: record('proposeBudget') as PaymentRequestsDb['proposeBudget'],
     decideBudget: record('decideBudget') as PaymentRequestsDb['decideBudget'],
@@ -376,6 +382,9 @@ const PART_VOID = { reason: 'Typed twice.' };
 const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ['raisePaymentRequest', '', RAISE],
   ['markPaymentRemindersRead', '/reminders/read', { items: [{ subject_id: REQUEST, stage: 'd7' }] }],
+  ['setSecondApprovalLimit', '/second-approval-limit', { decision_id: D1, limit_minor: 500000, expected_decision_id: null, reason: null }],
+  ['decideSecondApproval', `/${REQUEST}/second-approval/give`, { decision_id: D1, reason: null }],
+  ['decideSecondApproval', `/${REQUEST}/second-approval/refuse`, { decision_id: D1, reason: 'Too much.' }],
   ['recordPaymentPart', `/${REQUEST}/parts`, PART],
   ['voidPaymentPart', `/${REQUEST}/parts/${PART_ID}/void`, PART_VOID],
   ['importCostCentres', '/cost-centres/import', CENTRE_FILE],
@@ -446,6 +455,8 @@ test('every payment requests read asks as the signed-in person, and never at a f
                  ['paymentRequestBudget', `/${REQUEST}/budget?`], ['paymentRequestSplit', `/${REQUEST}/split?`],
                  ['paymentRequestParts', `/${REQUEST}/parts?`],
                  ['paymentsOverview', '/dashboard?'], ['expenseAlerts', '/alerts?'], ['paymentReminders', '/reminders?'],
+                 ['secondApprovalLimit', '/second-approval-limit?'], ['paymentSecondApprovals', '/second-approvals?'],
+                 ['paymentSecondApprovals', `/${REQUEST}/second-approval?`],
                  ['paymentsBreakdown', '/report?from=2026-12-01&to=2027-01-01&by=supplier'],
                  ['pettyCashBoxes', '/petty-cash/boxes?'], ['getPettyCashBox', `/petty-cash/boxes/${BOX}?from=2026-12-01`],
                  ['pettyCashTopUps', '/petty-cash/top-ups?'], ['pettyCashSpendLists', `/petty-cash/boxes/${BOX}/spend-lists?`], ['pettyCashReceipts', `/petty-cash/spends/${SPEND}/photos?`],
@@ -513,6 +524,33 @@ test('reminders are marked read by subject and stage alone, 1 to 400, never read
     const none = fakeDb(CFO);
     assert.equal((await paymentRequests(request, deps(none))).status, 404, path);
     assert.deepEqual(none.calls, []);
+  }
+});
+
+test('a second approval names its request and answer in the path, and a limit states its stamp (ADR-0308)', async () => {
+  const given = fakeDb(ADMIN);
+  assert.equal((await paymentRequests(post(`/${REQUEST}/second-approval/give`, { decision_id: D1, reason: null,
+    kind: 'refused', payment_request_id: D2 }), deps(given))).status, 200);
+  assert.deepEqual(given.calls[0]!.args, [{ decisionId: D1, paymentRequestId: REQUEST, kind: 'given', reason: null }]);
+  const set = fakeDb(ADMIN);
+  assert.equal((await paymentRequests(post('/second-approval-limit', { decision_id: D1, limit_minor: null,
+    expected_decision_id: D2, reason: null }), deps(set))).status, 200);
+  assert.deepEqual(set.calls[0]!.args, [{ decisionId: D1, limitMinor: null, expectedDecisionId: D2, reason: null }]);
+  for (const [path, body] of [
+    [`/${REQUEST}/second-approval/refuse`, { decision_id: D1, reason: null }],
+    [`/${REQUEST}/second-approval/give`, { decision_id: D1 }],
+    ['/second-approval-limit', { decision_id: D1, limit_minor: 500000, reason: null }],
+    ['/second-approval-limit', { decision_id: D1, expected_decision_id: null, reason: null }],
+    ['/second-approval-limit', { decision_id: D1, limit_minor: '5000', expected_decision_id: null, reason: null }],
+    ['/second-approval-limit', { decision_id: D1, limit_minor: 0, expected_decision_id: null, reason: null }],
+  ] as const) {
+    const none = fakeDb(ADMIN);
+    assert.equal((await paymentRequests(post(path, body), deps(none))).status, 400, `${path} ${JSON.stringify(body)}`);
+    assert.deepEqual(none.calls, []);
+  }
+  for (const path of [`/${REQUEST}/second-approval/maybe`, '/second-approvals', '/second-approval-limit/x']) {
+    const none = fakeDb(ADMIN);
+    assert.equal((await paymentRequests(post(path, { decision_id: D1, reason: 'x' }), deps(none))).status, 404, path);
   }
 });
 

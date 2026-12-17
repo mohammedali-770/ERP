@@ -29,6 +29,12 @@
  *   GET   /payment-requests/alerts                      erp.expense_alerts()
  *   GET   /payment-requests/reminders                   erp.payment_reminders() (0307)
  *   POST  /payment-requests/reminders/read              erp.mark_payment_reminders_read() (0307)
+ *   GET   /payment-requests/second-approval-limit       erp.payment_second_approval_limit() (0308)
+ *   POST  /payment-requests/second-approval-limit       erp.set_payment_second_approval_limit() (0308)
+ *   GET   /payment-requests/second-approvals            erp.payment_second_approvals() (0308)
+ *   GET   /payment-requests/{id}/second-approval        erp.payment_second_approvals() (0308)
+ *   POST  /payment-requests/{id}/second-approval/give   erp.decide_payment_second_approval() (0308)
+ *   POST  /payment-requests/{id}/second-approval/refuse erp.decide_payment_second_approval() (0308)
  *   GET   /payment-requests/categories                  erp.expense_categories()
  *   POST  /payment-requests/categories                  erp.set_expense_category()
  *   POST  /payment-requests/categories/{id}/retire      erp.retire_expense_category()
@@ -540,6 +546,15 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
     if (path.length !== 1) return noSuchRoute;
     return ok({ reminders: await db.paymentReminders(actor) });
   }
+  // 0308 (ADR-0308): the second approval's limit, and the requests waiting for one.
+  if (path[0] === 'second-approval-limit') {
+    if (path.length !== 1) return noSuchRoute;
+    return ok({ limit: await db.secondApprovalLimit(actor) });
+  }
+  if (path[0] === 'second-approvals') {
+    if (path.length !== 1) return noSuchRoute;
+    return ok({ requests: await db.paymentSecondApprovals(actor, null) });
+  }
   if (path.length === 0) {
     const limit = listLimit(q);
     const requests = await db.paymentRequests(actor, {
@@ -576,6 +591,11 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
     const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
     return ok({ parts: await db.paymentRequestParts(actor, paymentRequestId) });
   }
+  if (path.length === 2 && path[1] === 'second-approval') {
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    const [row] = await db.paymentSecondApprovals(actor, paymentRequestId);
+    return ok({ second_approval: row ?? null });
+  }
   return noSuchRoute;
 }
 
@@ -594,6 +614,30 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     return ok({ decision_id: recorded.decisionId, supplier_statement_id: recorded.supplierStatementId });
   }
   if (path[0] === 'calendar' || path[0] === 'dashboard' || path[0] === 'report' || path[0] === 'alerts') return noSuchRoute;
+  if (path[0] === 'second-approval-limit') {
+    if (path.length !== 1) return noSuchRoute;
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await db.setSecondApprovalLimit(actor, {
+      decisionId, limitMinor: stated(b, 'limit_minor', () => amount(b, 'limit_minor')),
+      expectedDecisionId: stated(b, 'expected_decision_id', () => uuid(b, 'expected_decision_id')),
+      reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+    });
+    return ok({ decision_id: decisionId });
+  }
+  if (path[0] === 'second-approvals') return noSuchRoute;
+  if (path.length === 3 && path[1] === 'second-approval') {
+    const kind = path[2] === 'give' ? 'given' : path[2] === 'refuse' ? 'refused' : null;
+    if (kind === null) return noSuchRoute;
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await db.decideSecondApproval(actor, {
+      decisionId, paymentRequestId, kind,
+      reason: kind === 'refused' ? text(b, 'reason', 500) : stated(b, 'reason', () => text(b, 'reason', 500)),
+    });
+    return ok({ decision_id: decisionId });
+  }
   if (path[0] === 'reminders') {
     if (path.length !== 2 || path[1] !== 'read') return noSuchRoute;
     const items = reminderMarks(await form(request, REMINDER_MARK_LIMIT));

@@ -4611,6 +4611,40 @@ export interface PaymentReminderRow {
   readonly seen: boolean;
 }
 
+/** 0308: the limit above which an approved payment needs a second approval; null when none was ever set. */
+export interface SecondApprovalLimit {
+  readonly decision_id: string;
+  readonly limit_minor: number | null;
+  readonly actor_id: string;
+  readonly actor_name_en: string;
+  readonly actor_name_ar: string;
+  readonly decided_at: string;
+}
+
+/** A request whose latest approval needed a second approval (0308). */
+export interface SecondApprovalRow {
+  readonly payment_request_id: string;
+  readonly state: 'waiting' | 'given' | 'refused';
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly invoice_number: string | null;
+  readonly amount_minor: number;
+  readonly pay_by: string;
+  readonly limit_minor: number;
+  readonly total_minor: number;
+  readonly approved_by: string;
+  readonly approved_by_name_en: string;
+  readonly approved_by_name_ar: string;
+  readonly needed_at: string;
+  readonly answered_by: string | null;
+  readonly answered_by_name_en: string | null;
+  readonly answered_by_name_ar: string | null;
+  readonly answered_at: string | null;
+  readonly reason: string | null;
+}
+
 export interface PayablesCalendarLine {
   readonly due_on: string;
   readonly line_kind: 'invoice' | 'request' | 'recurring';
@@ -5587,6 +5621,14 @@ export interface Api {
   /** 0307: what is due within 7 days or overdue, and the reader's own marks. */
   paymentReminders(): Promise<Answer<readonly PaymentReminderRow[]>>;
   markPaymentRemindersRead(items: readonly { subject_id: string; stage: PaymentReminderStage }[]): Promise<Answer<number>>;
+  /** 0308: a second approval for large payments. */
+  secondApprovalLimit(): Promise<Answer<SecondApprovalLimit | null>>;
+  setSecondApprovalLimit(body: { decision_id: string; limit_minor: number | null; expected_decision_id: string | null;
+    reason: string | null }): Promise<Answer<{ decision_id: string }>>;
+  secondApprovals(): Promise<Answer<readonly SecondApprovalRow[]>>;
+  secondApprovalOf(paymentRequestId: string): Promise<Answer<SecondApprovalRow | null>>;
+  decideSecondApproval(paymentRequestId: string, answer: 'give' | 'refuse', body: { decision_id: string; reason: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
   expenseCategories(): Promise<Answer<readonly ExpenseCategoryRow[]>>;
   setExpenseCategory(input: SetExpenseCategoryInput): Promise<Answer<{ decision_id: string }>>;
   retireExpenseCategory(expenseCategoryId: string, input: RetireListEntryInput): Promise<Answer<{ decision_id: string }>>;
@@ -6300,6 +6342,15 @@ export function createApi(config: ApiConfig): Api {
     paymentReminders: () => call('GET', '/payment-requests/reminders', undefined, (b) => b['reminders'] as PaymentReminderRow[]),
     markPaymentRemindersRead: (items) =>
       call('POST', '/payment-requests/reminders/read', { items }, (b) => Number(b['marked'])),
+    secondApprovalLimit: () =>
+      call('GET', '/payment-requests/second-approval-limit', undefined, (b) => (b['limit'] ?? null) as SecondApprovalLimit | null),
+    setSecondApprovalLimit: (body) => call('POST', '/payment-requests/second-approval-limit', body, decision),
+    secondApprovals: () => call('GET', '/payment-requests/second-approvals', undefined, (b) => b['requests'] as SecondApprovalRow[]),
+    secondApprovalOf: (paymentRequestId) =>
+      call('GET', `/payment-requests/${encodeURIComponent(paymentRequestId)}/second-approval`, undefined,
+        (b) => (b['second_approval'] ?? null) as SecondApprovalRow | null),
+    decideSecondApproval: (paymentRequestId, answer, body) =>
+      call('POST', `/payment-requests/${encodeURIComponent(paymentRequestId)}/second-approval/${answer}`, body, decision),
     expenseCategories: () => call('GET', '/payment-requests/categories', undefined, (b) => b['categories'] as ExpenseCategoryRow[]),
     setExpenseCategory: (input) => call('POST', '/payment-requests/categories', input, decision),
     retireExpenseCategory: (id, input) =>

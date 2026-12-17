@@ -402,6 +402,57 @@ export interface PaymentReminderMark {
   readonly stage: PaymentReminderStage;
 }
 
+/** 0308 (ADR-0308): the limit above which an approved payment needs a second approval. */
+export interface SecondApprovalLimitRow {
+  readonly decision_id: string;
+  /** null: switched off. */
+  readonly limit_minor: number | null;
+  readonly actor_id: string;
+  readonly actor_name_en: string;
+  readonly actor_name_ar: string;
+  readonly decided_at: string;
+}
+
+export interface SetSecondApprovalLimit {
+  readonly decisionId: string;
+  readonly limitMinor: number | null;
+  readonly expectedDecisionId: string | null;
+  readonly reason: string | null;
+}
+
+/** A request whose latest approval needed a second approval (0308). */
+export interface SecondApprovalRow {
+  readonly payment_request_id: string;
+  readonly state: 'waiting' | 'given' | 'refused';
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly invoice_number: string | null;
+  readonly amount_minor: number;
+  /** 'YYYY-MM-DD'. */
+  readonly pay_by: string;
+  readonly limit_minor: number;
+  readonly total_minor: number;
+  readonly approved_by: string;
+  readonly approved_by_name_en: string;
+  readonly approved_by_name_ar: string;
+  readonly needed_at: string;
+  readonly answered_by: string | null;
+  readonly answered_by_name_en: string | null;
+  readonly answered_by_name_ar: string | null;
+  readonly answered_at: string | null;
+  readonly reason: string | null;
+}
+
+export interface DecideSecondApproval {
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly paymentRequestId: string;
+  readonly kind: 'given' | 'refused';
+  readonly reason: string | null;
+}
+
 /** One line of the payables calendar (0055 §3). */
 export interface PayablesCalendarLine {
   /** 'YYYY-MM-DD'. */
@@ -795,6 +846,11 @@ export interface PaymentRequestsDb {
   /** 0307: what is due within 7 days or overdue, and the reader's own marks. */
   paymentReminders(actor: string): Promise<readonly PaymentReminderRow[]>;
   markPaymentRemindersRead(actor: string, items: readonly PaymentReminderMark[]): Promise<number>;
+  /** 0308: a second approval for large payments. */
+  secondApprovalLimit(actor: string): Promise<SecondApprovalLimitRow | null>;
+  setSecondApprovalLimit(actor: string, input: SetSecondApprovalLimit): Promise<void>;
+  paymentSecondApprovals(actor: string, paymentRequestId: string | null): Promise<readonly SecondApprovalRow[]>;
+  decideSecondApproval(actor: string, input: DecideSecondApproval): Promise<void>;
   paymentChanges(actor: string, query: PaymentChangeQuery): Promise<readonly PaymentChangeRow[]>;
   getPaymentChange(actor: string, paymentChangeId: string): Promise<Record<string, unknown>>;
   requestPaymentChange(actor: string, input: RequestPaymentChange): Promise<void>;

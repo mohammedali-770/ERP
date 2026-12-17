@@ -28,7 +28,7 @@ test('a row is shown only where its page opens; the "Soon" lines go to whoever s
   assert.equal(itemIsVisible(entry('settings'), facilitiesOnly), true);
   const page = settingsFor(facilitiesOnly);
   assert.deepEqual(page.flatMap((s) => s.rows.map((r) => r.navId)), ['facilities']);
-  assert.ok(page.some((s) => (s.soon ?? []).some((r) => r.labelKey === 'settings_second_approval')));
+  assert.ok(page.some((s) => (s.soon ?? []).some((r) => r.labelKey === 'settings_due_horizon')));
 
   const nobody = viewer({}, []);
   assert.equal(itemIsVisible(entry('settings'), nobody), false, 'CONTROL: holding none of its pages, no settings entry');

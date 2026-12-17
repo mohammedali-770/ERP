@@ -67,7 +67,7 @@ import type {
   OrderToInvoiceRow, SupplierInvoiceCopyContent, SupplierInvoiceCopyRow, SupplierInvoiceRow,
 } from '../_shared/supplier-invoices-db.ts';
 import type {
-  BudgetRow, CostCentreDepartmentRow, CostCentreImportLogRow, PaymentPartResult, PaymentPartRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine, PaymentsOverview, PaymentsBreakdownRow, ExpenseAlertRow, PaymentReminderRow,
+  BudgetRow, CostCentreDepartmentRow, CostCentreImportLogRow, PaymentPartResult, PaymentPartRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine, PaymentsOverview, PaymentsBreakdownRow, ExpenseAlertRow, PaymentReminderRow, SecondApprovalLimitRow, SecondApprovalRow,
   PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentSplitRow, PaymentRequestRow, PettyCashBoxRow,
   PettyCashKeeperRow, PettyCashReceiptContent, PettyCashSpendListRow, PettyCashReceiptRow, PettyCashTopUpRow, RecurringPaymentRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
@@ -1472,6 +1472,28 @@ export function makeDb(sql: Sql): Db {
       const marks = items.map((m) => ({ subject_id: m.subjectId, stage: m.stage }));
       const [r] = await sql`select erp.mark_payment_reminders_read(${actor}::uuid, ${sql.json(marks as postgres.JSONValue)}::jsonb, now()) as marked`;
       return Number(r!.marked);
+    }),
+    // 0308 (ADR-0308). A second approval for large payments.
+    secondApprovalLimit: (actor) => run(async () => {
+      const [r] = await sql`
+        select decision_id, limit_minor, actor_id, actor_name_en, actor_name_ar, decided_at::text as decided_at
+          from erp.payment_second_approval_limit(${actor}::uuid)`;
+      return r === undefined ? null : withMinor<SecondApprovalLimitRow>('erp.payment_second_approval_limit', r, ['limit_minor']);
+    }),
+    setSecondApprovalLimit: (actor, i) => run(async () => {
+      await sql`select erp.set_payment_second_approval_limit(
+        ${i.decisionId}::uuid, ${i.limitMinor}::bigint, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    paymentSecondApprovals: (actor, paymentRequestId) => run(async () => (await sql`
+      select payment_request_id, state, supplier_id, supplier_code, supplier_name_en, supplier_name_ar, invoice_number,
+             amount_minor, pay_by::text as pay_by, limit_minor, total_minor, approved_by, approved_by_name_en,
+             approved_by_name_ar, needed_at::text as needed_at, answered_by, answered_by_name_en, answered_by_name_ar,
+             answered_at::text as answered_at, reason
+        from erp.payment_second_approvals(${actor}::uuid, ${paymentRequestId}::uuid)`
+    ).map((r) => withMinor<SecondApprovalRow>('erp.payment_second_approvals', r, ['amount_minor', 'limit_minor', 'total_minor']))),
+    decideSecondApproval: (actor, i) => run(async () => {
+      await sql`select erp.decide_payment_second_approval(
+        ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.kind}::text, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
     // 0056 (ADR-0066). The two lists every payment names, kept by the accountant.
     expenseCategories: (actor) => run(async () => (await sql`

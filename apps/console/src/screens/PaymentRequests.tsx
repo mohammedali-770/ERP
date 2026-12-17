@@ -21,6 +21,7 @@ import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
 import { statementRights } from '../supplier-statements.ts';
 import { spendChosen } from '../spend-lists.ts';
 import { SpendPicker } from './SpendLists.tsx';
+import { SecondApprovalPanel } from './SecondApproval.tsx';
 import { PaymentProofs } from './PayablesDocuments.tsx';
 import { useWrite } from './useWrite.tsx';
 import { quietRead } from '../refresh.ts';
@@ -446,6 +447,9 @@ export function RequestPage({ ctx, paymentRequestId }: { ctx: Ctx; paymentReques
       </dl>
 
       <SplitPanel ctx={ctx} request={request} onDone={onDone} />
+
+      {request.state === 'approved' || request.state === 'paid'
+        ? <SecondApprovalPanel ctx={ctx} request={request} onDone={onDone} /> : null}
 
       {request.state === 'approved' || request.state === 'paid'
         ? <PartsPanel ctx={ctx} request={request} onDone={onDone} onCount={setPartsCounting} /> : null}

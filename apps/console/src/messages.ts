@@ -589,6 +589,16 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   payment_part_reason_is_canonical: 'rule_part_reason',
   payment_part_void_reason_is_canonical: 'rule_part_reason',
   payment_part_still_open: 'rule_part_still_open',
+  payment_second_approval_waiting: 'rule_second_waiting',
+  payment_second_approval_refused: 'rule_second_refused',
+  payment_second_approval_not_waiting: 'rule_second_not_waiting',
+  payment_second_approval_self: 'rule_second_self',
+  payment_second_approval_kind_is_known: 'rule_second_kind',
+  payment_second_approval_reason_is_canonical: 'rule_second_reason',
+  payment_second_approval_limit_is_minor_units: 'rule_second_limit',
+  payment_second_approval_limit_stale: 'rule_second_limit_stale',
+  payment_second_approval_limit_unchanged: 'rule_second_limit_unchanged',
+  payment_second_approval_limit_reason_is_canonical: 'rule_second_reason',
   payment_request_part_paid: 'rule_part_cancel_paid',
   // 0220's, for petty cash. Not its decision, spend or void pkeys (retries, answered as one), nor
   // petty_cash_box_fixed/_never_deleted, petty_cash_top_up_fixed/_never_deleted or petty_cash_record_is_* (the owner's).

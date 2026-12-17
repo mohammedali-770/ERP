@@ -563,6 +563,44 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         equal((await byCfo('POST', '/reminders/read', { items: [] })).http, 400, 'nothing to mark');
       });
 
+      await t.step('above the administrator\'s limit, an approved payment waits for a second approval before it is paid (0308)', async () => {
+        await tx`select erp.set_pin(${id()}::uuid, ${ADMIN}::uuid, '101000', 'Integration test.', ${ADMIN}::uuid, now())`;
+        const admin = await makeDb(tx).signIn('1000', '101000', testSource());
+        assert(admin.status === 'ok', 'the administrator signs in');
+        const byAdmin = as(admin.token);
+        const before = (await byAdmin('GET', '/second-approval-limit')).body.limit as Row | null;
+        const limit = id();
+        equal((await byAccountant('POST', '/second-approval-limit', {
+          decision_id: limit, limit_minor: 1000, expected_decision_id: before?.decision_id ?? null, reason: null,
+        })).http, 403, 'the accountant sets no limit');
+        equal((await byAdmin('POST', '/second-approval-limit', {
+          decision_id: limit, limit_minor: 1000, expected_decision_id: before?.decision_id ?? null, reason: 'Test.',
+        })).http, 200, 'the administrator sets it');
+        equal(((await byCfo('GET', '/second-approval-limit')).body.limit as Row).limit_minor, 1000, 'read back as a number');
+        const big = id();
+        equal((await byAccountant('POST', '', {
+          ...raise, decision_id: id(), payment_request_id: big, amount_minor: 1500, pay_by: riyadhDay(),
+        })).http, 200, 'raised');
+        equal((await byCfo('POST', `/${big}/approve`, { decision_id: id(), repeat_checked: true, reason: 'Fine.' })).http, 200, 'approved');
+        const waiting = (await byCfo('GET', `/${big}/second-approval`)).body.second_approval as Row;
+        equal([waiting.state, waiting.amount_minor, waiting.limit_minor], ['waiting', 1500, 1000], 'it waits');
+        const part = { part_id: id(), amount_minor: 500, paid_on: riyadhDay(), method: 'cash', reference: null, reason: null };
+        const held = await byAccountant('POST', `/${big}/parts`, part);
+        equal(held.body.constraint, 'payment_second_approval_waiting', 'no part is paid while it waits');
+        equal((await byCfo('POST', `/${big}/second-approval/give`, { decision_id: id(), reason: null })).http, 403,
+          'the CFO holds no second approval');
+        const listed = (await byAdmin('GET', '/second-approvals')).body.requests as Row[];
+        equal(listed.some((r) => r.payment_request_id === big), true, 'listed for the administrator');
+        const given = id();
+        equal((await byAdmin('POST', `/${big}/second-approval/give`, { decision_id: given, reason: null })).http, 200, 'given');
+        const again = await byAdmin('POST', `/${big}/second-approval/give`, { decision_id: given, reason: null });
+        equal([again.http, again.body.constraint], [409, 'payment_second_approval_decision_pkey'], 'retry');
+        equal((await byAccountant('POST', `/${big}/parts`, part)).http, 200, 'then it is paid');
+        equal((await byAdmin('POST', '/second-approval-limit', {
+          decision_id: id(), limit_minor: null, expected_decision_id: limit, reason: null,
+        })).http, 200, 'switched off');
+      });
+
       throw new Rollback();
     });
   } catch (error) {
