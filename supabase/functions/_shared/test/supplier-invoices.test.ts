@@ -140,6 +140,7 @@ const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   payablesCalendar: true,
   expenseCategories: true, setExpenseCategory: true, retireExpenseCategory: true, costCentres: true,
   costCentreDepartments: true, setCostCentre: true, retireCostCentre: true,
+  paymentProofs: true, paymentProofContent: true, addPaymentProof: true,
 });
 
 /** A supplier invoices database that records every call, signed in as `person`. */
@@ -152,6 +153,11 @@ function fakeDb(person: string | null, override: Partial<SupplierInvoicesDb> = {
     if (method === 'getSupplierInvoice') return { ...ROW, lines: [], history: [] };
     if (method === 'purchaseOrdersToInvoice' || method === 'maintenanceBillsToInvoice') return [];
     if (method === 'purchaseOrderForInvoice') return { purchase_order_id: ORDER, lines: [] };
+    if (method === 'supplierInvoiceCopies') return [];
+    if (method === 'supplierInvoiceCopyContent') {
+      return { copy_id: args[0], supplier_invoice_id: INVOICE, content_type: 'image/jpeg', sha256: 'ab'.repeat(32),
+               content: new Uint8Array([0xff, 0xd8, 0xff]) };
+    }
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -194,6 +200,9 @@ function fakeDb(person: string | null, override: Partial<SupplierInvoicesDb> = {
     purchaseOrderForInvoice: record('purchaseOrderForInvoice') as SupplierInvoicesDb['purchaseOrderForInvoice'],
     recordSupplierInvoice: record('recordSupplierInvoice') as SupplierInvoicesDb['recordSupplierInvoice'],
     decideSupplierInvoice: record('decideSupplierInvoice') as SupplierInvoicesDb['decideSupplierInvoice'],
+    supplierInvoiceCopies: record('supplierInvoiceCopies') as SupplierInvoicesDb['supplierInvoiceCopies'],
+    supplierInvoiceCopyContent: record('supplierInvoiceCopyContent') as SupplierInvoicesDb['supplierInvoiceCopyContent'],
+    addSupplierInvoiceCopy: record('addSupplierInvoiceCopy') as SupplierInvoicesDb['addSupplierInvoiceCopy'],
     maintenanceBillsToInvoice: record('maintenanceBillsToInvoice') as MaintenanceDb['maintenanceBillsToInvoice'],
     recordSupplierInvoiceForBill: record('recordSupplierInvoiceForBill') as MaintenanceDb['recordSupplierInvoiceForBill'],
   };
@@ -224,8 +233,12 @@ const ON_BILL = {
   reason: "The contractor's bill, as printed.",
 };
 
+const COPY_ID = '01936f00-0000-7000-8000-0000000f5721';
+const SCAN = { copy_id: COPY_ID, content_type: 'application/pdf', content_base64: btoa('%PDF-1.7 scan') };
+
 const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ['recordSupplierInvoice', '', BILL],
+  ['addSupplierInvoiceCopy', `/${INVOICE}/copies`, SCAN],
   ['decideSupplierInvoice', `/${INVOICE}/approve`, DECIDE],
   ['decideSupplierInvoice', `/${INVOICE}/reject`, DECIDE],
   ['decideSupplierInvoice', `/${INVOICE}/void`, DECIDE],
@@ -255,6 +268,7 @@ test('every supplier invoices read asks as the signed-in person, and never at a 
   const reads = [
     ['supplierInvoices', '?'], ['purchaseOrdersToInvoice', '/orders?'], ['purchaseOrderForInvoice', `/orders/${ORDER}?`],
     ['getSupplierInvoice', `/${INVOICE}?`], ['maintenanceBillsToInvoice', '/bills?'],
+    ['supplierInvoiceCopies', `/${INVOICE}/copies?`], ['supplierInvoiceCopyContent', `/${INVOICE}/copies/${COPY_ID}?`],
   ] as const;
   for (const [method, path] of reads) {
     const db = fakeDb(ACCOUNTANT);
@@ -496,4 +510,53 @@ test('CONTROL: an invoice on a bill states its due date, and its rate and amount
   assert.equal((await supplierInvoices(post('/bills/approve', DECIDE), deps(db))).status, 400,
     'bills is never read as an invoice to decide');
   assert.deepEqual(db.calls, []);
+});
+
+// --- an invoice's scanned copy (0057) ---------------------------------------------
+
+test('a copy names its invoice only in the path, and carries on only its id, type and bytes', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const other = '01936f00-0000-7000-8000-0000000f5092';
+  const response = await supplierInvoices(post(`/${INVOICE}/copies`, { ...SCAN, supplier_invoice_id: other, seq: 9, facility_id: WAREHOUSE }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', copy_id: COPY_ID, supplier_invoice_id: INVOICE });
+  const [input] = db.calls[0]!.args as [Record<string, unknown>];
+  assert.deepEqual(Object.keys(input).sort(), ['content', 'contentType', 'copyId', 'supplierInvoiceId']);
+  assert.equal(input['supplierInvoiceId'], INVOICE);
+  assert.deepEqual([...(input['content'] as Uint8Array)], [...new TextEncoder().encode('%PDF-1.7 scan')]);
+});
+
+test('a copy is read whole as base64 only under its own invoice', async () => {
+  const r = await supplierInvoices(get(`/${INVOICE}/copies/${COPY_ID}`), deps(fakeDb(ACCOUNTANT)));
+  assert.equal(r.status, 200);
+  assert.deepEqual((await json(r))['copy'], { copy_id: COPY_ID, content_type: 'image/jpeg', sha256: 'ab'.repeat(32), content_base64: '/9j/' });
+  const other = '01936f00-0000-7000-8000-0000000f5092';
+  assert.equal((await supplierInvoices(get(`/${other}/copies/${COPY_ID}`), deps(fakeDb(ACCOUNTANT)))).status, 404);
+});
+
+test('CONTROL: a copy that is not padded base64, empty or past 2 MiB is a 400, and nothing reaches the database', async () => {
+  for (const [field, value] of [
+    ['content_base64', 'not base64!'], ['content_base64', ''], ['content_base64', 12], ['content_base64', 'QUJD QQ=='],
+    ['content_base64', 'A'.repeat(2_796_204)], ['content_type', null], ['copy_id', 'nope'],
+  ] as const) {
+    const db = fakeDb(ACCOUNTANT);
+    const r = await supplierInvoices(post(`/${INVOICE}/copies`, { ...SCAN, [field]: value }), deps(db));
+    assert.ok(r.status === 400 || r.status === 413, `${field}: ${String(value).slice(0, 20)} → ${r.status}`);
+    assert.deepEqual(db.calls, [], field);
+  }
+});
+
+test('a copy\'s retry is answered as a retry, and its refusals as the person can act on them', async () => {
+  const cases: Array<[Refusal, number, string]> = [
+    [new Refusal('23505', 'copy is already recorded', 'supplier_invoice_copy_pkey', null, 'A retry of a recorded request.'), 409, 'already_recorded'],
+    [new Refusal('23514', 'this invoice already has three copies', 'supplier_invoice_copy_at_most_three', null, null), 422, 'invalid'],
+    [new Refusal('23001', 'a rejected or voided invoice takes no copy', 'supplier_invoice_copy_invoice_stands', null, null), 422, 'refused'],
+    [new Refusal('P0002', `no supplier invoice ${INVOICE}`, 'supplier_invoice_exists', null, null), 404, 'not_found'],
+  ];
+  for (const [refusal, http, status] of cases) {
+    const db = fakeDb(ACCOUNTANT, { addSupplierInvoiceCopy: async () => { throw refusal; } });
+    const r = await supplierInvoices(post(`/${INVOICE}/copies`, SCAN), deps(db));
+    assert.equal(r.status, http, refusal.message);
+    assert.equal((await json(r))['status'], status, refusal.message);
+  }
 });

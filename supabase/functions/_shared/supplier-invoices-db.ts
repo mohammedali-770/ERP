@@ -102,6 +102,35 @@ export interface DecideSupplierInvoice {
   readonly reason: string;
 }
 
+/** One scanned copy of a supplier invoice, as erp.supplier_invoice_copies() lists it, without its bytes (0057). */
+export interface SupplierInvoiceCopyRow {
+  readonly copy_id: string;
+  readonly seq: number;
+  readonly content_type: string;
+  readonly byte_size: number;
+  readonly sha256: string;
+  readonly added_by: string;
+  readonly added_at: string;
+}
+
+/** One invoice copy whole (0057). */
+export interface SupplierInvoiceCopyContent {
+  readonly copy_id: string;
+  readonly supplier_invoice_id: string;
+  readonly content_type: string;
+  readonly content: Uint8Array;
+  readonly sha256: string;
+}
+
+/** A scanned copy added to a supplier invoice (0057). */
+export interface AddSupplierInvoiceCopy {
+  /** Minted by the console; a retry is answered on supplier_invoice_copy_pkey. */
+  readonly copyId: string;
+  readonly supplierInvoiceId: string;
+  readonly contentType: string;
+  readonly content: Uint8Array;
+}
+
 export interface SupplierInvoicesDb {
   supplierInvoices(actor: string, query: SupplierInvoiceQuery): Promise<readonly SupplierInvoiceRow[]>;
   getSupplierInvoice(actor: string, supplierInvoiceId: string): Promise<Record<string, unknown>>;
@@ -109,4 +138,7 @@ export interface SupplierInvoicesDb {
   purchaseOrderForInvoice(actor: string, purchaseOrderId: string): Promise<Record<string, unknown>>;
   recordSupplierInvoice(actor: string, input: RecordSupplierInvoice): Promise<void>;
   decideSupplierInvoice(actor: string, input: DecideSupplierInvoice): Promise<void>;
+  supplierInvoiceCopies(actor: string, supplierInvoiceId: string): Promise<readonly SupplierInvoiceCopyRow[]>;
+  supplierInvoiceCopyContent(actor: string, copyId: string): Promise<SupplierInvoiceCopyContent>;
+  addSupplierInvoiceCopy(actor: string, input: AddSupplierInvoiceCopy): Promise<void>;
 }

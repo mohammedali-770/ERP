@@ -199,6 +199,28 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
           'its history');
       });
 
+      await t.step('the accountant adds the payment\'s proof against its stamp; the CFO reads it whole (0057)', async () => {
+        const stamp = ((await byCfo('GET', `/${first}`)).body.request as Row).as_of_decision_id as string;
+        const proof = id();
+        const slip = { copy_id: proof, expected_decision_id: stamp, content_type: 'application/pdf', content_base64: btoa('%PDF-1.7 slip') };
+        const cfoAdds = await byCfo('POST', `/${first}/proofs`, { ...slip, copy_id: id() });
+        equal(cfoAdds.http, 403, 'the CFO holds no write');
+        equal((await byAccountant('POST', `/${first}/proofs`, slip)).http, 200, 'the accountant adds it');
+        const again = await byAccountant('POST', `/${first}/proofs`, slip);
+        equal([again.http, again.body.constraint], [409, 'payment_proof_pkey'], 'retry');
+        const lying = await byAccountant('POST', `/${first}/proofs`, { ...slip, copy_id: id(), content_type: 'image/png' });
+        equal([lying.http, lying.body.constraint], [422, 'payment_proof_is_a_scan'], 'a PDF sent as a PNG is refused');
+        const stale = await byAccountant('POST', `/${first}/proofs`, { ...slip, copy_id: id(), expected_decision_id: id() });
+        equal([stale.http, stale.body.constraint], [422, 'payment_proof_stale'], 'against another stamp, refused');
+        const listed = await byCfo('GET', `/${first}/proofs`);
+        equal((listed.body.proofs as Row[]).map((p) => [p.copy_id, p.seq, p.byte_size, p.current, p.paid_decision_id]),
+          [[proof, 1, 13, true, stamp]], 'listed without its bytes');
+        const whole = await byCfo('GET', `/${first}/proofs/${proof}`);
+        equal([whole.http, atob((whole.body.proof as Row).content_base64 as string)], [200, '%PDF-1.7 slip'], 'read whole');
+        const unpaid = await byAccountant('POST', `/${rest}/proofs`, { ...slip, copy_id: id() });
+        equal(unpaid.http, 404, 'a request not raised yet is missing');
+      });
+
       await t.step('the rest is asked for, then cancelled; the CFO cancels nothing', async () => {
         const asked = await byAccountant('POST', '', {
           ...raise, decision_id: id(), payment_request_id: rest, amount_minor: 160000, pay_by: riyadhDay(),

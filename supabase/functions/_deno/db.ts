@@ -62,10 +62,12 @@ import type {
 import { HOME_CARDS, MANAGEMENT_FIGURES, type HomeCard, type ManagementFigure } from '../_shared/home-db.ts';
 import type { RolesAnswer } from '../_shared/roles-db.ts';
 import type { CostEntryRow, LossRow, RecipeCostRow, UsageCostRow, ValuationRow, ValueOnRow } from '../_shared/costing-db.ts';
-import type { OrderToInvoiceRow, SupplierInvoiceRow } from '../_shared/supplier-invoices-db.ts';
+import type {
+  OrderToInvoiceRow, SupplierInvoiceCopyContent, SupplierInvoiceCopyRow, SupplierInvoiceRow,
+} from '../_shared/supplier-invoices-db.ts';
 import type {
   CostCentreDepartmentRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine, PaymentChangeRow,
-  PaymentRequestRow, RecurringPaymentRow, SupplierStatementRow,
+  PaymentProofContent, PaymentProofRow, PaymentRequestRow, RecurringPaymentRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 import type { LazywaitDb, PullOutcome } from '../_shared/lazywait-db.ts';
@@ -1231,6 +1233,26 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.decide_supplier_invoice(
         ${i.decisionId}::uuid, ${i.supplierInvoiceId}::uuid, ${i.kind}::text, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    // 0057 (ADR-0066's documents addendum). Bytes cross as hex, never through a JSON string.
+    supplierInvoiceCopies: (actor, supplierInvoiceId) => run(async () => (await sql`
+      select copy_id, seq, content_type, byte_size, sha256, added_by, added_at
+        from erp.supplier_invoice_copies(${actor}::uuid, ${supplierInvoiceId}::uuid)`
+    ) as unknown as SupplierInvoiceCopyRow[]),
+    supplierInvoiceCopyContent: (actor, copyId) => run(async () => {
+      const [row] = await sql`
+        select copy_id, supplier_invoice_id, content_type, encode(content, 'hex') as content_hex, sha256
+          from erp.supplier_invoice_copy_content(${actor}::uuid, ${copyId}::uuid)`;
+      if (row === undefined) throw new UnexpectedAnswer('erp.supplier_invoice_copy_content', { status: 'no row' });
+      return {
+        copy_id: row['copy_id'], supplier_invoice_id: row['supplier_invoice_id'], content_type: row['content_type'],
+        sha256: row['sha256'], content: fromHex(row['content_hex'] as string),
+      } as SupplierInvoiceCopyContent;
+    }),
+    addSupplierInvoiceCopy: (actor, i) => run(async () => {
+      await sql`select erp.add_supplier_invoice_copy(
+        ${i.copyId}::uuid, ${i.supplierInvoiceId}::uuid, ${i.contentType}::text,
+        decode(${toHex(i.content)}::text, 'hex'), ${actor}::uuid, now())`;
+    }),
     // 0051. Organisation-wide, as 0050: no route takes a facility (ADR-0060 F4). Amounts are
     // bigints, answered as numbers through withMinor; days go out as text; the seq as text.
     paymentRequests: (actor, q) => run(async () => (await sql`
@@ -1401,6 +1423,26 @@ export function makeDb(sql: Sql): Db {
     retireCostCentre: (actor, i) => run(async () => {
       await sql`select erp.retire_cost_centre(
         ${i.decisionId}::uuid, ${i.id}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0057 (ADR-0066's documents addendum). Bytes cross as hex, never through a JSON string.
+    paymentProofs: (actor, paymentRequestId) => run(async () => (await sql`
+      select copy_id, paid_decision_id, seq, content_type, byte_size, sha256, added_by, added_at, current
+        from erp.payment_proofs(${actor}::uuid, ${paymentRequestId}::uuid)`
+    ) as unknown as PaymentProofRow[]),
+    paymentProofContent: (actor, copyId) => run(async () => {
+      const [row] = await sql`
+        select copy_id, payment_request_id, content_type, encode(content, 'hex') as content_hex, sha256
+          from erp.payment_proof_content(${actor}::uuid, ${copyId}::uuid)`;
+      if (row === undefined) throw new UnexpectedAnswer('erp.payment_proof_content', { status: 'no row' });
+      return {
+        copy_id: row['copy_id'], payment_request_id: row['payment_request_id'], content_type: row['content_type'],
+        sha256: row['sha256'], content: fromHex(row['content_hex'] as string),
+      } as PaymentProofContent;
+    }),
+    addPaymentProof: (actor, i) => run(async () => {
+      await sql`select erp.add_payment_proof(
+        ${i.copyId}::uuid, ${i.paymentRequestId}::uuid, ${i.expectedDecisionId}::uuid, ${i.contentType}::text,
+        decode(${toHex(i.content)}::text, 'hex'), ${actor}::uuid, now())`;
     }),
     // 0100 (ADR-0110). The job number and a technician's open jobs go out as text, as every
     // seq; days as text, as every date this edge answers.

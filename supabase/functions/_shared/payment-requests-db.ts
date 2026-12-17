@@ -367,6 +367,40 @@ export interface RetireListEntry {
   readonly reason: string;
 }
 
+/** One proof of a payment, as erp.payment_proofs() lists it, without its bytes (0057). */
+export interface PaymentProofRow {
+  readonly copy_id: string;
+  /** The request_paid decision it shows: a payment taken back and paid again is a new one. */
+  readonly paid_decision_id: string;
+  readonly seq: number;
+  readonly content_type: string;
+  readonly byte_size: number;
+  readonly sha256: string;
+  readonly added_by: string;
+  readonly added_at: string;
+  /** Whether it shows the payment as the request stands. */
+  readonly current: boolean;
+}
+
+/** One proof whole (0057). */
+export interface PaymentProofContent {
+  readonly copy_id: string;
+  readonly payment_request_id: string;
+  readonly content_type: string;
+  readonly content: Uint8Array;
+  readonly sha256: string;
+}
+
+/** A proof added to a payment marked paid, against the stamp the page read (0057). */
+export interface AddPaymentProof {
+  /** Minted by the console; a retry is answered on payment_proof_pkey. */
+  readonly copyId: string;
+  readonly paymentRequestId: string;
+  readonly expectedDecisionId: string;
+  readonly contentType: string;
+  readonly content: Uint8Array;
+}
+
 export interface PaymentRequestsDb {
   paymentRequests(actor: string, query: PaymentRequestQuery): Promise<readonly PaymentRequestRow[]>;
   getPaymentRequest(actor: string, paymentRequestId: string): Promise<Record<string, unknown>>;
@@ -394,4 +428,7 @@ export interface PaymentRequestsDb {
   costCentreDepartments(actor: string): Promise<readonly CostCentreDepartmentRow[]>;
   setCostCentre(actor: string, input: SetCostCentre): Promise<void>;
   retireCostCentre(actor: string, input: RetireListEntry): Promise<void>;
+  paymentProofs(actor: string, paymentRequestId: string): Promise<readonly PaymentProofRow[]>;
+  paymentProofContent(actor: string, copyId: string): Promise<PaymentProofContent>;
+  addPaymentProof(actor: string, input: AddPaymentProof): Promise<void>;
 }

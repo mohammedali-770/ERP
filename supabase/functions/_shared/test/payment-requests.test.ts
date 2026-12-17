@@ -138,6 +138,7 @@ const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
   supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
   recordSupplierInvoice: true, decideSupplierInvoice: true,
+  supplierInvoiceCopies: true, supplierInvoiceCopyContent: true, addSupplierInvoiceCopy: true,
 });
 
 /** A payment requests database that records every call, signed in as `person`. */
@@ -153,6 +154,11 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     if (method === 'getPaymentChange') return { payment_change_id: CHANGE, history: [] };
     if (method === 'supplierStatements') return [];
     if (method === 'getSupplierStatement') return { supplier_statement_id: STATEMENT, lines: [] };
+    if (method === 'paymentProofs') return [];
+    if (method === 'paymentProofContent') {
+      return { copy_id: args[0], payment_request_id: REQUEST, content_type: 'application/pdf', sha256: 'cd'.repeat(32),
+               content: new TextEncoder().encode('%PDF-') };
+    }
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -191,6 +197,9 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     ...supplierInvoicesNotUsed,
     paymentRequests: record('paymentRequests') as PaymentRequestsDb['paymentRequests'],
     getPaymentRequest: record('getPaymentRequest') as PaymentRequestsDb['getPaymentRequest'],
+    paymentProofs: record('paymentProofs') as PaymentRequestsDb['paymentProofs'],
+    paymentProofContent: record('paymentProofContent') as PaymentRequestsDb['paymentProofContent'],
+    addPaymentProof: record('addPaymentProof') as PaymentRequestsDb['addPaymentProof'],
     supplierInvoicesToPay: record('supplierInvoicesToPay') as PaymentRequestsDb['supplierInvoicesToPay'],
     raisePaymentRequest: record('raisePaymentRequest') as PaymentRequestsDb['raisePaymentRequest'],
     decidePaymentRequest: record('decidePaymentRequest') as PaymentRequestsDb['decidePaymentRequest'],
@@ -271,8 +280,12 @@ const CENTRE_SET = {
   name_en: 'Warehouse', name_ar: 'المستودع', expected_decision_id: null, reason: null,
 };
 
+const PROOF_ID = '01936f00-0000-7000-8000-0000000f5731';
+const PROOF = { copy_id: PROOF_ID, expected_decision_id: D2, content_type: 'application/pdf', content_base64: btoa('%PDF-1.7 slip') };
+
 const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ['raisePaymentRequest', '', RAISE],
+  ['addPaymentProof', `/${REQUEST}/proofs`, PROOF],
   ['decidePaymentRequest', `/${REQUEST}/approve`, DECIDE],
   ['decidePaymentRequest', `/${REQUEST}/reject`, DECIDE],
   ['decidePaymentRequest', `/${REQUEST}/cancel`, DECIDE],
@@ -316,7 +329,8 @@ test('every payment requests read asks as the signed-in person, and never at a f
                  ['recurringPayments', '/recurring?'], ['getRecurringPayment', `/recurring/${RECURRING}?`],
                  ['payablesCalendar', '/calendar?from=2026-12-01&to=2027-01-01'],
                  ['expenseCategories', '/categories?'], ['costCentres', '/cost-centres?'],
-                 ['costCentreDepartments', '/cost-centres/departments?']] as const;
+                 ['costCentreDepartments', '/cost-centres/departments?'],
+                 ['paymentProofs', `/${REQUEST}/proofs?`], ['paymentProofContent', `/${REQUEST}/proofs/${PROOF_ID}?`]] as const;
   for (const [method, path] of reads) {
     const db = fakeDb(CFO);
     const response = await paymentRequests(get(`${path}&facility_id=${WAREHOUSE}&actor_id=${ADMIN}`), deps(db));
@@ -727,5 +741,55 @@ test('a read refused says so; an error says nothing', async () => {
     assert.doesNotMatch(await response.text(), /relation|erp\./, 'PostgreSQL\'s words never reach the person');
   } finally {
     console.error = original;
+  }
+});
+
+// --- a payment's proof (0057) --------------------------------------------------------
+
+test('a proof names its request only in the path, states the stamp it was read with, and carries on nothing else', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const other = '01936f00-0000-7000-8000-0000000f5162';
+  const response = await paymentRequests(post(`/${REQUEST}/proofs`, { ...PROOF, payment_request_id: other, seq: 9, facility_id: WAREHOUSE }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', copy_id: PROOF_ID, payment_request_id: REQUEST });
+  const [input] = db.calls[0]!.args as [Record<string, unknown>];
+  assert.deepEqual(Object.keys(input).sort(), ['content', 'contentType', 'copyId', 'expectedDecisionId', 'paymentRequestId']);
+  assert.equal(input['paymentRequestId'], REQUEST);
+  assert.equal(input['expectedDecisionId'], D2);
+});
+
+test('a proof is read whole as base64 only under its own request', async () => {
+  const r = await paymentRequests(get(`/${REQUEST}/proofs/${PROOF_ID}`), deps(fakeDb(CFO)));
+  assert.equal(r.status, 200);
+  assert.deepEqual((await json(r))['proof'], { copy_id: PROOF_ID, content_type: 'application/pdf', sha256: 'cd'.repeat(32), content_base64: btoa('%PDF-') });
+  const other = '01936f00-0000-7000-8000-0000000f5162';
+  assert.equal((await paymentRequests(get(`/${other}/proofs/${PROOF_ID}`), deps(fakeDb(CFO)))).status, 404);
+});
+
+test('CONTROL: a proof with no stamp, or bytes that are not padded base64, is a 400, and nothing reaches the database', async () => {
+  for (const [field, value] of [
+    ['expected_decision_id', undefined], ['expected_decision_id', null], ['content_base64', 'not base64!'],
+    ['content_base64', ''], ['content_type', 5], ['copy_id', 'nope'],
+  ] as const) {
+    const db = fakeDb(ACCOUNTANT);
+    const body = value === undefined ? without(PROOF, field) : { ...PROOF, [field]: value };
+    const r = await paymentRequests(post(`/${REQUEST}/proofs`, body), deps(db));
+    assert.equal(r.status, 400, `${field}: ${String(value)}`);
+    assert.deepEqual(db.calls, [], field);
+  }
+});
+
+test('a proof\'s retry is answered as a retry, and its refusals as the person can act on them', async () => {
+  const cases: Array<[Refusal, number, string]> = [
+    [new Refusal('23505', 'proof is already recorded', 'payment_proof_pkey', null, 'A retry of a recorded request.'), 409, 'already_recorded'],
+    [new Refusal('23001', 'this payment has changed since it was read: read it again', 'payment_proof_stale', null, null), 422, 'refused'],
+    [new Refusal('23001', 'only a payment marked paid takes a proof', 'payment_proof_request_is_paid', null, null), 422, 'refused'],
+    [new Refusal('23514', 'this payment already has three proofs', 'payment_proof_at_most_three', null, null), 422, 'invalid'],
+  ];
+  for (const [refusal, http, status] of cases) {
+    const db = fakeDb(ACCOUNTANT, { addPaymentProof: async () => { throw refusal; } });
+    const r = await paymentRequests(post(`/${REQUEST}/proofs`, PROOF), deps(db));
+    assert.equal(r.status, http, refusal.message);
+    assert.equal((await json(r))['status'], status, refusal.message);
   }
 });
