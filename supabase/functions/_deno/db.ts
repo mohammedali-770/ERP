@@ -67,8 +67,9 @@ import type {
   OrderToInvoiceRow, SupplierInvoiceCopyContent, SupplierInvoiceCopyRow, SupplierInvoiceRow,
 } from '../_shared/supplier-invoices-db.ts';
 import type {
-  CostCentreDepartmentRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine, PaymentChangeRow,
-  PaymentProofContent, PaymentProofRow, PaymentRequestRow, RecurringPaymentRow, SupplierStatementRow,
+  BudgetRow, CostCentreDepartmentRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine,
+  PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentRequestRow, RecurringPaymentRow,
+  SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 import type { LazywaitDb, PullOutcome } from '../_shared/lazywait-db.ts';
@@ -1458,6 +1459,39 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.add_payment_proof(
         ${i.copyId}::uuid, ${i.paymentRequestId}::uuid, ${i.expectedDecisionId}::uuid, ${i.contentType}::text,
         decode(${toHex(i.content)}::text, 'hex'), ${actor}::uuid, now())`;
+    }),
+    // 0059 (ADR-0067). Monthly budgets by cost centre and category; amounts through withMinor.
+    budgets: (actor, month) => run(async () => (await sql`
+      select budget_id, month::text as month, expense_category_id, expense_category_code, expense_category_name_en,
+             expense_category_name_ar, cost_centre_id, cost_centre_code, cost_centre_name_en, cost_centre_name_ar,
+             approved_minor, proposed_minor, proposed_by, spent_minor, as_of_decision_id
+        from erp.budgets(${actor}::uuid, ${month}::date)`
+    ).map((r) => withMinor<BudgetRow>('erp.budgets', r, ['approved_minor', 'proposed_minor', 'spent_minor']))),
+    getBudget: (actor, budgetId) => run(async () => {
+      const [row] = await sql`
+        select budget_id, month::text as month, expense_category_id, expense_category_code, cost_centre_id,
+               cost_centre_code, approved_minor, proposed_minor, proposed_by, spent_minor, as_of_decision_id, history
+          from erp.get_budget(${actor}::uuid, ${budgetId}::uuid)`;
+      return withMinor<Record<string, unknown>>('erp.get_budget', row ?? {},
+        ['approved_minor', 'proposed_minor', 'spent_minor']);
+    }),
+    paymentRequestBudget: (actor, paymentRequestId) => run(async () => {
+      const [row] = await sql`
+        select month::text as month, budget_id, approved_minor, spent_minor, amount_minor, over_minor
+          from erp.payment_request_budget(${actor}::uuid, ${paymentRequestId}::uuid)`;
+      return withMinor<PaymentRequestBudget>('erp.payment_request_budget', row ?? {},
+        ['approved_minor', 'spent_minor', 'amount_minor', 'over_minor']);
+    }),
+    proposeBudget: (actor, i) => run(async () => {
+      await sql`select erp.propose_budget(
+        ${i.decisionId}::uuid, ${i.budgetId}::uuid, ${i.month}::date, ${i.expenseCategoryId}::uuid,
+        ${i.costCentreId}::uuid, ${i.amountMinor}::bigint, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
+    decideBudget: (actor, i) => run(async () => {
+      await sql`select erp.decide_budget(
+        ${i.decisionId}::uuid, ${i.budgetId}::uuid, ${i.kind}::text, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
     }),
     // 0100 (ADR-0110). The job number and a technician's open jobs go out as text, as every
     // seq; days as text, as every date this edge answers.

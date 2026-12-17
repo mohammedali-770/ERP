@@ -920,6 +920,24 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'budget-guard-triggers-exist',
+    title: 'erp.budget refuses a delete and a change of month, category or cost centre, TRUNCATE included',
+    because:
+      'ADR-0067: a budget keeps its month, category and cost centre and is never deleted — only because 0059\'s ' +
+      'triggers say so, binding the owner too. The log is covered by every-decision-log-is-append-only; the ' +
+      'projection is not a log by name, so it is named here. A consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.budget'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.budget_is_kept()'::regprocedure),
+                  ('erp.budget'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.budget_is_kept()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'maintenance-job-guard-triggers-exist',
     title: 'erp.maintenance_job refuses every change but its state moving on, TRUNCATE included',
     because:
@@ -3653,6 +3671,40 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
                                                                             where f.cost_centre_id = d.cost_centre_id)) as late
                   from erp.cost_centre_decision d group by d.cost_centre_id) x
           where x.births <> 1 or x.late`,
+  },
+  {
+    id: 'budgets-match-their-decisions',
+    title: 'every budget equals its latest decision, began with a proposal, and was approved by someone who did not propose it',
+    because:
+      'I-8 and ADR-0067: the CFO approves every budget the accountant proposes (the owner, 2026-12-17), and the ' +
+      'CFO is warned on a request by the figure in force, so a budget that drifted from its decisions would ' +
+      'warn against a figure nobody approved. Keys bind the stamps; these are the rules no key states. Asked ' +
+      'of the seed and again after the probes.',
+    sql: `select 'budget ' || b.budget_id || ' is not its latest decision' as violation
+          from erp.budget b
+          join erp.budget_decision d on d.decision_id = b.as_of_decision_id
+          where (d.month, d.expense_category_id, d.cost_centre_id, d.approved_minor, d.proposed_minor)
+                is distinct from (b.month, b.expense_category_id, b.cost_centre_id, b.approved_minor, b.proposed_minor)
+             or exists (select 1 from erp.budget_decision l where l.budget_id = b.budget_id and l.seq > d.seq)
+             or (b.approved_decision_id is not null and not exists (
+                   select 1 from erp.budget_decision a where a.decision_id = b.approved_decision_id
+                      and a.budget_id = b.budget_id and a.kind = 'budget_approved' and a.approved_minor = b.approved_minor))
+          union all
+          select 'budget ' || d.budget_id || ' has no projection'
+          from erp.budget_decision d
+          where not exists (select 1 from erp.budget b where b.budget_id = d.budget_id)
+          union all
+          select 'budget ' || f.budget_id || ' began with ' || f.kind
+          from erp.budget_decision f
+          where f.seq = (select min(x.seq) from erp.budget_decision x where x.budget_id = f.budget_id)
+            and f.kind <> 'budget_proposed'
+          union all
+          select 'budget decision ' || a.decision_id || ' was approved by whoever proposed it'
+          from erp.budget_decision a
+          where a.kind in ('budget_approved', 'budget_rejected')
+            and a.actor_id = (select p.actor_id from erp.budget_decision p
+                               where p.budget_id = a.budget_id and p.kind = 'budget_proposed' and p.seq < a.seq
+                               order by p.seq desc limit 1)`,
   },
   {
     id: 'calendar-matches-its-decisions',
