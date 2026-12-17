@@ -9,7 +9,7 @@
  * invoices and payments whenever the statement is read.
  *
  * A LINE is cells split by a tab (a spreadsheet's copy), by a semicolon, or else by spaces.
- * The amount is the last cell that reads as one; a day, the cell that reads as a calendar
+ * The amount is the last cell, which must read as one; a day, the cell that reads as a calendar
  * day, written 2026-11-04 or 04/11/2026; the number, what is left. A thousands comma in an
  * amount is read away (3,220.00); a decimal comma is never guessed at.
  *
@@ -103,21 +103,16 @@ export function readStatementLines(text: string): ReadLines {
   for (const r of rows) {
     const { cells: raw, spaced } = cellsOf(r.text);
     const cells = raw.map((c) => c.trim()).filter((c) => c !== '');
-    let amountAt = -1;
-    let amount = 0;
-    for (let i = cells.length - 1; i >= 1; i--) {
-      const a = statementAmount(cells[i]!);
-      if (a.ok) {
-        amountAt = i;
-        amount = a.value;
-        break;
-      }
-    }
-    if (amountAt < 0) {
+    // The amount is the last cell, and only the last: an earlier number is a reference or a
+    // description, never taken for an amount the last cell failed to give.
+    const last = cells.length >= 2 ? statementAmount(cells[cells.length - 1]!) : { ok: false as const };
+    if (!last.ok) {
       // A lone amount is a line with no number; anything else has no amount at its end.
       problems.push({ row: r.row, problem: cells.length === 1 && statementAmount(cells[0]!).ok ? 'number' : 'amount' });
       continue;
     }
+    const amountAt = cells.length - 1;
+    const amount = last.value;
     if (amount < 1) {
       problems.push({ row: r.row, problem: 'amount' });
       continue;

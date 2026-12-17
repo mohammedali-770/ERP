@@ -47,6 +47,9 @@ test('CONTROL: every line that cannot be read is named by its line in the text, 
     { row: 1, problem: 'amount' }, { row: 2, problem: 'date' }, { row: 3, problem: 'amount' }, { row: 4, problem: 'amount' },
     { row: 6, problem: 'number' },
   ], 'a header, 31 February, a decimal comma, nothing, no number');
+  const reference = readStatementLines('INV-1\t123\t12,5');
+  assert.ok(!reference.ok && 'problems' in reference);
+  assert.deepEqual(reference.problems, [{ row: 1, problem: 'amount' }], 'an earlier number is never taken for the amount');
   const twice = readStatementLines('A-1\t5\na 1\t6');
   assert.ok(!twice.ok && 'problems' in twice);
   assert.deepEqual(twice.problems, [{ row: 2, problem: 'repeated' }], 'numbered as 0050 compares numbers');
