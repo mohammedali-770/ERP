@@ -4,8 +4,9 @@ import { readFileSync } from 'node:fs';
 import {
   NAVIGATION,
   activeSub,
+  appHref,
+  appOf,
   filterMenu,
-  groupOf,
   itemIsVisible,
   itemIsWritable,
   menuGroups,
@@ -15,12 +16,14 @@ import {
 } from '../src/navigation.ts';
 import { STRINGS, asKey } from '../src/i18n.ts';
 import { parseRoute } from '../src/route.ts';
-import { labelsMatch, openGroupsStore, parseOpenGroups } from '../src/screen-search.ts';
+import { labelsMatch } from '../src/screen-search.ts';
+import { greetingKey, launcherSearch, riyadhHour, tileCount } from '../src/launcher.ts';
 
 /**
- * The sidebar (2026-12-17): sections in a working day's order, a button for every feature with
- * the planned ones marked "Soon" for everyone signed in (owner answer S1), sub-pages under their
- * page, folding sections remembered per person and a filter box (owner answer S2).
+ * The launcher and the tabs (Spicy Meal merge plan, Phase A, 2026-12-17; owner answer 1: his
+ * launcher and tabs, no sidebar): eleven applications in that system's order, a tab for every
+ * feature with the planned ones marked "Soon" for everyone signed in (owner answer S1), sub-pages
+ * as a second row of tabs, and a search box on the launcher.
  */
 
 function viewer(states: Record<string, CapabilityState>, permissions: readonly string[]): Viewer {
@@ -96,16 +99,56 @@ test('the sub-page shown is marked, and keeps its mark on a record under it', ()
   assert.equal(activeSub(entry, '#maintenance/schedulesx'), null, 'a hash that only begins alike is not under it');
 });
 
-test('the section of the page shown is found from its entry', () => {
+test('the application of the page shown is found from its entry', () => {
   const groups = menuGroups(NAVIGATION, NOBODY);
-  assert.equal(groupOf(groups, 'payroll'), 'nav_staff');
-  assert.equal(groupOf(groups, null), null);
+  assert.equal(appOf(groups, 'payroll')?.id, 'staff');
+  assert.equal(appOf(groups, null), null);
 });
 
-test('every name the sidebar shows is written in English and Arabic', () => {
-  const keys = new Set<string>(['menu_label', 'menu_filter', 'menu_open_all', 'menu_close_all', 'menu_soon', 'menu_nothing_found', 'planned_feature']);
+test('the applications are the Spicy Meal ERP\'s eleven, in its order, and every entry is in exactly one', () => {
+  assert.deepEqual(NAVIGATION.map((g) => g.id),
+    ['my_day', 'orders', 'inventory', 'purchasing', 'production', 'finance', 'payments', 'maintenance', 'reports', 'staff', 'admin']);
+  const ids = ALL_ITEMS.map((i) => i.id);
+  assert.equal(new Set(ids).size, ids.length, 'no entry is in two applications');
+});
+
+test('a tile opens its first built screen, or its first planned one when none is built', () => {
+  const groups = menuGroups(NAVIGATION, viewer({ 'maintenance.jobs': 'enabled' }, ['maintenance.jobs:read']));
+  assert.equal(appHref(groups.find((g) => g.id === 'maintenance')!), '#maintenance');
+  assert.equal(appHref(groups.find((g) => g.id === 'staff')!), '#staff', 'planned only: its first planned screen');
+  const count = (id: string) => tileCount(groups.find((g) => g.id === id)!);
+  assert.deepEqual(count('maintenance'), { key: 'lx_one_screen', n: 1 });
+  assert.deepEqual(count('staff'), { key: 'lx_soon_only', n: 0 });
+});
+
+test('the greeting follows Riyadh\'s hour, whatever the device\'s zone', () => {
+  assert.equal(riyadhHour(new Date('2026-12-17T05:30:00Z')), 8);
+  assert.equal(riyadhHour(new Date('2026-12-17T21:30:00Z')), 0, 'half past midnight in Riyadh');
+  assert.equal(greetingKey(8), 'lx_morning');
+  assert.equal(greetingKey(12), 'lx_afternoon');
+  assert.equal(greetingKey(18), 'lx_evening');
+  assert.equal(greetingKey(0), 'lx_morning');
+});
+
+test('the launcher\'s search finds applications by name or description and screens by their own name, in either language', () => {
+  const groups = menuGroups(NAVIGATION, NOBODY);
+  const found = (q: string) => launcherSearch(groups, q);
+  assert.deepEqual(found('ledger').screens.map((s) => s.entry.id), ['general_ledger']);
+  assert.equal(found('ledger').screens[0]?.app.id, 'finance');
+  assert.ok(found('الرواتب').screens.some((s) => s.entry.id === 'payroll'), 'found by its Arabic name');
+  assert.ok(found('payments').apps.some((a) => a.id === 'payments'));
+  assert.equal(found('accounting').screens.length, 0, 'a screen is not found by its application\'s name alone');
+  assert.deepEqual(found('  '), { apps: [], screens: [] }, 'an empty search finds nothing; the tiles show');
+  assert.deepEqual(found('zzzz'), { apps: [], screens: [] });
+});
+
+test('every name the launcher and the tabs show is written in English and Arabic', () => {
+  const keys = new Set<string>(['menu_soon', 'planned_feature', 'lx_morning', 'lx_afternoon', 'lx_evening', 'lx_search', 'lx_apps',
+    'lx_favourites', 'lx_recent', 'lx_screens', 'lx_screen_count', 'lx_one_screen', 'lx_soon_only', 'lx_nothing', 'lx_waiting',
+    'hud_switch_app', 'hud_tabs', 'hud_sub_tabs']);
   for (const group of NAVIGATION) {
     keys.add(group.labelKey);
+    keys.add(group.descKey);
     for (const item of group.items) {
       keys.add(item.labelKey);
       for (const sub of item.subs ?? []) keys.add(sub.labelKey);
@@ -118,34 +161,23 @@ test('every name the sidebar shows is written in English and Arabic', () => {
   }
 });
 
-test('the filter finds an entry by its name or its section\'s, a sub-page by its own, in either language', () => {
-  const groups = menuGroups(NAVIGATION, NOBODY);
-  const ids = (q: string) => filterMenu(groups, q, labelsMatch).flatMap((g) => g.entries.map((e) => e.id));
-  assert.deepEqual(ids('ledger'), ['general_ledger']);
-  assert.ok(ids('الرواتب').includes('payroll'), 'found by its Arabic name');
-  assert.ok(ids('accounting').includes('general_ledger'), 'an entry is found by its section');
-  assert.deepEqual(ids('zzzz'), []);
-  assert.deepEqual(filterMenu(groups, '  ', labelsMatch), groups, 'an empty filter keeps all');
+test('the launcher, the switcher and the tabs hold no timer and ask nothing of the edge', () => {
+  for (const file of ['screens/Launcher.tsx', 'screens/AppBar.tsx', 'launcher.ts']) {
+    const source = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /setInterval|setTimeout|api\./, file);
+  }
+});
+
+test('there is no sidebar on any screen size', () => {
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(app, /<Sidebar|className="menu"|drawerOpen/);
+  assert.match(app, /<AppTabs /);
+  assert.match(app, /<AppSwitcher /);
+});
+
+test('a search keeps only the sub-pages that matched, and an empty one keeps all', () => {
   const maint = menuGroups(NAVIGATION, viewer({ 'maintenance.jobs': 'enabled' }, ['maintenance.jobs:read']));
   const hit = filterMenu(maint, 'licen', labelsMatch).flatMap((g) => g.entries).find((e) => e.id === 'maintenance');
   assert.deepEqual(hit?.subs.map((s) => s.hash), ['#maintenance/licenses'], 'only the sub-page that matched');
-});
-
-test('the sections open are kept per person, as section keys and nothing else', () => {
-  assert.deepEqual(parseOpenGroups(null), []);
-  assert.deepEqual(parseOpenGroups('nope'), []);
-  assert.deepEqual(parseOpenGroups('["nav_finance","nav_finance","<script>",3]'), ['nav_finance']);
-  const kept = new Map<string, string>();
-  const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } };
-  const person = '0b9d7c1e-1111-4222-8333-944455556666';
-  openGroupsStore(storage, person).write(['nav_books', 'bad key']);
-  assert.deepEqual(openGroupsStore(storage, person).read(), ['nav_books']);
-  assert.deepEqual(openGroupsStore(storage, '0c9d7c1e-1111-4222-8333-944455556666').read(), [], 'another person keeps their own');
-  openGroupsStore(storage, 'not-a-person').write(['nav_books']);
-  assert.equal(kept.size, 1, 'without a person id of the session\'s shape nothing is kept');
-});
-
-test('the sidebar holds no timer and asks nothing of the edge', () => {
-  const SIDEBAR = readFileSync(new URL('../src/screens/Sidebar.tsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(SIDEBAR, /setInterval|setTimeout|api\./);
+  assert.deepEqual(filterMenu(maint, '  ', labelsMatch), maint);
 });

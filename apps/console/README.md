@@ -66,6 +66,14 @@ beside the file). Arabic is in Tajawal, from `@fontsource/tajawal`, until the co
 confirms a licence for the guide's Arabic face, FS Albert Arabic (Q-31). Dark mode follows
 the device, in the guide's darks.
 
+The frame is the Spicy Meal ERP's (merge plan, Phase A, 2026-12-17, ADR-0021's addendum of that
+day): no sidebar on any screen size; a dark bar across the top (the logo opens the launcher, the
+application open as a menu, where you work, search, the bell, language, you); the application's
+screens as tabs under it; and the launcher, a greeting, favourites and recent screens and one tile
+per application, as the home page. Eleven applications group the menu (`src/navigation.ts`), each
+with its own tone. His denser sizes: body text 14px, labels 12px, buttons and fields 36px (40px
+on a touch screen). Motion stops when the device asks for less of it.
+
 ## Print
 
 An order's page prints its paperwork: a purchase order, the goods received note of each

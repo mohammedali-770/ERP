@@ -225,7 +225,7 @@ test('the print stylesheet hides the document on screen, and the console on pape
   assert.match(printPart, /body\.printing > :not\(\.print-root\) \{ display: none !important; \}/);
   assert.match(printPart, /body\.printing > \.print-root \{ display: block; \}/);
   // A print from the browser's own menu still leaves the chrome and the forms off the page.
-  assert.match(printPart, /\.topbar, \.menu, \.actions, \.no-print, form, button/);
+  assert.match(printPart, /\.hud, \.rail, \.actions, \.no-print, form, button/);
   assert.match(printPart, /@page \{ size: A4;/);
   // Logical properties only, so the same rules lay Arabic out right to left.
   const docRules = CSS.slice(CSS.indexOf('.print-doc {'));

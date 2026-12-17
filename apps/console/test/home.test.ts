@@ -91,13 +91,12 @@ test('CONTROL: the home is asked on the person\'s doing, never on a timer that w
   assert.match(APP, /<Home ctx=\{ctx\} \/>/, 'the home route shows the home');
 });
 
-test('the menu leads back to the home from every page', () => {
-  // The sidebar (screens/Sidebar.tsx, 2026-12-17): its first entry is Home, marked while the
-  // home is shown, and the shell says when that is.
-  const SIDEBAR = readFileSync(new URL('../src/screens/Sidebar.tsx', import.meta.url), 'utf8');
-  assert.match(SIDEBAR, /<ul className="menu-top">\s*<li>\s*<a href="#" aria-current=\{isHome \? 'page' : undefined\}>\{t\(lang, 'home'\)\}<\/a>/,
-    'the first entry of the menu is Home, marked while it is shown');
-  assert.match(APP, /<Sidebar [^>]*isHome=\{route\.screen === 'home'\}/, 'the shell marks the home while it is shown');
+test('the logo in the top bar leads back to the home from every page, where the launcher holds the cards', () => {
+  // The launcher (Spicy Meal merge plan, Phase A, 2026-12-17): no sidebar; the logo is the way home,
+  // marked while the home is shown, and the home's cards sit under the application tiles.
+  assert.match(APP, /<a className="hud-logo" href="#" aria-current=\{route\.screen === 'home' \? 'page' : undefined\}/,
+    'the logo links home, marked while it is shown');
+  assert.match(APP, /<Launcher [\s\S]*?>\s*\{screen\}\s*<\/Launcher>/, 'the home route draws the launcher around the cards');
 });
 
 test('cards keep 0037\'s order, and one the console does not know is dropped, never drawn blank', () => {

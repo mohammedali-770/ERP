@@ -88,8 +88,8 @@ test('a preview shows what the role would see and makes none of it writable', ()
 
 test('a group left empty is dropped, and order is kept', () => {
   const groups: NavGroup[] = [
-    { labelKey: 'a', items: [payroll] },
-    { labelKey: 'b', items: [stock] },
+    { id: 'a', labelKey: 'a', descKey: 'a', icon: 'grid', items: [payroll] },
+    { id: 'b', labelKey: 'b', descKey: 'b', icon: 'grid', items: [stock] },
   ];
   const v = viewer({ 'inventory.stock': 'enabled', 'hr.payroll': 'hidden' }, ['inventory.stock:read', 'hr.payroll:read']);
   assert.deepEqual(visibleNavigation(groups, v).map((g) => g.labelKey), ['b']);

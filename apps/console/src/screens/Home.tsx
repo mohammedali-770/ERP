@@ -10,7 +10,8 @@ import { formatMinor, formatRiyadh } from '../transfer-prices.ts';
 import { FailureNotice, Loading, Notice } from './ui.tsx';
 
 /**
- * The home page (module 19, ADR-0040): erp.home_cards() for the person where they are working,
+ * The home cards (module 19, ADR-0040), drawn under the launcher's tiles as "Waiting for you"
+ * (Spicy Meal merge plan, Phase A): erp.home_cards() for the person where they are working,
  * one card each, every card a link to the list it counts. Asked when the page opens, when the
  * facility worked at changes, and when the person presses Refresh; never on a timer (home.ts).
  */
@@ -56,9 +57,9 @@ export function Home({ ctx }: { ctx: Ctx }) {
   }, [api, facilityId, asked]);
 
   return (
-    <section>
+    <section className="lx-sec home-waiting">
       <header className="page-header">
-        <h1>{t(lang, 'home')}</h1>
+        <h2 className="lx-h">{t(lang, 'lx_waiting')}</h2>
         <div className="actions">
           <button type="button" className="small" disabled={cards === null && failure === null}
             onClick={() => setAsked((n) => n + 1)}>{t(lang, 'home_refresh')}</button>
