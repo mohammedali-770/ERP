@@ -125,7 +125,7 @@ select is((select string_agg(role_key || ':' || action, ',' order by role_key, a
   'administrator:approve,administrator:read,administrator:write,cfo:approve,cfo:read',
   'the migration grants the administrator, and the CFO approve without write: the CFO raises nothing');
 select is((select string_agg(capability_key || ':' || action, ',' order by capability_key, action) from erp.role_permission
-            where role_key = 'cfo' and capability_key <> 'finance.payment_requests'),
+            where role_key = 'cfo' and capability_key not in ('finance.payment_requests', 'finance.petty_cash')),
   'finance.supplier_invoices:read,inventory.items:read,procurement.purchase_orders:read,procurement.suppliers:read',
   'and reads what a request names, and nothing more');
 select is((select name_en || ' ' || protected from erp.role where role_key = 'cfo'),

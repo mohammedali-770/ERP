@@ -190,7 +190,16 @@ insert into erp.role_permission (role_key, capability_key, action) values
   -- reads. The managers and branch workers hold nothing here: the IAM-003 control in 510.
   ('accountant',        'finance.payment_requests', 'read'),
   ('accountant',        'finance.payment_requests', 'write'),
-  ('general_manager',   'finance.payment_requests', 'read');
+  ('general_manager',   'finance.payment_requests', 'read'),
+  -- finance.petty_cash (0220). A branch worker keeps a box at their branch: reads it and
+  -- records its spends. The accountant sets boxes up, tops them up and voids a spend; the
+  -- general manager reads; 0220 grants the CFO read. The warehouse manager holds none: the
+  -- IAM-003 control in 2200.
+  ('branch_worker',     'finance.petty_cash', 'read'),
+  ('branch_worker',     'finance.petty_cash', 'write'),
+  ('accountant',        'finance.petty_cash', 'read'),
+  ('accountant',        'finance.petty_cash', 'write'),
+  ('general_manager',   'finance.petty_cash', 'read');
 
 -- ---------------------------------------------------------------------------
 -- The CFO (0051), organisation-wide. Seeded here rather than in 0015 because 0051 makes the
