@@ -186,11 +186,39 @@ Deno.test('every supplier invoices route, as erp_edge, through the router and th
         equal((invoice.history as Row[]).map((h) => h.kind), ['invoice_recorded', 'invoice_approved'], 'its history');
       });
 
+      await t.step('the accountant adds the invoice\'s scanned copies, up to three, read whole only when asked (0057)', async () => {
+        const jpeg = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10));
+        const copies = [id(), id(), id()];
+        for (const copyId of copies) {
+          const added = await byAccountant('POST', `/${first}/copies`, { copy_id: copyId, content_type: 'image/jpeg', content_base64: jpeg });
+          equal([added.http, added.body.copy_id], [200, copyId], 'added');
+        }
+        const again = await byAccountant('POST', `/${first}/copies`, { copy_id: copies[0], content_type: 'image/jpeg', content_base64: jpeg });
+        equal([again.http, again.body.constraint], [409, 'supplier_invoice_copy_pkey'], 'retry');
+        const fourth = await byAccountant('POST', `/${first}/copies`, { copy_id: id(), content_type: 'image/jpeg', content_base64: jpeg });
+        equal([fourth.http, fourth.body.constraint], [422, 'supplier_invoice_copy_at_most_three'], 'a fourth is refused');
+        const listed = await byAdmin('GET', `/${first}/copies`);
+        equal((listed.body.copies as Row[]).map((c) => [c.copy_id, c.seq, c.content_type, c.byte_size]),
+          copies.map((c, i) => [c, i + 1, 'image/jpeg', 6]), 'listed without their bytes');
+        const whole = await byAdmin('GET', `/${first}/copies/${copies[1]}`);
+        equal([whole.http, (whole.body.copy as Row).content_base64], [200, jpeg], 'read whole');
+        const elsewhere = await byAdmin('GET', `/${second}/copies/${copies[1]}`);
+        equal(elsewhere.http, 404, 'never under another invoice');
+      });
+
       await t.step('the matched invoice is voided, once', async () => {
         const voided = await byAccountant('POST', `/${first}/void`, { decision_id: id(), reason: 'Sent twice by the supplier.' });
         equal(voided.http, 200, 'voided');
         const twice = await byAccountant('POST', `/${first}/void`, { decision_id: id(), reason: 'Again.' });
         equal([twice.http, twice.body.constraint], [422, 'supplier_invoice_is_finished'], 'once');
+        const late = await byAccountant('POST', `/${second}/copies`, {
+          copy_id: id(), content_type: 'application/pdf', content_base64: btoa('%PDF-1.7'),
+        });
+        equal(late.http, 200, 'an approved invoice still takes a copy');
+        const onVoided = await byAccountant('POST', `/${first}/copies`, {
+          copy_id: id(), content_type: 'application/pdf', content_base64: btoa('%PDF-1.7'),
+        });
+        equal([onVoided.http, onVoided.body.constraint], [422, 'supplier_invoice_copy_invoice_stands'], 'a voided one takes none');
         const unknown = await byAccountant('POST', `/${first}/pay`, { decision_id: id(), reason: 'No.' });
         equal(unknown.http, 404, 'nothing here pays');
       });

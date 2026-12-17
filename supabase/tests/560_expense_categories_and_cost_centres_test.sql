@@ -16,7 +16,7 @@
 -- Fixture ids are …0e56NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(20);
+select plan(23);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -168,6 +168,26 @@ select is(pg_temp.refusal(
     values (pg_temp.u('e5631'), 'request_raised', pg_temp.u('e5661'), 'requested', pg_temp.u('e5691'), pg_temp.u('5102'),
       'SAR', 1, pg_temp.today(), 'unnamed', pg_temp.u('907'), now())$$),
   '23514 payment_request_decision_names_its_spend', 'CONTROL: a raise names both, the owner''s hand included');
+
+-- 0058 (R1): an entry is not retired under an active recurring payment, which would go on
+-- raising requests that name it; retired first, the recurring payment frees it.
+select is(pg_temp.refusal(
+  $$select erp.set_recurring_payment(pg_temp.u('e5621'), pg_temp.u('e5671'), pg_temp.u('5102'),
+      'Shop rent', 500000, 1, pg_temp.today(1), null, null, null, pg_temp.u('c5621'), pg_temp.u('c5641'), pg_temp.u('907'), now())$$,
+  $$select erp.retire_expense_category(pg_temp.u('e5623'), pg_temp.u('c5621'), pg_temp.u('c5611'), 'merged', pg_temp.u('907'), now())$$),
+  '23001 expense_category_in_recurring_use', 'CONTROL: a category a recurring payment names is not retired under it');
+select is(pg_temp.refusal(
+  $$select erp.set_recurring_payment(pg_temp.u('e5621'), pg_temp.u('e5671'), pg_temp.u('5102'),
+      'Shop rent', 500000, 1, pg_temp.today(1), null, null, null, pg_temp.u('c5621'), pg_temp.u('c5641'), pg_temp.u('907'), now())$$,
+  $$select erp.retire_cost_centre(pg_temp.u('e5622'), pg_temp.u('c5641'), pg_temp.u('c5631'), 'moved', pg_temp.u('907'), now())$$),
+  '23001 cost_centre_in_recurring_use', 'CONTROL: nor a cost centre');
+select is(pg_temp.after(
+  $$select status from erp.expense_category where expense_category_id = pg_temp.u('c5621')$$,
+  $$select erp.set_recurring_payment(pg_temp.u('e5621'), pg_temp.u('e5671'), pg_temp.u('5102'),
+      'Shop rent', 500000, 1, pg_temp.today(1), null, null, null, pg_temp.u('c5621'), pg_temp.u('c5641'), pg_temp.u('907'), now())$$,
+  $$select erp.retire_recurring_payment(pg_temp.u('e5624'), pg_temp.u('e5671'), pg_temp.u('e5621'), 'ended', pg_temp.u('907'), now())$$,
+  $$select erp.retire_expense_category(pg_temp.u('e5623'), pg_temp.u('c5621'), pg_temp.u('c5611'), 'merged', pg_temp.u('907'), now())$$),
+  'retired', 'once the recurring payment is retired, its category may be');
 
 select * from finish();
 rollback;
