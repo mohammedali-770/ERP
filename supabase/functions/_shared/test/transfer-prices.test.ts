@@ -129,7 +129,7 @@ const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
 });
 const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true, managementFigures: true });
 const costingNotUsed = notUsed<CostingDb>('costing', {
-  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
+  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true, recipeCosts: true, productionUsageCost: true,
 });
 
 /** A transfer-prices database that records every call, signed in as `person`. */

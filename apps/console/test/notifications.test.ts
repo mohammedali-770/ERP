@@ -22,7 +22,7 @@ const MINIMUMS = read('supabase/migrations/20261007000200_stock_minimums.sql');
 const MIGRATIONS = readdirSync(new URL('supabase/migrations/', root)).filter((f) => f.endsWith('.sql')).sort()
   .map((f) => read(`supabase/migrations/${f}`)).join('\n');
 const ALERTS = read('supabase/migrations/20261216001000_branch_order_alerts.sql');
-const BELL_PEOPLE = read('supabase/migrations/20261216009200_people_on_the_bell.sql');
+const BELL_APPROVALS = read('supabase/migrations/20261216009400_approvals_on_the_bell.sql');
 const EDGE = read('supabase/functions/_shared/notifications.ts');
 const APP = read('apps/console/src/App.tsx');
 const SCREEN = read('apps/console/src/screens/Notifications.tsx');
@@ -43,7 +43,7 @@ const FACILITIES = [facility(WAREHOUSE, 'WH-1'), facility(FACTORY, 'FA-1', 'fact
 
 const note = (over: Partial<Notification> = {}): Notification => ({
   notification_id: N1, seq: '9007199254740993', kind: 'stock_below_zero', facility_id: FACTORY, facility_code: 'FA-1',
-  stock_decision_id: DECISION, created_at: '2026-10-06T08:00:00.123Z', read_at: null, items: [], branch_order: null, conversation: null, request: null, ...over,
+  stock_decision_id: DECISION, created_at: '2026-10-06T08:00:00.123Z', read_at: null, items: [], branch_order: null, conversation: null, request: null, approval: null, ...over,
 });
 
 /** BR-001's order to the warehouse, approved: told at the branch (0032). */
@@ -265,8 +265,8 @@ test('every kind the database knows has words, and the bell\'s route parses and 
   assert.equal(checks.length, 2, '0021 declares it, 0022 widens it');
   const kindsOf = (check: RegExpMatchArray) => [...check[1]!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!);
   const latest = [...MIGRATIONS.matchAll(/constraint notification_kind_is_known\s+check \(kind in \(([^)]*)\)\)/g)].at(-1)!;
-  assert.deepEqual(kindsOf(latest), kindsOf([...BELL_PEOPLE.matchAll(/constraint notification_kind_is_known\s+check \(kind in \(([^)]*)\)\)/g)][0]!),
-    'the latest check is 0092\'s, until a later module widens it');
+  assert.deepEqual(kindsOf(latest), kindsOf([...BELL_APPROVALS.matchAll(/constraint notification_kind_is_known\s+check \(kind in \(([^)]*)\)\)/g)][0]!),
+    'the latest check is 0094\'s, until a later module widens it');
   assert.ok(ALERTS.includes('notification_kind_is_known'), '0032 widened it before');
   assert.deepEqual([...kindsOf(latest)].sort(), [...NOTIFICATION_KINDS].sort(), 'every kind, the lot kinds (0030) included, has words');
   for (const k of NOTIFICATION_KINDS) assert.notEqual(asKey(`notif_${k}`), null, k);

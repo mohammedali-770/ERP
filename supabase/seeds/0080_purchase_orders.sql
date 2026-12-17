@@ -51,6 +51,8 @@ insert into erp.purchase_limit (facility_id, limit_minor, currency, as_of_decisi
 -- The orders, and every decision about them, in the order they were made
 -- ---------------------------------------------------------------------------
 
+-- The seed tells nobody, as every module's seed: the bell's producer (0094) is held for this insert alone.
+alter table erp.purchase_order_decision disable trigger purchase_order_decision_is_notified;
 insert into erp.purchase_order_decision (
   decision_id, kind, purchase_order_id, facility_id, state, limit_decision_id, supplier_id, number,
   business_date, day_seq, currency, vat_rate_bp, subtotal_minor, vat_minor, total_minor, reason, actor_id,
@@ -98,6 +100,7 @@ insert into erp.purchase_order_decision (
    '01936f00-0000-7000-8000-000000000403', 'cancelled', null, null, null, null, null, null, null, null, null, null,
    'Synthetic: raised for the wrong quarter.', '01936f00-0000-7000-8000-000000000904',
    timestamptz '2026-10-02 05:20:00+00', timestamptz '2026-10-02 05:20:00+00');
+alter table erp.purchase_order_decision enable trigger purchase_order_decision_is_notified;
 
 insert into erp.purchase_order (
   purchase_order_id, facility_id, supplier_id, number, business_date, day_seq, currency, vat_rate_bp,

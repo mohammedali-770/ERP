@@ -2861,6 +2861,67 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
                   else d.branch_id end`,
   },
   {
+    id: 'approval-notifications-match-their-decisions',
+    title: 'every approval notification is of its decision\'s kind, told where its record is read, to someone other than who decided',
+    because:
+      'ADR-0103 (0094): what waits for an approval tells whoever may approve it, never its asker, and ' +
+      'only when it truly waits (an order raised pending, an invoice recorded pending, a request or ' +
+      'change asked); an approval or a rejection tells the asker, never whoever decided. An order\'s ' +
+      'line is told at its facility, finance\'s at none. Its data holds the record\'s id and nothing ' +
+      'more (SUP-007): no amount reaches the bell.',
+    sql: `select 'notification ' || n.notification_id || ' is not told as purchase order decision ' || d.decision_id || ' is' as violation
+          from erp.notification n
+          join erp.purchase_order_decision d on d.decision_id = n.purchase_order_decision_id
+          where n.kind is distinct from case when d.kind = 'order_raised' and d.state = 'pending' then 'purchase_order_waiting'
+                               when d.kind = 'order_approved' then 'purchase_order_approved'
+                               when d.kind = 'order_rejected' then 'purchase_order_rejected' end
+             or n.recipient_id = d.actor_id
+             or n.facility_id is distinct from d.facility_id
+             or n.data <> jsonb_build_object('purchase_order_id', d.purchase_order_id)
+             or (n.kind <> 'purchase_order_waiting' and n.recipient_id is distinct from
+                   (select r.actor_id from erp.purchase_order_decision r
+                     where r.purchase_order_id = d.purchase_order_id and r.kind = 'order_raised'))
+          union all
+          select 'notification ' || n.notification_id || ' is not told as invoice decision ' || d.decision_id || ' is'
+          from erp.notification n
+          join erp.supplier_invoice_decision d on d.decision_id = n.supplier_invoice_decision_id
+          where n.kind is distinct from case when d.kind = 'invoice_recorded' and d.state = 'pending' then 'supplier_invoice_waiting'
+                               when d.kind = 'invoice_approved' then 'supplier_invoice_approved'
+                               when d.kind = 'invoice_rejected' then 'supplier_invoice_rejected' end
+             or n.recipient_id = d.actor_id
+             or n.facility_id is not null
+             or n.data <> jsonb_build_object('supplier_invoice_id', d.supplier_invoice_id)
+             or (n.kind <> 'supplier_invoice_waiting' and n.recipient_id is distinct from
+                   (select r.actor_id from erp.supplier_invoice_decision r
+                     where r.supplier_invoice_id = d.supplier_invoice_id and r.kind = 'invoice_recorded'))
+          union all
+          select 'notification ' || n.notification_id || ' is not told as payment request decision ' || d.decision_id || ' is'
+          from erp.notification n
+          join erp.payment_request_decision d on d.decision_id = n.payment_request_decision_id
+          where n.kind is distinct from case d.kind when 'request_raised' then 'payment_request_waiting'
+                               when 'request_approved' then 'payment_request_approved'
+                               when 'request_rejected' then 'payment_request_rejected' end
+             or n.recipient_id = d.actor_id
+             or n.facility_id is not null
+             or n.data <> jsonb_build_object('payment_request_id', d.payment_request_id)
+             or (n.kind <> 'payment_request_waiting' and n.recipient_id is distinct from
+                   (select r.actor_id from erp.payment_request_decision r
+                     where r.payment_request_id = d.payment_request_id and r.kind = 'request_raised'))
+          union all
+          select 'notification ' || n.notification_id || ' is not told as payment change decision ' || d.decision_id || ' is'
+          from erp.notification n
+          join erp.payment_change_decision d on d.decision_id = n.payment_change_decision_id
+          where n.kind is distinct from case d.kind when 'change_requested' then 'payment_change_waiting'
+                               when 'change_approved' then 'payment_change_approved'
+                               when 'change_rejected' then 'payment_change_rejected' end
+             or n.recipient_id = d.actor_id
+             or n.facility_id is not null
+             or n.data <> jsonb_build_object('payment_change_id', d.payment_change_id)
+             or (n.kind <> 'payment_change_waiting' and n.recipient_id is distinct from
+                   (select r.actor_id from erp.payment_change_decision r
+                     where r.payment_change_id = d.payment_change_id and r.kind = 'change_requested'))`,
+  },
+  {
     id: 'role-permissions-match-their-decisions',
     title: 'every permission a role decision spoke of is held or not as its latest decision left it, and every role made by one has its names',
     because:

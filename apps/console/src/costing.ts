@@ -20,7 +20,7 @@
  *
  * Requirements: INV-019 · INV-P11 · PRG-014
  */
-import type { ItemUnit, LossRow, SetCostInput, ValuationRow } from './api.ts';
+import type { ItemUnit, LossRow, RecipeCostRow, SetCostInput, UsageCostRow, ValuationRow } from './api.ts';
 import { isDay, REPORT_TIME_ZONE } from './branch-order-reports.ts';
 import { latinDigits } from './format.ts';
 import type { Lang } from './i18n.ts';
@@ -141,4 +141,39 @@ export function lossTotals(rows: readonly LossRow[]): { byReason: Map<LossRow['r
     if (!/^-?0*(\.0*)?$/.test(r.unpriced_base_quantity)) unpricedLines++;
   }
   return { byReason, total, unpricedLines };
+}
+
+// --- recipe cost, food cost and usage in money (0130, ADR-0042's step 1b addendum) ---------
+
+/** The views the Stock value page offers. Recipe costs and usage are a factory's alone, as 0130 reads them. */
+export function costingViews(facilityType: string | null): readonly ('now' | 'day' | 'losses' | 'recipes' | 'usage')[] {
+  return facilityType === 'factory' ? ['now', 'day', 'losses', 'recipes', 'usage'] : ['now', 'day', 'losses'];
+}
+
+/** Recipes whose cost cannot be worked out: a line's item has no cost at the factory (C3). Counted once per item. */
+export function uncostedRecipes(rows: readonly RecipeCostRow[]): number {
+  return new Set(rows.filter((r) => r.batch_cost_minor === null).map((r) => r.item_id)).size;
+}
+
+/**
+ * A food cost percentage, decimal text to one place, as a band for the reader: up to 30% is
+ * healthy, past 30 and up to 40 worth a look, past 40 high. The warehouse's own bands; compared
+ * as tenths in BigInt, never as a float.
+ */
+export function foodCostBand(percent: string): 'ok' | 'watch' | 'high' | null {
+  const m = /^(\d+)(?:\.(\d))?$/.exec(percent);
+  if (m === null) return null;
+  const tenths = BigInt(m[1]!) * 10n + BigInt(m[2] ?? '0');
+  return tenths <= 300n ? 'ok' : tenths <= 400n ? 'watch' : 'high';
+}
+
+/** What the usage listed costs past the recipes, together, in BigInt halalas; and how many ingredients have no cost. */
+export function usageTotals(rows: readonly UsageCostRow[]): { difference: bigint; uncosted: number } {
+  let difference = 0n;
+  let uncosted = 0;
+  for (const r of rows) {
+    if (r.difference_value_minor === null) uncosted++;
+    else difference += BigInt(r.difference_value_minor);
+  }
+  return { difference, uncosted };
 }
