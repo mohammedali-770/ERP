@@ -278,6 +278,36 @@ export interface ReportMaintenanceJobAboutAsset extends ReportMaintenanceJob {
   readonly maintenanceAssetId: string;
 }
 
+/** A part handed over for a job (ADR-0114): one line of the stock adjustment out, as 0106 reads it. */
+export interface MaintenanceJobPartRow {
+  readonly stock_decision_id: string;
+  readonly line_no: number;
+  readonly item_id: string;
+  readonly item_code: string;
+  readonly item_name_en: string;
+  readonly item_name_ar: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  /** Decimal text, as 0020 keeps it. */
+  readonly quantity: string;
+  readonly issued_by: string;
+  readonly issued_at: string;
+  /** Whether 0020's reversal has taken it back into stock. */
+  readonly reversed: boolean;
+}
+
+/** Parts taken from the job's facility's stock for a job: every line goes out (ADR-0114 §1). */
+export interface IssueMaintenanceParts {
+  /** A stock decision's id: a retry is answered on stock_decision_pkey. */
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly maintenanceJobId: string;
+  /** Each a pack and a quantity as decimal text; nothing else on a line goes on. */
+  readonly lines: readonly { readonly item_unit_id: string; readonly quantity: string }[];
+  /** 0020's D1: why stock may go below zero, or null for no override. */
+  readonly overrideReason: string | null;
+}
+
 export interface MaintenanceDb {
   maintenanceJobs(actor: string, query: MaintenanceJobQuery): Promise<readonly MaintenanceJobRow[]>;
   myMaintenanceJobs(actor: string, query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<readonly MaintenanceJobRow[]>;
@@ -303,4 +333,6 @@ export interface MaintenanceDb {
   setMaintenanceAsset(actor: string, input: SetMaintenanceAsset): Promise<void>;
   retireMaintenanceAsset(actor: string, input: RetireMaintenanceAsset): Promise<void>;
   reportMaintenanceJobAboutAsset(actor: string, input: ReportMaintenanceJobAboutAsset): Promise<void>;
+  maintenanceJobParts(actor: string, maintenanceJobId: string): Promise<readonly MaintenanceJobPartRow[]>;
+  issueMaintenanceParts(actor: string, input: IssueMaintenanceParts): Promise<void>;
 }

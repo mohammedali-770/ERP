@@ -108,7 +108,7 @@ Deno.test('a job reported, given out, done and closed, as erp_edge, through the 
   const id = () => crypto.randomUUID();
   try {
     await edge.begin(async (tx) => {
-      for (const [person, pin] of [[SUPERVISOR, '101100'], [TECH_ONE, '101101'], [TECH_TWO, '101102']] as const) {
+      for (const [person, pin] of [[SUPERVISOR, '101100'], [TECH_ONE, '101101'], [TECH_TWO, '101102'], ['01936f00-0000-7000-8000-000000000904', '100904']] as const) {
         await tx`select erp.set_pin(${id()}::uuid, ${person}::uuid, ${pin}, 'Integration test.', ${ADMIN}::uuid, now())`;
       }
       const db = makeDb(tx);
@@ -262,6 +262,20 @@ Deno.test('a job reported, given out, done and closed, as erp_edge, through the 
           facility_id: BRANCH_TWO, maintenance_asset_id: asset, title: 'x', description: note, category: 'equipment',
           priority: 'low' });
         equal([wrong.http, wrong.body.status], [404, 'not_found'], 'not where it is kept');
+      });
+
+      await t.step('the storekeeper hands a part over for the chiller job, and its technician reads it', async () => {
+        const keeper = await token('1004', '100904');
+        const chiller = '01936f00-0000-7000-8000-0000000ea052';
+        const parts = { decision_id: id(), lines: [{ item_unit_id: '01936f00-0000-7000-8000-000000004225', quantity: '0.5' }],
+          override_reason: null };
+        equal((await through(keeper, 'POST', `/jobs/${chiller}/parts`, parts)).http, 200, 'issued');
+        const again = await through(keeper, 'POST', `/jobs/${chiller}/parts`, parts);
+        equal([again.http, again.body.status], [409, 'already_recorded'], 'the retry');
+        const read = await through(one, 'GET', `/jobs/${chiller}/parts`);
+        equal((read.body.parts as Row[]).map((p) => [p.quantity, p.reversed]), [['0.5', false]], 'its technician reads it');
+        const refused = await through(supervisor, 'POST', `/jobs/${chiller}/parts`, { ...parts, decision_id: id() });
+        equal([refused.http, refused.body.status], [403, 'forbidden'], 'the supervisor keeps no stock');
       });
 
       throw new Rollback();

@@ -60,6 +60,7 @@ dashboard needs is already read by a page of its own.
 - **Q1. Are these five figures the ones the administrator and CFO should see?** Built as above.
   Others that could be added later from data already kept: production batches, returns to
   suppliers, cash purchases apart from ordered ones.
+  **Answered by the owner on 2026-12-17: the five as built.** Nothing changes.
 
 ## Consequences
 
