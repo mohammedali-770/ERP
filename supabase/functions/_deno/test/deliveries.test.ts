@@ -20,6 +20,7 @@
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
+import { testSource } from './source.ts';
 import postgres from 'postgres';
 import { connect, makeDb } from '../db.ts';
 import { deliveries } from '../../_shared/deliveries.ts';
@@ -79,7 +80,7 @@ type Row = Record<string, any>;
 Deno.test('as erp_edge, a branch cashier reads no delivery board and gives no order to a driver', () => asErpEdge(async (url) => {
   const db = connect(url);
   try {
-    const signedIn = await db.signIn('1001', '100001');
+    const signedIn = await db.signIn('1001', '100001', testSource());
     assert(signedIn.status === 'ok', 'the seeded cashier signs in');
     const deps = { db, allowedOrigins: new Set<string>() };
     const board = await deliveries(call(signedIn.token, 'GET', `/board?run_date=2026-12-18`), deps);
@@ -108,7 +109,7 @@ Deno.test('an order given to a driver, loaded and delivered, as erp_edge, throug
       const db = makeDb(tx);
       const deps = { db, allowedOrigins: new Set<string>() };
       const token = async (number: string, pin: string) => {
-        const answer = await db.signIn(number, pin);
+        const answer = await db.signIn(number, pin, testSource());
         assert(answer.status === 'ok', `${number} signs in`);
         return answer.token;
       };

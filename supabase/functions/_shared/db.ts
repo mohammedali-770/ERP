@@ -34,6 +34,7 @@ import type { TillSalesDb } from './till-sales-db.ts';
 import type { HomeDb } from './home-db.ts';
 import type { CostingDb } from './costing-db.ts';
 import type { RolesDb } from './roles-db.ts';
+import type { CapabilitiesDb } from './capabilities-db.ts';
 import type { MessagesDb } from './messages-db.ts';
 import type { DeliveriesDb } from './deliveries-db.ts';
 
@@ -42,7 +43,8 @@ export type SignInAnswer =
   | { readonly status: 'ok'; readonly person_id: string; readonly token: string; readonly expires_at: string }
   | { readonly status: 'wrong'; readonly attempts_left?: number }
   | { readonly status: 'locked'; readonly locked_until: string }
-  | { readonly status: 'disabled' };
+  | { readonly status: 'disabled' }
+  | { readonly status: 'throttled' };
 
 /** `erp.resolve_session()`: who a token names now, or why it names nobody. */
 export type SessionAnswer =
@@ -71,7 +73,8 @@ export interface ViewerAnswer {
 }
 
 export interface SessionDb {
-  signIn(employeeNumber: string, pin: string): Promise<SignInAnswer>;
+  /** `source`: the keyed hash of the caller's address, 64 hex characters (0171). */
+  signIn(employeeNumber: string, pin: string, source: string): Promise<SignInAnswer>;
   resolveSession(token: string): Promise<SessionAnswer>;
   signOut(token: string): Promise<SignOutAnswer>;
   viewer(personId: string, facilityId: string | null): Promise<ViewerAnswer>;
@@ -80,7 +83,7 @@ export interface SessionDb {
 /** Every route the edge may call: the session routes, and each module's. */
 export type Db = SessionDb & ItemsDb & SuppliersDb & TransferPricesDb & FacilitiesDb & StockDb & NotificationsDb
   & StockAlertsDb & PurchaseOrdersDb & OrderingSetupDb & BranchOrdersDb
-  & BranchOrderReportsDb & ProductionDb & LotsDb & TillSalesDb & CashPurchasesDb & HomeDb & CostingDb & PreferencesDb & ChangeLogDb & RolesDb
+  & BranchOrderReportsDb & ProductionDb & LotsDb & TillSalesDb & CashPurchasesDb & HomeDb & CostingDb & PreferencesDb & ChangeLogDb & RolesDb & CapabilitiesDb
   & SupplierInvoicesDb & PaymentRequestsDb & BranchStockDb & MessagesDb & MaintenanceDb & DeliveriesDb;
 
 /** Raised when the database answers something this edge does not understand. */
@@ -112,6 +115,7 @@ export function asSignInAnswer(value: unknown): SignInAnswer {
     }
     if (status === 'locked' && isText(value['locked_until'])) return { status, locked_until: value['locked_until'] };
     if (status === 'disabled') return { status };
+    if (status === 'throttled') return { status };
   }
   throw new UnexpectedAnswer('erp.sign_in', value);
 }

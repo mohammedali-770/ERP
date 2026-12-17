@@ -26,6 +26,7 @@
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
+import { testSource } from './source.ts';
 import postgres from 'postgres';
 import { connect, makeDb } from '../db.ts';
 import { transferPrices } from '../../_shared/transfer-prices.ts';
@@ -89,7 +90,7 @@ type Row = Record<string, any>;
 Deno.test('as erp_edge, a cashier reads the prices at their branch, within their brand, and sets none', () => asErpEdge(async (url) => {
   const db = connect(url);
   try {
-    const signedIn = await db.signIn('1001', '100001');
+    const signedIn = await db.signIn('1001', '100001', testSource());
     assert(signedIn.status === 'ok', 'the seeded cashier signs in');
     const deps = { db, allowedOrigins: new Set<string>() };
     const list = await transferPrices(call(signedIn.token, 'GET', `?facility_id=${BRANCH_ONE}&limit=500`), deps);
@@ -130,8 +131,8 @@ Deno.test('every transfer-prices route, as erp_edge, through the router and the 
       await tx`select erp.set_pin(${id()}::uuid, ${MANAGER}::uuid, '100904', 'Integration test.', ${ADMIN}::uuid, now())`;
       const db = makeDb(tx);
       const deps = { db, allowedOrigins: new Set<string>() };
-      const accountant = await db.signIn('1007', '100907');
-      const manager = await db.signIn('1004', '100904');
+      const accountant = await db.signIn('1007', '100907', testSource());
+      const manager = await db.signIn('1004', '100904', testSource());
       assert(accountant.status === 'ok' && manager.status === 'ok', 'the accountant and the warehouse manager sign in');
       class Refused extends Error {
         constructor(readonly answer: { http: number; body: Row }) { super('refused'); }

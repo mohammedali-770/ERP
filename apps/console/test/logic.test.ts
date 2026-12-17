@@ -287,6 +287,8 @@ test('sign-in: a wrong PIN and an unknown number read the same (IAM-P02)', () =>
   assert.equal(signInMessage('en', { status: 'wrong', attempts_left: 1 }, at), 'Wrong employee number or PIN. Attempts left before the account locks: 1.');
   assert.equal(signInMessage('en', { status: 'locked', locked_until: 'T' }, at), 'Too many wrong attempts. Try again after at T.');
   assert.equal(signInMessage('ar', { status: 'disabled' }, at), t('ar', 'signin_account_disabled'));
+  assert.equal(signInMessage('en', { status: 'throttled' }, at), t('en', 'signin_throttled'));
+  assert.equal(signInMessage('ar', { status: 'throttled' }, at), t('ar', 'signin_throttled'));
   assert.equal(signInMessage('en', { status: 'ok', person_id: 'p', token: 't', expires_at: 'x' }, at), null);
 });
 

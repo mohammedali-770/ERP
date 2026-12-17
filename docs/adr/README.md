@@ -102,3 +102,4 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0117](./ADR-0117-maintenance-costs.md) | What maintenance cost, job by job: parts at their stock cost, contractors' bills as billed |
 | [ADR-0120](./ADR-0120-lazywait-sales-pull.md) | Till sales pulled from Lazywait each night, through its MCP server |
 | [ADR-0121](./ADR-0121-lazywait-staff-sync.md) | Staff kept in step with Lazywait each night, through its MCP server |
+| [ADR-0130](./ADR-0130-first-release-on-the-staging-project.md) | The first release runs on the staging project, started once clean and never reset |

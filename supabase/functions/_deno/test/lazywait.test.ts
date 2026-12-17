@@ -14,6 +14,7 @@
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
+import { testSource } from './source.ts';
 import postgres from 'postgres';
 import { makeDb, makeLazywaitDb } from '../db.ts';
 import { lazywait, riyadhYesterday, uuidv7, type LazywaitConfig } from '../../_shared/lazywait.ts';
@@ -99,8 +100,8 @@ Deno.test('every lazywait route, as erp_edge, through the router and the drivers
       await tx`select erp.set_pin(${id()}::uuid, ${ADMIN}::uuid, '100900', 'Integration test.', ${ADMIN}::uuid, now())`;
       await tx`select erp.set_pin(${id()}::uuid, ${ACCOUNTANT}::uuid, '100907', 'Integration test.', ${ADMIN}::uuid, now())`;
       const main = makeDb(tx);
-      const admin = await main.signIn('1000', '100900');
-      const accountant = await main.signIn('1007', '100907');
+      const admin = await main.signIn('1000', '100900', testSource());
+      const accountant = await main.signIn('1007', '100907', testSource());
       assert(admin.status === 'ok' && accountant.status === 'ok', 'both sign in');
       const through = async (token: string | null, method: string, path: string, body?: unknown,
                              headers: Record<string, string> = {}) => {
