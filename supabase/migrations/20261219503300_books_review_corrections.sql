@@ -38,6 +38,10 @@
 --    months already booked was never depreciated to its end; the rest is now booked in the next
 --    month. And the books are swept one session at a time: the fixed assets, bank, customers and
 --    VAT parts took no sweep lock, so two reads at once collided on the same entry.
+--
+-- 6. Numbers past 9999 (0317, 0326). lpad(…, 4, '0') cuts a longer number to four characters, so
+--    the year's 10,000th journal, customer invoice, credit note or receipt would have been
+--    numbered as its 1,000th, and refused. A number now keeps every digit past the fourth.
 
 -- (1) The cash flow, an entry with no opening line counted as a flow.
 create or replace function erp.gl_cash_flow(p_actor_id uuid, p_from date, p_to date)
@@ -491,6 +495,38 @@ begin
   perform erp.apply_bank_rules();
   return erp.book_stock() + erp.book_payables() + erp.book_branches() + erp.book_fixed_assets() + erp.book_bank()
        + erp.book_customers() + erp.book_bank_bookings() + erp.book_vat_returns();
+end;
+$$;
+
+-- (6) Numbers keep every digit past the fourth.
+create or replace function erp.gl_next_journal_number(p_day date)
+returns text
+language sql
+stable
+set search_path = pg_catalog, pg_temp
+as $$
+  select 'JV-' || to_char(p_day, 'YYYY') || '-' || lpad(n::text, greatest(4, length(n::text)), '0')
+    from (select coalesce(max(substr(j.number, 9)::integer), 0) + 1 as n
+            from erp.gl_journal j where j.number like 'JV-' || to_char(p_day, 'YYYY') || '-%') x
+$$;
+
+create or replace function erp.customer_next_number(p_prefix text, p_day date)
+returns text
+language plpgsql
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  v_y    text := to_char(p_day, 'YYYY');
+  v_like text := p_prefix || '-' || v_y || '-%';
+  v_next integer;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('erp.customer_number:' || p_prefix || v_y, 0));
+  if p_prefix = 'RV' then
+    select coalesce(max(split_part(x.number, '-', 3)::integer), 0) + 1 into v_next from erp.customer_receipt x where x.number like v_like;
+  else
+    select coalesce(max(split_part(x.number, '-', 3)::integer), 0) + 1 into v_next from erp.customer_invoice x where x.number like v_like;
+  end if;
+  return p_prefix || '-' || v_y || '-' || lpad(v_next::text, greatest(4, length(v_next::text)), '0');
 end;
 $$;
 

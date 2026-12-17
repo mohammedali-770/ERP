@@ -60,3 +60,6 @@ flight and then reads it, and a close waits for entries in flight. `db:check` ho
 real sessions, a journal posted while its month is closed, refused as `gl_month_closed`; its
 control, the lock removed, lets the journal through. A journal line's note is 200 characters, and
 the console now names a longer one by its line before sending (the form had allowed 300).
+
+A journal's number, and a customer invoice's, credit note's and receipt's (0326), keep every digit
+past the fourth since 0333: `lpad(…, 4, '0')` cut the year's 10,000th to four characters.

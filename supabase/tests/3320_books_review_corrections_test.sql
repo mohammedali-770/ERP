@@ -6,7 +6,7 @@
 -- Fixture ids are …f332NN.
 
 begin;
-select plan(10);
+select plan(11);
 
 create function pg_temp.u(p text) returns uuid language sql immutable as $f$
   select ('01936f00-0000-7000-8000-' || lpad(p, 12, '0'))::uuid
@@ -171,6 +171,13 @@ select is(pg_temp.after($$select pg_temp.net('f3326')$$,
 select ok(pg_get_functiondef('erp.book_books()'::regprocedure)
             ~ 'if not pg_try_advisory_xact_lock\(hashtextextended\(''erp\.gl_book_sweep'', 0\)\) then\s+return 0;',
   'the books are swept one session at a time, a read finding a sweep in flight reading without one');
+
+-- Numbers past 9999 -----------------------------------------------------------------------------
+
+select ok(erp.gl_next_journal_number('2099-01-01') = 'JV-2099-0001'
+          and pg_get_functiondef('erp.gl_next_journal_number(date)'::regprocedure) ~ 'greatest\(4, length\(n::text\)\)'
+          and pg_get_functiondef('erp.customer_next_number(text, date)'::regprocedure) ~ 'greatest\(4, length\(v_next::text\)\)',
+  'a journal and a customer number keep four digits at least, and every digit past the fourth');
 
 select * from finish();
 rollback;
