@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Failure, StockDecision } from '../api.ts';
+import type { Failure, StockDecision, WastePhotoRow } from '../api.ts';
+import { wasteNeedsPhoto } from '../branch-stock.ts';
+import { photoSize, photoUrl } from '../delivery-photos.ts';
 import type { Ctx } from '../context.ts';
 import { formatFactor, shortId } from '../format.ts';
 import { formIds } from '../ids.ts';
@@ -137,6 +139,9 @@ export function StockDecisionPage({ ctx, decisionId }: { ctx: Ctx; decisionId: s
         </table>
       )}
 
+      {wasteNeedsPhoto(place.facility, decision.kind)
+        ? <WastePhotos ctx={ctx} branchId={place.facility.facility_id} decisionId={decision.decision_id} /> : null}
+
       {writableHere(ctx.stockWritable, status) && reversible(decision)
         ? <Reverse ctx={ctx} facilityId={place.facility.facility_id} target={decision.decision_id} onDone={afterWrite} /> : null}
       {decision.kind === 'count' ? <p className="muted">{t(lang, 'count_not_reversed')}</p> : null}
@@ -190,5 +195,67 @@ function Reverse({ ctx, facilityId, target, onDone }: { ctx: Ctx; facilityId: st
         <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
       </fieldset>
     </form>
+  );
+}
+
+/**
+ * A waste's or a damage's photos at a branch (0072, W3-B): listed with the write-off, each
+ * opened only when asked for, as a delivery photo is.
+ */
+function WastePhotos({ ctx, branchId, decisionId }: { ctx: Ctx; branchId: string; decisionId: string }) {
+  const { api, lang, onFailure } = ctx;
+  const [photos, setPhotos] = useState<readonly WastePhotoRow[] | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [shown, setShown] = useState<Readonly<Record<number, string>>>({});
+  useEffect(() => {
+    let live = true;
+    void api.wastePhotos(branchId, decisionId).then((answer) => {
+      if (!live) return;
+      if (answer.ok) setPhotos(answer.value);
+      else if (!onFailure(answer)) setFailure(answer);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, onFailure, branchId, decisionId]);
+
+  async function toggle(seq: number) {
+    if (shown[seq] !== undefined) {
+      setShown((s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== String(seq))));
+      return;
+    }
+    const answer = await api.wastePhoto(branchId, decisionId, seq);
+    if (answer.ok) setShown((s) => ({ ...s, [seq]: photoUrl(answer.value) }));
+    else if (!onFailure(answer)) setFailure(answer);
+  }
+
+  return (
+    <>
+      <h2>{t(lang, 'waste_photos_title')}</h2>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {photos === null ? (failure ? null : <Loading lang={lang} />) : (
+        <table className="table">
+          <thead>
+            <tr><th>#</th><th>{t(lang, 'decided_at')}</th><th /></tr>
+          </thead>
+          <tbody>
+            {photos.map((p) => (
+              <tr key={p.seq}>
+                <td>{p.seq}</td>
+                <td>{formatRiyadh(lang, p.added_at)}</td>
+                <td>
+                  <button type="button" onClick={() => void toggle(p.seq)}>
+                    {t(lang, shown[p.seq] !== undefined ? 'bo_photo_hide' : 'bo_photo_show')} · {photoSize(p.byte_size)}
+                  </button>
+                  {shown[p.seq] !== undefined ? (
+                    <div><img className="delivery-photo" src={shown[p.seq]} alt={t(lang, 'waste_photo_alt', { n: String(p.seq) })} /></div>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
   );
 }

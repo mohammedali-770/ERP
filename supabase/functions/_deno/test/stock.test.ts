@@ -270,7 +270,8 @@ Deno.test('every stock route, as erp_edge, through the router and the driver, ro
 
       await t.step('a branch, a facility left out, another brand\'s pack and a quantity sent as a number are refused', async () => {
         const branch = await send('POST', '/adjustments', {
-          decision_id: id(), facility_id: '01936f00-0000-7000-8000-000000000402', kind: 'waste',
+          // An expiry: since 0072 a waste at a branch is refused first for want of its photo (W3-B).
+          decision_id: id(), facility_id: '01936f00-0000-7000-8000-000000000402', kind: 'expiry',
           lines: [{ item_unit_id: KG, quantity: '1' }], reason,
         }, admin.token);
         equal([branch.http, branch.body.status, branch.body.constraint], [422, 'refused', 'branch_closing_time_unset'],

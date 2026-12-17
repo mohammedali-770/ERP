@@ -17,7 +17,7 @@ import type { BranchOrderReportsDb } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
-import { branchStock } from '../branch-stock.ts';
+import { branchStock, WASTE_BODY_LIMIT } from '../branch-stock.ts';
 import { Refusal } from '../refusal.ts';
 import type { TillSalesDb } from '../till-sales-db.ts';
 import type { HomeDb } from '../home-db.ts';
@@ -29,7 +29,7 @@ import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
 import { maintenanceNotUsed } from './maintenance-not-used.ts';
-import type { BranchClosing, BranchStockDb, ClosingCountDue } from '../branch-stock-db.ts';
+import type { BranchClosing, BranchStockDb, ClosingCountDue, WastePhotoRow } from '../branch-stock-db.ts';
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
   supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
@@ -131,6 +131,12 @@ const DUE: ClosingCountDue = {
   business_day: '2026-12-15', closes_at: '2026-12-15T23:00:00.000Z', open_until: '2026-12-16T05:00:00.000Z', decision_id: null,
 };
 
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+const JPEG_B64 = Buffer.from(JPEG).toString('base64');
+const PHOTO_ROW: WastePhotoRow = {
+  seq: 1, content_type: 'image/jpeg', byte_size: 6, sha256: 'ab'.repeat(32), added_at: '2026-12-17T03:00:00.000Z',
+};
+
 /** A branch-stock database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, fail: Error | null = null): Db & { calls: Call[] } {
   const calls: Call[] = [];
@@ -147,6 +153,19 @@ function fakeDb(person: string | null, fail: Error | null = null): Db & { calls:
     recordClosingCount: async (actor, input) => {
       calls.push({ method: 'recordClosingCount', actor, args: [input] });
       if (fail !== null) throw fail;
+    },
+    recordBranchWaste: async (actor, input) => {
+      calls.push({ method: 'recordBranchWaste', actor, args: [input] });
+      if (fail !== null) throw fail;
+    },
+    wastePhotos: async (actor, facilityId, decisionId) => {
+      calls.push({ method: 'wastePhotos', actor, args: [facilityId, decisionId] });
+      return [PHOTO_ROW];
+    },
+    wastePhotoContent: async (actor, facilityId, decisionId, seq) => {
+      calls.push({ method: 'wastePhotoContent', actor, args: [facilityId, decisionId, seq] });
+      if (fail !== null) throw fail;
+      return { seq, content_type: 'image/jpeg', sha256: 'ab'.repeat(32), content: JPEG };
     },
   };
   return {
@@ -342,4 +361,100 @@ test('a late closing count is refused in 0071\'s words, and a retry is already r
   const r2 = await branchStock(post(`/closing-counts/${BRANCH}`, COUNT), deps(retry));
   assert.equal(r2.status, 409);
   assert.equal((await json(r2))['status'], 'already_recorded');
+});
+
+// --- waste and damage with a photo (0072, W3-B) ------------------------------
+
+const WASTE = {
+  decision_id: D1, kind: 'waste', occurred_at: null, reason: 'Dropped on the floor.', override_reason: null,
+  lines: [{ item_unit_id: '01936f00-0000-7000-8000-000000004225', quantity: '1.5' }],
+  photos: [{ content_type: 'image/jpeg', content_base64: JPEG_B64 }],
+};
+
+test('CONTROL: a waste names its branch only in the path, carries its photos as bytes, and is the signed-in person\'s', async () => {
+  const db = fakeDb(WORKER);
+  const response = await branchStock(post(`/waste/${BRANCH}`, {
+    ...WASTE, facility_id: STAMP, actor_id: ADMIN,
+    lines: [{ ...WASTE.lines[0], lot_id: STAMP, factor: '1' }],
+    photos: [{ ...WASTE.photos[0], sha256: 'ab'.repeat(32), seq: 3 }],
+  }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1 });
+  assert.equal(db.calls[0]!.actor, WORKER);
+  assert.deepEqual(db.calls[0]!.args[0], {
+    decisionId: D1, facilityId: BRANCH, kind: 'waste', occurredAt: null, reason: 'Dropped on the floor.', overrideReason: null,
+    lines: [{ item_unit_id: '01936f00-0000-7000-8000-000000004225', quantity: '1.5', lot_id: STAMP }],
+    photos: [{ contentType: 'image/jpeg', content: new Uint8Array(JPEG) }],
+  });
+});
+
+test('a waste carries one to three photos, each a known type in standard base64; a bad one names itself', async () => {
+  const photo = WASTE.photos[0]!;
+  for (const [photos, field] of [
+    [[], 'photos'],
+    [undefined, 'photos'],
+    [[photo, photo, photo, photo], 'photos'],
+    ['photo', 'photos'],
+    [[{ ...photo, content_type: 'image/gif' }], 'photos[0].content_type'],
+    [[photo, { content_type: 'image/png', content_base64: 'not base64!' }], 'photos[1].content_base64'],
+    [[{ content_type: 'image/jpeg', content_base64: '' }], 'photos[0].content_base64'],
+    [[{ content_type: 'image/jpeg', content_base64: Buffer.alloc(1048577).toString('base64') }], 'photos[0].content_base64'],
+  ] as const) {
+    const db = fakeDb(WORKER);
+    const response = await branchStock(post(`/waste/${BRANCH}`, { ...WASTE, photos }), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, []);
+  }
+});
+
+test('three photos of a full MiB each fit the body a waste may be', async () => {
+  const big = Buffer.alloc(1048576, 1).toString('base64');
+  const body = JSON.stringify({ ...WASTE, photos: [0, 1, 2].map(() => ({ content_type: 'image/jpeg', content_base64: big })) });
+  assert.ok(body.length < WASTE_BODY_LIMIT, `${body.length} >= ${WASTE_BODY_LIMIT}`);
+  const db = fakeDb(WORKER);
+  const response = await branchStock(post(`/waste/${BRANCH}`, JSON.parse(body)), deps(db));
+  assert.equal(response.status, 200);
+});
+
+test('a waste\'s quantity is decimal text and its moment has its offset', async () => {
+  for (const [patch, field] of [
+    [{ lines: [{ item_unit_id: '01936f00-0000-7000-8000-000000004225', quantity: 1 }] }, 'lines[0].quantity'],
+    [{ occurred_at: '2026-12-16 10:00' }, 'occurred_at'],
+    [{ kind: 7 }, 'kind'],
+  ] as const) {
+    const db = fakeDb(WORKER);
+    const response = await branchStock(post(`/waste/${BRANCH}`, { ...WASTE, ...patch }), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, []);
+  }
+});
+
+test('a waste\'s refusal is 0072\'s, and a retry is already recorded on the stock log', async () => {
+  const refused = fakeDb(WORKER, new Refusal('23514', 'photo 1 is not a JPEG, PNG or WebP image, or is not what it says it is',
+    'branch_waste_photo_is_an_image', null, null));
+  const r1 = await branchStock(post(`/waste/${BRANCH}`, WASTE), deps(refused));
+  assert.equal(r1.status, 422);
+  assert.equal((await json(r1))['constraint'], 'branch_waste_photo_is_an_image');
+  const retry = fakeDb(WORKER, new Refusal('23505', 'decision is already recorded', 'stock_decision_pkey', null, null));
+  const r2 = await branchStock(post(`/waste/${BRANCH}`, WASTE), deps(retry));
+  assert.equal(r2.status, 409);
+  assert.equal((await json(r2))['status'], 'already_recorded');
+});
+
+test('a write-off\'s photos are read at the branch the path names, and one whole as base64', async () => {
+  const db = fakeDb(WORKER);
+  const list = await branchStock(get(`/waste/${BRANCH}/${D1}/photos`, `facility_id=${STAMP}`), deps(db));
+  assert.deepEqual(await json(list), { status: 'ok', photos: [PHOTO_ROW] });
+  assert.deepEqual(db.calls[0]!.args, [BRANCH, D1]);
+  const one = await branchStock(get(`/waste/${BRANCH}/${D1}/photos/2`), deps(db));
+  assert.deepEqual(await json(one), {
+    status: 'ok', photo: { seq: 2, content_type: 'image/jpeg', sha256: 'ab'.repeat(32), content_base64: JPEG_B64 },
+  });
+  assert.deepEqual(db.calls[1]!.args, [BRANCH, D1, 2]);
+  for (const seq of ['0', '4', '1.0', 'one']) {
+    const response = await branchStock(get(`/waste/${BRANCH}/${D1}/photos/${seq}`), deps(fakeDb(WORKER)));
+    assert.equal(response.status, 400, seq);
+  }
 });

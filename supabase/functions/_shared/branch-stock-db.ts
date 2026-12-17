@@ -7,10 +7,13 @@
  * inside an input object (ADR-0025). The decision time is not a parameter: the driver passes
  * the database's now().
  *
- * A branch's counts, adjustments, write-offs and reversals are 0020's routes, served by the
- * stock function at a branch as at a warehouse. The one stock route here is 0071's closing
- * count, which posts a count at the moment the branch last closed.
+ * A branch's counts, adjustments, expiries and reversals are 0020's routes, served by the
+ * stock function at a branch as at a warehouse. The stock routes here are 0071's closing
+ * count, which posts a count at the moment the branch last closed, and 0072's waste and
+ * damage, which a branch records only with one to three photos (W3-B).
  */
+import type { PhotoType } from './branch-orders-db.ts';
+import type { StockLine } from './stock-db.ts';
 
 /** One branch, with the closing time in force, as erp.branch_closings() answers it. */
 export interface BranchClosing {
@@ -62,10 +65,50 @@ export interface RecordClosingCount {
   readonly reason: string;
 }
 
+/** A photo of a waste or a damage, its bytes as sent (0072, W3-B). */
+export interface WastePhoto {
+  readonly contentType: PhotoType;
+  readonly content: Uint8Array;
+}
+
+export interface RecordBranchWaste {
+  readonly decisionId: string;
+  readonly facilityId: string;
+  /** 'waste' or 'damage' in shape; which kinds a branch records with a photo is 0072's rule. */
+  readonly kind: string;
+  /** Stated late with its offset, or null for now: 0020's moment. */
+  readonly occurredAt: string | null;
+  readonly lines: readonly StockLine[];
+  readonly reason: string;
+  readonly overrideReason: string | null;
+  /** One to three, in the order they were sent. */
+  readonly photos: readonly WastePhoto[];
+}
+
+/** A write-off's photo without its bytes, as erp.branch_waste_photos() answers it. */
+export interface WastePhotoRow {
+  readonly seq: number;
+  readonly content_type: PhotoType;
+  readonly byte_size: number;
+  readonly sha256: string;
+  readonly added_at: string;
+}
+
+/** One photo whole, as erp.branch_waste_photo_content() answers it. */
+export interface WastePhotoContent {
+  readonly seq: number;
+  readonly content_type: PhotoType;
+  readonly sha256: string;
+  readonly content: Uint8Array;
+}
+
 export interface BranchStockDb {
   branchClosings(actor: string, facilityId: string | null): Promise<readonly BranchClosing[]>;
   setBranchClosing(actor: string, input: SetBranchClosing): Promise<void>;
   /** No row when the branch had no closing time when it last closed. */
   closingCountDue(actor: string, facilityId: string): Promise<ClosingCountDue | null>;
   recordClosingCount(actor: string, input: RecordClosingCount): Promise<void>;
+  recordBranchWaste(actor: string, input: RecordBranchWaste): Promise<void>;
+  wastePhotos(actor: string, facilityId: string, decisionId: string): Promise<readonly WastePhotoRow[]>;
+  wastePhotoContent(actor: string, facilityId: string, decisionId: string, seq: number): Promise<WastePhotoContent>;
 }

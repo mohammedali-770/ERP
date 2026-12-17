@@ -87,7 +87,9 @@ built 2026-12-16 (migration 0070). A closing time before noon is after midnight;
 moment belongs to the day it closes; a moment is dated by the closing time in force then. **A
 count entered after closing (W3-A, answered 2026-12-16):** it closes the last day the branch
 closed, automatically, if entered within 6 hours of that close, and is refused later (migration
-0071, ADR-0080's step 2 addendum).
+0071, ADR-0080's step 2 addendum). **Waste at a branch (W3-B, answered 2026-12-17):** a waste or a
+damage at a branch is recorded only with one to three photos (migration 0072, ADR-0080's step 2b
+addendum).
 
 **Decides:** Finance · **Expensive after:** first month-end close
 

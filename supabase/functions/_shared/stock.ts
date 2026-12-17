@@ -69,7 +69,7 @@ export const DOCUMENT_LIMIT = 128 * 1024;
  * the line's item's and holds enough, are 0029's rules (stock_line_lot_not_for_kind,
  * stock_lot_exists, stock_lot_holds_less). A malformed line names itself: lines[2].quantity.
  */
-function lines(source: Source): StockLine[] {
+export function lines(source: Source): StockLine[] {
   const v = source['lines'];
   if (!Array.isArray(v) || v.length < 1 || v.length > 500) throw new Malformed('lines');
   return v.map((line: unknown, i: number) => {

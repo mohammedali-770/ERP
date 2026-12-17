@@ -193,6 +193,14 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   // 0071's closing count (W3-A).
   branch_closing_count_too_late: 'rule_closing_count_too_late',
   branch_closing_count_taken: 'rule_closing_count_taken',
+  // 0072 (W3-B): a waste or a damage at a branch is recorded with its photos.
+  branch_waste_needs_a_photo: 'rule_waste_needs_a_photo',
+  branch_waste_has_one_to_three_photos: 'rule_waste_photo_count',
+  branch_waste_is_a_branchs: 'rule_waste_is_a_branchs',
+  branch_waste_photo_is_small: 'rule_photo_is_small',
+  branch_waste_photo_is_an_image: 'rule_photo_is_an_image',
+  branch_waste_photo_exists: 'rule_waste_photo_exists',
+  branch_waste_exists: 'rule_waste_exists',
   branch_closing_count_is_a_branchs: 'rule_closing_count_branch',
   stock_facility_holds_no_stock: 'rule_stock_office',
   stock_facility_required: 'rule_stock_facility_required',

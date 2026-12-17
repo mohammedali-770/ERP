@@ -646,6 +646,12 @@ try {
        'db-check retry probe', null, ${id('000000000901')}, now())`, 'stock_decision_pkey'],
     // 0071's: a closing count at the first probe branch, closing the day that closed an hour ago.
     ['record_branch_closing_count', (d) => closingCount(d, '0000000d7005'), 'stock_decision_pkey'],
+    // 0072's: a kilogram of the rice just taken in at BR-001 wasted there by its worker, with a
+    // photo (W3-B). A stock decision, so it is answered on stock_decision_pkey too.
+    ['record_branch_waste', (d) => `select erp.record_branch_waste(${d}, ${id('000000000401')}, 'waste', null,
+       '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "1"}]'::jsonb,
+       'db-check retry probe', null, array['image/jpeg'], array['\\xffd8ffe000104a464946'::bytea],
+       ${id('000000000901')}, now())`, 'stock_decision_pkey'],
     // 0090's routes. A team made, renamed and given Cashier One; a conversation started to it and
     // answered; then the team retired. A conversation and a message are keyed by their own ids,
     // the console's, so each is answered on its own primary key.

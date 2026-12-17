@@ -683,6 +683,26 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'branch-waste-photo-guard-triggers-exist',
+    title: 'erp.branch_waste_photo refuses every change, refuses a delete younger than 90 days, and refuses TRUNCATE',
+    because:
+      'W3-B, ADR-0080 step 2b: a waste or damage photo at a branch is never changed, and the owner purges ' +
+      'it only past 90 days, never the runtime (ADR-0054 P4) — only because 0072\'s triggers say so, binding ' +
+      'the owner too. It is not a log by name, so it is named here. A consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.branch_waste_photo'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.branch_waste_photo_guard()'::regprocedure),
+                  ('erp.branch_waste_photo'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.branch_waste_photo_guard()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'cash-purchase-guard-triggers-exist',
     title: 'erp.cash_purchase and erp.cash_purchase_line refuse every change, TRUNCATE included',
     because:
@@ -1221,6 +1241,30 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
              or erp.branch_closing_at(c.facility_id, c.closes_at) is null
              or c.closes_at <> erp.branch_day_closes_at(c.business_day, f.tz_name, erp.branch_closing_at(c.facility_id, c.closes_at))
              or d.recorded_at > c.closes_at + erp.branch_closing_count_window() + interval '1 minute'`,
+  },
+  {
+    id: 'branch-waste-has-its-photos',
+    title: 'every waste or damage at a branch younger than 90 days has one to three photos, numbered from 1; every photo is of one',
+    because:
+      'W3-B, ADR-0080 step 2b: a write-off at a branch is recorded only with its photo, in one transaction, ' +
+      'by 0072\'s route; 0070\'s route refuses one without. A write-off with no photo means a way in that ' +
+      'skipped the rule; a photo of anything else means one kept against the wrong decision. Past 90 days ' +
+      'the owner may purge them (ADR-0054 P4). Asked of the seed and again after the probes.',
+    sql: `select 'stock decision ' || d.decision_id || ' (' || d.kind || ' at ' || f.code || ') has '
+                 || count(p.seq) || ' photos' as violation
+          from erp.stock_decision d
+          join erp.facility f on f.facility_id = d.facility_id
+          left join erp.branch_waste_photo p on p.decision_id = d.decision_id
+          where f.facility_type = 'branch' and d.kind in ('waste', 'damage')
+            and d.recorded_at > now() - interval '90 days'
+          group by d.decision_id, d.kind, f.code
+          having count(p.seq) not between 1 and 3 or coalesce(max(p.seq), 0) <> count(p.seq)
+          union all
+          select 'photo ' || p.seq || ' of ' || p.decision_id || ' is not of a waste or damage at a branch'
+          from erp.branch_waste_photo p
+          join erp.stock_decision d on d.decision_id = p.decision_id
+          join erp.facility f on f.facility_id = d.facility_id
+          where f.facility_type <> 'branch' or d.kind not in ('waste', 'damage')`,
   },
   {
     id: 'stock-balances-match-their-ledger',

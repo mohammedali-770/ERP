@@ -701,6 +701,34 @@ export interface ClosingCountInput {
   readonly reason: string;
 }
 
+/** A waste or a damage at a branch, with its photos (0072, W3-B). The branch is the path. */
+export interface BranchWasteInput {
+  readonly decision_id: string;
+  readonly kind: 'waste' | 'damage';
+  readonly occurred_at: string | null;
+  readonly lines: readonly StockLineInput[];
+  readonly reason: string;
+  readonly override_reason: string | null;
+  readonly photos: readonly { readonly content_type: PhotoType; readonly content_base64: string }[];
+}
+
+/** A write-off's photo as the edge lists it, without its bytes. */
+export interface WastePhotoRow {
+  readonly seq: number;
+  readonly content_type: PhotoType;
+  readonly byte_size: number;
+  readonly sha256: string;
+  readonly added_at: string;
+}
+
+/** One write-off photo whole. */
+export interface WastePhoto {
+  readonly seq: number;
+  readonly content_type: PhotoType;
+  readonly sha256: string;
+  readonly content_base64: string;
+}
+
 export interface StockLineInput {
   readonly item_unit_id: string;
   readonly quantity: string;
@@ -3403,6 +3431,10 @@ export interface Api {
   /** The branch is the path; null when it had no closing time when it last closed (0071). */
   closingCountDue(branchId: string): Promise<Answer<ClosingCountDue | null>>;
   recordClosingCount(branchId: string, input: ClosingCountInput): Promise<Answer<{ decision_id: string }>>;
+  /** A waste or a damage at a branch with its photos (0072); the branch is the path. */
+  recordBranchWaste(branchId: string, input: BranchWasteInput): Promise<Answer<{ decision_id: string }>>;
+  wastePhotos(branchId: string, decisionId: string): Promise<Answer<readonly WastePhotoRow[]>>;
+  wastePhoto(branchId: string, decisionId: string, seq: number): Promise<Answer<WastePhoto>>;
   /** The decision reversed is the one the path names; the body names the facility, as every stock write does. */
   reverseStockDecision(targetDecisionId: string, input: StockReversalInput): Promise<Answer<{ decision_id: string }>>;
   /** One count from a file, at the facility the body names (0030). */
@@ -3793,6 +3825,14 @@ export function createApi(config: ApiConfig): Api {
         (b) => (b['due'] ?? null) as ClosingCountDue | null),
     recordClosingCount: (branchId, input) =>
       call('POST', `/branch-stock/closing-counts/${encodeURIComponent(branchId)}`, input, decision),
+    recordBranchWaste: (branchId, input) =>
+      call('POST', `/branch-stock/waste/${encodeURIComponent(branchId)}`, input, decision),
+    wastePhotos: (branchId, decisionId) =>
+      call('GET', `/branch-stock/waste/${encodeURIComponent(branchId)}/${encodeURIComponent(decisionId)}/photos`, undefined,
+        (b) => b['photos'] as WastePhotoRow[]),
+    wastePhoto: (branchId, decisionId, seq) =>
+      call('GET', `/branch-stock/waste/${encodeURIComponent(branchId)}/${encodeURIComponent(decisionId)}/photos/${seq}`, undefined,
+        (b) => b['photo'] as WastePhoto),
     reverseStockDecision: (targetDecisionId, input) =>
       call('POST', `/stock/decisions/${encodeURIComponent(targetDecisionId)}/reverse`, input, decision),
     importOpeningStock: (input) => call('POST', '/stock/openings', input, (b) => ({

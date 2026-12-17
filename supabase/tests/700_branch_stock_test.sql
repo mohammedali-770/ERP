@@ -32,8 +32,12 @@ $f$;
 create function pg_temp.adjust(p_id text, p_kind text, p_lines jsonb, p_at timestamptz default null,
                                p_actor text default '901', p_facility text default '401', p_override text default null)
 returns void language sql as $f$
-  select erp.record_stock_adjustment(pg_temp.u(p_id), pg_temp.u(p_facility), p_kind, p_at, p_lines, 'testing',
-                                     p_override, pg_temp.u(p_actor), now())
+  -- Since 0072 (W3-B) a waste or a damage at a branch is recorded with a photo, by its own route.
+  select case when p_kind in ('waste', 'damage') and erp.stock_right_at(pg_temp.u(p_facility)) = 'inventory.branch_stock'
+    then erp.record_branch_waste(pg_temp.u(p_id), pg_temp.u(p_facility), p_kind, p_at, p_lines, 'testing', p_override,
+                                 array['image/jpeg'], array['\xffd8ffe0'::bytea], pg_temp.u(p_actor), now())
+    else erp.record_stock_adjustment(pg_temp.u(p_id), pg_temp.u(p_facility), p_kind, p_at, p_lines, 'testing',
+                                     p_override, pg_temp.u(p_actor), now()) end
 $f$;
 
 create function pg_temp.count(p_id text, p_lines jsonb, p_at timestamptz default null,

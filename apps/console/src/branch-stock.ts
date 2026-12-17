@@ -17,7 +17,11 @@
  *
  * Requirements: INV-003 · INV-007 · PRG-014
  */
-import type { BranchClosingRow, ClosingCountDue, ClosingCountInput, SetBranchClosingInput, StockLineInput, ViewerFacility } from './api.ts';
+import type {
+  BranchClosingRow, BranchWasteInput, ClosingCountDue, ClosingCountInput, SetBranchClosingInput, StockAdjustmentInput, StockLineInput,
+  ViewerFacility,
+} from './api.ts';
+import type { PreparedPhoto } from './delivery-photos.ts';
 import { latinDigits } from './format.ts';
 import { NAVIGATION, itemIsVisible, itemIsWritable, type NavItem, type Viewer } from './navigation.ts';
 
@@ -89,5 +93,43 @@ export function closingCountBody(ids: { decision_id: string }, lines: readonly S
     decision_id: ids.decision_id,
     lines: lines.map((l) => ({ item_unit_id: l.item_unit_id, quantity: l.quantity })),
     reason: reason.trim(),
+  };
+}
+
+/**
+ * WASTE AND DAMAGE AT A BRANCH NEED A PHOTO (0072, W3-B, the owner's answer of 2026-12-17): one
+ * to three, sent with the write-off in one request to the branch-stock function, which 0072
+ * records in one transaction. 0070's stock route refuses a waste or a damage at a branch by
+ * name, so the form never sends one there. An expiry, an adjustment and anything at a warehouse
+ * or a factory need none.
+ */
+export const WASTE_PHOTO_KINDS: ReadonlySet<string> = new Set(['waste', 'damage']);
+export const WASTE_PHOTOS_MAX = 3;
+
+/** Whether a write-off of this kind at this facility is recorded with photos. */
+export function wasteNeedsPhoto(facility: Pick<ViewerFacility, 'facility_type'> | null | undefined, kind: string): boolean {
+  return facility?.facility_type === 'branch' && WASTE_PHOTO_KINDS.has(kind);
+}
+
+/** The photos ready to send: only those the console prepared, at most three. */
+export function readyPhotos(photos: readonly PreparedPhoto[]): Extract<PreparedPhoto, { ok: true }>[] {
+  return photos.filter((p): p is Extract<PreparedPhoto, { ok: true }> => p.ok).slice(0, WASTE_PHOTOS_MAX);
+}
+
+/**
+ * The body a branch's waste sends: the adjustment's own fields but its facility, which is the
+ * path, and each photo's type, as its bytes say, and its bytes as base64. Nothing else.
+ */
+export function branchWasteBody(adjustment: StockAdjustmentInput,
+                                photos: readonly Extract<PreparedPhoto, { ok: true }>[]): BranchWasteInput {
+  if (adjustment.kind !== 'waste' && adjustment.kind !== 'damage') throw new Error(`${adjustment.kind} takes no photo`);
+  return {
+    decision_id: adjustment.decision_id,
+    kind: adjustment.kind,
+    occurred_at: adjustment.occurred_at,
+    lines: adjustment.lines,
+    reason: adjustment.reason,
+    override_reason: adjustment.override_reason,
+    photos: photos.map((p) => ({ content_type: p.contentType, content_base64: p.base64 })),
   };
 }
