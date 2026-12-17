@@ -79,4 +79,4 @@ refused by name (`maintenance_costs_period`). The console asks for Riyadh's mont
 ## Open questions
 
 - Q8 answered 2026-12-17: contractor bills count as billed, with VAT (K2, as built).
-- Who else should read the report, such as the maintenance supervisor, is not yet asked.
+- Q9 answered 2026-12-17: management only, as built (both maintenance jobs read and stock costs read); the supervisor and the accountant do not read it.
