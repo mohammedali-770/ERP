@@ -88,3 +88,4 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0102](./ADR-0102-people-on-the-bell.md) | People on the bell: messages and requests, and each person's choices |
 | [ADR-0110](./ADR-0110-maintenance-jobs.md) | Maintenance jobs: a problem reported where it is, given to a technician, done and closed |
 | [ADR-0111](./ADR-0111-maintenance-schedules.md) | Preventive maintenance schedules: repeating work that raises its job when it falls due |
+| [ADR-0112](./ADR-0112-maintenance-licenses.md) | Licenses and documents: what a facility must hold, when it runs out, and its renewal job |

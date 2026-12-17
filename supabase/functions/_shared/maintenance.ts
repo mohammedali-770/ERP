@@ -19,6 +19,11 @@
  *   POST  /maintenance/schedules/{id}             erp.set_maintenance_schedule(): made or changed (0102)
  *   POST  /maintenance/schedules/{id}/retire      erp.retire_maintenance_schedule()
  *
+ *   GET   /maintenance/licenses                   erp.maintenance_licenses(), at ?facility_id= or organisation-wide
+ *   GET   /maintenance/licenses/{id}              erp.get_maintenance_license()
+ *   POST  /maintenance/licenses/{id}              erp.set_maintenance_license(): recorded, changed or renewed (0103)
+ *   POST  /maintenance/licenses/{id}/retire       erp.retire_maintenance_license()
+ *
  * As ./payment-requests.ts, line for line where the routes allow:
  *
  *   THE ACTOR is the person the caller's token resolves to, through withSession, passed as its
@@ -46,6 +51,10 @@
  * or a fraction; next_due is calendar text; expected_decision_id is stated, null only for a
  * schedule not yet made; its reason is stated, null for none. A retirement states the stamp it
  * read and why. A retry is 409 on maintenance_schedule_decision_pkey.
+ *
+ * A LICENSE (ADR-0112) is the same shape: named in its path, its facility on every set. Its
+ * license_number, issuer and issued_on are stated, null where not known; expires_on is calendar
+ * text; renew_lead_days a JSON integer. A retry is 409 on maintenance_license_decision_pkey.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
@@ -82,6 +91,18 @@ function statedStamp(source: Source): string | null {
   return source['expected_decision_id'] === null ? null : uuid(source, 'expected_decision_id');
 }
 
+/** A field stated: present, and text or null. Missing is a 400, never read as none. */
+function statedText(source: Source, field: string, max: number): string | null {
+  if (!(field in source)) throw new Malformed(field);
+  return optionalText(source, field, max);
+}
+
+/** A day stated: present, calendar text or null. Missing is a 400, never read as none. */
+function statedDay(source: Source, field: string): string | null {
+  if (!(field in source)) throw new Malformed(field);
+  return source[field] === null ? null : day(source, field);
+}
+
 /** A reason stated: text of up to 500 characters, or null; missing is a 400. */
 function statedReason(source: Source): string | null {
   if (!('reason' in source)) throw new Malformed('reason');
@@ -93,6 +114,16 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   const db = deps.db;
   if (path.length === 1 && path[0] === 'technicians') {
     return ok({ technicians: await db.maintenanceTechnicians(actor) });
+  }
+  if (path[0] === 'licenses') {
+    if (path.length === 1) {
+      return ok({ licenses: await db.maintenanceLicenses(actor, optionalUuid(q, 'facility_id')) });
+    }
+    if (path.length === 2) {
+      const maintenanceLicenseId = uuid({ maintenance_license_id: path[1] }, 'maintenance_license_id');
+      return ok({ license: await db.getMaintenanceLicense(actor, maintenanceLicenseId) });
+    }
+    return noSuchRoute;
   }
   if (path[0] === 'schedules') {
     if (path.length === 1) {
@@ -143,6 +174,27 @@ async function schedule(request: Request, path: string[], actor: string, deps: D
   return ok({ decision_id: decisionId, maintenance_schedule_id: maintenanceScheduleId });
 }
 
+/** POST /maintenance/licenses/{id} sets; /retire retires. The license is the path. */
+async function license(request: Request, path: string[], actor: string, deps: Deps): Promise<Reply> {
+  if (path.length !== 2 && !(path.length === 3 && path[2] === 'retire')) return noSuchRoute;
+  const maintenanceLicenseId = uuid({ maintenance_license_id: path[1] }, 'maintenance_license_id');
+  const b = await form(request);
+  const decisionId = uuid(b, 'decision_id');
+  if (path.length === 3) {
+    await deps.db.retireMaintenanceLicense(actor, {
+      decisionId, maintenanceLicenseId, expectedDecisionId: uuid(b, 'expected_decision_id'), reason: text(b, 'reason', 500),
+    });
+  } else {
+    await deps.db.setMaintenanceLicense(actor, {
+      decisionId, maintenanceLicenseId, facilityId: uuid(b, 'facility_id'), licenseKind: text(b, 'license_kind', 16),
+      title: text(b, 'title', 120), licenseNumber: statedText(b, 'license_number', 64), issuer: statedText(b, 'issuer', 120),
+      issuedOn: statedDay(b, 'issued_on'), expiresOn: day(b, 'expires_on'), renewLeadDays: days(b, 'renew_lead_days'),
+      expectedDecisionId: statedStamp(b), reason: statedReason(b),
+    });
+  }
+  return ok({ decision_id: decisionId, maintenance_license_id: maintenanceLicenseId });
+}
+
 async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply> {
   const path = routeOf(request, 'maintenance');
   const actor = s.personId;
@@ -151,6 +203,7 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   // POST. The route is resolved before any field is read, so an unknown path is 404, not 400.
   const db = deps.db;
   if (path[0] === 'schedules') return schedule(request, path, actor, deps);
+  if (path[0] === 'licenses') return license(request, path, actor, deps);
   if (path[0] !== 'jobs') return noSuchRoute;
   if (path.length === 1) {
     const b = await form(request);

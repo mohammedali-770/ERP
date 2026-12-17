@@ -48,7 +48,9 @@ import type { ChangeLogRow } from '../_shared/change-log-db.ts';
 import type {
   BranchClosing, BranchTransfer, BranchTransferLine, ClosingCountDue, TransferBranch, WastePhotoRow,
 } from '../_shared/branch-stock-db.ts';
-import type { MaintenanceJobRow, MaintenanceScheduleRow, MaintenanceTechnician } from '../_shared/maintenance-db.ts';
+import type {
+  MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
+} from '../_shared/maintenance-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
 import type {
   TillBranchRow, TillMappingRow, TillProductRow, TillProductSalesRow, TillSalesImportRow, TillSalesImportSummary,
@@ -1290,6 +1292,32 @@ export function makeDb(sql: Sql): Db {
     retireMaintenanceSchedule: (actor, i) => run(async () => {
       await sql`select erp.retire_maintenance_schedule(
         ${i.decisionId}::uuid, ${i.maintenanceScheduleId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
+    // 0103 (ADR-0112). Days as text.
+    maintenanceLicenses: (actor, facilityId) => run(async () => (await sql`
+      select maintenance_license_id, facility_id, facility_code, facility_name_en, facility_name_ar, license_kind, title,
+             license_number, issuer, expires_on::text as expires_on, renew_lead_days, status, expired,
+             renewal_raised_for::text as renewal_raised_for, renewal_job_id, renewal_job_state, as_of_decision_id
+        from erp.maintenance_licenses(${actor}::uuid, ${facilityId}::uuid)`
+    ) as unknown as MaintenanceLicenseRow[]),
+    getMaintenanceLicense: (actor, maintenanceLicenseId) => run(async () => {
+      const [row] = await sql`
+        select maintenance_license_id, facility_id, facility_code, facility_name_en, facility_name_ar, license_kind, title,
+               license_number, issuer, issued_on::text as issued_on, expires_on::text as expires_on, renew_lead_days, status,
+               expired, set_by, renewal_raised_for::text as renewal_raised_for, renewal_job_id, as_of_decision_id, history
+          from erp.get_maintenance_license(${actor}::uuid, ${maintenanceLicenseId}::uuid)`;
+      return (row ?? {}) as Record<string, unknown>;
+    }),
+    setMaintenanceLicense: (actor, i) => run(async () => {
+      await sql`select erp.set_maintenance_license(
+        ${i.decisionId}::uuid, ${i.maintenanceLicenseId}::uuid, ${i.facilityId}::uuid, ${i.licenseKind}::text, ${i.title}::text,
+        ${i.licenseNumber}::text, ${i.issuer}::text, ${i.issuedOn}::date, ${i.expiresOn}::date, ${i.renewLeadDays}::integer,
+        ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    retireMaintenanceLicense: (actor, i) => run(async () => {
+      await sql`select erp.retire_maintenance_license(
+        ${i.decisionId}::uuid, ${i.maintenanceLicenseId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
         ${actor}::uuid, now())`;
     }),
   };

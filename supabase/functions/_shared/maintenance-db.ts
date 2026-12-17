@@ -1,6 +1,7 @@
 /**
  * What the maintenance function asks the database: 0100's four write routes and four reads,
- * and 0102's two schedule routes and two reads, one method each (Wave 8, ADR-0110, ADR-0111).
+ * 0102's two schedule routes and two reads, and 0103's two license routes and two reads, one
+ * method each (Wave 8, ADR-0110, ADR-0111, ADR-0112).
  *
  * As ./payment-requests-db.ts: every method takes the actor FIRST and as its own argument,
  * never inside an input object. The only caller is ./maintenance.ts, which passes
@@ -144,6 +145,55 @@ export interface RetireMaintenanceSchedule {
   readonly reason: string;
 }
 
+/** One license as erp.maintenance_licenses() lists it, soonest to run out first (0103). */
+export interface MaintenanceLicenseRow {
+  readonly maintenance_license_id: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly facility_name_en: string;
+  readonly facility_name_ar: string;
+  readonly license_kind: string;
+  readonly title: string;
+  readonly license_number: string | null;
+  readonly issuer: string | null;
+  /** 'YYYY-MM-DD'. */
+  readonly expires_on: string;
+  readonly renew_lead_days: number;
+  readonly status: 'active' | 'retired';
+  readonly expired: boolean;
+  readonly renewal_raised_for: string | null;
+  readonly renewal_job_id: string | null;
+  readonly renewal_job_state: MaintenanceJobState | null;
+  readonly as_of_decision_id: string;
+}
+
+export interface SetMaintenanceLicense {
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly maintenanceLicenseId: string;
+  /** Where the license is kept: always stated, and kept (ADR-0112 §1). */
+  readonly facilityId: string;
+  readonly licenseKind: string;
+  readonly title: string;
+  readonly licenseNumber: string | null;
+  readonly issuer: string | null;
+  /** 'YYYY-MM-DD', or null where not known. */
+  readonly issuedOn: string | null;
+  /** 'YYYY-MM-DD'. */
+  readonly expiresOn: string;
+  readonly renewLeadDays: number;
+  readonly expectedDecisionId: string | null;
+  readonly reason: string | null;
+}
+
+export interface RetireMaintenanceLicense {
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly maintenanceLicenseId: string;
+  readonly expectedDecisionId: string;
+  readonly reason: string;
+}
+
 export interface MaintenanceDb {
   maintenanceJobs(actor: string, query: MaintenanceJobQuery): Promise<readonly MaintenanceJobRow[]>;
   myMaintenanceJobs(actor: string, query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<readonly MaintenanceJobRow[]>;
@@ -157,4 +207,8 @@ export interface MaintenanceDb {
   getMaintenanceSchedule(actor: string, maintenanceScheduleId: string): Promise<Record<string, unknown>>;
   setMaintenanceSchedule(actor: string, input: SetMaintenanceSchedule): Promise<void>;
   retireMaintenanceSchedule(actor: string, input: RetireMaintenanceSchedule): Promise<void>;
+  maintenanceLicenses(actor: string, facilityId: string | null): Promise<readonly MaintenanceLicenseRow[]>;
+  getMaintenanceLicense(actor: string, maintenanceLicenseId: string): Promise<Record<string, unknown>>;
+  setMaintenanceLicense(actor: string, input: SetMaintenanceLicense): Promise<void>;
+  retireMaintenanceLicense(actor: string, input: RetireMaintenanceLicense): Promise<void>;
 }
