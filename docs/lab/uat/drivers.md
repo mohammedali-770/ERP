@@ -84,7 +84,7 @@ before it is switched on.
 
 | # | Question | Today | Answer |
 |---|---|---|---|
-| A | Where, and for which roles, are deliveries switched on? | The test data opens both rights everywhere. A real database ships them hidden | |
+| A | Where, and for which roles, are deliveries switched on? | The test data opens both rights everywhere. A real database ships them hidden | Owner, 2026-12-17: everywhere at once, both rights, once this pack is signed |
 | B | Is a driver everyone's driver, or does each warehouse and factory keep its own? | The driver role is given for the whole organisation, so any dispatcher may give any driver an order | Owner, 2026-12-17: the whole company, as built |
 
 ## Setup — the team, before the participant arrives

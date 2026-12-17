@@ -195,3 +195,6 @@ pack is signed.
 
 Owner's answer B (2026-12-17, card): a driver serves the whole company, as built. The driver
 role stays organisation-wide, and any dispatcher may give any driver an order. Nothing changes.
+
+Owner's answer A (2026-12-17, card): once the pack is signed, both rights (driver routes and
+deliveries) are switched on everywhere at once, in one step. Until then they stay hidden.
