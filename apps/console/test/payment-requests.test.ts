@@ -57,7 +57,8 @@ test('CONTROL: no payment call names an actor, a facility, a kind or a state; wh
   const f = fake();
   const a = api(f);
   await a.raisePaymentRequest(raiseRequestBody({ decision_id: D, payment_request_id: REQUEST }, {
-    supplierInvoiceId: INVOICE, amountMinor: 300000, payBy: ' ', reason: ' First part. ',
+    supplierInvoiceId: INVOICE, amountMinor: 300000, payBy: ' ', reason: ' First part. ', expenseCategoryId: INVOICE,
+    costCentreId: INVOICE,
   }));
   const decided = decideRequestBody({ decision_id: D }, { reason: ' Within budget. ', repeatChecked: false }, 'approve');
   await a.approvePaymentRequest(REQUEST, decided);
@@ -74,7 +75,7 @@ test('CONTROL: no payment call names an actor, a facility, a kind or a state; wh
   }
   assert.deepEqual(f.sent[0]!.body, {
     decision_id: D, payment_request_id: REQUEST, supplier_invoice_id: INVOICE, amount_minor: 300000, pay_by: null,
-    reason: 'First part.',
+    reason: 'First part.', expense_category_id: INVOICE, cost_centre_id: INVOICE,
   }, 'a pay-by day left empty is stated as null, the invoice\'s due day');
   assert.deepEqual(f.sent.slice(1).map((s) => path(s.url)),
     [...REQUEST_DECISIONS, 'paid'].map((d) => `/payment-requests/${REQUEST}/${d}`));

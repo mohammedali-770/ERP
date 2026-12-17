@@ -16,6 +16,8 @@ import { formatMinor, formatRiyadh } from '../transfer-prices.ts';
 import type { Done } from '../write.ts';
 import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
 import { statementRights } from '../supplier-statements.ts';
+import { spendChosen } from '../spend-lists.ts';
+import { SpendPicker } from './SpendLists.tsx';
 import { useWrite } from './useWrite.tsx';
 
 type Banner = { tone: 'ok' | 'info'; text: string } | null;
@@ -96,6 +98,7 @@ export function RequestsList({ ctx }: { ctx: Ctx }) {
         <span className="actions">
           <a className="button" href="#payment_requests/calendar">{t(lang, 'paycal_title')}</a>
           <a className="button" href="#payment_requests/recurring">{t(lang, 'rec_title')}</a>
+          <a className="button" href="#payment_requests/lists">{t(lang, 'spend_title')}</a>
           <a className="button" href="#payment_requests/changes">{t(lang, 'pch_title')}</a>
           {statementRights(ctx.supplierInvoices, ctx.paymentRequests).reads
             ? <a className="button" href="#payment_requests/statements">{t(lang, 'stm_open')}</a> : null}
@@ -161,6 +164,9 @@ export function RequestNew({ ctx }: { ctx: Ctx }) {
   const [amount, setAmount] = useState('');
   const [payBy, setPayBy] = useState('');
   const [reason, setReason] = useState('');
+  // 0056: every request names its expense category and cost centre (the owner, 2026-12-17).
+  const [categoryId, setCategoryId] = useState('');
+  const [costCentreId, setCostCentreId] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [inDoubt, setInDoubt] = useState(false);
@@ -243,8 +249,12 @@ export function RequestNew({ ctx }: { ctx: Ctx }) {
         : t(lang, 'pay_more_than_left', { amount: formatMinor(lang, invoice.left_minor, invoice.currency) }));
     }
     if (payBy.trim() !== '' && !isDay(payBy.trim())) return setProblem(t(lang, 'pay_bad_pay_by'));
+    if (!spendChosen(categoryId, costCentreId)) return setProblem(t(lang, 'spend_bad_choice'));
     setProblem(null);
-    const body = raiseRequestBody(ids, { supplierInvoiceId: invoice.supplier_invoice_id, amountMinor: a.value, payBy, reason });
+    const body = raiseRequestBody(ids, {
+      supplierInvoiceId: invoice.supplier_invoice_id, amountMinor: a.value, payBy, reason, expenseCategoryId: categoryId,
+      costCentreId,
+    });
     void send(body);
   }
 
@@ -310,6 +320,8 @@ export function RequestNew({ ctx }: { ctx: Ctx }) {
           <Field label={t(lang, 'pay_pay_by')} hint={t(lang, 'pay_pay_by_hint', { day: invoice.due_date })}>
             <input type="date" dir="ltr" value={payBy} onChange={(e) => setPayBy(e.target.value)} />
           </Field>
+          <SpendPicker ctx={ctx} expenseCategoryId={categoryId} costCentreId={costCentreId}
+            onCategory={setCategoryId} onCostCentre={setCostCentreId} />
           <Field label={t(lang, 'reason')} hint={t(lang, 'pay_reason_hint')}>
             <input type="text" required maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
           </Field>
@@ -405,6 +417,8 @@ export function RequestPage({ ctx, paymentRequestId }: { ctx: Ctx; paymentReques
         )}
         <dt>{t(lang, 'pay_amount')}</dt><dd><strong><bdi dir="ltr">{formatMinor(lang, request.amount_minor, request.currency)}</bdi></strong></dd>
         <dt>{t(lang, 'pay_pay_by')}</dt><dd><bdi dir="ltr">{request.pay_by}</bdi></dd>
+        <dt>{t(lang, 'spend_category')}</dt><dd><bdi dir="ltr">{request.expense_category_code}</bdi></dd>
+        <dt>{t(lang, 'spend_cost_centre')}</dt><dd><bdi dir="ltr">{request.cost_centre_code}</bdi></dd>
         <dt>{t(lang, 'pay_raised')}</dt>
         <dd>{formatRiyadh(lang, request.requested_at)} · <span dir="ltr" title={request.requested_by}>{personLabel(ctx, request.requested_by)}</span></dd>
       </dl>

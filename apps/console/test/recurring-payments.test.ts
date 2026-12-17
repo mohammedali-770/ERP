@@ -26,6 +26,7 @@ const D = '01936f00-0000-7000-8000-0000000f5501';
 
 const DRAFT: RecurringDraft = {
   supplierId: SUPPLIER, title: ' Warehouse rent ', amount: '12,500.00', every: '1', nextDue: '2026-12-31', endsOn: '', reason: '  ',
+  expenseCategoryId: '01936f00-0000-7000-8000-0000000c5621', costCentreId: '01936f00-0000-7000-8000-0000000c5641',
 };
 
 test('a recurring payment is checked as 0055 checks it before anything is sent', () => {
@@ -33,6 +34,7 @@ test('a recurring payment is checked as 0055 checks it before anything is sent',
   assert.deepEqual(recurringProblems({ ...DRAFT, amount: '12500', title: ' ', every: '13', nextDue: '2026-12-16', endsOn: '2026-12-01' },
     '2026-12-17'), ['title', 'every', 'next_due', 'ends_on'], 'each named; yesterday is not a next due day');
   assert.deepEqual(recurringProblems({ ...DRAFT, amount: '0' }, '2026-12-17'), ['amount'], 'nothing is no amount');
+  assert.deepEqual(recurringProblems({ ...DRAFT, amount: '1', costCentreId: '' }, '2026-12-17'), ['spend'], 'both named (0056)');
   assert.ok(recurringProblems({ ...DRAFT, amount: '3,22' }, '2026-12-17').includes('amount'), 'a decimal comma is never guessed at');
   assert.ok(recurringProblems({ ...DRAFT, nextDue: '2026-02-30' }, '2026-01-01').includes('next_due'), 'off the calendar');
   assert.deepEqual(recurringProblems({ ...DRAFT, amount: '1', endsOn: '2026-12-31' }, '2026-12-17'), [], 'the last day may be the first');
@@ -66,6 +68,7 @@ test('CONTROL: a recurring payment\'s body names no actor, facility or kind, sta
   assert.deepEqual(sent[0]!.body, {
     decision_id: D, recurring_payment_id: RECURRING, supplier_id: SUPPLIER, title: 'Warehouse rent', amount_minor: 1250000,
     every_months: 1, next_due: '2026-12-31', ends_on: null, expected_decision_id: null, reason: null,
+    expense_category_id: '01936f00-0000-7000-8000-0000000c5621', cost_centre_id: '01936f00-0000-7000-8000-0000000c5641',
   }, 'null states no last day, no note and a new one, never left out');
   assert.throws(() => recurringBody({ decision_id: D, recurring_payment_id: RECURRING }, { ...DRAFT, every: 'x' }, null));
 });

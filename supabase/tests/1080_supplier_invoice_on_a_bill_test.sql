@@ -240,7 +240,7 @@ select is(pg_temp.after(
   $$select state from erp.payment_request where payment_request_id = pg_temp.u('ea9c6')$$,
   $$select pg_temp.inv('ea939', 'ea9c5')$$,
   $$select erp.raise_payment_request(pg_temp.u('ea940'), pg_temp.u('ea9c6'), pg_temp.u('ea9c5'), 57500, null,
-                                     'Pay the contractor.', pg_temp.u('907'), now())$$,
+                                     'Pay the contractor.', pg_temp.u('c5621'), pg_temp.u('c5641'), pg_temp.u('907'), now())$$,
   $$select erp.decide_payment_request(pg_temp.u('ea941'), pg_temp.u('ea9c6'), 'request_approved', true, 'testing',
                                       pg_temp.u('950'), now())$$),
   'approved', 'the accountant raises a payment request on it, and the CFO approves it, as today (Q7)');
