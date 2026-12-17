@@ -29,6 +29,7 @@ import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
 import { maintenanceNotUsed } from './maintenance-not-used.ts';
+import type { MaintenanceDb } from '../maintenance-db.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', { branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true, branchTransfers: true, transferBranches: true, branchTransferLines: true, branchUsage: true, tillDeductions: true, setTillDeduction: true,
   sendBranchTransfer: true, receiveBranchTransfer: true, cancelBranchTransfer: true });
@@ -49,7 +50,9 @@ const ROW: SupplierInvoiceRow = {
   purchase_order_number: 'WH-001-PO-20261001-0001', facility_id: WAREHOUSE, invoice_date: '2026-12-16',
   due_date: '2027-02-14', currency: 'SAR', subtotal_minor: 400000, vat_minor: 60000, total_minor: 460000, differs: false,
   state: 'matched', recorded_by: ACCOUNTANT, recorded_at: '2026-12-16T08:00:00+00:00',
+  maintenance_contractor_bill_id: null, maintenance_job_id: null, maintenance_job_title: null,
 };
+const CONTRACTOR_BILL = '01936f00-0000-7000-8000-0000000fa101';
 
 type Call = { method: string; actor: string; args: unknown[] };
 
@@ -137,12 +140,12 @@ const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
 /** A supplier invoices database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, override: Partial<SupplierInvoicesDb> = {}): Db & { calls: Call[] } {
   const calls: Call[] = [];
-  const record = (method: keyof SupplierInvoicesDb) => async (actor: string, ...args: unknown[]) => {
+  const record = (method: keyof SupplierInvoicesDb | 'maintenanceBillsToInvoice' | 'recordSupplierInvoiceForBill') => async (actor: string, ...args: unknown[]) => {
     calls.push({ method, actor, args });
     if (method in override) return (override as Record<string, (...a: unknown[]) => unknown>)[method]!(actor, ...args);
     if (method === 'supplierInvoices') return [ROW];
     if (method === 'getSupplierInvoice') return { ...ROW, lines: [], history: [] };
-    if (method === 'purchaseOrdersToInvoice') return [];
+    if (method === 'purchaseOrdersToInvoice' || method === 'maintenanceBillsToInvoice') return [];
     if (method === 'purchaseOrderForInvoice') return { purchase_order_id: ORDER, lines: [] };
     return undefined;
   };
@@ -185,6 +188,8 @@ function fakeDb(person: string | null, override: Partial<SupplierInvoicesDb> = {
     purchaseOrderForInvoice: record('purchaseOrderForInvoice') as SupplierInvoicesDb['purchaseOrderForInvoice'],
     recordSupplierInvoice: record('recordSupplierInvoice') as SupplierInvoicesDb['recordSupplierInvoice'],
     decideSupplierInvoice: record('decideSupplierInvoice') as SupplierInvoicesDb['decideSupplierInvoice'],
+    maintenanceBillsToInvoice: record('maintenanceBillsToInvoice') as MaintenanceDb['maintenanceBillsToInvoice'],
+    recordSupplierInvoiceForBill: record('recordSupplierInvoiceForBill') as MaintenanceDb['recordSupplierInvoiceForBill'],
   };
 }
 
@@ -208,12 +213,17 @@ const BILL = {
   lines: [{ line_no: 1, quantity: '10', price_minor: 40000 }],
 };
 const DECIDE = { decision_id: D2, reason: "The supplier's price was agreed by phone." };
+const ON_BILL = {
+  decision_id: D1, supplier_invoice_id: INVOICE, due_date: null, vat_rate_bp: 1500, vat_minor: 7500, total_minor: 57500,
+  reason: "The contractor's bill, as printed.",
+};
 
 const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ['recordSupplierInvoice', '', BILL],
   ['decideSupplierInvoice', `/${INVOICE}/approve`, DECIDE],
   ['decideSupplierInvoice', `/${INVOICE}/reject`, DECIDE],
   ['decideSupplierInvoice', `/${INVOICE}/void`, DECIDE],
+  ['recordSupplierInvoiceForBill', `/bills/${CONTRACTOR_BILL}`, ON_BILL],
 ];
 
 const without = (body: Record<string, unknown>, field: string) =>
@@ -238,7 +248,7 @@ test('CONTROL: every supplier invoices write acts as the signed-in person, whate
 test('every supplier invoices read asks as the signed-in person, and never at a facility (ADR-0060 F4)', async () => {
   const reads = [
     ['supplierInvoices', '?'], ['purchaseOrdersToInvoice', '/orders?'], ['purchaseOrderForInvoice', `/orders/${ORDER}?`],
-    ['getSupplierInvoice', `/${INVOICE}?`],
+    ['getSupplierInvoice', `/${INVOICE}?`], ['maintenanceBillsToInvoice', '/bills?'],
   ] as const;
   for (const [method, path] of reads) {
     const db = fakeDb(ACCOUNTANT);
@@ -251,7 +261,7 @@ test('every supplier invoices read asks as the signed-in person, and never at a 
 });
 
 test('without a session nothing reaches a supplier invoices route', async () => {
-  for (const request of [get('', {}), get('/orders', {}), get(`/${INVOICE}`, {}),
+  for (const request of [get('', {}), get('/orders', {}), get(`/${INVOICE}`, {}), get('/bills', {}),
                          ...WRITES.map(([, path, body]) => post(path, body, {}))]) {
     const db = fakeDb(null);
     const response = await supplierInvoices(request, deps(db));
@@ -393,6 +403,10 @@ test('each kind of supplier invoices refusal is answered as the person can act o
     ['recordSupplierInvoice', new Refusal('23514', 'an invoice is dated, and not after today', 'supplier_invoice_date_is_stated', null, null), 422, 'invalid'],
     ['recordSupplierInvoice', new Refusal('P0002', `no purchase order ${ORDER}`, 'purchase_order_exists', null, null), 404, 'not_found'],
     ['decideSupplierInvoice', new Refusal('P0002', `no supplier invoice ${INVOICE}`, 'supplier_invoice_exists', null, null), 404, 'not_found'],
+    ['recordSupplierInvoiceForBill', new Refusal('23505', 'decision is already recorded', 'supplier_invoice_decision_pkey', null, null), 409, 'already_recorded'],
+    ['recordSupplierInvoiceForBill', new Refusal('23505', 'contractor bill INV-77 already has an invoice standing on it', 'supplier_invoice_bill_once', null, null), 409, 'conflict'],
+    ['recordSupplierInvoiceForBill', new Refusal('23001', 'contractor bill INV-77 is voided: it is not invoiced', 'supplier_invoice_bill_is_voided', null, null), 422, 'refused'],
+    ['recordSupplierInvoiceForBill', new Refusal('P0002', `no contractor bill ${CONTRACTOR_BILL}`, 'maintenance_bill_exists', null, null), 404, 'not_found'],
   ];
   for (const [method, refusal, http, status] of cases) {
     const db = fakeDb(ADMIN, { [method]: async () => { throw refusal; } });
@@ -433,4 +447,47 @@ test('a read refused says so; an error says nothing', async () => {
   } finally {
     console.error = original;
   }
+});
+
+// --- an invoice on a contractor's bill (0108, ADR-0116) ---------------------------
+
+test('an invoice on a bill names its bill only in the path, and carries on nothing the bill decides', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const forged = {
+    ...ON_BILL, bill_id: INVOICE, supplier_id: SUPPLIER, number: 'FORGED', invoice_date: '2020-01-01',
+    purchase_order_id: ORDER, facility_id: WAREHOUSE, lines: [{ line_no: 1, quantity: '1', price_minor: 1 }],
+  };
+  const response = await supplierInvoices(post(`/bills/${CONTRACTOR_BILL}`, forged), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(db.calls[0]!.args, [{
+    decisionId: D1, supplierInvoiceId: INVOICE, billId: CONTRACTOR_BILL, dueDate: null, vatRateBp: 1500,
+    vatMinor: 7500, totalMinor: 57500, reason: "The contractor's bill, as printed.",
+  }]);
+});
+
+test('CONTROL: an invoice on a bill states its due date, and its rate and amounts as whole JSON numbers', async () => {
+  const bad: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
+    ['due_date', without(ON_BILL, 'due_date')],
+    ['due_date', { ...ON_BILL, due_date: '2026-02-30' }],
+    ['vat_rate_bp', without(ON_BILL, 'vat_rate_bp')],
+    ['vat_rate_bp', { ...ON_BILL, vat_rate_bp: '1500' }],
+    ['vat_rate_bp', { ...ON_BILL, vat_rate_bp: 15.5 }],
+    ['vat_rate_bp', { ...ON_BILL, vat_rate_bp: 10001 }],
+    ['vat_minor', { ...ON_BILL, vat_minor: '7500' }],
+    ['total_minor', { ...ON_BILL, total_minor: 575.5 }],
+    ['total_minor', { ...ON_BILL, total_minor: 2 ** 53 }],
+    ['reason', without(ON_BILL, 'reason')],
+  ];
+  for (const [field, body] of bad) {
+    const db = fakeDb(ACCOUNTANT);
+    const response = await supplierInvoices(post(`/bills/${CONTRACTOR_BILL}`, body), deps(db));
+    assert.equal(response.status, 400, `${field}: ${JSON.stringify(body)}`);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, []);
+  }
+  const db = fakeDb(ACCOUNTANT);
+  assert.equal((await supplierInvoices(post('/bills/not-a-uuid', ON_BILL), deps(db))).status, 400);
+  assert.equal((await supplierInvoices(post('/bills/approve', DECIDE), deps(db))).status, 400,
+    'bills is never read as an invoice to decide');
+  assert.deepEqual(db.calls, []);
 });
