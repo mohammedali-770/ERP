@@ -18,6 +18,7 @@ import {
 import { formatMinor, formatRiyadh } from '../transfer-prices.ts';
 import type { Done } from '../write.ts';
 import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
+import { InvoiceCopies } from './PayablesDocuments.tsx';
 import { useWrite } from './useWrite.tsx';
 
 type Banner = { tone: 'ok' | 'info'; text: string } | null;
@@ -548,6 +549,8 @@ export function InvoicePage({ ctx, supplierInvoiceId }: { ctx: Ctx; supplierInvo
           <a className="button" href={`#payment_requests/changes/new/${invoice.supplier_invoice_id}`}>{t(lang, 'pch_adjust')}</a>
         </p>
       ) : null}
+
+      <InvoiceCopies ctx={ctx} invoice={invoice} onDone={onDone} />
 
       <h2>{t(lang, 'history')}</h2>
       <table className="table">

@@ -3934,6 +3934,44 @@ export interface SetExpenseCategoryInput {
 }
 
 /** A cost centre set: where it sits stated, null for the organisation and for no department. */
+/** One scanned copy of a supplier invoice, or one proof of a payment, without its bytes (0057). */
+export interface PayablesDocumentRow {
+  readonly copy_id: string;
+  readonly seq: number;
+  readonly content_type: string;
+  readonly byte_size: number;
+  readonly sha256: string;
+  readonly added_by: string;
+  readonly added_at: string;
+  /** A proof only: the paid decision it shows. */
+  readonly paid_decision_id?: string;
+  /** A proof only: whether it shows the payment as the request stands, not one taken back. */
+  readonly current?: boolean;
+}
+
+/** One document whole, as the edge answers it (0057). */
+export interface PayablesDocument {
+  readonly copy_id: string;
+  readonly content_type: string;
+  readonly sha256: string;
+  readonly content_base64: string;
+}
+
+/** An invoice's scanned copy added: the invoice is the path (0057). */
+export interface AddSupplierInvoiceCopyInput {
+  readonly copy_id: string;
+  readonly content_type: string;
+  readonly content_base64: string;
+}
+
+/** A payment's proof added: the request is the path; the stamp is the paid decision the page read (0057). */
+export interface AddPaymentProofInput {
+  readonly copy_id: string;
+  readonly expected_decision_id: string;
+  readonly content_type: string;
+  readonly content_base64: string;
+}
+
 export interface SetCostCentreInput {
   readonly decision_id: string;
   readonly cost_centre_id: string;
@@ -4891,6 +4929,12 @@ export interface Api {
   costCentreDepartments(): Promise<Answer<readonly CostCentreDepartmentRow[]>>;
   setCostCentre(input: SetCostCentreInput): Promise<Answer<{ decision_id: string }>>;
   retireCostCentre(costCentreId: string, input: RetireListEntryInput): Promise<Answer<{ decision_id: string }>>;
+  supplierInvoiceCopies(supplierInvoiceId: string): Promise<Answer<readonly PayablesDocumentRow[]>>;
+  supplierInvoiceCopy(supplierInvoiceId: string, copyId: string): Promise<Answer<PayablesDocument>>;
+  addSupplierInvoiceCopy(supplierInvoiceId: string, input: AddSupplierInvoiceCopyInput): Promise<Answer<{ copy_id: string }>>;
+  paymentProofs(paymentRequestId: string): Promise<Answer<readonly PayablesDocumentRow[]>>;
+  paymentProof(paymentRequestId: string, copyId: string): Promise<Answer<PayablesDocument>>;
+  addPaymentProof(paymentRequestId: string, input: AddPaymentProofInput): Promise<Answer<{ copy_id: string }>>;
   maintenanceJobs(query: MaintenanceJobQuery): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   myMaintenanceJobs(query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   getMaintenanceJob(maintenanceJobId: string): Promise<Answer<MaintenanceJob>>;
@@ -5524,6 +5568,21 @@ export function createApi(config: ApiConfig): Api {
     setCostCentre: (input) => call('POST', '/payment-requests/cost-centres', input, decision),
     retireCostCentre: (id, input) =>
       call('POST', `/payment-requests/cost-centres/${encodeURIComponent(id)}/retire`, input, decision),
+    // 0057: an invoice's scanned copies and a payment's proofs, each read whole only when asked for.
+    supplierInvoiceCopies: (id) =>
+      call('GET', `/supplier-invoices/${encodeURIComponent(id)}/copies`, undefined, (b) => b['copies'] as PayablesDocumentRow[]),
+    supplierInvoiceCopy: (id, copyId) =>
+      call('GET', `/supplier-invoices/${encodeURIComponent(id)}/copies/${encodeURIComponent(copyId)}`, undefined,
+        (b) => b['copy'] as PayablesDocument),
+    addSupplierInvoiceCopy: (id, input) =>
+      call('POST', `/supplier-invoices/${encodeURIComponent(id)}/copies`, input, (b) => ({ copy_id: b['copy_id'] as string })),
+    paymentProofs: (id) =>
+      call('GET', `/payment-requests/${encodeURIComponent(id)}/proofs`, undefined, (b) => b['proofs'] as PayablesDocumentRow[]),
+    paymentProof: (id, copyId) =>
+      call('GET', `/payment-requests/${encodeURIComponent(id)}/proofs/${encodeURIComponent(copyId)}`, undefined,
+        (b) => b['proof'] as PayablesDocument),
+    addPaymentProof: (id, input) =>
+      call('POST', `/payment-requests/${encodeURIComponent(id)}/proofs`, input, (b) => ({ copy_id: b['copy_id'] as string })),
     maintenanceJobs: (q) =>
       call('GET', `/maintenance/jobs${query({ facility_id: q.facilityId, state: q.state, before: q.before, limit: q.limit })}`,
         undefined, (b) => ({ jobs: b['jobs'] as MaintenanceJobRow[], next_before: text(b['next_before']) })),
