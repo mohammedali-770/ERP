@@ -600,6 +600,7 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   // 0313's, for the chart of accounts. Not its decision pkey (a retry, answered as one), nor
   // gl_account_never_deleted (the owner's).
   gl_account_stale: 'rule_gla_stale',
+  gl_period_is_bounded: 'rule_gl_period',
   gl_account_is_switched_off: 'rule_gla_off',
   gl_account_fixed: 'rule_gla_fixed',
   gl_account_code_is_canonical: 'rule_gla_code',

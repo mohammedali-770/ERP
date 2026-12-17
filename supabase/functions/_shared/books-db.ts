@@ -43,7 +43,30 @@ export interface SwitchGlAccountInput {
   readonly reason: string | null;
 }
 
+/** One account in a trial balance: before the period, its debits and credits, and after (ADR-0314). */
+export interface TrialBalanceRow {
+  readonly gl_account_id: string;
+  readonly code: string;
+  readonly account_type: string;
+  readonly statement_group: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly active: boolean;
+  readonly opening_minor: number;
+  readonly debit_minor: number;
+  readonly credit_minor: number;
+  readonly closing_minor: number;
+}
+
+/** A period: two calendar days, the second the day after the last. */
+export interface BooksPeriod {
+  readonly from: string;
+  readonly to: string;
+}
+
 export interface BooksDb {
+  glTrialBalance(actor: string, period: BooksPeriod): Promise<readonly TrialBalanceRow[]>;
+  glAccountLines(actor: string, glAccountId: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
   glAccounts(actor: string): Promise<readonly GlAccountRow[]>;
   glAccountHistory(actor: string, glAccountId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   setGlAccount(actor: string, input: SetGlAccountInput): Promise<void>;

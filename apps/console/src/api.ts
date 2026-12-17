@@ -4668,6 +4668,46 @@ export interface GlAccountRow {
   readonly as_of_decision_id: string;
 }
 
+/** 0314: one account in a trial balance. */
+export interface TrialBalanceRow {
+  readonly gl_account_id: string;
+  readonly code: string;
+  readonly account_type: GlAccountRow['account_type'];
+  readonly statement_group: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly active: boolean;
+  readonly opening_minor: number;
+  readonly debit_minor: number;
+  readonly credit_minor: number;
+  readonly closing_minor: number;
+}
+
+/** 0314: one line of an account. */
+export interface GlLineRow {
+  readonly entry_id: string;
+  readonly seq: string;
+  readonly entry_date: string;
+  readonly source_kind: 'stock' | 'stock_cost';
+  readonly source_id: string;
+  readonly about: string;
+  readonly reverses_kind: string | null;
+  readonly line_no: number;
+  readonly amount_minor: number;
+  readonly facility_id: string | null;
+  readonly facility_code: string | null;
+  readonly facility_en: string | null;
+  readonly facility_ar: string | null;
+  readonly branch_id: string | null;
+  readonly branch_code: string | null;
+  readonly branch_en: string | null;
+  readonly branch_ar: string | null;
+  readonly supplier_id: string | null;
+  readonly supplier_code: string | null;
+  readonly supplier_en: string | null;
+  readonly supplier_ar: string | null;
+}
+
 /** 0308: the limit above which an approved payment needs a second approval; null when none was ever set. */
 export interface SecondApprovalLimit {
   readonly decision_id: string;
@@ -5687,6 +5727,8 @@ export interface Api {
   /** 0308: a second approval for large payments. */
   secondApprovalLimit(): Promise<Answer<SecondApprovalLimit | null>>;
   glAccounts(): Promise<Answer<readonly GlAccountRow[]>>;
+  glTrialBalance(from: string, to: string): Promise<Answer<readonly TrialBalanceRow[]>>;
+  glAccountLines(glAccountId: string, from: string, to: string): Promise<Answer<readonly GlLineRow[]>>;
   setGlAccount(glAccountId: string, body: { decision_id: string; code: string; account_type: GlAccountRow['account_type'];
     statement_group: string; name_en: string; name_ar: string; expected_decision_id: string | null; reason: string | null }):
     Promise<Answer<{ decision_id: string }>>;
@@ -6421,6 +6463,11 @@ export function createApi(config: ApiConfig): Api {
     secondApprovalLimit: () =>
       call('GET', '/payment-requests/second-approval-limit', undefined, (b) => (b['limit'] ?? null) as SecondApprovalLimit | null),
     glAccounts: () => call('GET', '/books/accounts', undefined, (b) => b['accounts'] as GlAccountRow[]),
+    glTrialBalance: (from, to) =>
+      call('GET', `/books/trial-balance${query({ from, to })}`, undefined, (b) => b['accounts'] as TrialBalanceRow[]),
+    glAccountLines: (glAccountId, from, to) =>
+      call('GET', `/books/accounts/${encodeURIComponent(glAccountId)}/lines${query({ from, to })}`, undefined,
+        (b) => b['lines'] as GlLineRow[]),
     setGlAccount: (glAccountId, body) => call('POST', `/books/accounts/${encodeURIComponent(glAccountId)}`, body, decision),
     switchGlAccount: (glAccountId, body) =>
       call('POST', `/books/accounts/${encodeURIComponent(glAccountId)}/switch`, body, decision),

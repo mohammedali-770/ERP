@@ -305,6 +305,15 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
       ['Use **Open this screen** to go straight to it.', 'استخدم **افتح هذه الشاشة** للانتقال إليها مباشرة.'],
     ],
   },
+  general_ledger: {
+    what: ['The trial balance for a month, and every account\'s lines.', 'ميزان المراجعة لشهر، وقيود كل حساب.'],
+    steps: [
+      ['Move between months with the arrows or pick one.', 'تنقّل بين الأشهر بالأسهم أو اختر شهرًا.'],
+      ['Open an account\'s name to see each line booked to it and the balance after it.', 'افتح اسم الحساب لترى كل قيد عليه والرصيد بعده.'],
+    ],
+    tips: [['Stock movements at the warehouse and the factory are booked on their own once they are costed: receipts, branch orders, counts, waste, returns and production.',
+      'تُقيّد حركات المخزون في المستودع والمصنع تلقائيًا بعد احتساب تكلفتها: الاستلام وطلبات الفروع والجرد والهدر والمرتجعات والإنتاج.']],
+  },
   chart_of_accounts: {
     what: ['The accounts the books keep, starting from the Spicy Meal ERP\'s standard chart.',
       'الحسابات التي تمسكها الدفاتر، بدءًا من الدليل القياسي لنظام سبايسي ميل.'],

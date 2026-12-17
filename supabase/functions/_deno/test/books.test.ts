@@ -97,7 +97,9 @@ Deno.test('every books route, as erp_edge, through the router and the driver, ro
       await t.step('the chart is his standard chart, by code', async () => {
         const list = await a('GET', '/accounts');
         const rows = list.body['accounts'] as Row[];
-        equal([list.http, rows.length, rows[0]?.['code'], rows.find((r) => r['sys_key'] === 'AP')?.['code']],
+        // A stock account per warehouse or factory is made the first time the books are read (0314).
+        const standard = rows.filter((r) => !String(r['sys_key'] ?? '').startsWith('INV:'));
+        equal([list.http, standard.length, rows[0]?.['code'], rows.find((r) => r['sys_key'] === 'AP')?.['code']],
           [200, 52, '1110', '2110'], 'listed');
       });
 
@@ -130,6 +132,20 @@ Deno.test('every books route, as erp_edge, through the router and the driver, ro
         const off = await through(cfo.token, 'POST', `/accounts/${AP}/switch`,
           { decision_id: id(), active: false, expected_decision_id: ap?.['as_of_decision_id'], reason: 'Not used.' });
         equal([off.http, off.body['constraint']], [422, 'gl_account_is_the_books_own'], 'never off');
+      });
+
+      await t.step('the trial balance balances, and an account\'s lines are read for a period (0314)', async () => {
+        const tb = await a('GET', '/trial-balance?from=2026-01-01&to=2027-01-01');
+        equal(tb.http, 200, 'read');
+        const rows = tb.body['accounts'] as Row[];
+        const debit = rows.reduce((n, r) => n + Number(r['debit_minor']), 0);
+        const credit = rows.reduce((n, r) => n + Number(r['credit_minor']), 0);
+        equal(debit, credit, 'debits equal credits');
+        equal(typeof rows[0]?.['closing_minor'], 'number', 'halalas as JSON numbers');
+        const lines = await a('GET', `/accounts/${AP}/lines?from=2026-01-01&to=2027-01-01`);
+        equal(lines.http, 200, 'lines read');
+        const long = await a('GET', '/trial-balance?from=2026-01-01&to=2027-06-01');
+        equal([long.http, long.body['constraint']], [422, 'gl_period_is_bounded'], 'too long');
       });
 
       await t.step('the cashier is refused every route', async () => {

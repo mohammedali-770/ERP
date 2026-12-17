@@ -6,5 +6,5 @@ import type { BooksDb } from '../books-db.ts';
 import { notUsed } from './not-used.ts';
 
 export const booksNotUsed = notUsed<BooksDb>('books', {
-  glAccounts: true, glAccountHistory: true, setGlAccount: true, switchGlAccount: true,
+  glAccounts: true, glAccountHistory: true, setGlAccount: true, switchGlAccount: true, glTrialBalance: true, glAccountLines: true,
 });

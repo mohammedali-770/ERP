@@ -133,8 +133,8 @@ test('the greeting follows Riyadh\'s hour, whatever the device\'s zone', () => {
 test('the launcher\'s search finds applications by name or description and screens by their own name, in either language', () => {
   const groups = menuGroups(NAVIGATION, NOBODY);
   const found = (q: string) => launcherSearch(groups, q);
-  assert.deepEqual(found('ledger').screens.map((s) => s.entry.id), ['general_ledger']);
-  assert.equal(found('ledger').screens[0]?.app.id, 'finance');
+  assert.deepEqual(found('journal').screens.map((s) => s.entry.id), ['journals']);
+  assert.equal(found('journal').screens[0]?.app.id, 'finance');
   assert.ok(found('الرواتب').screens.some((s) => s.entry.id === 'payroll'), 'found by its Arabic name');
   assert.ok(found('finance').apps.some((a) => a.id === 'finance'), 'an application with a Soon screen is found by its name');
   assert.equal(found('accounting').screens.length, 0, 'a screen is not found by its application\'s name alone');

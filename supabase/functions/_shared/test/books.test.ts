@@ -30,7 +30,7 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     calls.push({ method, person: p, args });
     if (method in override) return (override as Record<string, (...a: unknown[]) => unknown>)[method]!(p, ...args);
     if (method === 'glAccounts') return [ROW];
-    if (method === 'glAccountHistory') return [];
+    if (method === 'glAccountHistory' || method === 'glTrialBalance' || method === 'glAccountLines') return [];
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -43,6 +43,8 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     glAccountHistory: record('glAccountHistory'),
     setGlAccount: record('setGlAccount'),
     switchGlAccount: record('switchGlAccount'),
+    glTrialBalance: record('glTrialBalance'),
+    glAccountLines: record('glAccountLines'),
   } as unknown as Db & { calls: Call[] };
 }
 
@@ -151,4 +153,33 @@ test('a retry is already_recorded, a moved stamp is stale, and a rule is refused
     assert.equal(body['status'], status);
     assert.equal(body['message'], refusal.message);
   }
+});
+
+test('the trial balance and an account\'s lines state their period as two calendar days, never defaulted (0314)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const ok1 = await books(get('/trial-balance?from=2026-12-01&to=2027-01-01'), deps(db));
+  assert.equal(ok1.status, 200);
+  assert.deepEqual((await json(ok1))['accounts'], []);
+  const ok2 = await books(get(`/accounts/${ACCOUNT}/lines?from=2026-12-01&to=2027-01-01&facility_id=${WH}`), deps(db));
+  assert.equal(ok2.status, 200);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.person, c.args]), [
+    ['glTrialBalance', ACCOUNTANT, [{ from: '2026-12-01', to: '2027-01-01' }]],
+    ['glAccountLines', ACCOUNTANT, [ACCOUNT, { from: '2026-12-01', to: '2027-01-01' }]],
+  ]);
+  for (const bad of ['', '?from=2026-12-01', '?from=2026-02-30&to=2026-03-01', '?from=2026-12-01T00:00:00Z&to=2027-01-01']) {
+    const r = await books(get(`/trial-balance${bad}`), deps(db));
+    assert.equal(r.status, 400, bad);
+  }
+  assert.equal(db.calls.length, 2, 'nothing malformed reaches the database');
+  const nope = await books(get(`/accounts/not-a-uuid/lines?from=2026-12-01&to=2027-01-01`), deps(db));
+  assert.equal(nope.status, 400);
+});
+
+test('a period too long is 0314\'s refusal, answered in its words', async () => {
+  const db = fakeDb(ACCOUNTANT, {
+    glTrialBalance: async () => { throw new Refusal('23514', 'a period is 1 to 366 days', 'gl_period_is_bounded', null, null); },
+  } as Partial<BooksDb>);
+  const r = await books(get('/trial-balance?from=2026-01-01&to=2027-06-01'), deps(db));
+  assert.equal(r.status, 422);
+  assert.equal((await json(r))['constraint'], 'gl_period_is_bounded');
 });
