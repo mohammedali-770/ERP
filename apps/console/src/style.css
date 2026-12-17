@@ -1006,3 +1006,35 @@ input[type="checkbox"], input[type="radio"] { box-shadow: none; accent-color: va
   .facts, .inline-form, .notifications > li { box-shadow: none; }
   .main section > h2::before { content: none; }
 }
+
+/* the how-to guide beside the screen (help.ts, screens/Help.tsx); on a phone, a sheet from the bottom */
+.hud-help[aria-pressed="true"] { background: var(--onyx-hover); color: var(--gold-on-dark); }
+.help-panel {
+  position: fixed; z-index: 40; inset-block: var(--hud-h) 0; inset-inline-end: 0; display: flex; flex-direction: column;
+  inline-size: 25rem; max-inline-size: 100vw; background: var(--surface); color: var(--text);
+  border-inline-start: 1px solid var(--line); box-shadow: var(--sh-lg); animation: peek-in var(--dur-3) var(--ease-out);
+}
+[dir="rtl"] .help-panel { animation-name: peek-in-rtl; }
+.help-panel:focus { outline: none; }
+.help-panel header { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.9rem; border-block-end: 1px solid var(--line); }
+.help-panel header > div { flex: 1; min-inline-size: 0; }
+.help-panel header small { display: block; color: var(--muted); font-size: var(--text-min); }
+.help-panel header h2 { margin: 0; font-size: 1.0625rem; line-height: 1.25; }
+.help-badge { display: grid; place-items: center; flex: none; inline-size: 2.125rem; block-size: 2.125rem; border-radius: 30%; background: var(--onyx); color: var(--gold-on-dark); box-shadow: inset 0 0 0 1px rgb(244 172 24 / 0.45), var(--sh-sm); }
+.help-badge svg, .help-x svg { inline-size: 1.125rem; block-size: 1.125rem; }
+.help-x { inline-size: 2.125rem; min-inline-size: 0; block-size: 2.125rem; min-block-size: 0; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--muted); }
+.help-x:hover:not(:disabled) { background: var(--accent-soft); color: var(--text); transform: none; box-shadow: none; }
+.help-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 1rem 1.1rem 1.25rem; }
+.help-what { margin: 0 0 0.9rem; font-size: 0.9375rem; line-height: 1.6; }
+.help-body h3 { margin: 1rem 0 0.5rem; color: var(--muted); font-size: 0.8125rem; }
+.help-steps { display: flex; flex-direction: column; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+.help-steps li { display: flex; gap: 0.6rem; align-items: flex-start; line-height: 1.55; animation: tile-in var(--dur-3) var(--ease-out) backwards; }
+.help-n { display: grid; place-items: center; flex: none; inline-size: 1.375rem; block-size: 1.375rem; margin-block-start: 1px; border-radius: 50%; background: var(--onyx); color: var(--gold-on-dark); font-size: var(--text-min); font-weight: 700; }
+.help-tips { margin-block-start: 1.1rem; padding: 0.75rem 0.9rem; border-radius: var(--r-lg); background: var(--tint); box-shadow: inset 0 0 0 1px rgb(201 138 18 / 0.25); }
+.help-tips h3 { margin-block-start: 0; }
+.help-tips ul { display: flex; flex-direction: column; gap: 0.4rem; margin: 0; padding-inline-start: 1.1rem; line-height: 1.55; }
+@media (min-width: 861px) { .shell.help-open > .main { margin-inline-end: 25rem; } .shell.help-open .rail { padding-inline-end: 26rem; } }
+@media (max-width: 860px) {
+  .help-panel { inset-block: auto 0; inset-inline: 0; inline-size: auto; max-block-size: 85vh; border: 0; border-radius: 16px 16px 0 0; animation-name: tile-in; }
+}
+@media print { .help-panel { display: none !important; } }
