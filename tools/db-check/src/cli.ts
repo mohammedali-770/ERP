@@ -821,6 +821,12 @@ try {
     ['retire_cost_centre', (d) => `select erp.retire_cost_centre(${d}, ${id('0000000d5602')},
        ${decisionOf('set_cost_centre')}, 'db-check retry probe', ${id('000000000907')}, now())`,
      'cost_centre_decision_pkey'],
+    // 0304's route: the accountant imports a one-row file adding CC-DBIMPORT; the import id is
+    // the retried one.
+    ['import_cost_centres', (d) => `select erp.import_cost_centres(${d}, 'db-check.csv',
+       jsonb_build_array(jsonb_build_object('line', 2, 'code', 'CC-DBIMPORT', 'name_en', 'db-check import',
+                                            'name_ar', 'استيراد الفحص')),
+       'db-check retry probe', ${id('000000000907')}, now())`, 'cost_centre_import_log_pkey'],
     // 0070's route, and 0020's at a branch. BR-002, which has no closing time, given one at 23:00
     // from none; then two kilograms of rice taken in at BR-001 by its own branch worker, dated by
     // its 02:00 closing time. The stock route answers on stock_decision_pkey wherever it acts.

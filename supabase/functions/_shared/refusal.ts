@@ -166,7 +166,7 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'cost_centre_decision_pkey',
   // 0057: an invoice's scanned copy and a payment's proof, each its own record (ADR-0066).
   'supplier_invoice_copy_pkey', 'payment_proof_pkey',
-  'budget_decision_pkey', 'payment_split_decision_pkey',
+  'budget_decision_pkey', 'payment_split_decision_pkey', 'cost_centre_import_log_pkey',
   // 0220: a petty cash box's and a top-up's decisions, a spend and its voiding (ADR-0068).
   'petty_cash_box_decision_pkey', 'petty_cash_top_up_decision_pkey', 'petty_cash_spend_pkey',
   'petty_cash_spend_void_pkey',

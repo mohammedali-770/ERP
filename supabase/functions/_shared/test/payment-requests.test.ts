@@ -166,6 +166,8 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     if (method === 'supplierStatements') return [];
     if (method === 'getSupplierStatement') return { supplier_statement_id: STATEMENT, lines: [] };
     if (method === 'paymentProofs') return [];
+    if (method === 'importCostCentres') return { added: 1, renamed: 0, unchanged: 0 };
+    if (method === 'costCentreImports') return [];
     if (method === 'pettyCashBoxes' || method === 'pettyCashTopUps' || method === 'pettyCashReceipts' || method === 'pettyCashKeepers'
         || method === 'pettyCashSpendLists') return [];
     if (method === 'getPettyCashBox') return { box_id: BOX, spends: [], top_ups: [], history: [] };
@@ -246,6 +248,8 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     paymentRequestBudget: record('paymentRequestBudget') as PaymentRequestsDb['paymentRequestBudget'],
     paymentRequestSplit: record('paymentRequestSplit') as PaymentRequestsDb['paymentRequestSplit'],
     setPaymentSplit: record('setPaymentSplit') as PaymentRequestsDb['setPaymentSplit'],
+    importCostCentres: record('importCostCentres') as PaymentRequestsDb['importCostCentres'],
+    costCentreImports: record('costCentreImports') as PaymentRequestsDb['costCentreImports'],
     proposeBudget: record('proposeBudget') as PaymentRequestsDb['proposeBudget'],
     decideBudget: record('decideBudget') as PaymentRequestsDb['decideBudget'],
     pettyCashBoxes: record('pettyCashBoxes') as PaymentRequestsDb['pettyCashBoxes'],
@@ -345,8 +349,16 @@ const SPLIT = {
   expected_decision_id: null, reason: null,
 };
 
+const IMPORT_ID = '01936f00-0000-7000-8000-0000000f3048';
+const CENTRE_FILE = {
+  import_id: IMPORT_ID, file_name: 'centres.csv', reason: null,
+  rows: [{ line: 2, code: 'CC-HQ', name_en: 'Head office', name_ar: 'المكتب الرئيسي', facility_code: null, department_code: null },
+         { line: 3, code: 'CC-BOH-01', name_en: 'Kitchen', name_ar: 'المطبخ', facility_code: 'BR-001', department_code: 'BOH' }],
+};
+
 const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ['raisePaymentRequest', '', RAISE],
+  ['importCostCentres', '/cost-centres/import', CENTRE_FILE],
   ['setPaymentSplit', `/${REQUEST}/split`, SPLIT],
   ['addPaymentProof', `/${REQUEST}/proofs`, PROOF],
   ['decidePaymentRequest', `/${REQUEST}/approve`, DECIDE],
@@ -408,7 +420,7 @@ test('every payment requests read asks as the signed-in person, and never at a f
                  ['recurringPayments', '/recurring?'], ['getRecurringPayment', `/recurring/${RECURRING}?`],
                  ['payablesCalendar', '/calendar?from=2026-12-01&to=2027-01-01'],
                  ['expenseCategories', '/categories?'], ['costCentres', '/cost-centres?'],
-                 ['costCentreDepartments', '/cost-centres/departments?'],
+                 ['costCentreDepartments', '/cost-centres/departments?'], ['costCentreImports', '/cost-centres/imports?'],
                  ['paymentProofs', `/${REQUEST}/proofs?`], ['paymentProofContent', `/${REQUEST}/proofs/${PROOF_ID}?`],
                  ['budgets', '/budgets?month=2027-01-01'], ['getBudget', `/budgets/${BUDGET}?`],
                  ['paymentRequestBudget', `/${REQUEST}/budget?`], ['paymentRequestSplit', `/${REQUEST}/split?`],
@@ -681,6 +693,44 @@ test('CONTROL: a split part sent as text, a fraction or nothing, or a split miss
   }
 });
 
+test('a cost centre file carries on only each row\'s line, codes and names, and answers what it did (0304)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const response = await paymentRequests(post('/cost-centres/import', { ...CENTRE_FILE, facility_id: WAREHOUSE,
+    rows: [{ ...CENTRE_FILE.rows[0], cost_centre_id: CENTRE, status: 'retired' }, CENTRE_FILE.rows[1]] }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', import_id: IMPORT_ID, added: 1, renamed: 0, unchanged: 0 });
+  assert.deepEqual(db.calls[0]!.args, [{ importId: IMPORT_ID, fileName: 'centres.csv', reason: null, rows: CENTRE_FILE.rows }],
+    'an id or a state typed on a row is dropped');
+  const read = fakeDb(CFO);
+  assert.equal((await paymentRequests(get('/cost-centres/imports'), deps(read))).status, 200);
+  assert.equal(read.calls[0]!.method, 'costCentreImports');
+});
+
+test('CONTROL: a cost centre row whose line is not a whole number, or whose code is not text, is a 400, and nothing reaches the database', async () => {
+  const row = CENTRE_FILE.rows[0]!;
+  const cases: Array<[Record<string, unknown>, string]> = [
+    [without(CENTRE_FILE, 'rows'), 'rows'],
+    [{ ...CENTRE_FILE, rows: [] }, 'rows'],
+    [{ ...CENTRE_FILE, rows: Array.from({ length: 501 }, () => row) }, 'rows'],
+    [{ ...CENTRE_FILE, rows: [row, 'x'] }, 'rows[1]'],
+    [{ ...CENTRE_FILE, rows: [{ ...row, line: '2' }] }, 'rows[0].line'],
+    [{ ...CENTRE_FILE, rows: [{ ...row, line: 2.5 }] }, 'rows[0].line'],
+    [{ ...CENTRE_FILE, rows: [{ ...row, code: 7 }] }, 'rows[0].code'],
+    [{ ...CENTRE_FILE, rows: [{ ...row, code: null }] }, 'rows[0].code'],
+    [{ ...CENTRE_FILE, rows: [{ ...row, facility_code: 401 }] }, 'rows[0].facility_code'],
+    [{ ...CENTRE_FILE, rows: [without(row, 'department_code')] }, 'rows[0].department_code'],
+    [without(CENTRE_FILE, 'reason'), 'reason'],
+    [without(CENTRE_FILE, 'import_id'), 'import_id'],
+  ];
+  for (const [body, field] of cases) {
+    const db = fakeDb(ACCOUNTANT);
+    const response = await paymentRequests(post('/cost-centres/import', body), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, [], field);
+  }
+});
+
 test('a path that is no route is 404 before any field is read', async () => {
   for (const request of [
     post(`/${REQUEST}/send`, DECIDE), post(`/${REQUEST}/refund`, DECIDE), post(`/${REQUEST}`, DECIDE), post('/invoices', RAISE),
@@ -876,6 +926,8 @@ test('each kind of payment requests refusal is answered as the person can act on
     ['retireRecurringPayment', new Refusal('23505', 'decision is already recorded', 'recurring_payment_decision_pkey', null, null), 409, 'already_recorded'],
     ['retireRecurringPayment', new Refusal('P0002', `no recurring payment ${RECURRING}`, 'recurring_payment_exists', null, null), 404, 'not_found'],
     ['setPaymentSplit', new Refusal('23505', 'decision is already recorded', 'payment_split_decision_pkey', null, null), 409, 'already_recorded'],
+    ['importCostCentres', new Refusal('23505', 'import is already recorded', 'cost_centre_import_log_pkey', null, null), 409, 'already_recorded'],
+    ['importCostCentres', new Refusal('23514', 'cost centre import refused: 2 line(s) failed and nothing was saved', 'cost_centre_import_refused', 'line 2: there is no facility NOPE\nline 5: cost centre CC-A is listed twice', null), 422, 'invalid'],
     ['setPaymentSplit', new Refusal('23514', 'the parts add up to 999 halalas, and the payment is 1000', 'payment_split_adds_up', null, null), 422, 'invalid'],
     ['setPaymentSplit', new Refusal('23001', 'this payment request is approved: only one waiting for approval is split', 'payment_split_while_requested', null, null), 422, 'refused'],
     ['proposeBudget', new Refusal('23505', 'decision is already recorded', 'budget_decision_pkey', null, null), 409, 'already_recorded'],

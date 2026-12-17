@@ -31,6 +31,15 @@
  *   GET   /payment-requests/cost-centres/departments    erp.cost_centre_departments()
  *   POST  /payment-requests/cost-centres                erp.set_cost_centre()
  *   POST  /payment-requests/cost-centres/{id}/retire    erp.retire_cost_centre()
+ *   GET   /payment-requests/cost-centres/imports        erp.cost_centre_imports() (0304)
+ *   POST  /payment-requests/cost-centres/import         erp.import_cost_centres() (0304)
+ *
+ * A COST CENTRE FILE (0304, ADR-0304) crosses as rows of text: each carries on only its `line`, a
+ * whole JSON number, its `code`, `name_en` and `name_ar`, and `facility_code` and
+ * `department_code`, text or `null`; 1 to 500 rows in up to 128 KiB. The import names itself by
+ * `import_id`, its file by `file_name`, and states `reason`, `null` for none. Every failing line
+ * is 0304's to name, at once, in the refusal's detail; nothing is saved unless all pass. A retry
+ * is 409 on cost_centre_import_log_pkey.
  *   GET   /payment-requests/{id}/proofs                 erp.payment_proofs() (0057), no bytes
  *   GET   /payment-requests/{id}/proofs/{copy_id}       erp.payment_proof_content(), whole as base64
  *   POST  /payment-requests/{id}/proofs                 erp.add_payment_proof() (0057)
@@ -137,6 +146,7 @@ import { readPettyCash, writePettyCash } from './petty-cash.ts';
 import type {
   PaymentSplitShare,
   DecideBudget, DecidePaymentChange, DecidePaymentRequest, ProposeBudget, RecordSupplierStatement, RequestPaymentChange,
+  CostCentreImportRow, ImportCostCentres,
   RetireListEntry, SetCostCentre, SetExpenseCategory, SetRecurringPayment, SupplierStatementLine,
 } from './payment-requests-db.ts';
 
@@ -286,6 +296,36 @@ function splitShares(source: Source): PaymentSplitShare[] {
   });
 }
 
+/** 1 to 500 rows of a cost centre file; each carries on only its line, codes and names (0304). */
+function costCentreRows(source: Source): CostCentreImportRow[] {
+  const v = source['rows'];
+  if (!Array.isArray(v) || v.length < 1 || v.length > 500) throw new Malformed('rows');
+  return v.map((row: unknown, i: number) => {
+    if (typeof row !== 'object' || row === null || Array.isArray(row)) throw new Malformed(`rows[${i}]`);
+    const r = row as Source;
+    const line = r['line'];
+    if (typeof line !== 'number' || !Number.isSafeInteger(line) || line < 1) throw new Malformed(`rows[${i}].line`);
+    const field = (name: string, max: number, nullable: boolean): string | null => {
+      const x = r[name];
+      if (nullable && x === null) return null;
+      if (typeof x !== 'string' || x.length > max) throw new Malformed(`rows[${i}].${name}`);
+      return x;
+    };
+    return {
+      line, code: field('code', 20, false)!, name_en: field('name_en', 120, false)!,
+      name_ar: field('name_ar', 120, false)!, facility_code: field('facility_code', 20, true),
+      department_code: field('department_code', 20, true),
+    };
+  });
+}
+
+function costCentreImport(b: Source): ImportCostCentres {
+  return {
+    importId: uuid(b, 'import_id'), fileName: text(b, 'file_name', 255), rows: costCentreRows(b),
+    reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+  };
+}
+
 /** A field that must be present: null says none. */
 function stated<T>(source: Source, field: string, read: () => T): T | null {
   if (!(field in source)) throw new Malformed(field);
@@ -433,6 +473,9 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
     if (path.length === 2 && path[1] === 'departments') {
       return ok({ departments: await db.costCentreDepartments(actor) });
     }
+    if (path.length === 2 && path[1] === 'imports') {
+      return ok({ imports: await db.costCentreImports(actor) });
+    }
     return noSuchRoute;
   }
   if (path[0] === 'calendar') {
@@ -505,6 +548,13 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
       const set = costCentreSet(await form(request));
       await db.setCostCentre(actor, set);
       return ok({ decision_id: set.decisionId, cost_centre_id: set.costCentreId });
+    }
+    if (path.length === 2 && path[1] === 'import') {
+      const imported = costCentreImport(await form(request, STATEMENT_LIMIT));
+      const result = await db.importCostCentres(actor, imported);
+      return ok({
+        import_id: imported.importId, added: result.added, renamed: result.renamed, unchanged: result.unchanged,
+      });
     }
     if (path.length !== 3 || path[2] !== 'retire') return noSuchRoute;
     const retired = await retirement(request, 'cost_centre_id', path[1]);

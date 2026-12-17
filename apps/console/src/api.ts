@@ -4149,6 +4149,44 @@ export interface CostCentreRow {
   readonly as_of_decision_id: string;
 }
 
+/** A cost centre file's row as sent (0304): cells as typed, the file's own line. */
+export interface CostCentreImportRowInput {
+  readonly line: number;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly facility_code: string | null;
+  readonly department_code: string | null;
+}
+
+export interface ImportCostCentresInput {
+  readonly import_id: string;
+  readonly file_name: string;
+  readonly rows: readonly CostCentreImportRowInput[];
+  readonly reason: string | null;
+}
+
+/** One cost centre import as erp.cost_centre_imports() lists it, newest first (0304). */
+export interface CostCentreImportRow {
+  readonly import_id: string;
+  readonly file_name: string;
+  readonly rows_read: number;
+  readonly added: number;
+  readonly renamed: number;
+  readonly unchanged: number;
+  readonly reason: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+}
+
+/** What an import did (0304). */
+export interface CostCentreImportResult {
+  readonly import_id: string;
+  readonly added: number;
+  readonly renamed: number;
+  readonly unchanged: number;
+}
+
 export interface CostCentreDepartmentRow {
   readonly department_id: string;
   readonly facility_id: string;
@@ -5441,6 +5479,9 @@ export interface Api {
   costCentreDepartments(): Promise<Answer<readonly CostCentreDepartmentRow[]>>;
   setCostCentre(input: SetCostCentreInput): Promise<Answer<{ decision_id: string }>>;
   retireCostCentre(costCentreId: string, input: RetireListEntryInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0304: a file's rows whole, all or nothing; every failing line named in the refusal. */
+  importCostCentres(input: ImportCostCentresInput): Promise<Answer<CostCentreImportResult>>;
+  costCentreImports(): Promise<Answer<readonly CostCentreImportRow[]>>;
   supplierInvoiceCopies(supplierInvoiceId: string): Promise<Answer<readonly PayablesDocumentRow[]>>;
   supplierInvoiceCopy(supplierInvoiceId: string, copyId: string): Promise<Answer<PayablesDocument>>;
   addSupplierInvoiceCopy(supplierInvoiceId: string, input: AddSupplierInvoiceCopyInput): Promise<Answer<{ copy_id: string }>>;
@@ -6138,6 +6179,12 @@ export function createApi(config: ApiConfig): Api {
     setCostCentre: (input) => call('POST', '/payment-requests/cost-centres', input, decision),
     retireCostCentre: (id, input) =>
       call('POST', `/payment-requests/cost-centres/${encodeURIComponent(id)}/retire`, input, decision),
+    importCostCentres: (input) => call('POST', '/payment-requests/cost-centres/import', input, (b) => ({
+      import_id: b['import_id'] as string, added: b['added'] as number, renamed: b['renamed'] as number,
+      unchanged: b['unchanged'] as number,
+    })),
+    costCentreImports: () =>
+      call('GET', '/payment-requests/cost-centres/imports', undefined, (b) => b['imports'] as CostCentreImportRow[]),
     // 0057: an invoice's scanned copies and a payment's proofs, each read whole only when asked for.
     supplierInvoiceCopies: (id) =>
       call('GET', `/supplier-invoices/${encodeURIComponent(id)}/copies`, undefined, (b) => b['copies'] as PayablesDocumentRow[]),

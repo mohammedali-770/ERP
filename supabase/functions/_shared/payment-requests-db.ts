@@ -337,6 +337,45 @@ export interface CostCentreDepartmentRow {
   readonly name_ar: string;
 }
 
+/** One row of a cost centre file, as read from it (0304): codes as text, the file's own line. */
+export interface CostCentreImportRow {
+  readonly line: number;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  /** Null for the organisation's. */
+  readonly facility_code: string | null;
+  /** Null where it names no department. */
+  readonly department_code: string | null;
+}
+
+export interface ImportCostCentres {
+  readonly importId: string;
+  readonly fileName: string;
+  readonly rows: readonly CostCentreImportRow[];
+  readonly reason: string | null;
+}
+
+/** What an import did (0304). */
+export interface CostCentreImportResult {
+  readonly added: number;
+  readonly renamed: number;
+  readonly unchanged: number;
+}
+
+/** One import as erp.cost_centre_imports() lists it, newest first (0304). */
+export interface CostCentreImportLogRow {
+  readonly import_id: string;
+  readonly file_name: string;
+  readonly rows_read: number;
+  readonly added: number;
+  readonly renamed: number;
+  readonly unchanged: number;
+  readonly reason: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+}
+
 export interface SetExpenseCategory {
   readonly decisionId: string;
   readonly expenseCategoryId: string;
@@ -645,6 +684,9 @@ export interface PaymentRequestsDb {
   costCentreDepartments(actor: string): Promise<readonly CostCentreDepartmentRow[]>;
   setCostCentre(actor: string, input: SetCostCentre): Promise<void>;
   retireCostCentre(actor: string, input: RetireListEntry): Promise<void>;
+  /** 0304: a file's rows whole, through 0056's route, all or nothing. */
+  importCostCentres(actor: string, input: ImportCostCentres): Promise<CostCentreImportResult>;
+  costCentreImports(actor: string): Promise<readonly CostCentreImportLogRow[]>;
   paymentProofs(actor: string, paymentRequestId: string): Promise<readonly PaymentProofRow[]>;
   paymentProofContent(actor: string, copyId: string): Promise<PaymentProofContent>;
   addPaymentProof(actor: string, input: AddPaymentProof): Promise<void>;

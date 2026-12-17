@@ -15,6 +15,7 @@
 import type { Failure, SignInResult } from './api.ts';
 import type { ImportProblem } from './csv.ts';
 import { label, t, type Key, type Lang } from './i18n.ts';
+import { COST_CENTRE_LINE_REASONS } from './cost-centre-import.ts';
 
 export interface Message {
   readonly text: string;
@@ -52,10 +53,16 @@ export const OPENING_LINE_REASONS: ReadonlyArray<{ readonly re: RegExp; readonly
 
 /** One of 0030's failing lines in the reader's language, or as written when unknown. */
 export function openingLine(lang: Lang, raw: string): string {
+  return fileLine(lang, raw, OPENING_LINE_REASONS);
+}
+
+/** A file's failing line ('line <n>: <reason>') in the reader's language, or as written when unknown. */
+export function fileLine(lang: Lang, raw: string,
+                         reasons: ReadonlyArray<{ readonly re: RegExp; readonly key: Key; readonly vars: readonly string[] }>): string {
   const m = /^line (.+?): (.*)$/.exec(raw);
   if (m === null) return raw;
   const [, line, reason] = m as unknown as [string, string, string];
-  for (const r of OPENING_LINE_REASONS) {
+  for (const r of reasons) {
     const hit = r.re.exec(reason);
     if (hit === null) continue;
     const vars: Record<string, string> = { line };
@@ -187,6 +194,11 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   stock_count_moment_taken: 'rule_stock_count_moment',
   // 0030's: an opening file whose lines failed. Its detail names each line.
   opening_stock_import_refused: 'rule_opening_refused',
+  // 0304's (ADR-0304). Not cost_centre_import_log_pkey: a retry's answer.
+  cost_centre_import_refused: 'rule_cc_import_refused',
+  cost_centre_import_shape: 'rule_cc_import_shape',
+  cost_centre_import_file_name_is_canonical: 'rule_cc_import_shape',
+  cost_centre_import_reason_is_canonical: 'rule_spend_reason',
   opening_lots_item_holds_stock: 'rule_opening_lots_held',
   stock_reversal_counted_since: 'rule_stock_counted_since',
   stock_decision_is_not_reversible: 'rule_stock_not_reversible',
@@ -924,6 +936,11 @@ export function failureMessage(lang: Lang, f: Failure): Message {
   // the rule's name stays, which is what a person quotes when they ask for help.
   if (f.constraint === 'opening_stock_import_refused' && rule !== undefined && f.detail !== null && f.detail !== '') {
     const lines = f.detail.split('\n').filter((l) => l !== '').map((l) => openingLine(lang, l));
+    return { text: t(lang, rule), detail: `[${f.constraint}]`, lines };
+  }
+  // A cost centre file's failing lines, the same way (0304).
+  if (f.constraint === 'cost_centre_import_refused' && rule !== undefined && f.detail !== null && f.detail !== '') {
+    const lines = f.detail.split('\n').filter((l) => l !== '').map((l) => fileLine(lang, l, COST_CENTRE_LINE_REASONS));
     return { text: t(lang, rule), detail: `[${f.constraint}]`, lines };
   }
   // The database's words, then the rule's name: what a person quotes when they ask for help.

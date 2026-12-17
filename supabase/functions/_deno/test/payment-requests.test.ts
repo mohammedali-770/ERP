@@ -394,6 +394,25 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         equal([spent.http, spent.body.constraint], [422, 'expense_category_is_active'], 'a retired category names no payment');
       });
 
+      await t.step('a cost centre file is imported whole, its failing lines named, and listed (0304)', async () => {
+        const file = {
+          import_id: id(), file_name: 'centres.csv', reason: null,
+          rows: [{ line: 2, code: 'CC-HQ', name_en: 'Head office', name_ar: 'المكتب الرئيسي', facility_code: null, department_code: null },
+                 { line: 3, code: 'cc-import', name_en: 'Imported', name_ar: 'مستورد', facility_code: null, department_code: null }],
+        };
+        equal((await byCfo('POST', '/cost-centres/import', file)).http, 403, 'the CFO keeps no list');
+        const bad = await byAccountant('POST', '/cost-centres/import', { ...file, import_id: id(),
+          rows: [...file.rows, { line: 4, code: 'CC-X', name_en: 'X', name_ar: 'س', facility_code: 'NOPE', department_code: null }] });
+        equal([bad.http, bad.body.constraint, bad.body.detail], [422, 'cost_centre_import_refused', 'line 4: there is no facility NOPE'],
+          'a failing line is named, and nothing is saved');
+        const done = await byAccountant('POST', '/cost-centres/import', file);
+        equal([done.http, done.body.added, done.body.unchanged], [200, 1, 1], 'one added, one the same');
+        const again = await byAccountant('POST', '/cost-centres/import', file);
+        equal([again.http, again.body.constraint], [409, 'cost_centre_import_log_pkey'], 'retry');
+        const listed = (await byCfo('GET', '/cost-centres/imports')).body.imports as Row[];
+        equal(listed[0]?.import_id, file.import_id, 'listed newest first, read by the CFO');
+      });
+
       await t.step('the accountant proposes a monthly budget, the CFO approves it, and over budget is said, never refused (0059)', async () => {
         const before = (await byCfo('GET', `/${first}/budget`)).body.budget as Row;
         const month = before.month as string;

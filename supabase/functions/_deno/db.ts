@@ -67,7 +67,7 @@ import type {
   OrderToInvoiceRow, SupplierInvoiceCopyContent, SupplierInvoiceCopyRow, SupplierInvoiceRow,
 } from '../_shared/supplier-invoices-db.ts';
 import type {
-  BudgetRow, CostCentreDepartmentRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine,
+  BudgetRow, CostCentreDepartmentRow, CostCentreImportLogRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine,
   PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentSplitRow, PaymentRequestRow, PettyCashBoxRow,
   PettyCashKeeperRow, PettyCashReceiptContent, PettyCashSpendListRow, PettyCashReceiptRow, PettyCashTopUpRow, RecurringPaymentRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
@@ -1459,6 +1459,18 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.retire_cost_centre(
         ${i.decisionId}::uuid, ${i.id}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    // 0304: the rows cross as JSON, each only its line, codes and names.
+    importCostCentres: (actor, i) => run(async () => {
+      const [r] = await sql`
+        select added, renamed, unchanged from erp.import_cost_centres(
+          ${i.importId}::uuid, ${i.fileName}::text, ${sql.json(i.rows as unknown as postgres.JSONValue)}::jsonb,
+          ${i.reason}::text, ${actor}::uuid, now())`;
+      return { added: Number(r!.added), renamed: Number(r!.renamed), unchanged: Number(r!.unchanged) };
+    }),
+    costCentreImports: (actor) => run(async () => (await sql`
+      select import_id, file_name, rows_read, added, renamed, unchanged, reason, actor_id, decided_at
+        from erp.cost_centre_imports(${actor}::uuid)`
+    ) as unknown as CostCentreImportLogRow[]),
     // 0057 (ADR-0066's documents addendum). Bytes cross as hex, never through a JSON string.
     paymentProofs: (actor, paymentRequestId) => run(async () => (await sql`
       select copy_id, paid_decision_id, seq, content_type, byte_size, sha256, added_by, added_at, current
