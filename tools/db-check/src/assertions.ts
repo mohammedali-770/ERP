@@ -703,6 +703,30 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'branch-transfer-guard-triggers-exist',
+    title: 'erp.branch_transfer and erp.branch_transfer_outcome refuse every change, TRUNCATE included',
+    because:
+      'ADR-0080 step 2c: a transfer and how it ended are written once; a correction is a count or an ' +
+      'adjustment — only because 0073\'s triggers say so, binding the owner too. They are not logs by ' +
+      'name, so they are named here. A consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.branch_transfer'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.branch_transfer_is_fixed()'::regprocedure),
+                  ('erp.branch_transfer'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.branch_transfer_is_fixed()'::regprocedure),
+                  ('erp.branch_transfer_outcome'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.branch_transfer_is_fixed()'::regprocedure),
+                  ('erp.branch_transfer_outcome'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.branch_transfer_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'cash-purchase-guard-triggers-exist',
     title: 'erp.cash_purchase and erp.cash_purchase_line refuse every change, TRUNCATE included',
     because:
@@ -1322,6 +1346,46 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           where f.facility_type <> 'branch' or d.kind not in ('waste', 'damage')`,
   },
   {
+    id: 'branch-transfers-match-their-stock',
+    title: 'every transfer stock decision is its transfer\'s, and what arrived and what went back add up to what was sent',
+    because:
+      'W3-C, ADR-0080 step 2c: what a receiving branch did not get goes back to the sender. A transfer ' +
+      'is a transfer_out at the sender, and once ended, a transfer_in at the receiver and a ' +
+      'transfer_back at the sender that together hold, pack for pack, exactly what was sent; a ' +
+      'cancellation sends everything back. Keys bind each decision to its kind and branch; these are ' +
+      'the sums no key states. A transfer kind with no transfer means a way in that skipped 0073\'s ' +
+      'routes; what arrives carries the earliest expiry its sending took. Asked again after the probes.',
+    sql: `select 'stock decision ' || d.decision_id || ' is a ' || d.kind || ' of no transfer' as violation
+          from erp.stock_decision d
+          where (d.kind = 'transfer_out' and not exists (select 1 from erp.branch_transfer t where t.transfer_id = d.decision_id))
+             or (d.kind = 'transfer_in' and not exists (select 1 from erp.branch_transfer_outcome o where o.in_decision_id = d.decision_id))
+             or (d.kind = 'transfer_back' and not exists (select 1 from erp.branch_transfer_outcome o where o.back_decision_id = d.decision_id))
+          union all
+          select 'transfer ' || o.transfer_id || ' line ' || e.line_no || ': sent ' || e.quantity || ', arrived '
+                 || coalesce(i.quantity, 0) || ', went back ' || coalesce(b.quantity, 0)
+          from erp.branch_transfer_outcome o
+          join erp.stock_ledger e on e.decision_id = o.transfer_id
+          left join erp.stock_ledger i on i.decision_id = o.in_decision_id and i.item_unit_id = e.item_unit_id
+          left join erp.stock_ledger b on b.decision_id = o.back_decision_id and b.item_unit_id = e.item_unit_id
+          where coalesce(i.quantity, 0) + coalesce(b.quantity, 0) <> e.quantity
+             or (o.kind = 'cancelled' and i.entry_id is not null)
+          union all
+          select 'transfer ' || o.transfer_id || ' moved a pack it did not send'
+          from erp.branch_transfer_outcome o
+          join erp.stock_ledger x on x.decision_id in (o.in_decision_id, o.back_decision_id)
+          where not exists (select 1 from erp.stock_ledger e where e.decision_id = o.transfer_id and e.item_unit_id = x.item_unit_id)
+          union all
+          select 'lot ' || l.code || ' arrived by transfer expiring ' || coalesce(l.expires_on::text, 'never')
+                 || ', not its sending''s earliest'
+          from erp.stock_lot l
+          join erp.stock_ledger e on e.entry_id = l.begun_by_entry_id and e.kind = 'transfer_in'
+          join erp.branch_transfer_outcome o on o.in_decision_id = e.decision_id
+          where l.expires_on is distinct from (select min(s.expires_on) from erp.stock_lot_ledger x
+                                                join erp.stock_lot s on s.lot_id = x.lot_id
+                                               where x.decision_id = o.transfer_id and x.item_id = e.item_id
+                                                 and x.direction = 'out')`,
+  },
+  {
     id: 'stock-balances-match-their-ledger',
     title: 'every stock balance equals its ledger, and none went below zero unless overridden',
     because:
@@ -1425,7 +1489,12 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           select 'decision ' || d.decision_id || ' is a ' || d.kind || ' at branch ' || f.code
           from erp.stock_decision d join erp.facility f on f.facility_id = d.facility_id
           where f.facility_type = 'branch'
-            and d.kind not in ('count', 'adjustment', 'waste', 'damage', 'expiry', 'reversal')
+            and d.kind not in ('count', 'adjustment', 'waste', 'damage', 'expiry', 'reversal',
+                               'transfer_out', 'transfer_in', 'transfer_back')
+          union all
+          select 'decision ' || d.decision_id || ' is a ' || d.kind || ' at ' || f.code || ', a ' || f.facility_type
+          from erp.stock_decision d join erp.facility f on f.facility_id = d.facility_id
+          where f.facility_type <> 'branch' and d.kind in ('transfer_out', 'transfer_in', 'transfer_back')
           union all
           select 'decision ' || d.decision_id || ' is at ' || f.code || ', a ' || f.facility_type
           from erp.stock_decision d join erp.facility f on f.facility_id = d.facility_id

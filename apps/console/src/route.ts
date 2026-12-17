@@ -60,6 +60,8 @@ export type Route =
   | { readonly screen: 'purchase_order_new' }
   | { readonly screen: 'purchase_limits' }
   | { readonly screen: 'branch_closings' }
+  | { readonly screen: 'branch_transfers' }
+  | { readonly screen: 'branch_transfer'; readonly transferId: string }
   | { readonly screen: 'messages' }
   | { readonly screen: 'message_new' }
   | { readonly screen: 'conversation'; readonly conversationId: string }
@@ -326,6 +328,13 @@ export function parseRoute(hash: string): Route {
   // A facility's approval limit: its own entry, read without orders (0023).
   if (path[0] === 'purchase_limits') return path.length === 1 ? { screen: 'purchase_limits' } : unknown;
   if (path[0] === 'branch_closings') return path.length === 1 ? { screen: 'branch_closings' } : unknown;
+  // Transfers between branches (0073): the list, or one transfer by its id.
+  if (path[0] === 'branch_transfers') {
+    if (path.length === 1) return { screen: 'branch_transfers' };
+    const id = path[1]!;
+    if (path.length === 2 && UUID.test(id)) return { screen: 'branch_transfer', transferId: id.toLowerCase() };
+    return unknown;
+  }
   // A person's conversations, and teams (0090, ADR-0100): a page names its conversation or team.
   if (path[0] === 'messages') {
     if (path.length === 1) return { screen: 'messages' };
@@ -417,6 +426,8 @@ export function formatRoute(route: Route): string {
     case 'purchase_order_new': return '#purchase_orders/new';
     case 'purchase_limits': return '#purchase_limits';
     case 'branch_closings': return '#branch_closings';
+    case 'branch_transfers': return '#branch_transfers';
+    case 'branch_transfer': return `#branch_transfers/${route.transferId}`;
     case 'messages': return '#messages';
     case 'message_new': return '#messages/new';
     case 'conversation': return `#messages/${route.conversationId}`;
@@ -479,6 +490,7 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'purchase_limits') return 'purchase_limits';
   // Before branch orders': both begin `branch_`.
   if (route.screen === 'branch_closings') return 'branch_closings';
+  if (route.screen === 'branch_transfers' || route.screen === 'branch_transfer') return 'branch_transfers';
   if (route.screen === 'messages' || route.screen === 'message_new' || route.screen === 'conversation') return 'messages';
   if (route.screen === 'teams' || route.screen === 'team') return 'teams';
   if (route.screen === 'requests' || route.screen === 'request_new' || route.screen === 'request') return 'requests';

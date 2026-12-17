@@ -18,9 +18,12 @@
  * Requirements: INV-003 · INV-007 · PRG-014
  */
 import type {
-  BranchClosingRow, BranchWasteInput, ClosingCountDue, ClosingCountInput, SetBranchClosingInput, StockAdjustmentInput, StockLineInput,
+  BranchClosingRow, BranchTransferLineRow, BranchTransferRow, BranchWasteInput, CancelTransferInput, ClosingCountDue,
+  ClosingCountInput, ReceiveTransferInput, SendTransferInput, SetBranchClosingInput, StockAdjustmentInput, StockLineInput,
   ViewerFacility,
 } from './api.ts';
+import { compareQuantity } from './purchase-orders.ts';
+import { quantityInput } from './stock.ts';
 import type { PreparedPhoto } from './delivery-photos.ts';
 import { latinDigits } from './format.ts';
 import { NAVIGATION, itemIsVisible, itemIsWritable, type NavItem, type Viewer } from './navigation.ts';
@@ -132,4 +135,83 @@ export function branchWasteBody(adjustment: StockAdjustmentInput,
     override_reason: adjustment.override_reason,
     photos: photos.map((p) => ({ content_type: p.contentType, content_base64: p.base64 })),
   };
+}
+
+/**
+ * TRANSFERS BETWEEN BRANCHES (0073, W3-C, the owner's answer of 2026-12-17). A branch sends stock
+ * to another branch of its brand; it leaves the sender at once. The receiving branch confirms
+ * what arrived of each line, and what it does not confirm goes back to the sender's stock. The
+ * sender may cancel before it is received, and everything goes back.
+ *
+ * WHERE: only at a branch, the one worked at, which is the path of every request. Sending and
+ * cancelling are the sender's; receiving the receiver's. Each request names the transfer and its
+ * step in the path, never a kind or a state.
+ *
+ * A QUANTITY IS TEXT: what arrived is checked by 0020's pattern (0 allowed) and compared with what
+ * was sent as decimal text, never as a float.
+ */
+const TRANSFER_ENTRY: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_transfers')!;
+
+/** Whether the page is shown: as its menu entry, read on branch stock (and items) and the capability not hidden. */
+export function seesTransfers(viewer: Viewer): boolean {
+  return itemIsVisible(TRANSFER_ENTRY, viewer);
+}
+
+/** Whether transfers are made here: write on branch stock while it admits new work, at a branch, never in a preview. */
+export function transfersWritable(viewer: Viewer, branch: ViewerFacility | undefined): boolean {
+  return branch !== undefined && itemIsWritable(TRANSFER_ENTRY, viewer);
+}
+
+/** The body a sending sends: the decision, where to, each line's pack and quantity, the reason. The sender is the path. */
+export function sendTransferBody(ids: { decision_id: string }, toFacilityId: string, lines: readonly StockLineInput[],
+                                 reason: string): SendTransferInput {
+  return {
+    decision_id: ids.decision_id,
+    to_facility_id: toFacilityId,
+    lines: lines.map((l) => ({ item_unit_id: l.item_unit_id, quantity: l.quantity })),
+    reason: reason.trim(),
+  };
+}
+
+/** What arrived of a line, as typed: 0020's pattern, 0 allowed, never more than was sent. */
+export function receivedInput(raw: string, sent: string): { ok: true; value: string } | { ok: false } {
+  const q = quantityInput(raw, true);
+  if (!q.ok || compareQuantity(q.value, sent) > 0) return { ok: false };
+  return q;
+}
+
+/**
+ * The body a receipt sends: every line sent, by its number, with what arrived. A line whose
+ * entry is not a quantity from 0 to what was sent is named, and nothing is built.
+ */
+export function receiveBody(ids: { decision_id: string }, lines: readonly BranchTransferLineRow[],
+                            typed: Readonly<Record<number, string>>): { ok: true; value: ReceiveTransferInput } | { ok: false; line: number } {
+  const out: { line_no: number; received: string }[] = [];
+  for (const l of lines) {
+    const r = receivedInput(typed[l.line_no] ?? l.sent, l.sent);
+    if (!r.ok) return { ok: false, line: l.line_no };
+    out.push({ line_no: l.line_no, received: r.value });
+  }
+  return { ok: true, value: { decision_id: ids.decision_id, lines: out } };
+}
+
+/** The body a cancellation sends: the decision and why. */
+export function cancelTransferBody(ids: { decision_id: string }, reason: string): CancelTransferInput {
+  return { decision_id: ids.decision_id, reason: reason.trim() };
+}
+
+/** What a transfer offers the branch reading it: receive at the receiver, cancel at the sender, only while on its way. */
+export function transferOffers(row: BranchTransferRow, writes: boolean): { receive: boolean; cancel: boolean } {
+  const open = writes && row.state === 'sent';
+  return { receive: open && row.direction === 'in', cancel: open && row.direction === 'out' };
+}
+
+/** Whether a lost sending landed: the list holds a transfer of its id. */
+export function transferSent(rows: readonly BranchTransferRow[], decisionId: string): boolean {
+  return rows.some((r) => r.transfer_id === decisionId);
+}
+
+/** Whether a lost receipt or cancellation landed: the transfer ended by its id. */
+export function transferEnded(rows: readonly BranchTransferRow[], transferId: string, decisionId: string): boolean {
+  return rows.some((r) => r.transfer_id === transferId && r.outcome_decision_id === decisionId);
 }

@@ -9,6 +9,12 @@
  *   POST  /branch-stock/waste/{facility_id}          erp.record_branch_waste()         (0072)
  *   GET   /branch-stock/waste/{facility_id}/{decision_id}/photos        erp.branch_waste_photos()
  *   GET   /branch-stock/waste/{facility_id}/{decision_id}/photos/{seq}  erp.branch_waste_photo_content()
+ *   GET   /branch-stock/transfers/{facility_id}                         erp.branch_transfers()        (0073)
+ *   GET   /branch-stock/transfers/{facility_id}/{transfer_id}           erp.branch_transfer_lines()
+ *   GET   /branch-stock/transfer-branches/{facility_id}                 erp.branch_transfer_branches()
+ *   POST  /branch-stock/transfers/{facility_id}                         erp.send_branch_transfer()
+ *   POST  /branch-stock/transfers/{facility_id}/{transfer_id}/receive   erp.receive_branch_transfer()
+ *   POST  /branch-stock/transfers/{facility_id}/{transfer_id}/cancel    erp.cancel_branch_transfer()
  *
  * As ./ordering-setup.ts's cut-offs, line for line where the routes allow:
  *
@@ -44,6 +50,15 @@
  * standard base64, 1 byte to 1 MiB, ./branch-orders.ts's rule for a delivery photo. That a kind
  * is a waste or a damage, that each photo is the image its bytes say, and how many there are,
  * are 0072's to refuse by name. A photo answers whole as base64, as a delivery photo does.
+ *
+ * A TRANSFER BETWEEN BRANCHES (0073, W3-C) is acted on at the branch named in the path: sent and
+ * cancelled from the sender, received at the receiver; the transfer and its step are the path, so
+ * no body names a kind or a state. A sending's lines carry on only a conversion and a quantity as
+ * decimal text, and its body names the branch it goes to. A receipt states, for each line sent,
+ * its `line_no` as a JSON integer and what `received` as decimal text, "0" for nothing; whether
+ * every line is stated once and none past what was sent are 0073's to refuse by name. A sending
+ * is answered on stock_decision_pkey; a receipt and a cancellation on
+ * branch_transfer_outcome_pkey.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
@@ -79,6 +94,21 @@ function countLines(source: Source): ClosingCountLine[] {
     const quantity = l['quantity'];
     if (typeof quantity !== 'string' || !QUANTITY.test(quantity)) throw new Malformed(`lines[${i}].quantity`);
     return { item_unit_id: itemUnitId, quantity };
+  });
+}
+
+/** A receipt: every line sent, its number and what arrived. Which lines, and how much, are 0073's. */
+function receivedLines(source: Source): { line_no: number; received: string }[] {
+  const v = source['lines'];
+  if (!Array.isArray(v) || v.length < 1 || v.length > 500) throw new Malformed('lines');
+  return v.map((line: unknown, i: number) => {
+    if (typeof line !== 'object' || line === null || Array.isArray(line)) throw new Malformed(`lines[${i}]`);
+    const l = line as Source;
+    const no = l['line_no'];
+    if (typeof no !== 'number' || !Number.isInteger(no) || no < 1 || no > 500) throw new Malformed(`lines[${i}].line_no`);
+    const received = l['received'];
+    if (typeof received !== 'string' || !QUANTITY.test(received)) throw new Malformed(`lines[${i}].received`);
+    return { line_no: no, received };
   });
 }
 
@@ -138,6 +168,19 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
         photo: { seq: photo.seq, content_type: photo.content_type, sha256: photo.sha256, content_base64: base64Of(photo.content) },
       });
     }
+    if (path.length === 2 && path[0] === 'transfers') {
+      const facilityId = uuid({ facility_id: path[1] }, 'facility_id');
+      return ok({ transfers: await deps.db.branchTransfers(actor, facilityId) });
+    }
+    if (path.length === 2 && path[0] === 'transfer-branches') {
+      const facilityId = uuid({ facility_id: path[1] }, 'facility_id');
+      return ok({ branches: await deps.db.transferBranches(actor, facilityId) });
+    }
+    if (path.length === 3 && path[0] === 'transfers') {
+      const facilityId = uuid({ facility_id: path[1] }, 'facility_id');
+      const transferId = uuid({ transfer_id: path[2] }, 'transfer_id');
+      return ok({ lines: await deps.db.branchTransferLines(actor, facilityId, transferId) });
+    }
     return noSuchRoute;
   }
 
@@ -172,6 +215,27 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
       overrideReason: optionalText(b, 'override_reason', 500),
       photos: wastePhotos(b),
     });
+    return ok({ decision_id: decisionId });
+  }
+  if (path.length === 2 && path[0] === 'transfers') {
+    const facilityId = uuid({ facility_id: path[1] }, 'facility_id');
+    const b = await form(request, 128 * 1024);
+    const decisionId = uuid(b, 'decision_id');
+    await deps.db.sendBranchTransfer(actor, {
+      decisionId, facilityId, toFacilityId: uuid(b, 'to_facility_id'), lines: countLines(b), reason: text(b, 'reason', 500),
+    });
+    return ok({ decision_id: decisionId });
+  }
+  if (path.length === 4 && path[0] === 'transfers' && (path[3] === 'receive' || path[3] === 'cancel')) {
+    const facilityId = uuid({ facility_id: path[1] }, 'facility_id');
+    const transferId = uuid({ transfer_id: path[2] }, 'transfer_id');
+    const b = await form(request, 128 * 1024);
+    const decisionId = uuid(b, 'decision_id');
+    if (path[3] === 'receive') {
+      await deps.db.receiveBranchTransfer(actor, { decisionId, facilityId, transferId, lines: receivedLines(b) });
+    } else {
+      await deps.db.cancelBranchTransfer(actor, { decisionId, facilityId, transferId, reason: text(b, 'reason', 500) });
+    }
     return ok({ decision_id: decisionId });
   }
   return noSuchRoute;

@@ -701,6 +701,72 @@ export interface ClosingCountInput {
   readonly reason: string;
 }
 
+/** A transfer a branch sent or was sent, as erp.branch_transfers() answers it (0073, W3-C). */
+export interface BranchTransferRow {
+  readonly transfer_id: string;
+  /** 'out' where the branch read sent it, 'in' where it was sent to it. */
+  readonly direction: 'out' | 'in';
+  readonly other_facility_id: string;
+  readonly other_code: string;
+  readonly other_name_en: string;
+  readonly other_name_ar: string;
+  readonly state: 'sent' | 'received' | 'cancelled';
+  readonly reason: string;
+  readonly sent_at: string;
+  readonly sent_on: string;
+  readonly line_count: number;
+  readonly outcome_decision_id: string | null;
+  readonly ended_at: string | null;
+  readonly cancel_reason: string | null;
+}
+
+/** A transfer's line, its quantities decimal text in the pack sent: what arrived and went back once it ended. */
+export interface BranchTransferLineRow {
+  readonly line_no: number;
+  readonly item_unit_id: string;
+  readonly item_id: string;
+  readonly item_code: string;
+  readonly item_name_en: string;
+  readonly item_name_ar: string;
+  readonly unit_key: string;
+  readonly sent: string;
+  readonly received: string | null;
+  readonly returned: string | null;
+}
+
+/** A branch a transfer may go to (erp.branch_transfer_branches()). */
+export interface TransferBranchRow {
+  readonly facility_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+}
+
+/** A sending: where it goes, each line's pack and quantity, why. The sender is the path. */
+export interface SendTransferInput {
+  readonly decision_id: string;
+  readonly to_facility_id: string;
+  readonly lines: readonly { readonly item_unit_id: string; readonly quantity: string }[];
+  readonly reason: string;
+}
+
+/** A receipt: every line sent, by its number, with what arrived as decimal text. */
+export interface ReceiveTransferInput {
+  readonly decision_id: string;
+  readonly lines: readonly { readonly line_no: number; readonly received: string }[];
+}
+
+/** Where a receipt or a cancellation acts: the branch worked at, and the transfer. Both are the path. */
+export interface TransferAt {
+  readonly branchId: string;
+  readonly transferId: string;
+}
+
+export interface CancelTransferInput {
+  readonly decision_id: string;
+  readonly reason: string;
+}
+
 /** A waste or a damage at a branch, with its photos (0072, W3-B). The branch is the path. */
 export interface BranchWasteInput {
   readonly decision_id: string;
@@ -3504,6 +3570,13 @@ export interface Api {
   recordBranchWaste(branchId: string, input: BranchWasteInput): Promise<Answer<{ decision_id: string }>>;
   wastePhotos(branchId: string, decisionId: string): Promise<Answer<readonly WastePhotoRow[]>>;
   wastePhoto(branchId: string, decisionId: string, seq: number): Promise<Answer<WastePhoto>>;
+  /** Transfers between branches (0073): the branch acted at is the path, and the transfer and its step. */
+  branchTransfers(branchId: string): Promise<Answer<readonly BranchTransferRow[]>>;
+  branchTransferLines(branchId: string, transferId: string): Promise<Answer<readonly BranchTransferLineRow[]>>;
+  transferBranches(branchId: string): Promise<Answer<readonly TransferBranchRow[]>>;
+  sendBranchTransfer(branchId: string, input: SendTransferInput): Promise<Answer<{ decision_id: string }>>;
+  receiveBranchTransfer(at: TransferAt, input: ReceiveTransferInput): Promise<Answer<{ decision_id: string }>>;
+  cancelBranchTransfer(at: TransferAt, input: CancelTransferInput): Promise<Answer<{ decision_id: string }>>;
   /** The decision reversed is the one the path names; the body names the facility, as every stock write does. */
   reverseStockDecision(targetDecisionId: string, input: StockReversalInput): Promise<Answer<{ decision_id: string }>>;
   /** One count from a file, at the facility the body names (0030). */
@@ -3898,6 +3971,21 @@ export function createApi(config: ApiConfig): Api {
         (b) => (b['due'] ?? null) as ClosingCountDue | null),
     recordClosingCount: (branchId, input) =>
       call('POST', `/branch-stock/closing-counts/${encodeURIComponent(branchId)}`, input, decision),
+    branchTransfers: (branchId) =>
+      call('GET', `/branch-stock/transfers/${encodeURIComponent(branchId)}`, undefined,
+        (b) => b['transfers'] as BranchTransferRow[]),
+    branchTransferLines: (branchId, transferId) =>
+      call('GET', `/branch-stock/transfers/${encodeURIComponent(branchId)}/${encodeURIComponent(transferId)}`, undefined,
+        (b) => b['lines'] as BranchTransferLineRow[]),
+    transferBranches: (branchId) =>
+      call('GET', `/branch-stock/transfer-branches/${encodeURIComponent(branchId)}`, undefined,
+        (b) => b['branches'] as TransferBranchRow[]),
+    sendBranchTransfer: (branchId, input) =>
+      call('POST', `/branch-stock/transfers/${encodeURIComponent(branchId)}`, input, decision),
+    receiveBranchTransfer: (at, input) =>
+      call('POST', `/branch-stock/transfers/${encodeURIComponent(at.branchId)}/${encodeURIComponent(at.transferId)}/receive`, input, decision),
+    cancelBranchTransfer: (at, input) =>
+      call('POST', `/branch-stock/transfers/${encodeURIComponent(at.branchId)}/${encodeURIComponent(at.transferId)}/cancel`, input, decision),
     recordBranchWaste: (branchId, input) =>
       call('POST', `/branch-stock/waste/${encodeURIComponent(branchId)}`, input, decision),
     wastePhotos: (branchId, decisionId) =>
