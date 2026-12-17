@@ -490,8 +490,25 @@ try {
        'db-check retry probe', null, null, null, ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
     ['approve_branch_order', (d) => `select erp.approve_branch_order(${d}, ${id('000000000403')}, ${id('0000000d1001')},
        ${decisionOf('change_branch_order')}, null, 'db-check retry probe', ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
+    // 0080's four write routes. The warehouse manager gives the seed's second driver (…e8002) a
+    // route of BR-002 alone, gives them the order just approved — its stop read from that route —
+    // takes it back and gives it again; once sent, the driver marks it loaded. Delivered asks
+    // BR-002's area, which it has none of, so the probe stops at loaded.
+    ['set_driver_route', (d) => `select erp.set_driver_route(${d}, ${id('0000000e8002')}, null,
+       '["01936f00-0000-7000-8000-000000000402"]'::jsonb, 'db-check retry probe', ${id('000000000904')}, now())`,
+     'driver_route_decision_pkey'],
+    ['assign_delivery', (d) => `select erp.assign_delivery(${d}, ${id('000000000403')}, ${id('0000000d1001')},
+       ${id('0000000e8002')}, (now() at time zone 'Asia/Riyadh')::date, null, 'db-check retry probe',
+       ${id('000000000904')}, now())`, 'delivery_decision_pkey'],
+    ['unassign_delivery', (d) => `select erp.unassign_delivery(${d}, null, ${id('0000000d1001')}, 'db-check retry probe',
+       ${id('000000000904')}, now())`, 'delivery_decision_pkey'],
+    ['assign_delivery (again)', (d) => `select erp.assign_delivery(${d}, null, ${id('0000000d1001')},
+       ${id('0000000e8002')}, (now() at time zone 'Asia/Riyadh')::date, 4, null, ${id('000000000904')}, now())`,
+     'delivery_decision_pkey'],
     ['dispatch_branch_order', (d) => `select erp.dispatch_branch_order(${d}, ${id('000000000403')}, ${id('0000000d1001')},
        'db-check retry probe', null, ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
+    ['mark_delivery (loaded)', (d) => `select erp.mark_delivery(${d}, ${id('0000000d1001')}, 'delivery_loaded',
+       null, null, null, ${id('0000000e8002')}, now())`, 'delivery_decision_pkey'],
     ['receive_branch_order', (d) => `select erp.receive_branch_order(${d}, null, ${id('0000000d1001')},
        '[{"line_no": 1, "short_quantity": "1", "damaged_quantity": "0"},
          {"line_no": 2, "short_quantity": "0", "damaged_quantity": "2"}]'::jsonb,
