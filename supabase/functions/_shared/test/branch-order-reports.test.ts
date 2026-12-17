@@ -155,7 +155,7 @@ const rolesNotUsed = notUsed<RolesDb>('roles', {
 });
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 
-const METHODS: readonly (keyof BranchOrderReportsDb)[] = ['branchOrderItemSummary', 'branchOrderBranchTotals', 'branchScorecard'];
+const METHODS: readonly (keyof BranchOrderReportsDb)[] = ['branchOrderItemSummary', 'branchOrderBranchTotals', 'branchScorecard', 'branchScores'];
 
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
@@ -167,7 +167,7 @@ function fakeDb(person: string | null, override: Partial<BranchOrderReportsDb> =
   const record = (method: keyof BranchOrderReportsDb) => async (actor: string, ...args: unknown[]) => {
     calls.push({ method, actor, args });
     if (method in override) return (override as Record<string, (...a: unknown[]) => unknown>)[method]!(actor, ...args);
-    return method === 'branchOrderItemSummary' ? [SUMMARY] : method === 'branchScorecard' ? [SCORE] : [TOTAL];
+    return method === 'branchOrderItemSummary' ? [SUMMARY] : method === 'branchScorecard' ? [SCORE] : method === 'branchScores' ? [] : [TOTAL];
   };
   const session: SessionAnswer = person === null
     ? { status: 'invalid' }
@@ -217,7 +217,7 @@ const get = (path: string, headers: Record<string, string> = auth, method = 'GET
   new Request(`${base}${path}`, { method, headers });
 
 const PERIOD = 'from=2026-12-01&to=2027-01-01';
-const READS = [['branchOrderItemSummary', '/summary'], ['branchOrderBranchTotals', '/totals'], ['branchScorecard', '/scorecard']] as const;
+const READS = [['branchOrderItemSummary', '/summary'], ['branchOrderBranchTotals', '/totals'], ['branchScorecard', '/scorecard'], ['branchScores', '/scores']] as const;
 
 // --- the actor ---------------------------------------------------------------
 

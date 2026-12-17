@@ -4,6 +4,7 @@
  *   GET  /branch-order-reports/summary   erp.branch_order_item_summary()
  *   GET  /branch-order-reports/totals    erp.branch_order_branch_totals()
  *   GET  /branch-order-reports/scorecard erp.branch_scorecard() (0077)
+ *   GET  /branch-order-reports/scores    erp.branch_scores() (0310)
  *
  * As ./branch-orders.ts, line for line where the routes allow:
  *
@@ -52,8 +53,11 @@ export function day(source: Source, field: string): string {
 
 async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply> {
   const path = routeOf(request, 'branch-order-reports');
-  if (path.length !== 1 || (path[0] !== 'summary' && path[0] !== 'totals' && path[0] !== 'scorecard')) return noSuchRoute;
+  if (path.length !== 1 || (path[0] !== 'summary' && path[0] !== 'totals' && path[0] !== 'scorecard' && path[0] !== 'scores')) return noSuchRoute;
   const q = Object.fromEntries(new URL(request.url).searchParams);
+  if (path[0] === 'scores') {
+    return ok({ scores: await deps.db.branchScores(s.personId, { from: day(q, 'from'), to: day(q, 'to') }) });
+  }
   if (path[0] === 'scorecard') {
     return ok({ scorecard: await deps.db.branchScorecard(s.personId, { from: day(q, 'from'), to: day(q, 'to') }) });
   }

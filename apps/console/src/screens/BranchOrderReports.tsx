@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { BranchOrderSummaryRow, BranchOrderTotalRow, BranchScorecardRow, Failure } from '../api.ts';
+import type { BranchOrderSummaryRow, BranchOrderTotalRow, BranchScoreRow, BranchScorecardRow, Failure } from '../api.ts';
 import {
-  currencyOf, formatTotal, lastDay, MAX_PERIOD_DAYS, monthOf, monthPeriod, rangePeriod, reportFileName, scorecardCsv, SCORE_MONEY,
+  averageScore, rankScores, wastePercent, currencyOf, formatTotal, lastDay, MAX_PERIOD_DAYS, monthOf, monthPeriod, rangePeriod, reportFileName, scorecardCsv, SCORE_MONEY,
   scoreTotal, shiftMonth, summaryCsv, totalMinor, totalsCsv, unpricedItems, unpricedLines, unpricedShown, type Period, type PeriodProblem,
 } from '../branch-order-reports.ts';
 import type { Ctx } from '../context.ts';
@@ -64,6 +64,7 @@ export function BranchOrderReports({ ctx }: { ctx: Ctx }) {
   const [totals, setTotals] = useState<readonly BranchOrderTotalRow[] | null>(null);
   const [summary, setSummary] = useState<readonly BranchOrderSummaryRow[] | null>(null);
   const [scorecard, setScorecard] = useState<readonly BranchScorecardRow[] | null>(null);
+  const [scores, setScores] = useState<readonly BranchScoreRow[] | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   // Every branch seen on this page, so a branch chosen keeps its name in a period it received nothing in.
   const [branches, setBranches] = useState<ReadonlyMap<string, { code: string; name: string }>>(new Map());
@@ -120,10 +121,17 @@ export function BranchOrderReports({ ctx }: { ctx: Ctx }) {
   useEffect(() => {
     const mine = ++scorecardSeq.current;
     setScorecard(null);
+    setScores(null);
     if (!scorecardShown || period === null) return;
     void api.branchScorecard({ from: period.from, to: period.to }).then((answer) => {
       if (mine !== scorecardSeq.current) return;
       if (answer.ok) setScorecard(answer.value);
+      else if (!ctx.onFailure(answer)) setFailure(answer);
+    });
+    // 0310: the 100-point score, the Spicy Meal ERP's (owner Q4), beside the figures.
+    void api.branchScores({ from: period.from, to: period.to }).then((answer) => {
+      if (mine !== scorecardSeq.current) return;
+      if (answer.ok) setScores(answer.value);
       else if (!ctx.onFailure(answer)) setFailure(answer);
     });
     return () => {
@@ -173,6 +181,8 @@ export function BranchOrderReports({ ctx }: { ctx: Ctx }) {
   const shownSummary = view === 'items' ? summary : null;
   const shownTotals = view === 'branches' ? totals : null;
   const shownScorecard = scorecardShown ? scorecard : null;
+  const shownScores = scorecardShown && scores !== null ? rankScores(scores) : null;
+  const average = shownScores === null ? null : averageScore(shownScores);
   const shownRows = view === 'items' ? summary : view === 'branches' ? totals : shownScorecard;
   const unpricedScore = shownScorecard === null ? 0 : unpricedItems(shownScorecard);
 
@@ -339,6 +349,40 @@ export function BranchOrderReports({ ctx }: { ctx: Ctx }) {
         </table>
       ) : null}
 
+      {shownScores !== null && shownScores.length > 0 ? (
+        <>
+          <h2>{t(lang, 'scores_title')}</h2>
+          <p className="muted">
+            {t(lang, 'scores_hint')}{' '}
+            {average !== null ? <strong>{t(lang, 'scores_average', { score: String(average) })}</strong> : null}
+          </p>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{t(lang, 'bor_branch')}</th>
+                <th>{t(lang, 'scores_score')}</th>
+                <th>{t(lang, 'scores_waste')}</th>
+                <th>{t(lang, 'scores_differences')}</th>
+                <th>{t(lang, 'scores_counts')}</th>
+                <th>{t(lang, 'scores_rejected')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shownScores.map((r) => (
+                <tr key={r.branch_id} className={r.score !== null && r.score < 60 ? 'attention' : undefined}>
+                  <td><bdi dir="ltr">{r.code}</bdi> — {localName(lang, r)}</td>
+                  <td>{r.score === null ? <span className="muted">{t(lang, 'scores_not_scored')}</span> : <strong>{r.score}</strong>}</td>
+                  <td><bdi dir="ltr">{wastePercent(r.waste_permille) ?? '—'}</bdi>{r.lost_waste > 0 ? <span className="muted"> (−{r.lost_waste})</span> : null}</td>
+                  <td><bdi dir="ltr">{r.deliveries_with_difference}/{r.deliveries}</bdi>{r.lost_differences > 0 ? <span className="muted"> (−{r.lost_differences})</span> : null}</td>
+                  <td><bdi dir="ltr">{r.closing_counts}/{r.counts_needed}</bdi>{r.lost_no_count > 0 ? <span className="muted"> (−{r.lost_no_count})</span> : null}</td>
+                  <td><bdi dir="ltr">{r.rejected}</bdi>{r.lost_rejected > 0 ? <span className="muted"> (−{r.lost_rejected})</span> : null}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <h2>{t(lang, 'scores_figures')}</h2>
+        </>
+      ) : null}
       {shownScorecard !== null && shownScorecard.length > 0 ? (
         <table className="table">
           <thead>

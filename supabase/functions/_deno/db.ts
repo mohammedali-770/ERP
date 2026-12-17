@@ -40,7 +40,7 @@ import type { OrderCutoff, ParLevel, ReplenishmentSource } from '../_shared/orde
 import type {
   BranchOrderRow, CatalogueRow, DeliveryPhotoContent, DeliveryPhotoRow, QuickFillRow,
 } from '../_shared/branch-orders-db.ts';
-import type { BranchTotalRow, ItemSummaryRow, ScorecardRow } from '../_shared/branch-order-reports-db.ts';
+import type { BranchScoreRow, BranchTotalRow, ItemSummaryRow, ScorecardRow } from '../_shared/branch-order-reports-db.ts';
 import type { BatchRow, PlanIngredientRow, PlanRow, RecipeRow, RecipeVersion, RequirementRow, YieldRow } from '../_shared/production-db.ts';
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
@@ -734,6 +734,14 @@ export function makeDb(sql: Sql): Db {
         from erp.branch_scorecard(${actor}::uuid, ${q.from}::date, ${q.to}::date)`
     ).map((row) => withMinor<ScorecardRow>('erp.branch_scorecard', row,
       ['written_off_minor', 'unexplained_minor', 'shortfall_minor']))),
+
+    // 0310. Each branch's 100-point score.
+    branchScores: (actor, q) => run(async () => (await sql`
+      select branch_id, code, name_en, name_ar, status, orders, received_minor, written_off_minor, waste_permille,
+             deliveries, deliveries_with_difference, closing_counts, counts_needed, rejected,
+             lost_waste, lost_differences, lost_no_count, lost_rejected, score
+        from erp.branch_scores(${actor}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((row) => withMinor<BranchScoreRow>('erp.branch_scores', row, ['received_minor', 'written_off_minor']))),
 
     // 0028. Quantities and factors come as text already; days are cast to text, so none is
     // read as a JavaScript Date, UTC midnight, a day early in Riyadh. A moment goes as text

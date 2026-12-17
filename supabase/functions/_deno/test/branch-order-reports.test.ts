@@ -205,6 +205,24 @@ Deno.test('both reports and the scorecard, as erp_edge, through the router and t
         equal([decade.http, decade.body.constraint], [422, 'branch_order_report_period'], 'its period is 0027\'s');
       });
 
+      await t.step('each branch is scored out of 100, its points lost said apart (0310)', async () => {
+        const [{ before, after }] = await tx`
+          select ((now() at time zone 'Asia/Riyadh')::date - 1)::text as before,
+                 ((now() at time zone 'Asia/Riyadh')::date + 2)::text as after`;
+        const scores = await report(`/scores?from=${before}&to=${after}`);
+        equal(scores.http, 200, 'the scores');
+        for (const r of scores.body.scores as Row[]) {
+          equal(typeof r.received_minor, 'number', `${r.code} received as a number`);
+          if (r.score !== null) {
+            equal(r.score, Math.max(0, 100 - (r.lost_waste as number) - (r.lost_differences as number)
+              - (r.lost_no_count as number) - (r.lost_rejected as number)), `${r.code} is 100 less what it lost`);
+          }
+        }
+        equal((scores.body.scores as Row[]).some((r) => (r.deliveries_with_difference as number) > 0), true,
+          'a delivery reported short is counted');
+        equal((await report('/scores?from=2026-12-01')).http, 400, 'a period is stated whole');
+      });
+
       throw new Rollback();
     });
   } catch (error) {

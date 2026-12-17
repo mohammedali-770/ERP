@@ -24,7 +24,7 @@
  *
  * Requirements: RPT-001 · RPT-003 · INV-016 · IAM-003 · PRG-014
  */
-import type { BranchOrderSummaryRow, BranchOrderTotalRow, BranchScorecardRow, ViewerFacility, ViewerUnit } from './api.ts';
+import type { BranchOrderSummaryRow, BranchOrderTotalRow, BranchScoreRow, BranchScorecardRow, ViewerFacility, ViewerUnit } from './api.ts';
 import { latinDigits } from './format.ts';
 import { localName, t, type Lang } from './i18n.ts';
 import { unitName } from './items.ts';
@@ -280,6 +280,30 @@ export function scorecardCsv(lang: Lang, rows: readonly BranchScorecardRow[]): s
   const total = ['', textField(t(lang, 'bor_total')), sum('days_closed'), sum('closing_counts'),
     ...SCORE_MONEY.map((k) => riyals(scoreTotal(rows, k))), sum('unpriced_items')];
   return toCsv([header.map((k) => textField(t(lang, k, { currency: currencyOf(rows) }))), ...body, total]);
+}
+
+// --- the 100-point score (0310) ----------------------------------------------------
+
+/** The average of the branches scored, rounded half up in whole points; null where none was. */
+export function averageScore(rows: readonly BranchScoreRow[]): number | null {
+  const scored = rows.filter((r) => r.score !== null);
+  if (scored.length === 0) return null;
+  const sum = scored.reduce((n, r) => n + BigInt(r.score!), 0n);
+  const n = BigInt(scored.length);
+  return Number((sum * 2n + n) / (2n * n));
+}
+
+/** Waste as a share of received, from tenths of a percent: 25 → "2.5%"; null → null. */
+export function wastePercent(permille: number | null): string | null {
+  if (permille === null) return null;
+  const sign = permille < 0 ? '-' : '';
+  const a = Math.abs(permille);
+  return `${sign}${Math.floor(a / 10)}.${a % 10}%`;
+}
+
+/** Highest score first, those not scored last, then by code: his page's order. */
+export function rankScores(rows: readonly BranchScoreRow[]): readonly BranchScoreRow[] {
+  return [...rows].sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
 }
 
 /** The file's name: what it is, where it was read from, and the days it counts, both included. */

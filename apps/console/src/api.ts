@@ -2253,6 +2253,31 @@ export interface BranchScorecardRow {
   readonly currency: string;
 }
 
+/** One branch's 100-point score (0310, ADR-0310): the Spicy Meal ERP's, which the owner chose (Q4). */
+export interface BranchScoreRow {
+  readonly branch_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly status: string;
+  readonly orders: number;
+  readonly received_minor: number;
+  readonly written_off_minor: number;
+  /** Waste as a share of received, in tenths of a percent; null where nothing was received. */
+  readonly waste_permille: number | null;
+  readonly deliveries: number;
+  readonly deliveries_with_difference: number;
+  readonly closing_counts: number;
+  readonly counts_needed: number;
+  readonly rejected: number;
+  readonly lost_waste: number;
+  readonly lost_differences: number;
+  readonly lost_no_count: number;
+  readonly lost_rejected: number;
+  /** null: nothing happened at the branch, so it is not scored. */
+  readonly score: number | null;
+}
+
 /** The scorecard's period: organisation-wide, so it names no facility (W3-I). */
 export interface BranchScorecardQuery {
   readonly from: string;
@@ -5499,6 +5524,8 @@ export interface Api {
   branchOrderBranchTotals(query: BranchOrderReportQuery): Promise<Answer<readonly BranchOrderTotalRow[]>>;
   /** 0077, organisation-wide: no facility is sent. */
   branchScorecard(query: BranchScorecardQuery): Promise<Answer<readonly BranchScorecardRow[]>>;
+  /** 0310: each branch's 100-point score. */
+  branchScores(query: BranchScorecardQuery): Promise<Answer<readonly BranchScoreRow[]>>;
   homeCards(query: HomeQuery): Promise<Answer<readonly HomeCard[]>>;
   /** 0044, organisation-wide, for a day stated as 'YYYY-MM-DD' (Riyadh's, as the console reads it). */
   managementFigures(day: string): Promise<Answer<readonly ManagementFigure[]>>;
@@ -6145,6 +6172,9 @@ export function createApi(config: ApiConfig): Api {
     branchScorecard: (q) =>
       call('GET', `/branch-order-reports/scorecard${query({ from: q.from, to: q.to })}`,
         undefined, (b) => b['scorecard'] as BranchScorecardRow[]),
+    branchScores: (q) =>
+      call('GET', `/branch-order-reports/scores${query({ from: q.from, to: q.to })}`,
+        undefined, (b) => b['scores'] as BranchScoreRow[]),
     homeCards: (q) =>
       call('GET', `/home${query({ facility_id: q.facilityId, month: q.month })}`, undefined, (b) => b['cards'] as HomeCard[]),
     managementFigures: (day) =>

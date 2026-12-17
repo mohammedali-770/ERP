@@ -90,6 +90,32 @@ export interface ScorecardRow {
   readonly currency: string;
 }
 
+/** One branch's 100-point score, as erp.branch_scores() reads it (0310, ADR-0310). */
+export interface BranchScoreRow {
+  readonly branch_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly status: string;
+  readonly orders: number;
+  /** Whole halalas: what its orders brought usable, at each line's own price. */
+  readonly received_minor: number;
+  readonly written_off_minor: number;
+  /** Waste as a share of received, in tenths of a percent; null where nothing was received. */
+  readonly waste_permille: number | null;
+  readonly deliveries: number;
+  readonly deliveries_with_difference: number;
+  readonly closing_counts: number;
+  readonly counts_needed: number;
+  readonly rejected: number;
+  readonly lost_waste: number;
+  readonly lost_differences: number;
+  readonly lost_no_count: number;
+  readonly lost_rejected: number;
+  /** null: nothing happened at the branch in the period. */
+  readonly score: number | null;
+}
+
 /** A period organisation-wide: the scorecard names no facility (W3-I). */
 export interface ScorecardPeriod {
   readonly from: string;
@@ -114,4 +140,6 @@ export interface BranchOrderReportsDb {
   branchOrderItemSummary(actor: string, query: ItemSummaryQuery): Promise<readonly ItemSummaryRow[]>;
   branchOrderBranchTotals(actor: string, query: ReportPeriod): Promise<readonly BranchTotalRow[]>;
   branchScorecard(actor: string, query: ScorecardPeriod): Promise<readonly ScorecardRow[]>;
+  /** 0310: each branch's 100-point score. */
+  branchScores(actor: string, query: ScorecardPeriod): Promise<readonly BranchScoreRow[]>;
 }
