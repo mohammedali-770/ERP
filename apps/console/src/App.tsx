@@ -55,6 +55,7 @@ import { JobNew, JobPage, JobsList, MyJobs } from './screens/Maintenance.tsx';
 import { ScheduleNew, SchedulePage, SchedulesList } from './screens/MaintenanceSchedules.tsx';
 import { LicenseNew, LicensePage, LicensesList } from './screens/MaintenanceLicenses.tsx';
 import { AssetNew, AssetPage, AssetsList } from './screens/MaintenanceAssets.tsx';
+import { MaintenanceCosts } from './screens/MaintenanceCosts.tsx';
 import { DeliveryBoard, DriverPerformance, DriverRoutes, MyDeliveries, PickingSheet } from './screens/Deliveries.tsx';
 import { ChangeNew, ChangePage, ChangesList } from './screens/PaymentChanges.tsx';
 import { StatementNew, StatementPage, StatementsList } from './screens/SupplierStatements.tsx';
@@ -84,6 +85,8 @@ import { TeamPage, TeamsList } from './screens/Teams.tsx';
 import { AskNew, AskPage, AsksList } from './screens/Requests.tsx';
 import { messageRights, teamRights } from './messaging.ts';
 import { askHref, requestRights } from './requests.ts';
+import { calendarRights } from './calendar.ts';
+import { CalendarEntryPage, CalendarList, CalendarNew } from './screens/Calendar.tsx';
 import { seesClosings, seesTransfers, seesUsage } from './branch-stock.ts';
 import { ScreenSearch } from './screens/ScreenSearch.tsx';
 import { entriesFor, opensScreenSearch, recentStore, screenEntries, visit } from './screen-search.ts';
@@ -761,6 +764,15 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'request': return <AskPage ctx={ctx} requestId={route.requestId} />;
     }
   }
+  if (navIdOf(route) === 'calendar') {
+    // Asked where the person works (0095); an entry is read by its owner, its team and those invited.
+    if (!calendarRights(ctx.viewer).sees) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'calendar': return <CalendarList ctx={ctx} />;
+      case 'calendar_new': return <CalendarNew ctx={ctx} />;
+      case 'calendar_entry': return <CalendarEntryPage ctx={ctx} entryId={route.entryId} />;
+    }
+  }
   if (navIdOf(route) === 'branch_closings') {
     // Read where the person works (0070); set only organisation-wide, which the page decides.
     return seesClosings(ctx.viewer) ? <BranchClosings ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
@@ -890,6 +902,7 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'maintenance_license_new': return <LicenseNew ctx={ctx} />;
       case 'maintenance_license': return <LicensePage ctx={ctx} maintenanceLicenseId={route.maintenanceLicenseId} />;
       case 'maintenance_assets': return <AssetsList ctx={ctx} />;
+      case 'maintenance_costs': return <MaintenanceCosts ctx={ctx} />;
       case 'maintenance_asset_new': return <AssetNew ctx={ctx} />;
       case 'maintenance_asset': return <AssetPage ctx={ctx} maintenanceAssetId={route.maintenanceAssetId} />;
     }

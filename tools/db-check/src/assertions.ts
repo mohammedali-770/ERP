@@ -3563,6 +3563,95 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           where x.births <> 1 or x.late`,
   },
   {
+    id: 'calendar-matches-its-decisions',
+    title: 'every calendar entry and invitation equals the latest decision about it, and each was decided by whom 0095 takes it from',
+    because:
+      'I-8, as requests-match-their-decisions holds it: an entry must carry the words and time of ' +
+      'its latest making or change, be cancelled only by a cancellation, and be stamped with its ' +
+      'latest such decision; it was made once, first, by its owner, at its moment, from where and ' +
+      'for the team it names. An invitation must be the latest decision naming its person, taken ' +
+      'off only by a taking off, and carry the answer given since it was last made. Its owner alone ' +
+      'changes, invites, takes off and cancels; only the person invited answers (ADR-0104). A ' +
+      'drifted invitation would show an entry to someone taken off it. And the producer\'s rules ' +
+      '(0096): a calendar line names no facility and is never its actor\'s; an invitation tells ' +
+      'only those it names, and an answer only the owner.',
+    sql: `select 'entry ' || e.entry_id as violation
+          from erp.calendar_entry e
+          left join lateral (select d.* from erp.calendar_decision d where d.entry_id = e.entry_id
+                             and d.kind in ('made', 'changed', 'cancelled') order by d.seq desc limit 1) l on true
+          left join lateral (select d.* from erp.calendar_decision d where d.entry_id = e.entry_id
+                             and d.kind in ('made', 'changed') order by d.seq desc limit 1) w on true
+          left join lateral (select d.* from erp.calendar_decision d where d.entry_id = e.entry_id
+                             order by d.seq limit 1) f on true
+          where l.decision_id is distinct from e.as_of_decision_id
+             or (w.title, w.notes, w.place, w.all_day, w.starts_at, w.ends_at, w.first_day, w.last_day)
+                is distinct from (e.title, e.notes, e.place, e.all_day, e.starts_at, e.ends_at, e.first_day, e.last_day)
+             or e.status <> case l.kind when 'cancelled' then 'cancelled' else 'active' end
+             or f.kind is distinct from 'made' or f.actor_id is distinct from e.owner_id
+             or f.decided_at is distinct from e.made_at or f.facility_id is distinct from e.facility_id
+             or f.team_id is distinct from e.team_id
+          union all
+          select 'invitation ' || i.entry_id || '/' || i.person_id
+          from erp.calendar_invitation i
+          left join lateral (select d.* from erp.calendar_decision d where d.entry_id = i.entry_id
+                             and i.person_id = any (d.person_ids) order by d.seq desc limit 1) l on true
+          left join lateral (select d.seq from erp.calendar_decision d where d.entry_id = i.entry_id
+                             and d.kind in ('made', 'invited') and i.person_id = any (d.person_ids)
+                             order by d.seq desc limit 1) m on true
+          left join lateral (select d.answer from erp.calendar_decision d where d.entry_id = i.entry_id
+                             and d.kind = 'answered' and i.person_id = any (d.person_ids) and d.seq > m.seq
+                             order by d.seq desc limit 1) a on true
+          where l.decision_id is distinct from i.as_of_decision_id
+             or i.status <> case l.kind when 'uninvited' then 'uninvited' else 'invited' end
+             or i.answer <> coalesce(a.answer, 'waiting')
+          union all
+          select 'decision ' || d.decision_id || ' names no entry or invitation, or was made by the wrong person'
+          from erp.calendar_decision d
+          left join erp.calendar_entry e on e.entry_id = d.entry_id
+          where e.entry_id is null
+             or (d.kind = 'made' and (select count(*) from erp.calendar_decision x
+                                       where x.entry_id = d.entry_id and x.kind = 'made') <> 1)
+             or (d.kind in ('changed', 'invited', 'uninvited', 'cancelled') and d.actor_id <> e.owner_id)
+             or (d.kind = 'answered' and d.person_ids is distinct from array[d.actor_id])
+             or exists (select 1 from unnest(d.person_ids) p
+                         where not exists (select 1 from erp.calendar_invitation i
+                                            where i.entry_id = d.entry_id and i.person_id = p))
+          union all
+          select 'notification ' || n.notification_id || ' tells the wrong person of its decision'
+          from erp.notification n
+          join erp.calendar_decision d on d.decision_id = n.calendar_decision_id
+          join erp.calendar_entry e on e.entry_id = d.entry_id
+          where n.recipient_id = d.actor_id or n.facility_id is not null
+             or n.kind is distinct from case d.kind when 'made' then 'calendar_invited' when 'invited' then 'calendar_invited'
+                                         when 'changed' then 'calendar_changed' when 'cancelled' then 'calendar_cancelled'
+                                         when 'answered' then 'calendar_answered' end
+             or (d.kind in ('made', 'invited') and not n.recipient_id = any (d.person_ids))
+             or (d.kind = 'answered' and n.recipient_id <> e.owner_id)`,
+  },
+  {
+    id: 'calendar-guard-triggers-exist',
+    title: 'calendar entries and invitations carry their enabled guard triggers, TRUNCATE included, and the calendar log its producer',
+    because:
+      'An entry is cancelled and an invitation taken off, never deleted; who made an entry, when, ' +
+      'where and for which team is written once (ADR-0104). The calendar log is covered by ' +
+      'every-decision-log-is-append-only; the projections are held here, binding the owner too. The ' +
+      'producer (0096) is a plain AFTER INSERT row trigger with no WHEN: a decision is written once.',
+    sql: `select x.what || ' on ' || x.rel::text as violation
+          from (values
+                  ('erp.calendar_entry'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.calendar_is_fixed()'::regprocedure),
+                  ('erp.calendar_entry'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.calendar_is_fixed()'::regprocedure),
+                  ('erp.calendar_invitation'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.calendar_is_fixed()'::regprocedure),
+                  ('erp.calendar_invitation'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.calendar_is_fixed()'::regprocedure),
+                  ('erp.calendar_decision'::regclass, 5, 1, 'AFTER INSERT row trigger', 'erp.notify_calendar_decision()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit
+              and (x.mask <> 5 or (t.tgtype & 2) = 0))`,
+  },
+  {
     id: 'supplier-statements-hold-together',
     title: 'every supplier statement has the lines it counts, numbered from 1, each its number\'s one line',
     because:

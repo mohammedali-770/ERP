@@ -94,7 +94,7 @@ export function RequestsList({ ctx }: { ctx: Ctx }) {
       <header className="page-header">
         <h1>{t(lang, 'payment_requests')}</h1>
         <span className="actions">
-          <a className="button" href="#payment_requests/calendar">{t(lang, 'cal_title')}</a>
+          <a className="button" href="#payment_requests/calendar">{t(lang, 'paycal_title')}</a>
           <a className="button" href="#payment_requests/recurring">{t(lang, 'rec_title')}</a>
           <a className="button" href="#payment_requests/changes">{t(lang, 'pch_title')}</a>
           {statementRights(ctx.supplierInvoices, ctx.paymentRequests).reads

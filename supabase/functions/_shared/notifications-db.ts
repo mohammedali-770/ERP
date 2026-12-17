@@ -35,7 +35,7 @@ export interface Notification {
   readonly seq: string;
   /** 'stock_below_zero', 'stock_low' (0022), 'lot_due' or 'lot_expired' (0030), 'branch_order_…' (0032); each later module adds its own. */
   readonly kind: string;
-  /** Null for a message or request notification (0092), which is its people's, wherever they work, and for a finance approval (0094), which is the organisation's. */
+  /** Null for a message or request notification (0092), which is its people's, wherever they work, for a finance approval (0094), which is the organisation's, and for a calendar one (0096). */
   readonly facility_id: string | null;
   readonly facility_code: string | null;
   /** What it is about, for a stock notification; null for a lot one, whose lot is on its item. */
@@ -57,6 +57,18 @@ export interface Notification {
     readonly record: 'purchase_order' | 'supplier_invoice' | 'payment_request' | 'payment_change';
     readonly id: string;
     readonly number: string;
+  } | null;
+  /**
+   * On a calendar notification only (0096): its entry's id, title and start, read now, and on an
+   * answer the answer given. Null otherwise.
+   */
+  readonly calendar: {
+    readonly entry_id: string;
+    readonly title: string;
+    readonly all_day: boolean;
+    readonly starts_at: string | null;
+    readonly first_day: string | null;
+    readonly answer: 'accepted' | 'declined' | null;
   } | null;
 }
 
