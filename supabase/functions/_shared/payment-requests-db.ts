@@ -401,6 +401,64 @@ export interface AddPaymentProof {
   readonly content: Uint8Array;
 }
 
+/**
+ * One budget line of a month as erp.budgets() lists it (0059, ADR-0067): a budget set for a cost
+ * centre and expense category, or spending with none (budget_id null). Spent is what approved
+ * and paid requests ask whose day to pay by falls in the month.
+ */
+export interface BudgetRow {
+  readonly budget_id: string | null;
+  readonly month: string;
+  readonly expense_category_id: string;
+  readonly expense_category_code: string;
+  readonly expense_category_name_en: string;
+  readonly expense_category_name_ar: string;
+  readonly cost_centre_id: string;
+  readonly cost_centre_code: string;
+  readonly cost_centre_name_en: string;
+  readonly cost_centre_name_ar: string;
+  /** The figure in force, the CFO's approval; null where none is. */
+  readonly approved_minor: number | null;
+  /** A figure waiting for the CFO; null where none waits. */
+  readonly proposed_minor: number | null;
+  readonly proposed_by: string | null;
+  readonly spent_minor: number;
+  readonly as_of_decision_id: string | null;
+}
+
+/** A payment request set against its month's budget (0059): over_minor null where no budget is. */
+export interface PaymentRequestBudget {
+  readonly month: string;
+  readonly budget_id: string | null;
+  readonly approved_minor: number | null;
+  readonly spent_minor: number;
+  readonly amount_minor: number;
+  readonly over_minor: number | null;
+}
+
+export interface ProposeBudget {
+  readonly decisionId: string;
+  readonly budgetId: string;
+  /** The month's first day. */
+  readonly month: string;
+  readonly expenseCategoryId: string;
+  readonly costCentreId: string;
+  /** Whole halalas, nothing or more. */
+  readonly amountMinor: number;
+  /** The decision read, or null for a budget not yet set. */
+  readonly expectedDecisionId: string | null;
+  readonly reason: string | null;
+}
+
+export interface DecideBudget {
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly budgetId: string;
+  readonly kind: 'budget_approved' | 'budget_rejected' | 'budget_withdrawn';
+  readonly expectedDecisionId: string;
+  readonly reason: string | null;
+}
+
 export interface PaymentRequestsDb {
   paymentRequests(actor: string, query: PaymentRequestQuery): Promise<readonly PaymentRequestRow[]>;
   getPaymentRequest(actor: string, paymentRequestId: string): Promise<Record<string, unknown>>;
@@ -431,4 +489,10 @@ export interface PaymentRequestsDb {
   paymentProofs(actor: string, paymentRequestId: string): Promise<readonly PaymentProofRow[]>;
   paymentProofContent(actor: string, copyId: string): Promise<PaymentProofContent>;
   addPaymentProof(actor: string, input: AddPaymentProof): Promise<void>;
+  /** A month, named by its first day. */
+  budgets(actor: string, month: string): Promise<readonly BudgetRow[]>;
+  getBudget(actor: string, budgetId: string): Promise<Record<string, unknown>>;
+  paymentRequestBudget(actor: string, paymentRequestId: string): Promise<PaymentRequestBudget>;
+  proposeBudget(actor: string, input: ProposeBudget): Promise<void>;
+  decideBudget(actor: string, input: DecideBudget): Promise<void>;
 }

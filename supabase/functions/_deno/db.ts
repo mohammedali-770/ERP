@@ -67,8 +67,9 @@ import type {
   OrderToInvoiceRow, SupplierInvoiceCopyContent, SupplierInvoiceCopyRow, SupplierInvoiceRow,
 } from '../_shared/supplier-invoices-db.ts';
 import type {
-  CostCentreDepartmentRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine, PaymentChangeRow,
-  PaymentProofContent, PaymentProofRow, PaymentRequestRow, RecurringPaymentRow, SupplierStatementRow,
+  BudgetRow, CostCentreDepartmentRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine,
+  PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentRequestRow, RecurringPaymentRow,
+  SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 import type { LazywaitDb, PullOutcome } from '../_shared/lazywait-db.ts';
@@ -1459,6 +1460,39 @@ export function makeDb(sql: Sql): Db {
         ${i.copyId}::uuid, ${i.paymentRequestId}::uuid, ${i.expectedDecisionId}::uuid, ${i.contentType}::text,
         decode(${toHex(i.content)}::text, 'hex'), ${actor}::uuid, now())`;
     }),
+    // 0059 (ADR-0067). Monthly budgets by cost centre and category; amounts through withMinor.
+    budgets: (actor, month) => run(async () => (await sql`
+      select budget_id, month::text as month, expense_category_id, expense_category_code, expense_category_name_en,
+             expense_category_name_ar, cost_centre_id, cost_centre_code, cost_centre_name_en, cost_centre_name_ar,
+             approved_minor, proposed_minor, proposed_by, spent_minor, as_of_decision_id
+        from erp.budgets(${actor}::uuid, ${month}::date)`
+    ).map((r) => withMinor<BudgetRow>('erp.budgets', r, ['approved_minor', 'proposed_minor', 'spent_minor']))),
+    getBudget: (actor, budgetId) => run(async () => {
+      const [row] = await sql`
+        select budget_id, month::text as month, expense_category_id, expense_category_code, cost_centre_id,
+               cost_centre_code, approved_minor, proposed_minor, proposed_by, spent_minor, as_of_decision_id, history
+          from erp.get_budget(${actor}::uuid, ${budgetId}::uuid)`;
+      return withMinor<Record<string, unknown>>('erp.get_budget', row ?? {},
+        ['approved_minor', 'proposed_minor', 'spent_minor']);
+    }),
+    paymentRequestBudget: (actor, paymentRequestId) => run(async () => {
+      const [row] = await sql`
+        select month::text as month, budget_id, approved_minor, spent_minor, amount_minor, over_minor
+          from erp.payment_request_budget(${actor}::uuid, ${paymentRequestId}::uuid)`;
+      return withMinor<PaymentRequestBudget>('erp.payment_request_budget', row ?? {},
+        ['approved_minor', 'spent_minor', 'amount_minor', 'over_minor']);
+    }),
+    proposeBudget: (actor, i) => run(async () => {
+      await sql`select erp.propose_budget(
+        ${i.decisionId}::uuid, ${i.budgetId}::uuid, ${i.month}::date, ${i.expenseCategoryId}::uuid,
+        ${i.costCentreId}::uuid, ${i.amountMinor}::bigint, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
+    decideBudget: (actor, i) => run(async () => {
+      await sql`select erp.decide_budget(
+        ${i.decisionId}::uuid, ${i.budgetId}::uuid, ${i.kind}::text, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
     // 0100 (ADR-0110). The job number and a technician's open jobs go out as text, as every
     // seq; days as text, as every date this edge answers.
     maintenanceJobs: (actor, q) => run(async () => (await sql`
@@ -1814,6 +1848,33 @@ export function makeLazywaitDb(sql: Sql): LazywaitDb {
       select line_no, lazywait_employee_id, outcome, reason, person_id, employee_number, full_name_en, full_name_ar
         from erp.lazywait_staff_lines(${actor}::uuid, ${syncId}::uuid)`
     ) as unknown as Awaited<ReturnType<LazywaitDb['lazywaitStaffLines']>>),
+    // 0200's (ADR-0140): the same, for suppliers.
+    syncLazywaitSuppliers: (i) => run(async () => {
+      const [row] = await sql`select erp.sync_lazywait_suppliers(
+        ${i.syncId}::uuid, ${i.brandId}::uuid, ${i.connectionDecisionId}::uuid,
+        ${sql.json(i.suppliers as unknown as postgres.JSONValue)}::jsonb, now()) as answer`;
+      const answer = row?.['answer'] as Record<string, unknown> | undefined;
+      if (answer === undefined || (answer['outcome'] !== 'synced' && answer['outcome'] !== 'failed')) {
+        throw new Error('sync_lazywait_suppliers answered nothing');
+      }
+      if (answer['outcome'] === 'failed') return { outcome: 'failed', reason: 'too_many_leavers' };
+      const n = (k: string) => (typeof answer[k] === 'number' ? answer[k] as number : 0);
+      return { outcome: 'synced', added: n('added'), linked: n('linked'), retired: n('retired'),
+               reinstated: n('reinstated'), skipped: n('skipped') };
+    }),
+    recordLazywaitSupplierFailure: (i) => run(async () => {
+      await sql`select erp.record_lazywait_supplier_failure(
+        ${i.syncId}::uuid, ${i.brandId}::uuid, ${i.connectionDecisionId}::uuid, ${i.reason}::text, now())`;
+    }),
+    lazywaitSupplierSyncs: (actor, q) => run(async () => (await sql`
+      select seq::text as seq, sync_id, outcome, reason, supplier_count, added_count, linked_count,
+             retired_count, reinstated_count, skipped_count, actor_id, started_at, recorded_at
+        from erp.lazywait_supplier_syncs(${actor}::uuid, ${q.brandId}::uuid, ${q.beforeSeq}::bigint, ${q.limit}::integer)`
+    ) as unknown as Awaited<ReturnType<LazywaitDb['lazywaitSupplierSyncs']>>),
+    lazywaitSupplierLines: (actor, syncId) => run(async () => (await sql`
+      select line_no, lazywait_supplier_id, outcome, reason, supplier_id, code, name_en, name_ar
+        from erp.lazywait_supplier_lines(${actor}::uuid, ${syncId}::uuid)`
+    ) as unknown as Awaited<ReturnType<LazywaitDb['lazywaitSupplierLines']>>),
   };
 }
 

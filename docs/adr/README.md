@@ -85,6 +85,7 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0064](./ADR-0064-supplier-statement-check.md) | Supplier statement check: a statement typed in, checked line by line against the ERP |
 | [ADR-0065](./ADR-0065-recurring-payments-and-payables-calendar.md) | Recurring payments and the payables calendar: rent and the like raise their own requests |
 | [ADR-0066](./ADR-0066-expense-categories-and-cost-centres.md) | Expense categories and cost centres: every payment names what it is spent on |
+| [ADR-0067](./ADR-0067-monthly-budgets.md) | Monthly budgets by cost centre and expense category: the CFO approves, going over only warns |
 | [ADR-0080](./ADR-0080-branch-business-day-and-branch-stock.md) | Branch stock: a branch's business day ends at its closing time |
 | [ADR-0090](./ADR-0090-drivers-and-deliveries.md) | Drivers and deliveries: who carries a branch order, in what order, loaded and delivered |
 | [ADR-0100](./ADR-0100-teams-and-messages.md) | Teams and messages: people write to each other, and to a team, inside the ERP |
@@ -103,3 +104,4 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0120](./ADR-0120-lazywait-sales-pull.md) | Till sales pulled from Lazywait each night, through its MCP server |
 | [ADR-0121](./ADR-0121-lazywait-staff-sync.md) | Staff kept in step with Lazywait each night, through its MCP server |
 | [ADR-0130](./ADR-0130-first-release-on-the-staging-project.md) | The first release runs on the staging project, started once clean and never reset |
+| [ADR-0140](./ADR-0140-lazywait-supplier-sync.md) | Suppliers kept in step with Lazywait each night, through its MCP server |

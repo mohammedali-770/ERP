@@ -535,6 +535,18 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   payment_proof_exists: 'rule_pdoc_missing',
   payables_document_is_kept: 'rule_pdoc_kept',
   payables_document_is_fixed: 'rule_pdoc_kept',
+  // 0059's, for budgets. Not budget_decision_pkey (a retry, answered as one) nor budget_never_deleted (the owner's).
+  budget_stale: 'rule_bud_stale',
+  budget_month_is_a_first: 'rule_bud_month',
+  budget_amount_is_whole: 'rule_bud_amount',
+  budget_reason_is_canonical: 'rule_bud_reason',
+  budget_exists: 'rule_bud_exists',
+  budget_fixed: 'rule_bud_fixed',
+  budget_key_once: 'rule_bud_key_once',
+  budget_nothing_waiting: 'rule_bud_nothing_waiting',
+  budget_self_approval: 'rule_bud_self_approval',
+  budget_decision_kind_is_known: 'rule_bud_kind',
+  budget_pkey: 'rule_bud_set_once',
   // 0052's, for payment changes. Not payment_change_decision_pkey; the guards are the owner's.
   payment_change_more_than_left: 'rule_pch_more_than_left',
   payment_change_invoice_not_payable: 'rule_pch_invoice_not_payable',

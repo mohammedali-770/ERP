@@ -10,7 +10,8 @@ import { formatRoute, navIdOf, parseRoute, type Route } from '../src/route.ts';
 import {
   brandBranches, branchBody, branchRows, holdsBranchDecision, holdsConnection, LAZYWAIT, lazywaitFailureText, lazywaitRights,
   newPkce, NO_LAZYWAIT_RIGHTS, outcomeText, PENDING_KEY, PULL_OUTCOMES, PULL_REASONS, reasonText, redirectUriOf, savePending,
-  signInReturnHash, STAFF_OUTCOMES, STAFF_REASONS, staffOutcomeText, staffReasonText, suggestBranch, takeSignInReturn,
+  signInReturnHash, STAFF_OUTCOMES, STAFF_REASONS, staffOutcomeText, staffReasonText, suggestBranch, SUPPLIER_OUTCOMES,
+  SUPPLIER_REASONS, supplierOutcomeText, supplierReasonText, takeSignInReturn,
   type StorageLike,
 } from '../src/lazywait.ts';
 import { toViewer } from '../src/viewer.ts';
@@ -270,7 +271,46 @@ test('every reason and outcome 0160 records, for a night or a line, is worded in
 });
 
 test('CONTROL: the staff history holds no timer and offers no write: people are changed by the night alone', () => {
-  const staff = SCREEN.slice(SCREEN.indexOf('function LazywaitStaff('));
+  const staff = SCREEN.slice(SCREEN.indexOf('function LazywaitStaff('), SCREEN.indexOf('function LazywaitSuppliers('));
   assert.ok(staff.length > 0);
   assert.doesNotMatch(staff, /setInterval|setTimeout|useWrite|api\.(?!lazywaitStaff)/);
+});
+
+// --- suppliers (0200, ADR-0140) -----------------------------------------------------
+
+const SUPPLIER_MIGRATION = read('supabase/migrations/20261218000100_lazywait_suppliers.sql');
+
+test('the supplier syncs and their lines are read by their routes, the sync in the path, naming no actor', async () => {
+  const sent: string[] = [];
+  const fetch: Fetch = async (url, init) => {
+    sent.push(`${init?.method ?? 'GET'} ${url.replace('https://edge.test/functions/v1', '')}`);
+    return new Response(JSON.stringify({ status: 'ok', syncs: [], next_before: null, lines: [] }), { status: 200 });
+  };
+  const api = createApi({ base: 'https://edge.test/functions/v1', fetch, token: () => 'tok' });
+  await api.lazywaitSupplierSyncs(BRAND, '7');
+  await api.lazywaitSupplierLines(D);
+  assert.deepEqual(sent, [`GET /lazywait/supplier-syncs?brand_id=${BRAND}&before=7&limit=30`,
+                          `GET /lazywait/supplier-syncs/${D}/lines`]);
+});
+
+test('every reason and outcome 0200 records, for a night or a line, is worded in both languages', () => {
+  const check = (name: string) => {
+    const m = new RegExp(`constraint ${name}\\s+check \\(\\w+ in \\(([^)]+)\\)\\)`).exec(SUPPLIER_MIGRATION);
+    assert.ok(m, name);
+    return [...m[1]!.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]!);
+  };
+  const reasons = [...check('lazywait_supplier_sync_reason_is_known'), ...check('lazywait_supplier_line_reason_is_known')];
+  const outcomes = [...check('lazywait_supplier_sync_outcome_is_known'), ...check('lazywait_supplier_line_outcome_is_known')];
+  assert.deepEqual([...SUPPLIER_REASONS].sort(), [...new Set(reasons)].sort());
+  assert.deepEqual([...SUPPLIER_OUTCOMES].sort(), [...new Set(outcomes)].sort());
+  for (const lang of ['en', 'ar'] as const) {
+    for (const r of reasons) assert.notEqual(supplierReasonText(lang, r), r, `${lang} ${r}`);
+    for (const o of outcomes) assert.notEqual(supplierOutcomeText(lang, o), o, `${lang} ${o}`);
+  }
+});
+
+test('CONTROL: the supplier history holds no timer and offers no write: suppliers are changed by the night alone', () => {
+  const suppliers = SCREEN.slice(SCREEN.indexOf('function LazywaitSuppliers('));
+  assert.ok(suppliers.length > 0);
+  assert.doesNotMatch(suppliers, /setInterval|setTimeout|useWrite|api\.(?!lazywaitSupplier)/);
 });

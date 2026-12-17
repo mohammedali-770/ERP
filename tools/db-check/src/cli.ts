@@ -638,6 +638,12 @@ try {
        ${decisionOf('connect_lazywait')},
        '[{"lazywait_employee_id": "dc-e1", "employee_number": "9001", "name_en": "Probe Cook", "name_ar": null,
           "lazywait_branch_id": "dc-2"}]'::jsonb, now())`, 'lazywait_staff_sync_log_pkey'],
+    // 0200's one write route that takes an id, under the same connection: the night's supplier sync
+    // adds Lazywait supplier dc-s1 as a new supplier, as by the administrator who connected.
+    ['sync_lazywait_suppliers', (d) => `select erp.sync_lazywait_suppliers(${d}, ${id('000000000201')},
+       ${decisionOf('connect_lazywait')},
+       '[{"lazywait_supplier_id": "dc-s1", "name_en": "Probe Farms", "name_ar": null,
+          "payment_terms_days": 14}]'::jsonb, now())`, 'lazywait_supplier_sync_log_pkey'],
     // 0034's two write routes, against 0070's seed: the same lock, under the stock log. The
     // administrator buys 5 kg of rice for cash at WH-001 from the seeded supplier, then reverses
     // it. Both are stock decisions, so they answer on stock_decision_pkey.
@@ -719,6 +725,13 @@ try {
     ['add_payment_proof', (d) => `select erp.add_payment_proof(${d}, ${id('0000000d5101')},
        ${decisionOf('mark_payment_request_paid')}, 'application/pdf', convert_to('%PDF-1.7 db-check', 'UTF8'),
        ${id('000000000907')}, now())`, 'payment_proof_pkey'],
+    // 0059's two write routes: the accountant proposes a budget for INV-PAY's month under RENT and
+    // CC-HQ (…d5901), and the CFO approves it against that decision.
+    ['propose_budget', (d) => `select erp.propose_budget(${d}, ${id('0000000d5901')},
+       (date_trunc('month', (now() at time zone 'Asia/Riyadh')) + interval '1 year')::date, ${id('0000000c5621')},
+       ${id('0000000c5641')}, 100000, null, 'db-check retry probe', ${id('000000000907')}, now())`, 'budget_decision_pkey'],
+    ['decide_budget', (d) => `select erp.decide_budget(${d}, ${id('0000000d5901')}, 'budget_approved',
+       ${decisionOf('propose_budget')}, 'db-check retry probe', ${id('000000000950')}, now())`, 'budget_decision_pkey'],
     // 0052's two write routes. The accountant asks for 100 halalas off INV-PAY as a discount and
     // the CFO approves it, so its amount to pay is 1,395; then asks for the payment just marked
     // to be taken back, which the CFO approves, so …d5101 is approved again and still asks
