@@ -826,7 +826,8 @@ export const ASSERTIONS: readonly Assertion[] = [
       'ADR-0090: a route\'s stops are written once, a route is cleared never deleted, and a delivery moves ' +
       'assigned, loaded, delivered — only because 0080\'s triggers say so, binding the owner too. The two ' +
       'logs are covered by every-decision-log-is-append-only; these three are not logs by name, so they are ' +
-      'named here. A consistent seed passes with any gone.',
+      'named here. A consistent seed passes with any gone. And the bell\'s producer (0190, W6): a plain ' +
+      'AFTER INSERT row trigger on the delivery log with no WHEN, since a decision is written once.',
     sql: `select x.rel::text || ': no enabled ' || x.what as violation
           from (values
                   ('erp.driver_route_stop'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
@@ -840,13 +841,16 @@ export const ASSERTIONS: readonly Assertion[] = [
                   ('erp.delivery'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
                    'erp.delivery_is_fixed()'::regprocedure),
                   ('erp.delivery'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
-                   'erp.delivery_is_fixed()'::regprocedure)
+                   'erp.delivery_is_fixed()'::regprocedure),
+                  ('erp.delivery_decision'::regclass, 5, 1, 'AFTER INSERT row trigger',
+                   'erp.notify_delivery_decision()'::regprocedure)
                ) as x(rel, mask, row_bit, what, fn)
           where not exists (
             select 1 from pg_trigger t
             where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
               and t.tgenabled in ('O', 'A') and t.tgqual is null
-              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit
+              and (x.mask <> 5 or (t.tgtype & 2) = 0))`,
   },
   {
     id: 'supplier-statement-guard-triggers-exist',
@@ -1486,7 +1490,8 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
       'decision and has the stops it counts; a delivery is in its latest decision\'s state, its driver, day ' +
       'and stop are its latest assignment\'s, its times are its loaded and delivered decisions\' (a load taken back by an unloading no longer counts, W5), only the ' +
       'driver it was given to marked it, and only an order going out was given. Asked of the seed and again ' +
-      'after the probes, which move a delivery through the routes.',
+      'after the probes, which move a delivery through the routes. And the bell (0190, W6): only a load ' +
+      'tells anyone, at its branch, never the driver who marked it, holding the order\'s id alone.',
     sql: `select 'driver route of ' || r.driver_id || ' is not its latest decision' as violation
           from erp.driver_route r
           where exists (select 1 from erp.driver_route_decision l
@@ -1533,7 +1538,14 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           select 'delivery decision ' || d.decision_id || ' names sides its order does not have'
           from erp.delivery_decision d
           join erp.branch_order o on o.branch_order_id = d.branch_order_id
-          where (d.supplier_id, d.branch_id) <> (o.supplier_id, o.branch_id)`,
+          where (d.supplier_id, d.branch_id) <> (o.supplier_id, o.branch_id)
+          union all
+          select 'notification ' || n.notification_id || ' tells the wrong person or place of a delivery'
+          from erp.notification n
+          join erp.delivery_decision d on d.decision_id = n.delivery_decision_id
+          where d.kind <> 'delivery_loaded' or n.kind <> 'delivery_loaded'
+             or n.recipient_id = d.actor_id or n.facility_id is distinct from d.branch_id
+             or n.data is distinct from jsonb_build_object('branch_order_id', d.branch_order_id)`,
   },
   {
     id: 'maintenance-jobs-match-their-decisions',
