@@ -43,6 +43,7 @@ const SIGN_IN_HTTP: Readonly<Record<SignInAnswer['status'], number>> = {
   wrong: 401,
   disabled: 403,
   locked: 423,
+  throttled: 429,
 };
 
 /**
@@ -53,15 +54,20 @@ const SIGN_IN_HTTP: Readonly<Record<SignInAnswer['status'], number>> = {
  * malformed number here would answer it without recording it. The answer is the
  * database's, unchanged, so an unknown number and a wrong PIN stay indistinguishable
  * (IAM-P02).
+ *
+ * The caller's address is hashed under SIGN_IN_SOURCE_KEY and the hash handed to the
+ * database, which slows a source that keeps failing (0171, Q-24). With no key set, nobody
+ * is signed in: the limit cannot be asked, so the route answers 503 rather than skip it.
  */
 export const signIn = endpoint(['POST'], async (request, deps) => {
+  if (deps.signInSource === undefined) return { http: 503, body: { status: 'not_configured' } };
   const body = await readJsonObject(request);
   const number = body?.['employee_number'];
   const pin = body?.['pin'];
   if (typeof number !== 'string' || typeof pin !== 'string' || number.length > 32 || pin.length > 32) {
     return { http: 400, body: { status: 'malformed' } };
   }
-  const answer = await deps.db.signIn(number, pin);
+  const answer = await deps.db.signIn(number, pin, await deps.signInSource(request));
   return { http: SIGN_IN_HTTP[answer.status], body: answer };
 });
 

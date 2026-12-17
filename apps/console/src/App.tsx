@@ -5,7 +5,7 @@ import { dir, label, localName, t, type Lang } from './i18n.ts';
 import { leaveGuard } from './leave.ts';
 import { failureMessage } from './messages.ts';
 import { connectivity } from './offline.ts';
-import { NAVIGATION, itemIsVisible, itemIsWritable, visibleNavigation, type NavItem } from './navigation.ts';
+import { NAVIGATION, itemIsVisible, itemIsWritable, menuGroups, visibleNavigation, type NavItem } from './navigation.ts';
 import { formatRoute, navIdOf, parseRoute, type Route } from './route.ts';
 import { storeLang, storedLang, tokenStore, type StorageLike } from './session.ts';
 import { defaultFacility, facilitiesWritable, itemsWritable, suppliersWritable, toViewer, transferPricesWritable } from './viewer.ts';
@@ -18,6 +18,7 @@ import { ItemImport } from './screens/ItemImport.tsx';
 import { ItemPrices } from './screens/ItemPrices.tsx';
 import { ItemsList } from './screens/ItemsList.tsx';
 import { SignIn } from './screens/SignIn.tsx';
+import { Sidebar } from './screens/Sidebar.tsx';
 import { SupplierContact } from './screens/SupplierContact.tsx';
 import { SupplierDetail } from './screens/SupplierDetail.tsx';
 import { SupplierCreate, SupplierEdit } from './screens/SupplierForm.tsx';
@@ -69,6 +70,8 @@ import { cashPurchaseRights } from './cash-purchases.ts';
 import { CashPurchaseNew, CashPurchasePage, CashPurchasesList, StockDay } from './screens/CashPurchases.tsx';
 import { ChangeLog } from './screens/ChangeLog.tsx';
 import { RoleNew, RolePage, RolesList } from './screens/Roles.tsx';
+import { CapabilitiesList, CapabilityPage } from './screens/Capabilities.tsx';
+import { capabilitiesRights } from './capabilities.ts';
 import { PeopleList, PersonPage } from './screens/People.tsx';
 import { rolesRights } from './roles.ts';
 import { changeLogSources, type ChangeLogSource } from './change-log.ts';
@@ -182,6 +185,9 @@ export function App() {
   const [bellPage, setBellPage] = useState(0);
   /** The screen search (Ctrl K) and the person's recent screens in this browser (screen-search.ts). */
   const [searchOpen, setSearchOpen] = useState(false);
+  /** Whether the sidebar's drawer is open, on a narrow screen (screens/Sidebar.tsx). */
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const [recent, setRecent] = useState<readonly string[]>([]);
   /** The person's favourite screens, kept on them (preferences.ts); and a counter that reads them again. */
   const [favourites, setFavourites] = useState<readonly string[]>([]);
@@ -541,6 +547,11 @@ export function App() {
   return (
     <div className="shell">
       <header className="topbar">
+        <button type="button" className="menu-toggle" aria-controls="console-menu" aria-expanded={drawerOpen}
+                onClick={() => setDrawerOpen((o) => !o)}>
+          <span aria-hidden="true">☰</span>
+          <span className="visually-hidden">{t(lang, 'menu_label')}</span>
+        </button>
         <strong className="brand">
           <picture>
             <source srcSet={markDark} media="(prefers-color-scheme: dark)" />
@@ -586,37 +597,10 @@ export function App() {
         <button type="button" onClick={() => signOut()}>{t(lang, 'sign_out')}</button>
       </header>
       <div className="body">
-        <nav className="menu" aria-label="menu">
-          <ul>
-            <li>
-              <a href="#" aria-current={route.screen === 'home' ? 'page' : undefined}>{t(lang, 'home')}</a>
-            </li>
-          </ul>
-          {starredScreens.length > 0 ? (
-            <section className="favourites">
-              <h2>{t(lang, 'nav_favourites')}</h2>
-              <ul>
-                {starredScreens.map((e) => (
-                  <li key={e.id}>
-                    <a href={`#${e.id}`} aria-current={current === e.id ? 'page' : undefined}>{label(lang, e.labelKey)}</a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-          {groups.map((group) => (
-            <section key={group.labelKey}>
-              <h2>{label(lang, group.labelKey)}</h2>
-              <ul>
-                {group.items.map((item) => (
-                  <li key={item.id}>
-                    <a href={`#${item.id}`} aria-current={current === item.id ? 'page' : undefined}>{label(lang, item.labelKey)}</a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </nav>
+        <Sidebar lang={lang} groups={menuGroups(NAVIGATION, viewer)} favourites={starredScreens}
+                 navId={current ?? (route.screen === 'unknown' ? route.id : null)}
+                 hash={formatRoute(route)} isHome={route.screen === 'home'} personId={data.person.person_id}
+                 storage={prefs} drawerOpen={drawerOpen} onCloseDrawer={closeDrawer} />
         <main className="content">
           {offlineNotice}
           {viewer.preview ? <p role="status">{t(lang, 'preview_read_only')}</p> : null}
@@ -674,9 +658,18 @@ function changeLogHere(ctx: Ctx, itemsVisible: boolean): ChangeLogSource[] {
 
 function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Route; itemsVisible: boolean; anyVisible: boolean }) {
   const { lang } = ctx;
-  if (route.screen === 'unknown' && NAVIGATION.some((g) => g.items.some((i) => i.id === route.id))) {
-    // A menu entry whose module has not reached its screens yet (navigation.ts).
-    return <Notice tone="info" text={t(lang, 'not_built_yet')} />;
+  const unbuilt = route.screen === 'unknown' ? NAVIGATION.flatMap((g) => g.items).find((i) => i.id === route.id) : undefined;
+  if (unbuilt !== undefined) {
+    // A menu entry whose module has not reached its screens yet (navigation.ts): a planned
+    // feature, shown to everyone signed in, says so and offers nothing else.
+    return (
+      <section>
+        <header className="page-header">
+          <h1>{label(lang, unbuilt.labelKey)} {unbuilt.planned === true ? <span className="soon">{t(lang, 'menu_soon')}</span> : null}</h1>
+        </header>
+        <Notice tone="info" text={t(lang, unbuilt.planned === true ? 'planned_feature' : 'not_built_yet')} />
+      </section>
+    );
   }
   if (route.screen === 'home' || route.screen === 'unknown') {
     // The home asks erp.home_cards(), which shows each card only where its page would open (ADR-0040).
@@ -688,6 +681,14 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
   }
   // Identity administration (0060, ADR-0070): read and changed organisation-wide, wherever the
   // person is working, as every route there asks with no facility.
+  // The capability switches (0172, ADR-0130 §6): organisation-wide, wherever the person is working.
+  if (navIdOf(route) === 'capabilities') {
+    if (!capabilitiesRights(ctx.viewer).sees) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'capabilities': return <CapabilitiesList ctx={ctx} />;
+      case 'capability': return <CapabilityPage ctx={ctx} capabilityKey={route.capabilityKey} />;
+    }
+  }
   if (navIdOf(route) === 'roles' || navIdOf(route) === 'users') {
     if (!rolesRights(ctx.viewer).sees) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
     switch (route.screen) {

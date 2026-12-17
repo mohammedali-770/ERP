@@ -25,6 +25,7 @@ import type { HomeDb } from '../home-db.ts';
 import type { CostingDb } from '../costing-db.ts';
 import type { ChangeLogDb } from '../change-log-db.ts';
 import type { RolesDb, RolesAnswer } from '../roles-db.ts';
+import type { CapabilitiesDb } from '../capabilities-db.ts';
 import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import { notUsed } from './not-used.ts';
@@ -125,6 +126,9 @@ const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
 });
+const capabilitiesNotUsed = notUsed<CapabilitiesDb>('capabilities', {
+  listCapabilities: true, capabilityHistory: true, setCapabilityState: true,
+});
 const lotsNotUsed = notUsed<LotsDb>('lots', {
   stockLots: true, lotTrace: true, lotRules: true, lotRuleHistory: true, setLotRule: true, clearLotRule: true,
 });
@@ -175,6 +179,7 @@ function fakeDb(person: string | null, override: Partial<RolesDb> = {}): Db & { 
     ...productionNotUsed,
     ...lotsNotUsed,
     ...cashPurchasesNotUsed,
+    ...capabilitiesNotUsed,
     ...(Object.fromEntries(methods.map((m) => [m, record(m)])) as unknown as RolesDb),
   };
 }

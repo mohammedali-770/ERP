@@ -125,6 +125,8 @@ export type Route =
   | { readonly screen: 'cash_purchase_new' }
   | { readonly screen: 'cash_purchase'; readonly decisionId: string }
   | { readonly screen: 'stock_day' }
+  | { readonly screen: 'capabilities' }
+  | { readonly screen: 'capability'; readonly capabilityKey: string }
   | { readonly screen: 'roles' }
   | { readonly screen: 'role_new' }
   | { readonly screen: 'role'; readonly roleKey: string }
@@ -401,6 +403,13 @@ export function parseRoute(hash: string): Route {
   if (path[0] === 'lazywait') return path.length === 1 ? { screen: 'lazywait' } : unknown;
   // Roles and the people holding them are the organisation's (0060, ADR-0070): a role's page
   // names its key, a person's page the person.
+  // The capability switches are the organisation's (0172, ADR-0130 §6): a capability's page names its key.
+  if (path[0] === 'capabilities') {
+    if (path.length === 1) return { screen: 'capabilities' };
+    const key = path[1]!;
+    if (path.length === 2 && /^[a-z][a-z0-9_]{0,31}\.[a-z][a-z0-9_]{0,63}$/.test(key)) return { screen: 'capability', capabilityKey: key };
+    return unknown;
+  }
   if (path[0] === 'roles') {
     if (path.length === 1) return { screen: 'roles' };
     if (path.length === 2 && path[1] === 'new') return { screen: 'role_new' };
@@ -588,6 +597,8 @@ export function formatRoute(route: Route): string {
     case 'cash_purchase_new': return '#cash_purchases/new';
     case 'cash_purchase': return `#cash_purchases/${route.decisionId}`;
     case 'stock_day': return '#stock_day';
+    case 'capabilities': return '#capabilities';
+    case 'capability': return `#capabilities/${route.capabilityKey}`;
     case 'roles': return '#roles';
     case 'role_new': return '#roles/new';
     case 'role': return `#roles/${route.roleKey}`;
@@ -601,6 +612,7 @@ export function formatRoute(route: Route): string {
 export function navIdOf(route: Route): string | null {
   if (route.screen === 'home' || route.screen === 'unknown') return null;
   if (route.screen === 'notifications') return 'notifications';
+  if (route.screen === 'capabilities' || route.screen === 'capability') return 'capabilities';
   if (route.screen === 'roles' || route.screen === 'role_new' || route.screen === 'role') return 'roles';
   if (route.screen === 'users' || route.screen === 'user') return 'users';
   if (route.screen === 'costing' || route.screen === 'costing_item') return 'costing';

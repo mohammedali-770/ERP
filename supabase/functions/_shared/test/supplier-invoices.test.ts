@@ -21,6 +21,7 @@ import type { CostingDb } from '../costing-db.ts';
 import type { PreferencesDb } from '../preferences-db.ts';
 import type { ChangeLogDb } from '../change-log-db.ts';
 import type { RolesDb } from '../roles-db.ts';
+import type { CapabilitiesDb } from '../capabilities-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import { supplierInvoices } from '../supplier-invoices.ts';
 import { Refusal } from '../refusal.ts';
@@ -116,6 +117,9 @@ const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
 });
 
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
+const capabilitiesNotUsed = notUsed<CapabilitiesDb>('capabilities', {
+  listCapabilities: true, capabilityHistory: true, setCapabilityState: true,
+});
 const rolesNotUsed = notUsed<RolesDb>('roles', {
   listRoles: true, roleHistory: true, createRole: true, renameRole: true, changeRolePermissions: true,
   retireRole: true, listPeople: true, grantRole: true, revokeRole: true,
@@ -173,6 +177,7 @@ function fakeDb(person: string | null, override: Partial<SupplierInvoicesDb> = {
     ...deliveriesNotUsed,
     ...costingNotUsed,
     ...rolesNotUsed,
+    ...capabilitiesNotUsed,
     ...itemsNotUsed,
     ...suppliersNotUsed,
     ...transferPricesNotUsed,
