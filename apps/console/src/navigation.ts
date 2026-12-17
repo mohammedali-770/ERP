@@ -391,10 +391,10 @@ export const NAVIGATION: readonly NavGroup[] = [
           { hash: '#payment_requests/statements', labelKey: 'stm_open' },
           { hash: '#payment_requests/recurring', labelKey: 'rec_title' },
           { hash: '#payment_requests/calendar', labelKey: 'paycal_title' },
+          { hash: '#payment_requests/lists', labelKey: 'spend_title' },
         ],
       },
-      // Wave 5, steps 5 and 6 (gaps 46, 47, 48, 62).
-      { id: 'expense_categories', labelKey: 'nav_expense_categories', capability: 'finance.expense_categories', action: 'read', planned: true },
+      // Wave 5, step 6 (gaps 46, 48, 62).
       { id: 'budgets', labelKey: 'nav_budgets', capability: 'finance.budgets', action: 'read', planned: true },
       { id: 'petty_cash', labelKey: 'nav_petty_cash', capability: 'finance.petty_cash', action: 'read', planned: true },
       { id: 'payments_dashboard', labelKey: 'nav_payments_dashboard', capability: 'finance.payment_requests', action: 'read', planned: true },
