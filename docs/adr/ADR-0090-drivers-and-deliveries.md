@@ -192,3 +192,6 @@ requirement, `INV-P12` (who carries a branch order), and asks the owner two ques
 switch-on: where and for which roles deliveries are switched on (A), and whether a driver serves
 the whole organisation or one warehouse or factory (B). The capabilities stay hidden until the
 pack is signed.
+
+Owner's answer B (2026-12-17, card): a driver serves the whole company, as built. The driver
+role stays organisation-wide, and any dispatcher may give any driver an order. Nothing changes.
