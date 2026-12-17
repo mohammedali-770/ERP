@@ -200,6 +200,8 @@ function fakeDb(person: string | null, fail: Error | null = null, rows: Maintena
                content: PDF, sha256: 'ab'.repeat(32) };
     },
     addMaintenanceLicenseCopy: record('addMaintenanceLicenseCopy'),
+    maintenanceJobParts: async (actor, id) => { calls.push({ method: 'maintenanceJobParts', actor, args: [id] }); return [PART_ROW]; },
+    issueMaintenanceParts: record('issueMaintenanceParts'),
   };
   return {
     calls,
@@ -299,6 +301,13 @@ const ASSET_WRITES: Array<[string, string, Record<string, unknown>]> = [
   ['reportMaintenanceJobAboutAsset', '/jobs', { ...REPORT, maintenance_asset_id: ASSET }],
 ];
 WRITES.push(...ASSET_WRITES);
+const PACK = '01936f00-0000-7000-8000-000000004225';
+const PARTS = { decision_id: D1, lines: [{ item_unit_id: PACK, quantity: '2.5' }], override_reason: null };
+const PART_ROW = {
+  stock_decision_id: D1, line_no: 1, item_id: JOB, item_code: 'SEAL-01', item_name_en: 'Door seal', item_name_ar: 'جلدة باب',
+  item_unit_id: PACK, unit_key: 'each', quantity: '2.5', issued_by: MANAGER, issued_at: '2026-12-17T07:00:00+03:00', reversed: false,
+};
+WRITES.push(['issueMaintenanceParts', `/jobs/${JOB}/parts`, PARTS]);
 
 // --- the actor ---------------------------------------------------------------
 
@@ -723,4 +732,65 @@ test('an asset retry and a stale stamp are answered as such', async () => {
       assert.equal((await json(response))['status'], status, path);
     }
   }
+});
+
+// --- spare parts (0106, owner answers Q5 and Q6) -------------------------------------------
+
+test('a job\'s parts are read under the job', async () => {
+  const db = fakeDb(TECH);
+  assert.deepEqual(await json(await maintenance(get(`/jobs/${JOB}/parts`), deps(db))), { status: 'ok', parts: [PART_ROW] });
+  assert.deepEqual(db.calls.map((c) => [c.method, c.actor, c.args[0]]), [['maintenanceJobParts', TECH, JOB]]);
+  assert.equal((await maintenance(get('/jobs/mine/parts'), deps(fakeDb(TECH)))).status, 404);
+});
+
+test('CONTROL: a part carries on only its pack and quantity; the job is the path and names the facility', async () => {
+  const db = fakeDb(MANAGER);
+  const response = await maintenance(post(`/jobs/${JOB}/parts`, {
+    ...PARTS, facility_id: BRANCH, maintenance_job_id: SUPERVISOR, kind: 'adjustment',
+    lines: [{ item_unit_id: PACK, quantity: '2.5', direction: 'in', lot_id: D1, factor: '1000' }],
+  }), deps(db));
+  assert.equal(response.status, 200);
+  const sent = db.calls[0]!.args[0] as Record<string, unknown>;
+  assert.deepEqual(Object.keys(sent).sort(), ['decisionId', 'lines', 'maintenanceJobId', 'overrideReason']);
+  assert.equal(sent['maintenanceJobId'], JOB);
+  assert.deepEqual(sent['lines'], [{ item_unit_id: PACK, quantity: '2.5' }], 'no direction, lot or factor goes on');
+  assert.equal(sent['overrideReason'], null);
+});
+
+test('a part\'s quantity is decimal text, and its lines are stated', async () => {
+  const bad: Array<[string, Record<string, unknown>]> = [
+    ['lines', { ...PARTS, lines: [] }],
+    ['lines', { decision_id: D1 }],
+    ['lines[0].quantity', { ...PARTS, lines: [{ item_unit_id: PACK, quantity: 2.5 }] }],
+    ['lines[0].item_unit_id', { ...PARTS, lines: [{ item_unit_id: 'SEAL-01', quantity: '1' }] }],
+    ['decision_id', { ...PARTS, decision_id: undefined }],
+  ];
+  for (const [field, body] of bad) {
+    const db = fakeDb(MANAGER);
+    const response = await maintenance(post(`/jobs/${JOB}/parts`, body), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, []);
+  }
+});
+
+test('a part\'s retry is answered on the stock log, and an issue to a finished job by name', async () => {
+  for (const [refusal, http, status] of [
+    [new Refusal('23505', 'decision is already recorded', 'stock_decision_pkey', null, null), 409, 'already_recorded'],
+    [new Refusal('23001', 'this job is closed: it takes no more parts', 'maintenance_job_part_job_is_open', null, null), 422, 'refused'],
+  ] as const) {
+    const response = await maintenance(post(`/jobs/${JOB}/parts`, PARTS), deps(fakeDb(MANAGER, refusal)));
+    assert.equal(response.status, http);
+    assert.equal((await json(response))['status'], status);
+  }
+});
+
+test('CONTROL: parts are read with the stock document limit, so 500 lines reach the database', async () => {
+  const many = Array.from({ length: 500 }, (_, i) => ({
+    item_unit_id: `01936f00-0000-7000-8000-${String(i).padStart(12, '0')}`, quantity: '1',
+  }));
+  const db = fakeDb(MANAGER);
+  const response = await maintenance(post(`/jobs/${JOB}/parts`, { ...PARTS, lines: many }), deps(db));
+  assert.equal(response.status, 200);
+  assert.equal((db.calls[0]!.args[0] as { lines: unknown[] }).lines.length, 500);
 });
