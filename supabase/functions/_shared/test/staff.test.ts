@@ -26,6 +26,8 @@ function fakeDb(person: string | null, override: Partial<StaffDb> = {}): Db & { 
     if (method in override) return (override as Record<string, (...a: unknown[]) => unknown>)[method]!(p, ...args);
     if (method === 'staffList' || method === 'staffHistory' || method === 'staffImports') return [];
     if (method === 'importStaffProfiles') return { changed: 1, unchanged: 0 };
+    if (method === 'schedulingPeople' || method === 'schedulingPlaces' || method === 'schedulingCheck') return [];
+    if (method === 'schedulingRules') return {};
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -39,6 +41,13 @@ function fakeDb(person: string | null, override: Partial<StaffDb> = {}): Db & { 
     staffImports: record('staffImports'),
     setStaffProfile: record('setStaffProfile'),
     importStaffProfiles: record('importStaffProfiles'),
+    schedulingPeople: record('schedulingPeople'),
+    schedulingPlaces: record('schedulingPlaces'),
+    schedulingRules: record('schedulingRules'),
+    schedulingCheck: record('schedulingCheck'),
+    setStaffFacts: record('setStaffFacts'),
+    setWorkplaceFacts: record('setWorkplaceFacts'),
+    setSchedulingRules: record('setSchedulingRules'),
   } as unknown as Db & { calls: Call[] };
 }
 
@@ -149,4 +158,72 @@ test('a retry is already_recorded, a moved stamp is stale, and a refused file na
   }
   const db = fakeDb(ADMIN, { importStaffProfiles: async () => { throw new Refusal('23505', 'import is already recorded', 'staff_import_log_pkey', null, null); } });
   assert.equal((await staff(post(`/imports/${IMPORT}`, { file_name: 'staff.csv', rows: [ROW] }), deps(db))).status, 409);
+});
+
+// Scheduling facts (0322, ADR-0323).
+const FACTS = {
+  scheduling: 'scheduled', status_note: null, roles: ['cashier'], shifts: ['evening'], daily_hours: 9, day_off: 'fri',
+  cannot_days: [], relief: 'no', preferred: [], covers: [], note: null, checked: false,
+};
+const PLACE = {
+  shift_pattern: 'two', day_start: '08:00', day_end: '16:00', eve_start: '16:00', eve_end: '23:59', hours: {}, needs: {}, busy: {},
+  support_rank: null, note: null,
+};
+
+test('CONTROL: a person\'s facts are set by the signed-in person, carry on only their own fields, and the person is the path', async () => {
+  const db = fakeDb(ADMIN);
+  const response = await staff(post(`/scheduling/people/${CASHIER}`, {
+    decision_id: D1, expected_decision_id: null, actor_id: CASHIER, person_id: STAMP, facts: { ...FACTS, salary_minor: 9 },
+  }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(db.calls, [{ method: 'setStaffFacts', person: ADMIN, args: [CASHIER, { decisionId: D1, expectedDecisionId: null, facts: FACTS }] }]);
+});
+
+test('every field of the facts and the stamp are stated; absent is a 400 naming it', async () => {
+  for (const field of Object.keys(FACTS)) {
+    const db = fakeDb(ADMIN);
+    const facts: Record<string, unknown> = { ...FACTS };
+    delete facts[field];
+    const response = await staff(post(`/scheduling/people/${CASHIER}`, { decision_id: D1, expected_decision_id: null, facts }), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], `facts.${field}`);
+    assert.deepEqual(db.calls, []);
+  }
+  const db = fakeDb(ADMIN);
+  assert.equal((await staff(post(`/scheduling/people/${CASHIER}`, { decision_id: D1, facts: FACTS }), deps(db))).status, 400);
+  assert.equal((await staff(post('/scheduling/rules', { decision_id: D1, expected_decision_id: null, facts: [] }), deps(db))).status, 400);
+  assert.deepEqual(db.calls, []);
+});
+
+test('a workplace is named in the path, a facility by its id or another workplace by its name', async () => {
+  const db = fakeDb(ADMIN);
+  const body = { decision_id: D1, expected_decision_id: STAMP, facts: PLACE };
+  assert.equal((await staff(post(`/scheduling/places/f:${WH}`, body), deps(db))).status, 200);
+  assert.equal((await staff(post(`/scheduling/places/${encodeURIComponent('w:Call centre')}`, body), deps(db))).status, 200);
+  assert.deepEqual(db.calls.map((c) => c.args[0]), [`f:${WH}`, 'w:Call centre']);
+  for (const bad of ['x:1', 'f:nope', 'w:', encodeURIComponent('w:' + 'a'.repeat(81)), '%E0%A4%A']) {
+    const none = fakeDb(ADMIN);
+    assert.equal((await staff(post(`/scheduling/places/${bad}`, body), deps(none))).status, 400, bad);
+    assert.deepEqual(none.calls, []);
+  }
+});
+
+test('the scheduling reads are asked as the signed-in person, and a refusal is answered by name', async () => {
+  const db = fakeDb(ADMIN);
+  for (const r of ['people', 'places', 'rules', 'check']) assert.equal((await staff(get(`/scheduling/${r}`), deps(db))).status, 200, r);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.person]),
+    [['schedulingPeople', ADMIN], ['schedulingPlaces', ADMIN], ['schedulingRules', ADMIN], ['schedulingCheck', ADMIN]]);
+  assert.equal((await staff(get('/scheduling/nothing'), deps(db))).status, 404);
+  const cases: ReadonlyArray<readonly [Refusal, number, string]> = [
+    [new Refusal('23505', 'already', 'scheduling_rules_decision_pkey', null, null), 409, 'already_recorded'],
+    [new Refusal('23001', 'moved', 'scheduling_rules_stale', null, null), 409, 'stale'],
+  ];
+  const rules = Object.fromEntries(['off_per_week', 'no_off_days', 'min_rest_hours', 'max_days_in_row', 'day_before_off', 'fair_day',
+    'double_shift', 'kitchen_as_cashier', 'day_start', 'day_end', 'eve_start', 'eve_end', 'full_start', 'full_end', 'cover_order',
+    'ramadan', 'other'].map((k) => [k, null]));
+  for (const [refusal, http, status] of cases) {
+    const bad = fakeDb(ADMIN, { setSchedulingRules: async () => { throw refusal; } });
+    const response = await staff(post('/scheduling/rules', { decision_id: D1, expected_decision_id: null, facts: rules }), deps(bad));
+    assert.equal(response.status, http, status);
+  }
 });

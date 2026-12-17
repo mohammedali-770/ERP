@@ -1707,6 +1707,43 @@ export function makeDb(sql: Sql): Db {
         ${i.importId}::uuid, ${i.fileName}::text, ${sql.json(i.rows as unknown as postgres.JSONValue)}::jsonb, ${actor}::uuid, now())`;
       return { changed: Number(row!.changed), unchanged: Number(row!.unchanged) };
     }),
+    // 0322 (ADR-0323). Scheduling facts: each person's, each workplace's, the company's rules, the check.
+    schedulingPeople: (actor) => run(async () => await sql`
+      select person_id, employee_number, full_name_en, full_name_ar, status, home_ref, job_title, scheduling, status_note, roles,
+             shifts, daily_hours::text as daily_hours, day_off, cannot_days, relief, preferred, covers, note, checked,
+             checked_at::text as checked_at, as_of_decision_id
+        from erp.scheduling_people(${actor}::uuid)`),
+    schedulingPlaces: (actor) => run(async () => await sql`
+      select place_ref, facility_code, label_en, label_ar, is_facility, facility_type, active_staff, shift_pattern,
+             to_char(day_start, 'HH24:MI') as day_start, to_char(day_end, 'HH24:MI') as day_end,
+             to_char(eve_start, 'HH24:MI') as eve_start, to_char(eve_end, 'HH24:MI') as eve_end,
+             hours, needs, busy, support_rank, note, as_of_decision_id
+        from erp.scheduling_places(${actor}::uuid)`),
+    schedulingRules: (actor) => run(async () => {
+      const [row] = await sql`
+        select off_per_week, no_off_days, min_rest_hours, max_days_in_row, day_before_off, fair_day, double_shift, kitchen_as_cashier,
+               to_char(day_start, 'HH24:MI') as day_start, to_char(day_end, 'HH24:MI') as day_end,
+               to_char(eve_start, 'HH24:MI') as eve_start, to_char(eve_end, 'HH24:MI') as eve_end,
+               to_char(full_start, 'HH24:MI') as full_start, to_char(full_end, 'HH24:MI') as full_end,
+               cover_order, ramadan, other, as_of_decision_id
+          from erp.scheduling_rules_now(${actor}::uuid)`;
+      return row!;
+    }),
+    schedulingCheck: (actor) => run(async () => await sql`
+      select kind, person_id, employee_number, full_name_en, full_name_ar, place_ref, detail
+        from erp.scheduling_facts_check(${actor}::uuid)`),
+    setStaffFacts: (actor, personId, i) => run(async () => {
+      await sql`select erp.set_staff_facts(${i.decisionId}::uuid, ${personId}::uuid,
+        ${sql.json(i.facts as unknown as postgres.JSONValue)}::jsonb, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    setWorkplaceFacts: (actor, placeRef, i) => run(async () => {
+      await sql`select erp.set_workplace_facts(${i.decisionId}::uuid, ${placeRef}::text,
+        ${sql.json(i.facts as unknown as postgres.JSONValue)}::jsonb, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    setSchedulingRules: (actor, i) => run(async () => {
+      await sql`select erp.set_scheduling_rules(${i.decisionId}::uuid,
+        ${sql.json(i.facts as unknown as postgres.JSONValue)}::jsonb, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
     // 0056 (ADR-0066). The two lists every payment names, kept by the accountant.
     expenseCategories: (actor) => run(async () => (await sql`
       select expense_category_id, code, name_en, name_ar, status, as_of_decision_id

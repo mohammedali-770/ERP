@@ -7,4 +7,6 @@ import { notUsed } from './not-used.ts';
 
 export const staffNotUsed = notUsed<StaffDb>('staff', {
   staffList: true, staffHistory: true, staffImports: true, setStaffProfile: true, importStaffProfiles: true,
+  schedulingPeople: true, schedulingPlaces: true, schedulingRules: true, schedulingCheck: true,
+  setStaffFacts: true, setWorkplaceFacts: true, setSchedulingRules: true,
 });

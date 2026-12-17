@@ -383,6 +383,17 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     tips: [['People are added by the Lazywait staff sync or on the People page, and signing in is switched off there too. A file naming an unknown employee number imports nothing.',
       'يُضاف الأشخاص من مزامنة موظفي Lazywait أو من صفحة الأشخاص، ويُوقف الدخول من هناك أيضًا. والملف الذي يذكر رقمًا وظيفيًا غير معروف لا يُستورد منه شيء.']],
   },
+  scheduling: {
+    what: ['What a staff schedule needs to know, as the Spicy Meal staff app keeps it: each person\'s facts, each workplace\'s, the company\'s rules, and a check of what does not fit.',
+      'ما يحتاجه جدول الموظفين كما يحفظه تطبيق موظفي سبايسي ميل: بيانات كل شخص، وبيانات كل مكان عمل، وقواعد الشركة، وفحص لما لا يتوافق.'],
+    steps: [
+      ['On **People**, open a person and fill in their jobs, shifts, day off and places, then tick **Confirmed**.', 'في **الأشخاص**، افتح شخصًا وعبّئ وظائفه ووردياته ويوم إجازته وأماكنه، ثم ضع علامة **مؤكدة**.'],
+      ['On **Workplaces**, set each branch\'s shifts, opening hours and people needed.', 'في **أماكن العمل**، حدد ورديات كل فرع وساعات عمله والعدد المطلوب.'],
+      ['On **Rules**, set the company\'s rules once; then read the **Facts check**.', 'في **القواعد**، حدد قواعد الشركة مرة واحدة؛ ثم اقرأ **فحص البيانات**.'],
+    ],
+    tips: [['Anything left empty stays "not recorded": nothing is worked out or guessed, and the facts check changes nothing.',
+      'ما يُترك فارغًا يبقى "غير مسجل": لا يُستنتج شيء ولا يُخمَّن، وفحص البيانات لا يغيّر شيئًا.']],
+  },
   financial_statements: {
     what: ['Profit and loss for a period, and the balance sheet at a month\'s end, drawn from the books.',
       'قائمة الدخل لفترة، والميزانية في نهاية شهر، من الدفاتر.'],

@@ -4703,6 +4703,97 @@ export interface StaffRow {
   readonly as_of_decision_id: string | null;
 }
 
+/** 0322: a person's scheduling facts, where any were recorded (ADR-0323). */
+export interface SchedulingPerson {
+  readonly person_id: string;
+  readonly employee_number: string;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
+  readonly status: 'active' | 'suspended' | 'terminated';
+  /** Where they work: f:<facility id> or w:<workplace>, or null. */
+  readonly home_ref: string | null;
+  readonly job_title: string | null;
+  readonly scheduling: 'scheduled' | 'office' | 'leave' | null;
+  readonly status_note: string | null;
+  readonly roles: readonly string[];
+  readonly shifts: readonly string[];
+  /** Decimal text, such as "8.5". */
+  readonly daily_hours: string | null;
+  readonly day_off: string | null;
+  readonly cannot_days: readonly string[];
+  readonly relief: 'no' | 'yes' | 'only' | null;
+  readonly preferred: readonly string[];
+  readonly covers: readonly string[];
+  readonly note: string | null;
+  readonly checked: boolean;
+  readonly checked_at: string | null;
+  readonly as_of_decision_id: string | null;
+}
+
+export type OpeningHours = { readonly open: string; readonly close: string } | { readonly closed: true };
+
+/** 0322: a place a schedule can name, with its facts. */
+export interface SchedulingPlace {
+  readonly place_ref: string;
+  readonly facility_code: string | null;
+  readonly label_en: string;
+  readonly label_ar: string;
+  readonly is_facility: boolean;
+  readonly facility_type: string | null;
+  readonly active_staff: number;
+  readonly shift_pattern: 'two' | 'evening' | null;
+  readonly day_start: string | null;
+  readonly day_end: string | null;
+  readonly eve_start: string | null;
+  readonly eve_end: string | null;
+  readonly hours: Readonly<Record<string, OpeningHours>>;
+  readonly needs: Readonly<Record<string, number>>;
+  readonly busy: Readonly<Record<string, number>>;
+  readonly support_rank: number | null;
+  readonly note: string | null;
+  readonly as_of_decision_id: string | null;
+}
+
+/** 0322: the company's scheduling rules; every field null where none were ever set. */
+export interface SchedulingRules {
+  readonly off_per_week: number | null;
+  readonly no_off_days: readonly string[];
+  readonly min_rest_hours: number | null;
+  readonly max_days_in_row: number | null;
+  readonly day_before_off: 'no' | 'yes' | null;
+  readonly fair_day: 'no' | 'yes' | null;
+  readonly double_shift: 'no' | 'same' | 'yes' | null;
+  readonly kitchen_as_cashier: 'no' | 'need_support' | 'yes' | null;
+  readonly day_start: string | null;
+  readonly day_end: string | null;
+  readonly eve_start: string | null;
+  readonly eve_end: string | null;
+  readonly full_start: string | null;
+  readonly full_end: string | null;
+  readonly cover_order: string | null;
+  readonly ramadan: string | null;
+  readonly other: string | null;
+  readonly as_of_decision_id: string | null;
+}
+
+/** 0322: one thing the facts check points at. */
+export interface SchedulingFinding {
+  readonly kind: string;
+  readonly person_id: string | null;
+  readonly employee_number: string | null;
+  readonly full_name_en: string | null;
+  readonly full_name_ar: string | null;
+  readonly place_ref: string | null;
+  readonly detail: readonly string[];
+}
+
+/** A write of scheduling facts: stated whole, against the stamp read. */
+export interface SetSchedulingFacts {
+  readonly decision_id: string;
+  readonly expected_decision_id: string | null;
+  readonly facts: Readonly<Record<string, unknown>>;
+}
+
 /** 0321: one change to a person, their details' or their own, newest first. */
 export interface StaffHistoryRow {
   readonly decision_id: string;
@@ -6052,6 +6143,13 @@ export interface Api {
   staffImports(): Promise<Answer<readonly StaffImportRow[]>>;
   setStaffProfile(personId: string, input: SetStaffProfileInput): Promise<Answer<{ decision_id: string }>>;
   importStaffProfiles(input: ImportStaffInput): Promise<Answer<StaffImportResult>>;
+  schedulingPeople(): Promise<Answer<readonly SchedulingPerson[]>>;
+  schedulingPlaces(): Promise<Answer<readonly SchedulingPlace[]>>;
+  schedulingRules(): Promise<Answer<SchedulingRules>>;
+  schedulingCheck(): Promise<Answer<readonly SchedulingFinding[]>>;
+  setStaffFacts(personId: string, input: SetSchedulingFacts): Promise<Answer<{ decision_id: string }>>;
+  setWorkplaceFacts(placeRef: string, input: SetSchedulingFacts): Promise<Answer<{ decision_id: string }>>;
+  setSchedulingRules(input: SetSchedulingFacts): Promise<Answer<{ decision_id: string }>>;
   setGlAccount(glAccountId: string, body: { decision_id: string; code: string; account_type: GlAccountRow['account_type'];
     statement_group: string; name_en: string; name_ar: string; expected_decision_id: string | null; reason: string | null }):
     Promise<Answer<{ decision_id: string }>>;
@@ -6832,6 +6930,13 @@ export function createApi(config: ApiConfig): Api {
     importStaffProfiles: ({ import_id, ...body }) => call('POST', `/staff/imports/${encodeURIComponent(import_id)}`, body, (b) => ({
       import_id: b['import_id'] as string, changed: b['changed'] as number, unchanged: b['unchanged'] as number,
     })),
+    schedulingPeople: () => call('GET', '/staff/scheduling/people', undefined, (b) => b['people'] as SchedulingPerson[]),
+    schedulingPlaces: () => call('GET', '/staff/scheduling/places', undefined, (b) => b['places'] as SchedulingPlace[]),
+    schedulingRules: () => call('GET', '/staff/scheduling/rules', undefined, (b) => b['rules'] as SchedulingRules),
+    schedulingCheck: () => call('GET', '/staff/scheduling/check', undefined, (b) => b['findings'] as SchedulingFinding[]),
+    setStaffFacts: (personId, input) => call('POST', `/staff/scheduling/people/${encodeURIComponent(personId)}`, input, decision),
+    setWorkplaceFacts: (placeRef, input) => call('POST', `/staff/scheduling/places/${encodeURIComponent(placeRef)}`, input, decision),
+    setSchedulingRules: (input) => call('POST', '/staff/scheduling/rules', input, decision),
     glExportLines: (from, to) =>
       call('GET', `/books/export${query({ from, to })}`, undefined, (b) => b['lines'] as GlExportLineRow[]),
     glAccountLines: (glAccountId, from, to) =>

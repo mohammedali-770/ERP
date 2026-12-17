@@ -35,7 +35,21 @@ export interface StaffImportResult {
   readonly unchanged: number;
 }
 
+/** A person's, a workplace's or the company's scheduling facts, stated whole (0322; ADR-0323). */
+export interface SetSchedulingFactsInput {
+  readonly decisionId: string;
+  readonly expectedDecisionId: string | null;
+  readonly facts: Readonly<Record<string, unknown>>;
+}
+
 export interface StaffDb {
+  schedulingPeople(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  schedulingPlaces(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  schedulingRules(actor: string): Promise<Readonly<Record<string, unknown>>>;
+  schedulingCheck(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  setStaffFacts(actor: string, personId: string, input: SetSchedulingFactsInput): Promise<void>;
+  setWorkplaceFacts(actor: string, placeRef: string, input: SetSchedulingFactsInput): Promise<void>;
+  setSchedulingRules(actor: string, input: SetSchedulingFactsInput): Promise<void>;
   staffList(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   staffHistory(actor: string, personId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   staffImports(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;

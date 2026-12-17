@@ -326,16 +326,16 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
           [2], 'listed');
       });
 
-      await t.step('a recurring payment set up by the accountant raises its own request on its due day (0055)', async () => {
+      await t.step('a recurring payment set up by the accountant raises its own request 60 days ahead of its due day (0055, 0323)', async () => {
         const rent = id();
         const set = {
           decision_id: id(), recurring_payment_id: rent, supplier_id: '01936f00-0000-7000-8000-000000005102',
-          title: 'Shop rent', amount_minor: 500000, every_months: 1, next_due: riyadhDay(), ends_on: null,
+          title: 'Shop rent', amount_minor: 500000, every_months: 12, next_due: riyadhDay(), ends_on: null,
           expected_decision_id: null, reason: null, expense_category_id: RENT_CATEGORY, cost_centre_id: HQ_CENTRE,
         };
         const cfoSet = await byCfo('POST', '/recurring', set);
         equal(cfoSet.http, 403, 'the CFO, holding approve without write, sets none up');
-        const months = await byAccountant('POST', '/recurring', { ...set, every_months: '1' });
+        const months = await byAccountant('POST', '/recurring', { ...set, every_months: '12' });
         equal([months.http, months.body.field], [400, 'every_months'], 'months as text never reach the database');
         const done = await byAccountant('POST', '/recurring', set);
         equal([done.http, done.body.recurring_payment_id], [200, rent], 'set up, with no approval of its own');
@@ -346,7 +346,7 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         equal(raised.map((r) => [r.amount_minor, r.recurring_title, r.due_on, r.supplier_invoice_id]),
           [[500000, 'Shop rent', riyadhDay(), null]], 'reading the requests raised today\'s, with no invoice');
         const listed = ((await byCfo('GET', '/recurring')).body.recurring as Row[]).find((r) => r.recurring_payment_id === rent);
-        equal([listed?.last_request_state, listed?.next_due === riyadhDay()], ['requested', false], 'and moved it on a month');
+        equal([listed?.last_request_state, listed?.next_due === riyadhDay()], ['requested', false], 'and moved it on a year, past the 60 days ahead (0323)');
         const approve = await byCfo('POST', `/${raised[0]!.payment_request_id}/approve`,
           { decision_id: id(), repeat_checked: false, reason: 'Rent due.' });
         equal(approve.http, 200, 'the CFO approves it as any request');
