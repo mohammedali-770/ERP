@@ -6,7 +6,7 @@ import { formIds } from '../ids.ts';
 import { localName, t, type Key } from '../i18n.ts';
 import {
   emptyLine, JOURNAL_STATES, journalActions, journalBody, journalHolds, journalRights, journalTotals, MAX_JOURNAL_LINES,
-  MAX_JOURNAL_MEMO, MAX_JOURNAL_REASON, type DraftJournalLine, type JournalAction, type JournalProblem, type JournalState,
+  MAX_JOURNAL_LINE_MEMO, MAX_JOURNAL_MEMO, MAX_JOURNAL_REASON, type DraftJournalLine, type JournalAction, type JournalProblem, type JournalState,
 } from '../journals.ts';
 import { formatMinor } from '../transfer-prices.ts';
 import type { Done, Outcome } from '../write.ts';
@@ -98,7 +98,7 @@ function WriteForm({ ctx, accounts, centres, onDone, onClose }: {
                     {centres.map((c) => <option key={c.cost_centre_id} value={c.cost_centre_id}>{c.code} · {localName(lang, c)}</option>)}
                   </select>
                 </td>
-                <td><input type="text" maxLength={MAX_JOURNAL_MEMO} aria-label={t(lang, 'jv_line_memo')} value={l.memo}
+                <td><input type="text" maxLength={MAX_JOURNAL_LINE_MEMO} aria-label={t(lang, 'jv_line_memo')} value={l.memo}
                   onChange={(e) => set(i, { memo: e.target.value })} /></td>
                 <td>
                   {lines.length > 2 ? <button type="button" onClick={() => setLines((ls) => ls.filter((_, n) => n !== i))}>

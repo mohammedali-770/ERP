@@ -37,6 +37,8 @@ test('a branch\'s food cost is food sent, its stock change, waste and short deli
   assert.equal(total.sales, 100000n);
   assert.equal(total.totalCost, 33366n + 300n + 4000n);
   assert.equal(total.result, 100200n - 37666n);
+  assert.deepEqual([total.row.waste_minor, total.row.short_minor, total.row.maintenance_minor, total.row.depreciation_minor,
+    total.row.other_minor], [800, 166, 2000, 1000, 4700], 'the total row\'s own columns are the branches\' sums, never nought');
 });
 
 test('the cash flow keeps his classes in his three sections, and says what does not add up', () => {

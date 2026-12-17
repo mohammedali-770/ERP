@@ -2053,6 +2053,32 @@ try {
         (marked.status === 0 ? '' : `; the mark failed: ${errorOf(marked)}`));
   }
 
+  {
+    // THE BOOKS (0333). A journal posted while its month is being closed: the month's check on
+    // every entry takes the period lock shared, which erp.close_gl_month() holds for good, so the
+    // posting waits for the close, reads the month closed, and is refused by name. Without it
+    // the posting read the month open, the close committed, and the month held an entry posted
+    // after it was closed (found in review). The CFO writes and posts at once, today; the
+    // accountant closes this month, and opens it again after, saying why.
+    const today = `(now() at time zone 'Asia/Riyadh')::date`;
+    const [closed, posted] = await overlap(
+      `select erp.close_gl_month(${id('0000000f3321')}, date_trunc('month', ${today})::date, true, null,
+        ${id('000000000907')}, now())`,
+      `select erp.write_gl_journal(${id('0000000f3322')}, ${id('0000000f3323')}, ${today}, 'db-check month probe',
+        jsonb_build_array(
+          jsonb_build_object('gl_account_id', erp.gl_account_for('OTHER_EXPENSE'), 'debit_minor', 100),
+          jsonb_build_object('gl_account_id', erp.gl_account_for('CASH_HQ'), 'credit_minor', 100)),
+        ${id('000000000950')}, now())`,
+      'gl_month');
+    report(closed.status === 0 && /ERROR:\s+23001:/.test(posted.stderr)
+        && /CONSTRAINT NAME:\s+gl_month_closed(\s|$)/m.test(posted.stderr),
+      'close_gl_month: a journal posted while its month is closed waits for the close, and is refused',
+      `close_gl_month: a journal posted while its month was closed was answered "${errorOf(posted)}"` +
+        (closed.status === 0 ? '' : `; the close failed too: ${errorOf(closed)}`));
+    cluster.sql(`select erp.close_gl_month(${id('0000000f3324')}, date_trunc('month', ${today})::date, false,
+      'db-check month probe', ${id('000000000907')}, now())`);
+  }
+
   // And the ledger's rules again, over everything the probes above posted through the
   // routes, races included — costed first, as a costing read would.
   cluster.sql('select erp.cost_stock()');

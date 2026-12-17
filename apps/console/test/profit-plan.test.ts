@@ -51,6 +51,8 @@ test('the page is the books\' own entry, its words in both languages, its cap no
   assert.match(MIGRATION, /1000000000000000 >= all/);
   assert.doesNotMatch(SCREEN, /setInterval|setTimeout/);
   assert.match(SCREEN, /expected_decision_id: row\.decision_id/, 'set against the stamp the list read');
+  assert.equal([...SCREEN.matchAll(/disabled=\{open !== null\}/g)].length, 3,
+    'the year and the place hold still while a form is open, so it is sent for the year and place it read');
   for (const k of ['nav_profit_plan', 'pp_hint', 'pp_budget', 'pp_actual', 'pp_difference', 'pp_profit', 'pp_bad_months', 'pp_company'] as Key[]) {
     assert.notEqual(t('en', k), t('ar', k), k);
   }

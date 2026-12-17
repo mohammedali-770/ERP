@@ -179,10 +179,15 @@ export function branchResults(rows: readonly BranchResultRow[]): { readonly bran
   const sorted = [...rows].sort((x, y) => (x.branch_id === null ? 1 : 0) - (y.branch_id === null ? 1 : 0)
     || (x.branch_code ?? '').localeCompare(y.branch_code ?? ''));
   const sum = (k: keyof BranchResultRow) => rows.reduce((n, r) => n + b(r[k] as number), 0n);
+  // The total row holds each column's sum, so the columns the table reads from the row (waste,
+  // short, maintenance, depreciation and other) add up as the branches' do.
   const totalRow: BranchResultRow = {
     branch_id: null, branch_code: null, branch_en: null, branch_ar: null,
-    sales_minor: 0, other_income_minor: 0, food_minor: 0, stock_change_minor: 0, waste_minor: 0, short_minor: 0,
-    maintenance_minor: 0, depreciation_minor: 0, other_minor: 0,
+    sales_minor: Number(sum('sales_minor')), other_income_minor: Number(sum('other_income_minor')),
+    food_minor: Number(sum('food_minor')), stock_change_minor: Number(sum('stock_change_minor')),
+    waste_minor: Number(sum('waste_minor')), short_minor: Number(sum('short_minor')),
+    maintenance_minor: Number(sum('maintenance_minor')), depreciation_minor: Number(sum('depreciation_minor')),
+    other_minor: Number(sum('other_minor')),
   };
   const sales = sum('sales_minor');
   const otherIncome = sum('other_income_minor');
