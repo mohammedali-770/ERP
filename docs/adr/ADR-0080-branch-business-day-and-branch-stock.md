@@ -272,8 +272,8 @@ Usage between two counts (gap 74, step 3) is the opening count plus what came in
 out and the closing count. Until 0074 a branch order's receipt moved only its supplier's stock
 (0026: out on dispatch, the shortage back on receipt), so a branch's deliveries were in nobody's
 book and its usage would have read too low. The owner was asked on 2026-12-17 (W3-D) whether a
-receipt should add to branch stock; this step is built on the recommended answer, automatically
-on receipt, and is held until the answer arrives.
+receipt should add to branch stock, and answered at 04:33 UTC: **yes, automatically on receipt**
+(the recommended option), as built here.
 
 - When a branch records a receipt, **what arrived usable** — each line sent, less short, less
   damaged — goes into its stock as one stock decision of a new kind, `delivery_in`, under an id
