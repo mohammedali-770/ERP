@@ -67,3 +67,16 @@ facility (`maintenance.jobs` approve); whoever reads jobs at a facility reads it
 - pgTAP `supabase/tests/1030_maintenance_licenses_test.sql` (34 cases).
 - db:check: `maintenance-license-guard-triggers-exist`, `maintenance-licenses-match-their-decisions`,
   the log append-only (found by name), and a retry probe on both write routes.
+
+## Addendum, 2026-12-17: licenses on the maintenance edge function
+
+`GET /maintenance/licenses` (at `?facility_id=` or organisation-wide), `GET
+/maintenance/licenses/{id}`, `POST /maintenance/licenses/{id}` (record, change or renew) and
+`POST /maintenance/licenses/{id}/retire`, as the schedules' routes (ADR-0111's edge addendum).
+The license is the path; a set names its `facility_id`; `license_number`, `issuer` and
+`issued_on` are stated, `null` where not known, and missing is a 400; `expires_on` is
+`'YYYY-MM-DD'`; `renew_lead_days` is a JSON integer. A retry is 409 `already_recorded` on
+`maintenance_license_decision_pkey`; a moved stamp is 409 `stale`.
+
+Verified by `supabase/functions/_shared/test/maintenance.test.ts` and
+`supabase/functions/_deno/test/maintenance.test.ts`.

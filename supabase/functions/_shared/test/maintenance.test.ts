@@ -29,7 +29,7 @@ import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
-import type { MaintenanceDb, MaintenanceJobRow, MaintenanceScheduleRow } from '../maintenance-db.ts';
+import type { MaintenanceDb, MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow } from '../maintenance-db.ts';
 const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', {
   branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true,
 });
@@ -142,6 +142,14 @@ const SCHEDULE_ROW: MaintenanceScheduleRow = {
   as_of_decision_id: STAMP,
 };
 
+const LICENSE = '01936f00-0000-7000-8000-0000000fa073';
+const LICENSE_ROW: MaintenanceLicenseRow = {
+  maintenance_license_id: LICENSE, facility_id: BRANCH, facility_code: 'BR-001', facility_name_en: 'Branch one',
+  facility_name_ar: 'الفرع الأول', license_kind: 'trade', title: 'Trade license', license_number: 'TL-77', issuer: 'Municipality',
+  expires_on: '2027-06-30', renew_lead_days: 30, status: 'active', expired: false, renewal_raised_for: null, renewal_job_id: null,
+  renewal_job_state: null, as_of_decision_id: STAMP,
+};
+
 /** A maintenance database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, fail: Error | null = null, rows: MaintenanceJobRow[] = [ROW]): Db & { calls: Call[] } {
   const calls: Call[] = [];
@@ -165,6 +173,10 @@ function fakeDb(person: string | null, fail: Error | null = null, rows: Maintena
     getMaintenanceSchedule: async (actor, id) => { calls.push({ method: 'getMaintenanceSchedule', actor, args: [id] }); return { ...SCHEDULE_ROW }; },
     setMaintenanceSchedule: record('setMaintenanceSchedule'),
     retireMaintenanceSchedule: record('retireMaintenanceSchedule'),
+    maintenanceLicenses: async (actor, f) => { calls.push({ method: 'maintenanceLicenses', actor, args: [f] }); return [LICENSE_ROW]; },
+    getMaintenanceLicense: async (actor, id) => { calls.push({ method: 'getMaintenanceLicense', actor, args: [id] }); return { ...LICENSE_ROW }; },
+    setMaintenanceLicense: record('setMaintenanceLicense'),
+    retireMaintenanceLicense: record('retireMaintenanceLicense'),
   };
   return {
     calls,
@@ -236,6 +248,15 @@ const SCHEDULE_WRITES: Array<[string, string, Record<string, unknown>]> = [
   ['retireMaintenanceSchedule', `/schedules/${SCHEDULE}/retire`, RETIRE],
 ];
 WRITES.push(...SCHEDULE_WRITES);
+const LICENSE_SET = {
+  decision_id: D1, facility_id: BRANCH, license_kind: 'trade', title: 'Trade license', license_number: 'TL-77',
+  issuer: 'Municipality', issued_on: null, expires_on: '2027-06-30', renew_lead_days: 30, expected_decision_id: null, reason: null,
+};
+const LICENSE_WRITES: Array<[string, string, Record<string, unknown>]> = [
+  ['setMaintenanceLicense', `/licenses/${LICENSE}`, LICENSE_SET],
+  ['retireMaintenanceLicense', `/licenses/${LICENSE}/retire`, { decision_id: D1, expected_decision_id: STAMP, reason: 'Branch moved.' }],
+];
+WRITES.push(...LICENSE_WRITES);
 
 // --- the actor ---------------------------------------------------------------
 
@@ -478,5 +499,60 @@ test('a schedule retry, a stale stamp and a schedule that is not there are answe
     const response = await maintenance(post(path, body), deps(fakeDb(SUPERVISOR, refusal)));
     assert.equal(response.status, http, refusal.message);
     assert.equal((await json(response))['status'], status, refusal.message);
+  }
+});
+
+// --- licenses (0103, ADR-0112) -------------------------------------------------------------
+
+test('licenses are read at the facility asked, or organisation-wide, and one by its id', async () => {
+  const db = fakeDb(SUPERVISOR);
+  assert.deepEqual(await json(await maintenance(get('/licenses', `facility_id=${BRANCH}`), deps(db))),
+    { status: 'ok', licenses: [LICENSE_ROW] });
+  assert.equal((await json(await maintenance(get(`/licenses/${LICENSE}`), deps(db))))['license']['title'], 'Trade license');
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]), [['maintenanceLicenses', BRANCH], ['getMaintenanceLicense', LICENSE]]);
+});
+
+test('the license is the path, and a set carries on only what a license is', async () => {
+  const db = fakeDb(SUPERVISOR);
+  await maintenance(post(`/licenses/${LICENSE}`, { ...LICENSE_SET, maintenance_license_id: JOB, status: 'retired',
+    renewal_job_id: JOB, set_by: TECH }), deps(db));
+  assert.deepEqual(db.calls[0]!.args[0], {
+    decisionId: D1, maintenanceLicenseId: LICENSE, facilityId: BRANCH, licenseKind: 'trade', title: 'Trade license',
+    licenseNumber: 'TL-77', issuer: 'Municipality', issuedOn: null, expiresOn: '2027-06-30', renewLeadDays: 30,
+    expectedDecisionId: null, reason: null,
+  });
+});
+
+test('a license set states its number, issuer, issue day, stamp and reason; its days are in their shapes', async () => {
+  const bad: Array<[string, unknown]> = [
+    ['facility_id', null], ['license_number', undefined], ['license_number', 77], ['issuer', undefined],
+    ['issued_on', undefined], ['issued_on', '2026-02-30'], ['expires_on', null], ['expires_on', '2027-06-30T00:00:00Z'],
+    ['renew_lead_days', '30'], ['renew_lead_days', 1.5], ['expected_decision_id', undefined], ['reason', undefined],
+  ];
+  for (const [field, value] of bad) {
+    const body: Record<string, unknown> = { ...LICENSE_SET, [field]: value };
+    if (value === undefined) delete body[field];
+    const db = fakeDb(SUPERVISOR);
+    const response = await maintenance(post(`/licenses/${LICENSE}`, body), deps(db));
+    assert.equal(response.status, 400, `${field} ${String(value)}`);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, []);
+  }
+  const db = fakeDb(SUPERVISOR);
+  await maintenance(post(`/licenses/${LICENSE}`, { ...LICENSE_SET, license_number: null, issuer: null, issued_on: '2026-07-01' }), deps(db));
+  const sent = db.calls[0]!.args[0] as Record<string, unknown>;
+  assert.deepEqual([sent['licenseNumber'], sent['issuer'], sent['issuedOn']], [null, null, '2026-07-01'], 'null says not known');
+});
+
+test('a license retry and a stale stamp are answered as such', async () => {
+  for (const [refusal, http, status] of [
+    [new Refusal('23505', 'decision is already recorded', 'maintenance_license_decision_pkey', null, null), 409, 'already_recorded'],
+    [new Refusal('23001', 'this license has changed since it was read: read it again', 'maintenance_license_stale', null, null), 409, 'stale'],
+  ] as const) {
+    for (const [, path, body] of LICENSE_WRITES) {
+      const response = await maintenance(post(path, body), deps(fakeDb(SUPERVISOR, refusal)));
+      assert.equal(response.status, http, path);
+      assert.equal((await json(response))['status'], status, path);
+    }
   }
 });
