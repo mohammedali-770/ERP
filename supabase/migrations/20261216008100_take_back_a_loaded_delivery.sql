@@ -1,4 +1,6 @@
--- 0081 · Taking back a loaded delivery — a dispatcher unloads an order, with its reason kept
+-- 0081 · Taking back a loaded delivery — a dispatcher unloads an order, with its reason kept;
+-- and two review fixes to 0080's reads (an overdue assignment stays on the board; a
+-- facility-scoped dispatcher reads the drivers)
 --
 -- Requirements: INV-014 · IAM-006 · PRG-014
 -- ADR-0090 (proposed; answer W5) · invariants I-6, I-7, I-8
@@ -135,3 +137,80 @@ begin
    where branch_order_id = d.branch_order_id;
 end;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- Review fixes to 0080's reads (2026-12-17)
+-- ---------------------------------------------------------------------------
+
+-- The board keeps an order that is still going out on it whatever day it was given for, so an
+-- assignment left from an earlier day (never loaded, or loaded and not yet delivered) stays in
+-- sight to be moved to today. Only a delivery already delivered on an earlier day drops off.
+create or replace function erp.delivery_board(p_actor_id uuid, p_facility_id uuid, p_run_date date)
+returns table (
+  branch_order_id uuid, number text, order_state text, for_date date, supplier_id uuid, supplier_code text,
+  branch_id uuid, branch_code text, branch_name_en text, branch_name_ar text, driver_id uuid,
+  driver_name_en text, driver_name_ar text, run_date date, stop_no integer, delivery_state text,
+  loaded_at timestamptz, delivered_at timestamptz, as_of_decision_id uuid
+)
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+#variable_conflict use_column
+declare
+  v_at uuid := erp.branch_order_acting_at(p_facility_id);
+begin
+  perform erp.assert_permitted(p_actor_id, 'ordering.driver_routes', 'read', v_at);
+  if p_run_date is null then
+    raise exception 'a board is for a day: state it'
+      using errcode = 'invalid_parameter_value', constraint = 'delivery_run_date_is_stated';
+  end if;
+  return query
+  select o.branch_order_id, o.number, o.state, o.for_date, o.supplier_id, s.code, o.branch_id, b.code, b.name_en,
+         b.name_ar, d.driver_id, p.full_name_en, p.full_name_ar, d.run_date, d.stop_no, d.state, d.loaded_at,
+         d.delivered_at, d.as_of_decision_id
+    from erp.branch_order o
+    join erp.facility s on s.facility_id = o.supplier_id
+    join erp.facility b on b.facility_id = o.branch_id
+    left join erp.delivery d on d.branch_order_id = o.branch_order_id
+    left join erp.person p on p.person_id = d.driver_id and d.state <> 'unassigned'
+   where (v_at is null or o.supplier_id = v_at)
+     and ((o.state in ('approved', 'dispatched')
+           and (d.state is distinct from 'delivered' or d.run_date >= p_run_date))
+          or (d.run_date = p_run_date and d.state <> 'unassigned'))
+   order by d.driver_id nulls first, d.run_date, d.stop_no, o.number;
+end;
+$$;
+
+-- The drivers, read where the reader keeps routes: organisation-wide (NULL) or at the supplier
+-- they dispatch from, so a dispatcher scoped to a warehouse can choose a driver for its board and
+-- its picking sheet. 0080's one-argument read, organisation-wide, stands for the routes page.
+create or replace function erp.driver_routes(p_actor_id uuid, p_facility_id uuid)
+returns table (
+  driver_id uuid, employee_number text, full_name_en text, full_name_ar text, route_decision_id uuid, stops jsonb
+)
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+#variable_conflict use_column
+begin
+  perform erp.assert_permitted(p_actor_id, 'ordering.driver_routes', 'read', erp.branch_order_acting_at(p_facility_id));
+  return query
+  select p.person_id, p.employee_number, p.full_name_en, p.full_name_ar, r.as_of_decision_id,
+         coalesce((select jsonb_agg(jsonb_build_object('stop_no', s.stop_no, 'branch_id', f.facility_id,
+                                                       'code', f.code, 'name_en', f.name_en, 'name_ar', f.name_ar)
+                                    order by s.stop_no)
+                     from erp.driver_route_stop s join erp.facility f on f.facility_id = s.branch_id
+                    where s.decision_id = r.as_of_decision_id), '[]'::jsonb)
+    from erp.person p
+    left join erp.driver_route r on r.driver_id = p.person_id
+   where erp.is_driver(p.person_id)
+   order by p.full_name_en, p.person_id;
+end;
+$$;
+
+revoke execute on function erp.driver_routes(uuid, uuid) from public;
+grant execute on function erp.driver_routes(uuid, uuid) to erp_app;

@@ -102,14 +102,15 @@ test('CONTROL: no deliveries call names an actor, a kind or a state; the order, 
 test('every read states its day, and the driver\'s own stops name no facility and no driver', async () => {
   const f = fake();
   const a = api(f);
-  await a.driverRoutes();
+  await a.driverRoutes(null);
+  await a.driverRoutes(WAREHOUSE);
   await a.deliveryBoard(WAREHOUSE, '2026-12-18');
   await a.deliveryBoard(null, '2026-12-18');
   await a.pickingSheet(null, DRIVER, '2026-12-18');
   await a.myDeliveries('2026-12-18');
   await a.driverPerformance('2026-12-01', '2027-01-01');
   assert.deepEqual(f.sent.map((s) => path(s.url)), [
-    '/deliveries/routes', `/deliveries/board?facility_id=${WAREHOUSE}&run_date=2026-12-18`, '/deliveries/board?run_date=2026-12-18',
+    '/deliveries/routes', `/deliveries/routes?facility_id=${WAREHOUSE}`, `/deliveries/board?facility_id=${WAREHOUSE}&run_date=2026-12-18`, '/deliveries/board?run_date=2026-12-18',
     `/deliveries/picking?driver_id=${DRIVER}&run_date=2026-12-18`, '/deliveries/mine?run_date=2026-12-18',
     '/deliveries/performance?from=2026-12-01&to=2027-01-01',
   ]);
@@ -294,4 +295,13 @@ test('a loaded order is taken back only with a reason, sent as typed and trimmed
   assert.deepEqual(unassignBody({ decision_id: 'd' }, { place: { kind: 'organisation' }, note: 'the van broke down' }),
     { decision_id: 'd', facility_id: null, note: 'the van broke down' });
   assert.match(SCREEN, /function UnloadDelivery[\s\S]*?unloadReasonOf\(reason\)[\s\S]*?api\.unassignDelivery\(id, body\)/);
+});
+
+test('the board and the picking sheet read the drivers where they read; refresh reads Riyadh\'s today again (0081)', () => {
+  assert.match(SCREEN, /export function DeliveryBoard[\s\S]*?useDrivers\(ctx, facility\)/);
+  assert.match(SCREEN, /export function DriverRoutes[\s\S]*?useDrivers\(ctx, null\)/);
+  assert.match(SCREEN, /export function PickingSheet[\s\S]*?useDrivers\(ctx, boardFacility\(place\)\)/);
+  assert.match(SCREEN, /export function DeliveryBoard[\s\S]*?driversFailure \? <FailureNotice/);
+  assert.match(SCREEN, /function refresh\(\) \{[\s\S]*?dayIn\(new Date\(\)\)[\s\S]*?setDay\(today\)/);
+  assert.match(UNLOADING, /create or replace function erp\.driver_routes\(p_actor_id uuid, p_facility_id uuid\)/);
 });
