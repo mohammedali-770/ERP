@@ -16,6 +16,7 @@ import type { Failure, SignInResult } from './api.ts';
 import type { ImportProblem } from './csv.ts';
 import { label, t, type Key, type Lang } from './i18n.ts';
 import { COST_CENTRE_LINE_REASONS } from './cost-centre-import.ts';
+import { rowFailures } from './bank.ts';
 
 export interface Message {
   readonly text: string;
@@ -652,6 +653,27 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   fixed_asset_not_in_use: 'rule_fixed_asset_not_in_use',
   fixed_asset_day_is_stated: 'rule_fixed_asset_day_is_stated',
   fixed_asset_disposal_day_is_stated: 'rule_fixed_asset_disposal_day_is_stated',
+  // 0319's, for the bank statement (ADR-0320).
+  bank_account_is_cash: 'rule_bank_account_is_cash',
+  bank_import_file_name_is_canonical: 'rule_bank_import_file_name_is_canonical',
+  bank_import_file_sha256_is_hex: 'rule_bank_import_file_sha256_is_hex',
+  bank_import_has_something_new: 'rule_bank_import_has_something_new',
+  bank_import_kept_reason_is_canonical: 'rule_bank_import_kept_reason_is_canonical',
+  bank_import_kept_says_why: 'rule_bank_import_kept_says_why',
+  bank_statement_rows_are_bounded: 'rule_bank_statement_rows_are_bounded',
+  bank_statement_rows_are_valid: 'rule_bank_statement_rows_are_valid',
+  bank_line_aside_is_stated: 'rule_bank_line_aside_is_stated',
+  bank_line_aside_unchanged: 'rule_bank_line_aside_unchanged',
+  bank_line_has_matches: 'rule_bank_line_has_matches',
+  bank_line_is_aside: 'rule_bank_line_is_aside',
+  bank_line_is_matched: 'rule_bank_line_is_matched',
+  bank_line_is_money_in: 'rule_bank_line_is_money_in',
+  bank_line_is_voided: 'rule_bank_line_is_voided',
+  bank_line_reason_is_canonical: 'rule_bank_line_reason_is_canonical',
+  bank_match_is_standing: 'rule_bank_match_is_standing',
+  bank_match_payment_is_free: 'rule_bank_match_payment_is_free',
+  bank_match_payment_stands: 'rule_bank_match_payment_stands',
+  bank_match_within_the_line: 'rule_bank_match_within_the_line',
   gl_period_close_is_stated: 'rule_mc_stated',
   gl_period_month_is_a_first: 'rule_mc_month',
   gl_period_not_yet: 'rule_mc_not_yet',
@@ -1031,6 +1053,12 @@ export function failureMessage(lang: Lang, f: Failure): Message {
   // A cost centre file's failing lines, the same way (0304).
   if (f.constraint === 'cost_centre_import_refused' && rule !== undefined && f.detail !== null && f.detail !== '') {
     const lines = f.detail.split('\n').filter((l) => l !== '').map((l) => fileLine(lang, l, COST_CENTRE_LINE_REASONS));
+    return { text: t(lang, rule), detail: `[${f.constraint}]`, lines };
+  }
+  // A bank statement's failing rows, the same way (0319).
+  if (f.constraint === 'bank_statement_rows_are_valid' && rule !== undefined && f.detail !== null && f.detail !== '') {
+    const lines = rowFailures(f.detail).map((r) => r.key === null ? (r.line === null ? r.reason : t(lang, 'bank_row', { line: r.line, reason: r.reason }))
+      : r.line === null ? t(lang, r.key) : t(lang, 'bank_row', { line: r.line, reason: t(lang, r.key) }));
     return { text: t(lang, rule), detail: `[${f.constraint}]`, lines };
   }
   // The database's words, then the rule's name: what a person quotes when they ask for help.

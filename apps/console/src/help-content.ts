@@ -347,6 +347,31 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     tips: [['Depreciation is booked on its own at the end of each month. An asset entered by mistake is cancelled by the CFO.',
       'يُقيَّد الإهلاك تلقائيًا في نهاية كل شهر. والأصل المُدخل خطأً يلغيه المدير المالي.']],
   },
+  bank_reconciliation: {
+    what: ['Each bank account\'s statement, its lines matched to the payments already marked paid, and the month set beside the books.',
+      'كشف كل حساب بنكي، وأسطره مطابقة مع الدفعات المسجَّلة مدفوعة، والشهر مقارنًا بالدفاتر.'],
+    steps: [
+      ['Choose the bank account and the month. Use **Import a statement** and choose the CSV your bank gives.',
+        'اختر الحساب البنكي والشهر. استخدم **استيراد كشف حساب** واختر ملف CSV الذي يعطيك إياه البنك.'],
+      ['Check which column holds the date, the description and the amounts, then **Import**.',
+        'تأكد من العمود الذي يحمل التاريخ والبيان والمبالغ، ثم **استيراد**.'],
+      ['For each line of money out, use **Match** and choose the payment it is.', 'لكل سطر خارج، استخدم **مطابقة** واختر الدفعة التي يمثلها.'],
+      ['**Set aside** a bank fee or a transfer between your accounts, saying why.', '**جنّب** الرسوم البنكية أو التحويل بين حساباتك، مع ذكر السبب.'],
+    ],
+    tips: [['A line already imported is left out. Only the CFO keeps one the bank really made twice, saying why, and only the CFO voids a line imported by mistake.',
+      'يُستبعد السطر المستورد من قبل. ولا يحتفظ بسطر كرره البنك فعلًا إلا المدير المالي مع ذكر السبب، ولا يلغي سطرًا استُورد خطأً إلا هو.']],
+  },
+  auditor_export: {
+    what: ['Every line the books hold for the months chosen, and the chart of accounts, as spreadsheet files for your auditor.',
+      'كل سطر في الدفاتر للأشهر المختارة، ودليل الحسابات، كملفات جداول لمراجع الحسابات.'],
+    steps: [
+      ['Choose the first and the last month, up to twelve.', 'اختر الشهر الأول والأخير، حتى اثني عشر شهرًا.'],
+      ['Check that debits and credits are equal, then use **Download the lines**.', 'تأكد من تساوي المدين والدائن، ثم استخدم **تنزيل الأسطر**.'],
+      ['Use **Download the chart** for the accounts the lines name.', 'استخدم **تنزيل دليل الحسابات** للحسابات التي تذكرها الأسطر.'],
+    ],
+    tips: [['The files are made in your browser from what the books hold now; nothing is sent anywhere.',
+      'تُنشأ الملفات في متصفحك مما تحمله الدفاتر الآن، ولا يُرسل شيء إلى أي مكان.']],
+  },
   financial_statements: {
     what: ['Profit and loss for a period, and the balance sheet at a month\'s end, drawn from the books.',
       'قائمة الدخل لفترة، والميزانية في نهاية شهر، من الدفاتر.'],

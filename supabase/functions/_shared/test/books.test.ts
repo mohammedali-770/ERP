@@ -35,6 +35,10 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     if (method === 'writeGlJournal' || method === 'reverseGlJournal') return 'JV-2026-0001';
     if (method === 'fixedAssets' || method === 'fixedAssetHistory') return [];
     if (method === 'addFixedAsset') return 'FA-0001';
+    if (method === 'bankLines' || method === 'bankLineMatches' || method === 'bankLineSuggestions' || method === 'bankImports') return [];
+    if (method === 'bankReconciliation') return null;
+    if (method === 'glExportLines') return [];
+    if (method === 'importBankStatement') return { imported: 1, left_out: 0, rows: [{ line: 1, outcome: 'imported' }] };
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -62,6 +66,17 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     changeFixedAsset: record('changeFixedAsset'),
     disposeFixedAsset: record('disposeFixedAsset'),
     cancelFixedAsset: record('cancelFixedAsset'),
+    glExportLines: record('glExportLines'),
+    bankLines: record('bankLines'),
+    bankLineMatches: record('bankLineMatches'),
+    bankLineSuggestions: record('bankLineSuggestions'),
+    bankReconciliation: record('bankReconciliation'),
+    bankImports: record('bankImports'),
+    importBankStatement: record('importBankStatement'),
+    matchBankLine: record('matchBankLine'),
+    undoBankMatch: record('undoBankMatch'),
+    setBankLineAside: record('setBankLineAside'),
+    voidBankLine: record('voidBankLine'),
   } as unknown as Db & { calls: Call[] };
 }
 
@@ -394,4 +409,124 @@ test('the register and an asset\'s history are read; a retry and a stale stamp a
   const s = await books(post(`/fixed-assets/${ASSET}/cancel`, { decision_id: D1, reason: 'x', expected_decision_id: STAMP }), deps(stale));
   assert.equal(s.status, 409);
   assert.equal((await json(s))['status'], 'stale');
+});
+
+// The bank statement (0319, ADR-0320).
+
+const IMPORT = '01936f00-0000-7000-8000-0000000fe136';
+const BANK_LINE = '01936f00-0000-7000-8000-0000000fe137';
+const PAYMENT = '01936f00-0000-7000-8000-0000000fe138';
+const BANK_ROW = {
+  line: 1, date: '2026-12-10', direction: 'out', amount_minor: 460000, description: 'Transfer', reference: 'TRF-1',
+  beneficiary: null, balance_minor: -2500, keep: false,
+};
+const STATEMENT = { gl_account_id: ACCOUNT, file_name: 'dec.csv', file_sha256: 'ab'.repeat(32), kept_reason: null, rows: [BANK_ROW] };
+
+test('CONTROL: a statement is imported by the signed-in person, each row carrying on only its own fields', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const r = await books(post(`/bank/imports/${IMPORT}`,
+    { ...STATEMENT, actor_id: CASHIER, rows: [{ ...BANK_ROW, line_id: STAMP, kept: true }] }), deps(db));
+  assert.equal(r.status, 200);
+  assert.deepEqual(await json(r), { status: 'ok', import_id: IMPORT, imported: 1, left_out: 0, rows: [{ line: 1, outcome: 'imported' }] });
+  assert.deepEqual(db.calls, [{ method: 'importBankStatement', person: ACCOUNTANT, args: [{
+    importId: IMPORT, glAccountId: ACCOUNT, fileName: 'dec.csv', fileSha256: 'ab'.repeat(32), keptReason: null, rows: [BANK_ROW],
+  }] }]);
+});
+
+test('a row\'s amounts are whole JSON numbers and every none is stated; the file is named by its SHA-256', async () => {
+  const bad: ReadonlyArray<Record<string, unknown>> = [
+    { rows: [] }, { rows: [{ ...BANK_ROW, amount_minor: '460000' }] }, { rows: [{ ...BANK_ROW, amount_minor: 4600.5 }] },
+    { rows: [{ ...BANK_ROW, balance_minor: undefined }] }, { rows: [{ ...BANK_ROW, reference: undefined }] },
+    { rows: [{ ...BANK_ROW, keep: 'false' }] }, { rows: [{ ...BANK_ROW, line: '1' }] }, { rows: [{ ...BANK_ROW, date: 20261210 }] },
+    { file_sha256: 'AB'.repeat(32) }, { kept_reason: undefined }, { gl_account_id: 'bank' },
+  ];
+  for (const change of bad) {
+    const db = fakeDb(ACCOUNTANT);
+    const r = await books(post(`/bank/imports/${IMPORT}`, JSON.stringify({ ...STATEMENT, ...change })), deps(db));
+    assert.equal(r.status, 400, JSON.stringify(change));
+    assert.deepEqual(db.calls, []);
+  }
+});
+
+test('the rows that cannot be read reach the person by their lines', async () => {
+  const db = fakeDb(ACCOUNTANT, { importBankStatement: async () => {
+    throw new Refusal('23514', 'the statement has rows that cannot be read', 'bank_statement_rows_are_valid',
+      'line 1: date; line 2: amount', null, true); } });
+  const r = await books(post(`/bank/imports/${IMPORT}`, STATEMENT), deps(db));
+  assert.equal(r.status, 422);
+  assert.equal((await json(r))['detail'], 'line 1: date; line 2: amount');
+});
+
+test('a match, an undoing, setting aside and voiding are paths; a retry answers as one', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const ok = async (path: string, body: unknown) => (await books(post(path, body), deps(db))).status;
+  assert.equal(await ok(`/bank/lines/${BANK_LINE}/match`, { decision_id: D1, payment_kind: 'request_paid', payment_id: PAYMENT }), 200);
+  assert.equal(await ok(`/bank/matches/${STAMP}/undo`, { decision_id: D1, reason: 'Wrong supplier' }), 200);
+  assert.equal(await ok(`/bank/lines/${BANK_LINE}/aside`, { decision_id: D1, aside: true, reason: 'Bank fee' }), 200);
+  assert.equal(await ok(`/bank/lines/${BANK_LINE}/void`, { decision_id: D1, reason: 'Wrong account' }), 200);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [
+    ['matchBankLine', [{ decisionId: D1, lineId: BANK_LINE, paymentKind: 'request_paid', paymentId: PAYMENT }]],
+    ['undoBankMatch', [{ decisionId: D1, matchId: STAMP, reason: 'Wrong supplier' }]],
+    ['setBankLineAside', [{ decisionId: D1, lineId: BANK_LINE, aside: true, reason: 'Bank fee' }]],
+    ['voidBankLine', [{ decisionId: D1, lineId: BANK_LINE, reason: 'Wrong account' }]],
+  ]);
+  const strict = fakeDb(ACCOUNTANT);
+  assert.equal((await books(post(`/bank/lines/${BANK_LINE}/aside`, { decision_id: D1, aside: 'yes', reason: null }), deps(strict))).status, 400);
+  assert.equal((await books(post(`/bank/lines/${BANK_LINE}/aside`, { decision_id: D1, aside: false }), deps(strict))).status, 400);
+  assert.equal((await books(post(`/bank/lines/${BANK_LINE}/delete`, { decision_id: D1 }), deps(strict))).status, 404);
+  assert.deepEqual(strict.calls, []);
+  const retry = fakeDb(ACCOUNTANT, { matchBankLine: async () => {
+    throw new Refusal('23505', 'decision is already recorded', 'bank_line_decision_pkey', null, null); } });
+  const r = await books(post(`/bank/lines/${BANK_LINE}/match`, { decision_id: D1, payment_kind: 'request_paid', payment_id: PAYMENT }), deps(retry));
+  assert.equal(r.status, 409);
+  assert.equal((await json(r))['status'], 'already_recorded');
+});
+
+test('lines, a month\'s reconciliation, matches, suggestions and imports are read, their periods stated', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const status = async (path: string) => (await books(get(path), deps(db))).status;
+  assert.equal(await status(`/bank/lines?account=${ACCOUNT}&from=2026-12-01&to=2027-01-01`), 200);
+  assert.equal(await status(`/bank/reconciliation?account=${ACCOUNT}&month=2026-12-01`), 200);
+  assert.equal(await status(`/bank/lines/${BANK_LINE}/matches`), 200);
+  assert.equal(await status(`/bank/lines/${BANK_LINE}/suggestions`), 200);
+  assert.equal(await status('/bank/imports'), 200);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [
+    ['bankLines', [ACCOUNT, { from: '2026-12-01', to: '2027-01-01' }]],
+    ['bankReconciliation', [ACCOUNT, '2026-12-01']],
+    ['bankLineMatches', [BANK_LINE]],
+    ['bankLineSuggestions', [BANK_LINE]],
+    ['bankImports', []],
+  ]);
+  const strict = fakeDb(ACCOUNTANT);
+  for (const path of [`/bank/lines?account=${ACCOUNT}&from=2026-12-01`, `/bank/lines?from=2026-12-01&to=2027-01-01`,
+    `/bank/reconciliation?account=${ACCOUNT}&month=2026-12-05`, `/bank/reconciliation?account=${ACCOUNT}`]) {
+    assert.equal((await books(get(path), deps(strict))).status, 400, path);
+  }
+  assert.deepEqual(strict.calls, []);
+});
+
+// Every line of a period, for the auditor (0320, ADR-0321).
+
+test('the export reads a stated period as the signed-in person, never the edge\'s today', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const r = await books(get('/export?from=2026-12-01&to=2027-01-01&actor_id=' + CASHIER), deps(db));
+  assert.equal(r.status, 200);
+  assert.deepEqual(db.calls, [{ method: 'glExportLines', person: ACCOUNTANT, args: [{ from: '2026-12-01', to: '2027-01-01' }] }]);
+  const strict = fakeDb(ACCOUNTANT);
+  for (const q of ['?from=2026-12-01', '?to=2027-01-01', '?from=2026-02-30&to=2026-03-01']) {
+    assert.equal((await books(get('/export' + q), deps(strict))).status, 400, q);
+  }
+  assert.equal((await books(post('/export', {}), deps(strict))).status, 404);
+  assert.deepEqual(strict.calls, []);
+});
+
+test('a statement of 3000 full rows, and a journal of 200 full lines, fit their bodies: never the 8 KiB a form is', async () => {
+  const full = { ...BANK_ROW, description: 'و'.repeat(200), reference: 'R'.repeat(60), beneficiary: 'ب'.repeat(80) };
+  const rows = Array.from({ length: 3000 }, (_, i) => ({ ...full, line: i + 1 }));
+  const db = fakeDb(ACCOUNTANT);
+  assert.equal((await books(post(`/bank/imports/${IMPORT}`, { ...STATEMENT, rows }), deps(db))).status, 200);
+  const lines = Array.from({ length: 200 }, (_, i) => ({ ...LINE, debit_minor: i % 2 === 0 ? 500 : 0, credit_minor: i % 2 === 0 ? 0 : 500,
+    memo: 'م'.repeat(100) }));
+  const journal = fakeDb(ACCOUNTANT);
+  assert.equal((await books(post(`/journals/${JOURNAL}`, { ...WRITE, lines }), deps(journal))).status, 200);
 });

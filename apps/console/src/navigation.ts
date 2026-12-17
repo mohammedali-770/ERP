@@ -368,13 +368,14 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'month_end', labelKey: 'month_end', capability: 'finance.ledger', action: 'read' },
       // Phase F4: the statements and the VAT return, drawn from the trial balance on the books' own right.
       { id: 'financial_statements', labelKey: 'nav_financial_statements', capability: 'finance.ledger', action: 'read' },
-      { id: 'bank_reconciliation', labelKey: 'nav_bank_reconciliation', capability: 'finance.bank', action: 'read', planned: true },
+      // 0319: the bank statement imported and matched to the payments made, on the books' own right (ADR-0320).
+      { id: 'bank_reconciliation', labelKey: 'nav_bank_reconciliation', capability: 'finance.ledger', action: 'read' },
       { id: 'customers', labelKey: 'nav_customers', capability: 'finance.customers', action: 'read', planned: true },
       // 0318: the fixed asset register, depreciated by the books month by month (ADR-0319).
       { id: 'fixed_assets', labelKey: 'nav_fixed_assets', capability: 'finance.ledger', action: 'read' },
       { id: 'vat_return', labelKey: 'nav_vat_return', capability: 'finance.ledger', action: 'read' },
       { id: 'e_invoicing', labelKey: 'nav_e_invoicing', capability: 'finance.e_invoicing', action: 'read', planned: true },
-      { id: 'auditor_export', labelKey: 'nav_auditor_export', capability: 'finance.ledger', action: 'read', planned: true },
+      { id: 'auditor_export', labelKey: 'nav_auditor_export', capability: 'finance.ledger', action: 'read' },
     ],
   },
   {

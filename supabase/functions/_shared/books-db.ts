@@ -163,7 +163,78 @@ export interface CancelFixedAssetInput {
   readonly expectedDecisionId: string;
 }
 
+/** One row of a bank statement as the console read it from the file (0319; ADR-0320). */
+export interface BankRowInput {
+  readonly line: number;
+  readonly date: string;
+  readonly direction: string;
+  readonly amount_minor: number;
+  readonly description: string;
+  readonly reference: string | null;
+  readonly beneficiary: string | null;
+  readonly balance_minor: number | null;
+  readonly keep: boolean;
+}
+
+/** A bank statement imported whole, its file named by its SHA-256. */
+export interface ImportBankStatementInput {
+  readonly importId: string;
+  readonly glAccountId: string;
+  readonly fileName: string;
+  readonly fileSha256: string;
+  readonly rows: readonly BankRowInput[];
+  readonly keptReason: string | null;
+}
+
+/** What the import did: each row imported, left out as a repeat, or a repeat kept. */
+export interface BankImportResult {
+  readonly imported: number;
+  readonly left_out: number;
+  readonly rows: readonly { readonly line: number; readonly outcome: string }[];
+}
+
+/** A line of money out matched to a payment by bank transfer. */
+export interface MatchBankLineInput {
+  readonly decisionId: string;
+  readonly lineId: string;
+  readonly paymentKind: string;
+  readonly paymentId: string;
+}
+
+/** A match undone, saying why. */
+export interface UndoBankMatchInput {
+  readonly decisionId: string;
+  readonly matchId: string;
+  readonly reason: string;
+}
+
+/** A line set aside, saying why, or brought back. */
+export interface SetBankLineAsideInput {
+  readonly decisionId: string;
+  readonly lineId: string;
+  readonly aside: boolean;
+  readonly reason: string | null;
+}
+
+/** A line imported by mistake voided, saying why. */
+export interface VoidBankLineInput {
+  readonly decisionId: string;
+  readonly lineId: string;
+  readonly reason: string;
+}
+
 export interface BooksDb {
+  glExportLines(actor: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  bankLines(actor: string, glAccountId: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  bankLineMatches(actor: string, lineId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  bankLineSuggestions(actor: string, lineId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  bankReconciliation(actor: string, glAccountId: string, month: string): Promise<Readonly<Record<string, unknown>> | null>;
+  bankImports(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  importBankStatement(actor: string, input: ImportBankStatementInput): Promise<BankImportResult>;
+  matchBankLine(actor: string, input: MatchBankLineInput): Promise<void>;
+  undoBankMatch(actor: string, input: UndoBankMatchInput): Promise<void>;
+  setBankLineAside(actor: string, input: SetBankLineAsideInput): Promise<void>;
+  voidBankLine(actor: string, input: VoidBankLineInput): Promise<void>;
   fixedAssets(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   fixedAssetHistory(actor: string, fixedAssetId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   addFixedAsset(actor: string, input: AddFixedAssetInput): Promise<string>;

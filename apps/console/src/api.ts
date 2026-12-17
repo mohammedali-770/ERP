@@ -4683,6 +4683,28 @@ export interface TrialBalanceRow {
   readonly closing_minor: number;
 }
 
+/** 0320: one line of the books, as the auditor export reads it. Debit positive, credit negative. */
+export interface GlExportLineRow {
+  readonly entry_seq: number;
+  readonly entry_id: string;
+  readonly entry_date: string;
+  readonly source_kind: string;
+  readonly source_id: string;
+  readonly about: string;
+  readonly reverses_kind: string | null;
+  readonly reference: string | null;
+  readonly line_no: number;
+  readonly account_code: string;
+  readonly account_en: string;
+  readonly account_ar: string;
+  readonly account_type: GlAccountRow['account_type'];
+  readonly amount_minor: number;
+  readonly facility_code: string | null;
+  readonly branch_code: string | null;
+  readonly supplier_code: string | null;
+  readonly cost_centre_code: string | null;
+}
+
 /** 0314: one line of an account. */
 export interface GlLineRow {
   readonly entry_id: string;
@@ -4772,6 +4794,116 @@ export interface GlPeriodRow {
   readonly decided_at: string | null;
   readonly reason: string | null;
   readonly journals_waiting: number;
+}
+
+/** 0319: a bank statement line, as erp.bank_lines() lists it. */
+export interface BankLineRow {
+  readonly line_id: string;
+  readonly code: string;
+  readonly line_date: string;
+  readonly direction: 'out' | 'in';
+  readonly amount_minor: number;
+  readonly description: string;
+  readonly reference: string | null;
+  readonly beneficiary: string | null;
+  readonly balance_minor: number | null;
+  readonly import_id: string;
+  readonly import_row: number;
+  readonly kept: boolean;
+  readonly status: 'to_match' | 'partly' | 'matched' | 'aside' | 'money_in' | 'voided';
+  readonly matched_minor: number;
+  readonly rest_minor: number;
+  readonly aside_reason: string | null;
+  readonly void_reason: string | null;
+  readonly last_decision_id: string | null;
+}
+
+/** 0319: a line's match, standing or undone. */
+export interface BankMatchRow {
+  readonly match_id: string;
+  readonly payment_kind: 'request_paid' | 'payment_part';
+  readonly payment_id: string;
+  readonly amount_minor: number;
+  readonly paid_on: string | null;
+  readonly reference: string | null;
+  readonly supplier_id: string | null;
+  readonly supplier_code: string | null;
+  readonly supplier_en: string | null;
+  readonly supplier_ar: string | null;
+  readonly payment_stands: boolean;
+  readonly matched_by_en: string;
+  readonly matched_by_ar: string;
+  readonly matched_at: string;
+  readonly undone: boolean;
+  readonly undo_reason: string | null;
+}
+
+/** 0319: a payment a line of money out may be, best first. */
+export interface BankSuggestionRow {
+  readonly payment_kind: 'request_paid' | 'payment_part';
+  readonly payment_id: string;
+  readonly payment_request_id: string;
+  readonly amount_minor: number;
+  readonly paid_on: string;
+  readonly reference: string | null;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_en: string;
+  readonly supplier_ar: string;
+  readonly score: number;
+  readonly same_amount: boolean;
+  readonly days_apart: number;
+  readonly same_reference: boolean;
+  readonly same_name: boolean;
+}
+
+/** 0319: a month of one bank account set beside the books. */
+export interface BankReconciliationRow {
+  readonly month: string;
+  readonly lines: number;
+  readonly money_in_minor: number;
+  readonly money_out_minor: number;
+  readonly statement_balance_minor: number | null;
+  readonly books_balance_minor: number;
+  readonly to_match: number;
+  readonly to_match_minor: number;
+  readonly aside_minor: number;
+  readonly matched_minor: number;
+}
+
+/** 0319: a statement file imported. */
+export interface BankImportRow {
+  readonly import_id: string;
+  readonly gl_account_id: string;
+  readonly file_name: string;
+  readonly rows_total: number;
+  readonly imported: number;
+  readonly left_out: number;
+  readonly kept_reason: string | null;
+  readonly actor_en: string;
+  readonly actor_ar: string;
+  readonly decided_at: string;
+}
+
+/** 0319: the import's request, each row stated whole. */
+export interface ImportBankStatementInput {
+  readonly gl_account_id: string;
+  readonly file_name: string;
+  readonly file_sha256: string;
+  readonly kept_reason: string | null;
+  readonly rows: ReadonlyArray<{
+    readonly line: number; readonly date: string; readonly direction: 'out' | 'in'; readonly amount_minor: number;
+    readonly description: string; readonly reference: string | null; readonly beneficiary: string | null;
+    readonly balance_minor: number | null; readonly keep: boolean;
+  }>;
+}
+
+/** 0319: what an import did, row by row. */
+export interface BankImportResult {
+  readonly import_id: string;
+  readonly imported: number;
+  readonly left_out: number;
+  readonly rows: ReadonlyArray<{ readonly line: number; readonly outcome: 'imported' | 'duplicate' | 'kept' }>;
 }
 
 /** 0318: a fixed asset, as erp.fixed_assets() lists it, booked when read. */
@@ -5833,6 +5965,7 @@ export interface Api {
   glAccounts(): Promise<Answer<readonly GlAccountRow[]>>;
   glTrialBalance(from: string, to: string): Promise<Answer<readonly TrialBalanceRow[]>>;
   glAccountLines(glAccountId: string, from: string, to: string): Promise<Answer<readonly GlLineRow[]>>;
+  glExportLines(from: string, to: string): Promise<Answer<readonly GlExportLineRow[]>>;
   setGlAccount(glAccountId: string, body: { decision_id: string; code: string; account_type: GlAccountRow['account_type'];
     statement_group: string; name_en: string; name_ar: string; expected_decision_id: string | null; reason: string | null }):
     Promise<Answer<{ decision_id: string }>>;
@@ -5850,6 +5983,18 @@ export interface Api {
     Promise<Answer<{ decision_id: string }>>;
   switchGlAccount(glAccountId: string, body: { decision_id: string; active: boolean; expected_decision_id: string; reason: string | null }):
     Promise<Answer<{ decision_id: string }>>;
+  bankLines(glAccountId: string, from: string, to: string): Promise<Answer<readonly BankLineRow[]>>;
+  bankLineMatches(lineId: string): Promise<Answer<readonly BankMatchRow[]>>;
+  bankLineSuggestions(lineId: string): Promise<Answer<readonly BankSuggestionRow[]>>;
+  bankReconciliation(glAccountId: string, month: string): Promise<Answer<BankReconciliationRow | null>>;
+  bankImports(): Promise<Answer<readonly BankImportRow[]>>;
+  importBankStatement(importId: string, body: ImportBankStatementInput): Promise<Answer<BankImportResult>>;
+  matchBankLine(lineId: string, body: { decision_id: string; payment_kind: BankMatchRow['payment_kind']; payment_id: string }):
+    Promise<Answer<{ decision_id: string }>>;
+  undoBankMatch(matchId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
+  setBankLineAside(lineId: string, body: { decision_id: string; aside: boolean; reason: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  voidBankLine(lineId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
   fixedAssets(): Promise<Answer<readonly FixedAssetRow[]>>;
   addFixedAsset(fixedAssetId: string, body: { decision_id: string; name: string; category: FixedAssetRow['category'];
     facility_id: string | null; acquired_on: string; cost_minor: number; vat_minor: number; salvage_minor: number; life_months: number;
@@ -6593,6 +6738,8 @@ export function createApi(config: ApiConfig): Api {
     glAccounts: () => call('GET', '/books/accounts', undefined, (b) => b['accounts'] as GlAccountRow[]),
     glTrialBalance: (from, to) =>
       call('GET', `/books/trial-balance${query({ from, to })}`, undefined, (b) => b['accounts'] as TrialBalanceRow[]),
+    glExportLines: (from, to) =>
+      call('GET', `/books/export${query({ from, to })}`, undefined, (b) => b['lines'] as GlExportLineRow[]),
     glAccountLines: (glAccountId, from, to) =>
       call('GET', `/books/accounts/${encodeURIComponent(glAccountId)}/lines${query({ from, to })}`, undefined,
         (b) => b['lines'] as GlLineRow[]),
@@ -6609,6 +6756,23 @@ export function createApi(config: ApiConfig): Api {
     reverseGlJournal: (journalId, body) =>
       call('POST', `/books/journals/${encodeURIComponent(journalId)}/reverse`, body, decision),
     glPeriods: () => call('GET', '/books/periods', undefined, (b) => b['periods'] as GlPeriodRow[]),
+    bankLines: (account, from, to) =>
+      call('GET', `/books/bank/lines${query({ account, from, to })}`, undefined, (b) => b['lines'] as BankLineRow[]),
+    bankLineMatches: (id) =>
+      call('GET', `/books/bank/lines/${encodeURIComponent(id)}/matches`, undefined, (b) => b['matches'] as BankMatchRow[]),
+    bankLineSuggestions: (id) =>
+      call('GET', `/books/bank/lines/${encodeURIComponent(id)}/suggestions`, undefined, (b) => b['suggestions'] as BankSuggestionRow[]),
+    bankReconciliation: (account, month) => call('GET', `/books/bank/reconciliation${query({ account, month })}`, undefined,
+      (b) => (b['reconciliation'] ?? null) as BankReconciliationRow | null),
+    bankImports: () => call('GET', '/books/bank/imports', undefined, (b) => b['imports'] as BankImportRow[]),
+    importBankStatement: (id, body) => call('POST', `/books/bank/imports/${encodeURIComponent(id)}`, body, (b) => ({
+      import_id: b['import_id'] as string, imported: b['imported'] as number, left_out: b['left_out'] as number,
+      rows: b['rows'] as BankImportResult['rows'],
+    })),
+    matchBankLine: (id, body) => call('POST', `/books/bank/lines/${encodeURIComponent(id)}/match`, body, decision),
+    undoBankMatch: (id, body) => call('POST', `/books/bank/matches/${encodeURIComponent(id)}/undo`, body, decision),
+    setBankLineAside: (id, body) => call('POST', `/books/bank/lines/${encodeURIComponent(id)}/aside`, body, decision),
+    voidBankLine: (id, body) => call('POST', `/books/bank/lines/${encodeURIComponent(id)}/void`, body, decision),
     fixedAssets: () => call('GET', '/books/fixed-assets', undefined, (b) => b['assets'] as FixedAssetRow[]),
     addFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}`, body, decision),
     changeFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}/change`, body, decision),
