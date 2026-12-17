@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createApi, type BranchClosingRow, type Fetch } from '../src/api.ts';
+import { createApi, type BranchClosingRow, type BranchTransferLineRow, type BranchTransferRow, type Fetch } from '../src/api.ts';
 import { preparePhoto } from '../src/delivery-photos.ts';
 import { adjustmentBody } from '../src/stock.ts';
 import {
   branchWasteBody, readyPhotos, wasteNeedsPhoto, WASTE_PHOTO_KINDS, WASTE_PHOTOS_MAX,
+  cancelTransferBody, receiveBody, receivedInput, seesTransfers, sendTransferBody, transferEnded, transferOffers, transferSent,
+  transfersWritable,
   closingCountBody, closingCountOffer, CLOSING_PATTERN, closesAfterMidnight, closingEditable, closingInput, closingRecorded, seesClosings, setClosingBody, setsClosings,
 } from '../src/branch-stock.ts';
 import { asKey, STRINGS } from '../src/i18n.ts';
@@ -29,6 +31,8 @@ const ENTRY = read('apps/console/src/screens/StockEntry.tsx');
 const APP = read('apps/console/src/App.tsx');
 const WASTE = read('supabase/migrations/20261216007200_branch_waste_photos.sql');
 const DECISION = read('apps/console/src/screens/StockDecision.tsx');
+const TRANSFERS = read('supabase/migrations/20261216007300_branch_transfers.sql');
+const TRANSFER_SCREEN = read('apps/console/src/screens/BranchTransfers.tsx');
 
 const BRANCH = '01936f00-0000-7000-8000-000000000401';
 const D = '01936f00-0000-7000-8000-0000000f7001';
@@ -285,5 +289,128 @@ test('every refusal 0072 raises is worded in both languages, and every word the 
     for (const key of [...src.matchAll(/t\(lang, '(waste_\w+)'/g)].map((m) => m[1]!)) {
       for (const lang of ['en', 'ar'] as const) assert.ok((STRINGS[lang] as Record<string, string>)[key], `${key} (${lang})`);
     }
+  }
+});
+
+// --- transfers between branches (0073, W3-C) ------------------------------------------
+
+const T = '01936f00-0000-7000-8000-0000000f7002';
+const OTHER = '01936f00-0000-7000-8000-000000000402';
+const transfer = (over: Partial<BranchTransferRow> = {}): BranchTransferRow => ({
+  transfer_id: T, direction: 'in', other_facility_id: OTHER, other_code: 'BR-002', other_name_en: 'Two', other_name_ar: 'اثنان',
+  state: 'sent', reason: 'r', sent_at: '2026-12-17T08:00:00+00:00', sent_on: '2026-12-17', line_count: 2,
+  outcome_decision_id: null, ended_at: null, cancel_reason: null, ...over,
+});
+const tline = (line_no: number, sent: string): BranchTransferLineRow => ({
+  line_no, item_unit_id: `u${line_no}`, item_id: 'i', item_code: 'RM', item_name_en: 'n', item_name_ar: 'ن', unit_key: 'kg',
+  sent, received: null, returned: null,
+});
+
+test('what arrived is 0020\'s quantity, 0 allowed, never more than was sent, compared as decimal text', () => {
+  assert.deepEqual(receivedInput('0', '4'), { ok: true, value: '0' }, 'nothing arrived');
+  assert.deepEqual(receivedInput('٣٫٥', '4'), { ok: true, value: '3.5' }, 'Arabic-Indic digits and a decimal comma');
+  assert.deepEqual(receivedInput('4.000', '4'), { ok: true, value: '4.000' });
+  assert.equal(receivedInput('4.0000001', '4').ok, false, 'past six places');
+  assert.equal(receivedInput('4.000001', '4').ok, false, 'a millionth more than was sent');
+  assert.equal(receivedInput('10', '9.5').ok, false, 'compared as decimals, never as text');
+  assert.equal(receivedInput('', '4').ok, false);
+  assert.equal(receivedInput('-1', '4').ok, false);
+});
+
+test('CONTROL: a receipt states every line sent, by its number; a bad line is named and nothing is built', () => {
+  const lines = [tline(1, '4'), tline(2, '2.5')];
+  assert.deepEqual(receiveBody({ decision_id: D }, lines, { 1: '3' }), {
+    ok: true, value: { decision_id: D, lines: [{ line_no: 1, received: '3' }, { line_no: 2, received: '2.5' }] },
+  }, 'a line left as it was is what was sent');
+  assert.deepEqual(receiveBody({ decision_id: D }, lines, { 1: '3', 2: '3' }), { ok: false, line: 2 });
+  assert.deepEqual(receiveBody({ decision_id: D }, lines, { 1: 'x' }), { ok: false, line: 1 });
+});
+
+test('CONTROL: a sending carries on only its branch, packs and quantities; its sender, the transfer and the step are the path', async () => {
+  const body = sendTransferBody({ decision_id: D }, OTHER, [{ item_unit_id: 'u', quantity: '4', lot_id: 'l' }], ' they ran out ');
+  assert.deepEqual(body, { decision_id: D, to_facility_id: OTHER, lines: [{ item_unit_id: 'u', quantity: '4' }], reason: 'they ran out' });
+  assert.deepEqual(cancelTransferBody({ decision_id: D }, ' mistake '), { decision_id: D, reason: 'mistake' });
+  const f = fake();
+  const api = createApi({ base: 'https://edge.test/functions/v1', fetch: f.fetch, token: () => 'ab'.repeat(32) });
+  await api.sendBranchTransfer(BRANCH, body);
+  await api.receiveBranchTransfer({ branchId: OTHER, transferId: T }, { decision_id: D, lines: [{ line_no: 1, received: '4' }] });
+  await api.cancelBranchTransfer({ branchId: BRANCH, transferId: T }, { decision_id: D, reason: 'r' });
+  await api.branchTransfers(BRANCH);
+  await api.branchTransferLines(BRANCH, T);
+  await api.transferBranches(BRANCH);
+  const base = 'https://edge.test/functions/v1/branch-stock';
+  assert.deepEqual(f.sent.map((x) => [x.method, x.url]), [
+    ['POST', `${base}/transfers/${BRANCH}`],
+    ['POST', `${base}/transfers/${OTHER}/${T}/receive`],
+    ['POST', `${base}/transfers/${BRANCH}/${T}/cancel`],
+    ['GET', `${base}/transfers/${BRANCH}`],
+    ['GET', `${base}/transfers/${BRANCH}/${T}`],
+    ['GET', `${base}/transfer-branches/${BRANCH}`],
+  ]);
+  for (const x of f.sent) assert.doesNotMatch(JSON.stringify(x.body ?? {}), /"facility_id"|actor|"state"|"kind"/, 'no body names a sender, an actor, a state or a kind');
+});
+
+test('each side is offered only its own step, only while the transfer is on its way', () => {
+  assert.deepEqual(transferOffers(transfer(), true), { receive: true, cancel: false }, 'the receiver receives');
+  assert.deepEqual(transferOffers(transfer({ direction: 'out' }), true), { receive: false, cancel: true }, 'the sender cancels');
+  assert.deepEqual(transferOffers(transfer({ state: 'received' }), true), { receive: false, cancel: false });
+  assert.deepEqual(transferOffers(transfer({ direction: 'out', state: 'cancelled' }), true), { receive: false, cancel: false });
+  assert.deepEqual(transferOffers(transfer(), false), { receive: false, cancel: false }, 'nothing without write');
+});
+
+test('a lost write is settled by the list: a sending by its id, a receipt or cancellation by the transfer\'s outcome', () => {
+  assert.equal(transferSent([transfer({ transfer_id: D })], D), true);
+  assert.equal(transferSent([transfer()], D), false);
+  assert.equal(transferEnded([transfer({ state: 'received', outcome_decision_id: D })], T, D), true);
+  assert.equal(transferEnded([transfer({ state: 'received', outcome_decision_id: STAMP })], T, D), false, 'someone else ended it');
+});
+
+test('transfers are read on branch stock and items, and made at a branch with write, never in a preview', () => {
+  const viewerWith = (permissions: string[], preview = false, state = 'pilot') => ({
+    ...toViewer({
+      person: { person_id: 'p', employee_number: '1', full_name_en: null, full_name_ar: null, primary_facility_id: null, status: 'active' },
+      facility_id: null, org_wide: true, facilities: [], brands: [], units: [], permissions,
+      states: { 'inventory.branch_stock': state, 'inventory.items': 'enabled' },
+    }),
+    preview,
+  });
+  const branch = { facility_id: BRANCH, code: 'BR-001', name_en: 'b', name_ar: 'ب', facility_type: 'branch' } as never;
+  const items = ['inventory.items:read'];
+  assert.equal(seesTransfers(viewerWith(['inventory.branch_stock:read', ...items])), true);
+  assert.equal(seesTransfers(viewerWith(['inventory.branch_stock:read'])), false, 'a sending finds items');
+  assert.equal(transfersWritable(viewerWith(['inventory.branch_stock:read', 'inventory.branch_stock:write', ...items]), branch), true);
+  assert.equal(transfersWritable(viewerWith(['inventory.branch_stock:read', 'inventory.branch_stock:write', ...items]), undefined), false,
+    'only at a branch');
+  assert.equal(transfersWritable(viewerWith(['inventory.branch_stock:read', 'inventory.branch_stock:write', ...items], true), branch), false);
+  assert.equal(transfersWritable(viewerWith(['inventory.branch_stock:read', 'inventory.branch_stock:write', ...items], false, 'hidden'), branch), false);
+  assert.match(TRANSFERS, /erp\.send_branch_transfer\([\s\S]+?assert_permitted\(p_actor_id, erp\.stock_right_at\(p_facility_id\), 'write', p_facility_id\)/);
+  assert.deepEqual(parseRoute(formatRoute({ screen: 'branch_transfer', transferId: T })), { screen: 'branch_transfer', transferId: T });
+  assert.deepEqual(parseRoute('#branch_transfers'), { screen: 'branch_transfers' });
+  assert.equal(navIdOf({ screen: 'branch_transfer', transferId: T }), 'branch_transfers');
+  assert.deepEqual(parseRoute('#branch_transfers/x'), { screen: 'unknown', id: 'branch_transfers/x' });
+});
+
+test('every refusal 0073 raises is worded in both languages, and every word the transfer screen uses exists', () => {
+  const raised = [...new Set([...TRANSFERS.matchAll(/constraint = '(branch_transfer_\w+)'/g)].map((m) => m[1]!))];
+  assert.deepEqual(raised.sort(), [
+    'branch_transfer_ended', 'branch_transfer_exists', 'branch_transfer_is_between_branches', 'branch_transfer_is_fixed',
+    'branch_transfer_lines_are_stated', 'branch_transfer_outcome_pkey', 'branch_transfer_received_within_sent',
+    'branch_transfer_to_another_branch', 'branch_transfer_within_brand',
+  ].sort());
+  // The guard's is the owner's, and the primary key a retry's, so the console words neither.
+  const unworded = new Set(['branch_transfer_is_fixed', 'branch_transfer_outcome_pkey']);
+  const none = (lang: 'en' | 'ar') =>
+    failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: null, detail: null, field: null }).text;
+  for (const c of raised.filter((c) => !unworded.has(c))) {
+    for (const lang of ['en', 'ar'] as const) {
+      assert.notEqual(failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: c, detail: null, field: null }).text,
+        none(lang), `${c} (${lang})`);
+    }
+  }
+  for (const key of [...TRANSFER_SCREEN.matchAll(/t\(lang, '(\w+)'/g)].map((m) => m[1]!)) {
+    for (const lang of ['en', 'ar'] as const) assert.ok((STRINGS[lang] as Record<string, string>)[key], `${key} (${lang})`);
+  }
+  for (const k of ['transfer_out', 'transfer_in', 'transfer_back']) {
+    for (const lang of ['en', 'ar'] as const) assert.ok((STRINGS[lang] as Record<string, string>)[`stock_kind_${k}`], `${k} (${lang})`);
   }
 });

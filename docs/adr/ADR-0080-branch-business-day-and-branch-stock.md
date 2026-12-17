@@ -216,3 +216,52 @@ over an optional photo and none.
 and a retry overlapping its original; Node tests (`supabase/functions/_shared/test/branch-stock.test.ts`,
 `apps/console/test/branch-stock.test.ts`) and the Deno branch-stock test.
 
+## Addendum — 2026-12-17: transfers between branches (step 2c, migration 0073)
+
+**Owner's answer (W3-C, 2026-12-17, decision card):** when a branch receives less than another
+branch sent, what it did not get **goes back to the sender's stock**, as a branch order's
+shortage goes back to its supplier (0026). Chosen over keeping it at the receiver as a loss and
+over a "missing" holding place.
+
+Migration 0073 (`20261216007300_branch_transfers.sql`):
+
+- Three stock kinds, posted only by 0073's routes and bound to their transfer by key:
+  `transfer_out` at the sender (out, first expiry first out, nothing expired — L3 now covers it),
+  `transfer_in` at the receiver (in) and `transfer_back` at the sender (in, back into the lots
+  its sending took, last taken first, as a branch order's `return` with `returns_from`). What
+  arrives begins a lot carrying the earliest expiry its sending took of that item, since what
+  arrives is what was taken first; none where none was known. None of the three is reversed by
+  0020's route: a transfer is corrected by a count or an adjustment.
+- The seam (`erp.post_stock()`, from 0071) and the allocator (`erp.allocate_stock_lots()`, from
+  0029) are copied whole with each change marked TRANSFER. A transfer kind is a branch's alone
+  (`branch_transfer_is_between_branches`). The receiver's route posts what goes back at the
+  sender, where the receiver holds no right; the seam skips its own right check for that one
+  decision, which the route marks, after asking the receiver's right at the receiving branch.
+- `erp.branch_transfer` (the sending, written once) and `erp.branch_transfer_outcome` (received
+  or cancelled, once per transfer), each guarded against any change, TRUNCATE included.
+- Routes: `erp.send_branch_transfer()` (from a branch to another open branch of its brand with a
+  closing time; lines are a pack and a quantity; no moment, no override), `erp.receive_branch_transfer()`
+  (every line sent, with what arrived, 0 to what was sent) and `erp.cancel_branch_transfer()`
+  (the sender, before it is received; everything back). A receipt takes both branches' stock
+  keys in one `erp.lock_stock()` call before either posting, as 0020 wrote it for a transfer. A
+  receipt and a cancellation of one transfer are one after the other under its row lock; the
+  second is refused (`branch_transfer_ended`). A sending's retry is answered on
+  `stock_decision_pkey`, a receipt's and a cancellation's on `branch_transfer_outcome_pkey`.
+- Reads: `erp.branch_transfers()` (what a branch sent and was sent: every one in transit and the
+  last 90 days), `erp.branch_transfer_lines()` (sent, arrived, back) and
+  `erp.branch_transfer_branches()` (where a branch may send). All ask read on branch stock at the
+  branch; another branch's transfer answers as missing. Quantities only, never costs (gap 74).
+- Edge: `GET/POST /branch-stock/transfers/{facility_id}`, `GET /branch-stock/transfers/{facility_id}/{transfer_id}`,
+  `POST …/{transfer_id}/receive` and `…/cancel`, `GET /branch-stock/transfer-branches/{facility_id}`.
+- Console: a "Transfers between branches" page at the branch worked at: the list, a form to send
+  (the stock forms' item finder and lines), and one transfer, received at the receiver (each
+  line's quantity typed, the sent one to start with) or cancelled at the sender.
+
+Not built here: telling the receiving branch on the bell. Its staff see what is on its way on
+the page.
+
+**Verification:** pgTAP 730; db-check `branch-transfers-match-their-stock` (seed and after the
+probes), `branch-transfer-guard-triggers-exist`, a branch-kind check in
+`stock-ledger-matches-its-decisions`, retries overlapping their originals for all three routes,
+and a receipt racing a cancellation; Node tests (`supabase/functions/_shared/test/branch-stock.test.ts`,
+`apps/console/test/branch-stock.test.ts`) and the Deno branch-stock test.

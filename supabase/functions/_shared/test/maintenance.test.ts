@@ -31,7 +31,8 @@ import { messagesNotUsed } from './messages-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 import type { MaintenanceDb, MaintenanceJobRow } from '../maintenance-db.ts';
 const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', {
-  branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true,
+  branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true, branchTransfers: true, transferBranches: true, branchTransferLines: true,
+  sendBranchTransfer: true, receiveBranchTransfer: true, cancelBranchTransfer: true,
 });
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
