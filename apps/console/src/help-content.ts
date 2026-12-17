@@ -402,6 +402,8 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
         'استخدم **تحميل ملف خطة**، واختر ملف ‎.json‎، وحدّد ما هو كل مكان غير معروف (ومن هو كل اسم لمركز الاتصال)، وراجع المعاينة ثم **تحميل**.'],
       ['Open a schedule and read it **By person**, **By branch** or **One person**; press a day to change it, with a reason.', 'افتح جدولًا واقرأه **حسب الشخص** أو **حسب الفرع** أو **شخص واحد**؛ واضغط على يوم لتغييره مع ذكر السبب.'],
       ['**Print** one page per person, one per branch, or everyone week by week, in English or Arabic.', '**اطبع** صفحة لكل شخص، أو لكل فرع، أو الجميع أسبوعًا بأسبوع، بالعربية أو الإنجليزية.'],
+      ['Or use **Build the next schedule**: choose what to carry on from, check the draft and what it lists, then **Save the draft**. Change any day you need, then press **Start using it**.',
+        'أو استخدم **إعداد الجدول التالي**: اختر ما تتابع منه، وراجع المسودة وما تذكره، ثم **حفظ المسودة**. غيّر أي يوم تحتاجه، ثم اضغط **ابدأ استخدامه**.'],
     ],
     tips: [['**Worth a look** only points at gaps; nothing is changed. Every change raises the version and is kept in **History**; a schedule is put away, never deleted.',
       '**يستحق النظر** يشير إلى النواقص فقط ولا يغيّر شيئًا. كل تغيير يرفع النسخة ويُحفظ في **السجل**؛ ويُحفظ الجدول جانبًا ولا يُحذف أبدًا.']],

@@ -4841,6 +4841,8 @@ export interface StaffSchedule {
   readonly hide_off: readonly string[];
   readonly created_at: string;
   readonly as_of_decision_id: string;
+  /** 0325: how the builder made a draft; null for a schedule loaded from a plan file. */
+  readonly build?: unknown;
   readonly places: readonly {
     readonly place_ref: string; readonly two_shifts: boolean | null; readonly label_en: string; readonly label_ar: string;
     readonly is_facility: boolean;
@@ -4857,7 +4859,7 @@ export interface StaffSchedule {
 /** 0324: one change, newest first: this system's decisions, then the plan file's own log. */
 export interface StaffScheduleChangeRow {
   readonly version: number;
-  readonly kind: 'loaded' | 'day_changed' | 'person_added' | 'person_removed' | 'settings_changed' | 'put_away' | 'brought_back' | 'from_file';
+  readonly kind: 'loaded' | 'built' | 'started' | 'day_changed' | 'person_added' | 'person_removed' | 'settings_changed' | 'put_away' | 'brought_back' | 'from_file';
   readonly from_file: boolean;
   readonly when_text: string | null;
   readonly text: string | null;
@@ -4890,6 +4892,9 @@ export interface StaffSchedulePlan {
 }
 
 export interface LoadStaffScheduleInput { readonly decision_id: string; readonly schedule_id: string; readonly plan: StaffSchedulePlan }
+/** 0325: a draft made by the schedule builder, with how it was built (ADR-0326). */
+export interface BuildStaffScheduleInput extends LoadStaffScheduleInput { readonly build: Readonly<Record<string, unknown>> }
+export interface StartStaffScheduleInput { readonly decision_id: string; readonly expected_decision_id: string }
 export interface SetStaffScheduleDayInput {
   readonly decision_id: string; readonly expected_decision_id: string; readonly job: StaffScheduleJob; readonly person_id: string;
   readonly day: string; readonly shifts: readonly StaffShift[]; readonly reason: string | null;
@@ -6265,6 +6270,8 @@ export interface Api {
   staffSchedule(scheduleId: string): Promise<Answer<StaffSchedule>>;
   staffScheduleChanges(scheduleId: string): Promise<Answer<readonly StaffScheduleChangeRow[]>>;
   loadStaffSchedule(input: LoadStaffScheduleInput): Promise<Answer<{ decision_id: string; version: number }>>;
+  buildStaffSchedule(input: BuildStaffScheduleInput): Promise<Answer<{ decision_id: string; version: number }>>;
+  startStaffSchedule(scheduleId: string, input: StartStaffScheduleInput): Promise<Answer<{ decision_id: string; version: number }>>;
   setStaffScheduleDay(scheduleId: string, input: SetStaffScheduleDayInput): Promise<Answer<{ decision_id: string; version: number }>>;
   setStaffSchedulePerson(scheduleId: string, input: SetStaffSchedulePersonInput): Promise<Answer<{ decision_id: string; version: number }>>;
   setStaffScheduleSettings(scheduleId: string, input: SetStaffScheduleSettingsInput): Promise<Answer<{ decision_id: string }>>;
@@ -7063,6 +7070,10 @@ export function createApi(config: ApiConfig): Api {
     staffScheduleChanges: (scheduleId) => call('GET', `/staff/schedules/${encodeURIComponent(scheduleId)}/changes`, undefined,
       (b) => b['changes'] as StaffScheduleChangeRow[]),
     loadStaffSchedule: ({ schedule_id, ...body }) => call('POST', `/staff/schedules/${encodeURIComponent(schedule_id)}`, body,
+      (b) => ({ decision_id: String(b['decision_id']), version: Number(b['version']) })),
+    buildStaffSchedule: ({ schedule_id, ...body }) => call('POST', `/staff/schedules/${encodeURIComponent(schedule_id)}/draft`, body,
+      (b) => ({ decision_id: String(b['decision_id']), version: Number(b['version']) })),
+    startStaffSchedule: (scheduleId, input) => call('POST', `/staff/schedules/${encodeURIComponent(scheduleId)}/start`, input,
       (b) => ({ decision_id: String(b['decision_id']), version: Number(b['version']) })),
     setStaffScheduleDay: (scheduleId, input) => call('POST', `/staff/schedules/${encodeURIComponent(scheduleId)}/day`, input,
       (b) => ({ decision_id: String(b['decision_id']), version: Number(b['version']) })),

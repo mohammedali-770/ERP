@@ -30,6 +30,8 @@ function fakeDb(person: string | null, override: Partial<StaffDb> = {}): Db & { 
     if (method === 'schedulingRules' || method === 'staffSchedule') return {};
     if (method === 'staffSchedules' || method === 'staffScheduleChanges') return [];
     if (method === 'loadStaffSchedule' || method === 'setStaffScheduleDay' || method === 'setStaffSchedulePerson') return 4;
+    if (method === 'buildStaffSchedule') return 1;
+    if (method === 'startStaffSchedule') return 2;
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -58,6 +60,8 @@ function fakeDb(person: string | null, override: Partial<StaffDb> = {}): Db & { 
     setStaffSchedulePerson: record('setStaffSchedulePerson'),
     setStaffScheduleSettings: record('setStaffScheduleSettings'),
     setStaffScheduleStatus: record('setStaffScheduleStatus'),
+    buildStaffSchedule: record('buildStaffSchedule'),
+    startStaffSchedule: record('startStaffSchedule'),
   } as unknown as Db & { calls: Call[] };
 }
 
@@ -308,4 +312,25 @@ test('schedules are read whole, filtered by a person only where one is named, an
   const r = await staff(post(`/schedules/${SCHEDULE}/day`, { decision_id: D1, expected_decision_id: STAMP, job: 'cashier',
     person_id: CASHIER, day: '2027-01-04', shifts: [], reason: null }), deps(db));
   assert.equal(r.status, 409);
+});
+
+// The schedule builder's draft and "Start using it" (0325, ADR-0326).
+test('CONTROL: a draft states its plan in 0324\'s fields and the builder\'s report as sent; start states the stamp read', async () => {
+  const db = fakeDb(ADMIN);
+  const build = { open: [{ day: '2027-01-03' }], notes: [] };
+  const r = await staff(post(`/schedules/${SCHEDULE}/draft`, { decision_id: D1, actor_id: CASHIER, plan: { ...PLAN, version: 1, extra: 1 }, build }), deps(db));
+  assert.equal(r.status, 200);
+  assert.deepEqual(await json(r), { status: 'ok', decision_id: D1, version: 1 });
+  assert.deepEqual(db.calls[0], { method: 'buildStaffSchedule', person: ADMIN, args: [{ decisionId: D1, scheduleId: SCHEDULE, plan: { ...PLAN, version: 1 }, build }] });
+  for (const bad of [{ plan: PLAN }, { plan: PLAN, build: [] }, { plan: { name: 'x' }, build }]) {
+    const d = fakeDb(ADMIN);
+    assert.equal((await staff(post(`/schedules/${SCHEDULE}/draft`, { decision_id: D1, ...bad }), deps(d))).status, 400);
+    assert.equal(d.calls.length, 0);
+  }
+  const started = await staff(post(`/schedules/${SCHEDULE}/start`, { decision_id: D1, expected_decision_id: STAMP }), deps(db));
+  assert.deepEqual(await json(started), { status: 'ok', decision_id: D1, version: 2 });
+  assert.deepEqual(db.calls[1]!.args, [{ decisionId: D1, scheduleId: SCHEDULE, expectedDecisionId: STAMP }]);
+  const d = fakeDb(ADMIN);
+  assert.equal((await staff(post(`/schedules/${SCHEDULE}/start`, { decision_id: D1 }), deps(d))).status, 400);
+  assert.equal(d.calls.length, 0);
 });

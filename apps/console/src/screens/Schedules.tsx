@@ -16,10 +16,11 @@ import {
 import { formatRiyadh } from '../transfer-prices.ts';
 import type { Done, Outcome } from '../write.ts';
 import { PrintButton, usePrint } from './Print.tsx';
+import { asBuildRecord, BuildForm, BuildReportView } from './ScheduleBuilder.tsx';
 import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
 import { useWrite } from './useWrite.tsx';
 
-type Tab = 'person' | 'branch' | 'one' | 'look' | 'history' | 'settings';
+type Tab = 'person' | 'branch' | 'one' | 'look' | 'built' | 'history' | 'settings';
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 
 const personLabel = (lang: Lang, p: { employee_number: string; full_name_en: string; full_name_ar: string }) =>
@@ -461,6 +462,35 @@ function StatusForm({ ctx, s, onDone }: { ctx: Ctx; s: StaffSchedule; onDone: Do
   );
 }
 
+/**
+ * "Start using it" (0325): a draft the builder made goes into use, against the decision read, while
+ * no other schedule of its kind in use covers its days.
+ */
+function StartForm({ ctx, s, onDone }: { ctx: Ctx; s: StaffSchedule; onDone: Done }) {
+  const { api, lang } = ctx;
+  const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
+  const scheduleId = s.schedule_id;
+  const w = useWrite(ctx, () => api.staffSchedule(scheduleId), onDone, () => {
+    setIds(formIds(['decision_id'] as const));
+  }, (seen) => scheduleHolds(seen, ids.decision_id));
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const body = { decision_id: ids.decision_id, expected_decision_id: s.as_of_decision_id };
+    void w.run(() => api.startStaffSchedule(scheduleId, body));
+  }
+
+  return (
+    <form className="inline-form" onSubmit={submit}>
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        <button type="submit" className="primary" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'ss_start_do')}</button>
+      </fieldset>
+    </form>
+  );
+}
+
 /** One change, in words. */
 function changeText(lang: Lang, s: StaffSchedule, known: readonly SchedulingPlace[], c: StaffScheduleChangeRow): string {
   if (c.from_file) return c.text ?? '';
@@ -532,7 +562,8 @@ function ScheduleView({ ctx, scheduleId, sets }: { ctx: Ctx; scheduleId: string;
   };
 
   if (s === null) return failure ? <FailureNotice lang={lang} failure={failure} /> : <Loading lang={lang} />;
-  const changing = sets && s.status === 'active' && !s.draft;
+  const changing = sets && s.status === 'active';
+  const built = asBuildRecord(s.build);
   const days = daysOf(s.start_on, s.end_on);
   const index = dayIndex(s);
   const look = lookAt(s);
@@ -552,6 +583,12 @@ function ScheduleView({ ctx, scheduleId, sets }: { ctx: Ctx; scheduleId: string;
         {s.source_file !== null ? ` · ${t(lang, 'import_file', { name: s.source_file })}` : ''}
       </p>
       {s.status === 'put_away' ? <Notice tone="info" text={t(lang, 'ss_put_away_notice')} /> : null}
+      {s.draft && s.status === 'active' ? (
+        <div className="panel">
+          <Notice tone="info" text={t(lang, built !== null ? 'ss_draft_notice_built' : 'ss_draft_notice')} />
+          {sets ? <StartForm key={`go${s.as_of_decision_id}`} ctx={ctx} s={s} onDone={done} /> : null}
+        </div>
+      ) : null}
       {message ? <Notice tone="ok" text={message} /> : null}
       {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
       <div className="actions no-print">
@@ -571,8 +608,8 @@ function ScheduleView({ ctx, scheduleId, sets }: { ctx: Ctx; scheduleId: string;
       </div>
       {printer.sheet}
       <div className="actions" role="tablist">
-        {(['person', 'branch', 'one', 'look', 'history', 'settings'] as const)
-          .filter((x) => (x !== 'branch' || s.kind === 'branch') && (x !== 'settings' || sets))
+        {(['person', 'branch', 'one', 'look', 'built', 'history', 'settings'] as const)
+          .filter((x) => (x !== 'branch' || s.kind === 'branch') && (x !== 'settings' || sets) && (x !== 'built' || built !== null))
           .map((x) => (
             <button key={x} type="button" role="tab" aria-selected={tab === x} className={tab === x ? 'primary' : undefined}
               onClick={() => { setTab(x); setCell(null); setMessage(null); }}>
@@ -693,6 +730,12 @@ function ScheduleView({ ctx, scheduleId, sets }: { ctx: Ctx; scheduleId: string;
             ? <p>{t(lang, 'sch_check_none')}</p> : null}
         </>
       ) : null}
+      {tab === 'built' && built !== null ? (
+        <>
+          <p className="muted">{t(lang, 'sb_made_at', { when: formatRiyadh(lang, built.made_at), weeks: built.weeks })}</p>
+          <BuildReportView lang={lang} report={built.report} summary={built.summary} people={people} places={known} />
+        </>
+      ) : null}
       {tab === 'history' ? (changes === null ? <Loading lang={lang} /> : (
         <table className="table">
           <thead><tr><th>{t(lang, 'ss_version')}</th><th>{t(lang, 'ss_when')}</th><th>{t(lang, 'ss_by')}</th><th>{t(lang, 'ss_what')}</th><th>{t(lang, 'ss_reason')}</th></tr></thead>
@@ -736,6 +779,7 @@ export function Schedules({ ctx, scheduleId }: { ctx: Ctx; scheduleId: string | 
   const [places, setPlaces] = useState<readonly SchedulingPlace[]>([]);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(false);
+  const [building, setBuilding] = useState(false);
 
   useEffect(() => {
     if (!rights.reads || scheduleId !== null) return undefined;
@@ -761,7 +805,16 @@ export function Schedules({ ctx, scheduleId }: { ctx: Ctx; scheduleId: string | 
       <header className="page-header"><h1>{t(lang, 'ss_title')}</h1></header>
       <p className="muted">{t(lang, 'ss_hint')}</p>
       {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
-      {rights.sets && !loading ? <div className="actions"><button type="button" className="primary" onClick={() => setLoading(true)}>{t(lang, 'ss_load_title')}</button></div> : null}
+      {rights.sets && !loading && !building ? (
+        <div className="actions">
+          <button type="button" className="primary" onClick={() => setBuilding(true)}>{t(lang, 'sb_title')}</button>
+          <button type="button" onClick={() => setLoading(true)}>{t(lang, 'ss_load_title')}</button>
+        </div>
+      ) : null}
+      {building && rows !== null ? (
+        <BuildForm ctx={ctx} rows={rows} people={people} places={places} onCancel={() => setBuilding(false)}
+          onSaved={(id) => { window.location.hash = `#staff_schedules/${id}`; }} />
+      ) : null}
       {loading ? (
         <LoadForm ctx={ctx} people={people} places={places} onCancel={() => setLoading(false)}
           onLoaded={(id) => { window.location.hash = `#staff_schedules/${id}`; }} />

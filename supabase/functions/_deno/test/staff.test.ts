@@ -177,6 +177,26 @@ Deno.test('every staff route, as erp_edge, through the router and the driver, ro
         equal([refused.http, refused.body.status], [403, 'forbidden'], 'the cashier reads no schedule');
       });
 
+      await t.step('the builder\'s draft is saved with how it was built, blocks nothing, and is started against its stamp (0325)', async () => {
+        const sid = id();
+        const plan = { name: 'Built', kind: 'call_centre', file_name: null, source_updated: null, version: 1,
+          start_on: '2031-01-05', end_on: '2031-01-11', places: [], support: [],
+          people: [{ job: 'agent', person_id: CASHIER_TWO, hours: null, label: null }],
+          days: [{ job: 'agent', person_id: CASHIER_TWO, day: '2031-01-06',
+                   shifts: [{ kind: 'evening', place: null, from: null, to: null, note: null }] }],
+          changes: [] };
+        const build = { made_at: '2031-01-01T00:00:00Z', weeks: 1, report: { kind: 'call_centre' } };
+        const drafted = await a('POST', `/schedules/${sid}/draft`, { decision_id: id(), plan, build });
+        equal([drafted.http, drafted.body['version']], [200, 1], 'a draft is saved over days another schedule covers');
+        const s = (await a('GET', `/schedules/${sid}`)).body['schedule'];
+        equal([s['draft'], s['build']['weeks']], [true, 1], 'read with how it was built');
+        const blocked = await a('POST', `/schedules/${sid}/start`, { decision_id: id(), expected_decision_id: s['as_of_decision_id'] });
+        equal([blocked.http >= 400, blocked.body['constraint'] ?? blocked.body['rule']], [true, 'staff_schedule_overlaps'],
+          'it cannot start while the loaded schedule covers its days');
+        const noBuild = await a('POST', `/schedules/${id()}/draft`, { decision_id: id(), plan });
+        equal([noBuild.http, noBuild.body['field']], [400, 'build'], 'how it was built is stated');
+      });
+
       await t.step('the cashier is refused every route', async () => {
         for (const answer of [
           await through(cashier.token, 'GET', ''),

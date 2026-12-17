@@ -11,4 +11,5 @@ export const staffNotUsed = notUsed<StaffDb>('staff', {
   setStaffFacts: true, setWorkplaceFacts: true, setSchedulingRules: true,
   staffSchedules: true, staffSchedule: true, staffScheduleChanges: true, loadStaffSchedule: true, setStaffScheduleDay: true,
   setStaffSchedulePerson: true, setStaffScheduleSettings: true, setStaffScheduleStatus: true,
+  buildStaffSchedule: true, startStaffSchedule: true,
 });

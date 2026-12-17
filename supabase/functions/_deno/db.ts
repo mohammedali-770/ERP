@@ -1781,6 +1781,18 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.set_staff_schedule_status(${i.decisionId}::uuid, ${i.scheduleId}::uuid, ${i.putAway}::boolean,
         ${i.reason}::text, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
     }),
+    // 0325 (ADR-0326). The schedule builder's draft, and "Start using it".
+    buildStaffSchedule: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.build_staff_schedule(${i.decisionId}::uuid, ${i.scheduleId}::uuid,
+        ${sql.json(i.plan as unknown as postgres.JSONValue)}::jsonb, ${sql.json(i.build as unknown as postgres.JSONValue)}::jsonb,
+        ${actor}::uuid, now()) as v`;
+      return row!['v'] as number;
+    }),
+    startStaffSchedule: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.start_staff_schedule(${i.decisionId}::uuid, ${i.scheduleId}::uuid,
+        ${i.expectedDecisionId}::uuid, ${actor}::uuid, now()) as v`;
+      return row!['v'] as number;
+    }),
     // 0056 (ADR-0066). The two lists every payment names, kept by the accountant.
     expenseCategories: (actor) => run(async () => (await sql`
       select expense_category_id, code, name_en, name_ar, status, as_of_decision_id

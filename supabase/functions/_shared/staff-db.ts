@@ -49,7 +49,12 @@ export interface LoadStaffScheduleInput {
   readonly plan: Readonly<Record<string, unknown>>;
 }
 
-interface StaffScheduleChange {
+/** The builder's draft: its plan in 0324's shape and the builder's report (0325; ADR-0326). */
+export interface BuildStaffScheduleInput extends LoadStaffScheduleInput {
+  readonly build: Readonly<Record<string, unknown>>;
+}
+
+export interface StaffScheduleChange {
   readonly decisionId: string;
   readonly scheduleId: string;
   readonly expectedDecisionId: string;
@@ -87,6 +92,8 @@ export interface StaffDb {
   setStaffSchedulePerson(actor: string, input: SetStaffSchedulePersonInput): Promise<number>;
   setStaffScheduleSettings(actor: string, input: SetStaffScheduleSettingsInput): Promise<void>;
   setStaffScheduleStatus(actor: string, input: SetStaffScheduleStatusInput): Promise<void>;
+  buildStaffSchedule(actor: string, input: BuildStaffScheduleInput): Promise<number>;
+  startStaffSchedule(actor: string, input: StaffScheduleChange): Promise<number>;
   schedulingPeople(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   schedulingPlaces(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   schedulingRules(actor: string): Promise<Readonly<Record<string, unknown>>>;

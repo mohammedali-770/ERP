@@ -21,6 +21,8 @@
  *   POST  /staff/schedules/{id}/people   erp.set_staff_schedule_person()
  *   POST  /staff/schedules/{id}/settings erp.set_staff_schedule_settings()
  *   POST  /staff/schedules/{id}/status   erp.set_staff_schedule_status()
+ *   POST  /staff/schedules/{id}/draft    erp.build_staff_schedule()    (0325; ADR-0326: the builder's draft)
+ *   POST  /staff/schedules/{id}/start    erp.start_staff_schedule()    ("Start using it")
  *
  *   A SCHEDULE is the schedule's path. A plan states `decision_id` and `plan`, an object holding
  *   every field 0324 names; only those pass, and what each holds is 0324's to refuse by name. Each
@@ -175,10 +177,12 @@ export const SETTINGS_FIELDS = ['name', 'support', 'hide_off'] as const;
 export const PLAN_FORM_LIMIT = 8 * 1024 * 1024;
 
 /** An object stating every field named, carrying on only those. */
-function statedObject(source: Source, field: string, fields: readonly string[]): Record<string, unknown> {
+/** An object stated whole: with `fields`, only those, each stated; with null, as sent (0325 bounds its size). */
+function statedObject(source: Source, field: string, fields: readonly string[] | null): Record<string, unknown> {
   const v = source[field];
   if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new Malformed(field);
   const f = v as Source;
+  if (fields === null) return { ...f };
   const out: Record<string, unknown> = {};
   for (const k of fields) {
     if (!(k in f)) throw new Malformed(`${field}.${k}`);
@@ -221,6 +225,20 @@ async function schedules(request: Request, path: readonly string[], actor: strin
     return ok({ decision_id: decisionId, version });
   }
   const step = path[1];
+  if (step === 'draft') {
+    const b = await form(request, PLAN_FORM_LIMIT);
+    const decisionId = uuid(b, 'decision_id');
+    const version = await deps.db.buildStaffSchedule(actor, {
+      decisionId, scheduleId, plan: statedObject(b, 'plan', PLAN_FIELDS), build: statedObject(b, 'build', null),
+    });
+    return ok({ decision_id: decisionId, version });
+  }
+  if (step === 'start') {
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    const version = await deps.db.startStaffSchedule(actor, { decisionId, scheduleId, expectedDecisionId: uuid(b, 'expected_decision_id') });
+    return ok({ decision_id: decisionId, version });
+  }
   if (step !== 'day' && step !== 'people' && step !== 'settings' && step !== 'status') return noSuchRoute;
   const b = await form(request, step === 'settings' ? 64 * 1024 : undefined);
   const decisionId = uuid(b, 'decision_id');

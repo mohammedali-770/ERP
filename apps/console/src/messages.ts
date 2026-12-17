@@ -221,6 +221,7 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   staff_schedule_put_away: 'rule_ss_put_away',
   staff_schedule_exists: 'rule_ss_exists',
   staff_schedule_overlaps: 'rule_ss_overlaps',
+  staff_schedule_in_use: 'rule_ss_in_use',
   staff_schedule_person_missing: 'rule_ss_person_missing',
   staff_schedule_person_present: 'rule_ss_person_present',
   staff_schedule_person_inactive: 'rule_ss_person_inactive',
