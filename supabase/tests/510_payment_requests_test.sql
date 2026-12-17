@@ -51,7 +51,7 @@ create function pg_temp.raise(p_id text, p_request text, p_amount bigint, p_acto
                               p_pay_by date default null, p_invoice text default 'e5191')
 returns void language sql as $f$
   select erp.raise_payment_request(pg_temp.u(p_id), pg_temp.u(p_request), pg_temp.u(p_invoice), p_amount, p_pay_by,
-                                   'testing', pg_temp.u(p_actor), now())
+                                   'testing', pg_temp.u('c5621'), pg_temp.u('c5641'), pg_temp.u(p_actor), now())
 $f$;
 
 create function pg_temp.decide(p_id text, p_request text, p_kind text, p_actor text default '950')
@@ -112,7 +112,7 @@ select is((select count(*) from information_schema.role_table_grants
             where grantee = 'erp_app' and table_schema = 'erp'
               and table_name in ('payment_request_decision', 'payment_request')),
   0::bigint, 'the runtime holds no privilege on the two tables: routes and reads only');
-select ok(has_function_privilege('erp_app', 'erp.raise_payment_request(uuid, uuid, uuid, bigint, date, text, uuid, timestamptz)', 'execute')
+select ok(has_function_privilege('erp_app', 'erp.raise_payment_request(uuid, uuid, uuid, bigint, date, text, uuid, uuid, uuid, timestamptz)', 'execute')
           and has_function_privilege('erp_app', 'erp.decide_payment_request(uuid, uuid, text, boolean, text, uuid, timestamptz)', 'execute')
           and has_function_privilege('erp_app', 'erp.mark_payment_request_paid(uuid, uuid, date, text, text, text, uuid, timestamptz)', 'execute')
           and has_function_privilege('erp_app', 'erp.get_payment_request(uuid, uuid)', 'execute')
@@ -193,7 +193,7 @@ select is(pg_temp.refusal($$select pg_temp.raise('e5111', 'e5161', 1000, p_invoi
   'P0002 supplier_invoice_exists', 'an invoice that does not exist is not paid');
 select is(pg_temp.refusal(pg_temp.invoice(),
   $$select erp.raise_payment_request(pg_temp.u('e5111'), pg_temp.u('e5161'), pg_temp.u('e5191'), 1000, null, ' ',
-                                    pg_temp.u('907'), now())$$),
+                                    pg_temp.u('c5621'), pg_temp.u('c5641'), pg_temp.u('907'), now())$$),
   '23514 payment_request_reason_is_stated', 'a request says what it is for');
 select is(pg_temp.refusal(pg_temp.invoice(),
   $$select pg_temp.raise('e5111', 'e5161', 1000)$$,

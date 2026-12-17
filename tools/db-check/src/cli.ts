@@ -655,7 +655,7 @@ try {
        '[{"line_no": 1, "quantity": "1", "price_minor": 1300}]'::jsonb, 'db-check retry probe', ${id('000000000907')}, now())`,
      'supplier_invoice_decision_pkey'],
     ['raise_payment_request', (d) => `select erp.raise_payment_request(${d}, ${id('0000000d5101')}, ${id('0000000d5002')},
-       1000, null, 'db-check retry probe', ${id('000000000907')}, now())`, 'payment_request_decision_pkey'],
+       1000, null, 'db-check retry probe', ${id('0000000c5621')}, ${id('0000000c5641')}, ${id('000000000907')}, now())`, 'payment_request_decision_pkey'],
     ['decide_payment_request', (d) => `select erp.decide_payment_request(${d}, ${id('0000000d5101')}, 'request_approved', false,
        'db-check retry probe', ${id('000000000950')}, now())`, 'payment_request_decision_pkey'],
     ['mark_payment_request_paid', (d) => `select erp.mark_payment_request_paid(${d}, ${id('0000000d5101')},
@@ -687,10 +687,25 @@ try {
     ['set_recurring_payment', (d) => `select erp.set_recurring_payment(${d}, ${id('0000000d5501')},
        (select supplier_id from erp.purchase_order where purchase_order_id = ${id('0000000d0801')}),
        'db-check rent', 100000, 12, (now() at time zone 'Asia/Riyadh')::date + 365, null, null,
-       'db-check retry probe', ${id('000000000907')}, now())`, 'recurring_payment_decision_pkey'],
+       'db-check retry probe', ${id('0000000c5621')}, ${id('0000000c5641')}, ${id('000000000907')}, now())`,
+       'recurring_payment_decision_pkey'],
     ['retire_recurring_payment', (d) => `select erp.retire_recurring_payment(${d}, ${id('0000000d5501')},
        ${decisionOf('set_recurring_payment')}, 'db-check retry probe', ${id('000000000907')}, now())`,
      'recurring_payment_decision_pkey'],
+    // 0056's four write routes. The accountant adds an expense category (…d5601) and an
+    // organisation-wide cost centre (…d5602), then retires each against that decision.
+    ['set_expense_category', (d) => `select erp.set_expense_category(${d}, ${id('0000000d5601')},
+       'DBCHECK', 'db-check category', 'فئة الفحص', null, 'db-check retry probe', ${id('000000000907')}, now())`,
+     'expense_category_decision_pkey'],
+    ['retire_expense_category', (d) => `select erp.retire_expense_category(${d}, ${id('0000000d5601')},
+       ${decisionOf('set_expense_category')}, 'db-check retry probe', ${id('000000000907')}, now())`,
+     'expense_category_decision_pkey'],
+    ['set_cost_centre', (d) => `select erp.set_cost_centre(${d}, ${id('0000000d5602')}, null, null,
+       'CC-DBCHECK', 'db-check centre', 'مركز الفحص', null, 'db-check retry probe', ${id('000000000907')}, now())`,
+     'cost_centre_decision_pkey'],
+    ['retire_cost_centre', (d) => `select erp.retire_cost_centre(${d}, ${id('0000000d5602')},
+       ${decisionOf('set_cost_centre')}, 'db-check retry probe', ${id('000000000907')}, now())`,
+     'cost_centre_decision_pkey'],
     // 0070's route, and 0020's at a branch. BR-002, which has no closing time, given one at 23:00
     // from none; then two kilograms of rice taken in at BR-001 by its own branch worker, dated by
     // its 02:00 closing time. The stock route answers on stock_decision_pkey wherever it acts.
@@ -1719,7 +1734,7 @@ try {
     // second waits, sees the first, and is refused; read before the first committed, both were
     // raised and the invoice was asked for 1,600 of its 1,395 (ADR-0061 §3).
     const ask = (d: string, r: string) => `select erp.raise_payment_request(${id(d)}, ${id(r)}, ${id('0000000d5002')},
-      300, null, 'db-check payment probe', ${id('000000000907')}, now())`;
+      300, null, 'db-check payment probe', ${id('0000000c5621')}, ${id('0000000c5641')}, ${id('000000000907')}, now())`;
     const [first, second] = await overlap(ask('0000000d5111', '0000000d5112'), ask('0000000d5113', '0000000d5114'),
       'payment_request');
     report(first.status === 0 && raisedAs(second.stderr, '23001', 'payment_request_more_than_left'),

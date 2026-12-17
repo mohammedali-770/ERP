@@ -17,7 +17,8 @@ $f$;
 
 do $d$ begin
   perform erp.set_recurring_payment(pg_temp.u('e5597'), pg_temp.u('e5596'), pg_temp.u('5102'), 'Shop rent', 500000, 1,
-    (now() at time zone 'Asia/Riyadh')::date, null, null, null, pg_temp.u('907'), now());
+    (now() at time zone 'Asia/Riyadh')::date, null, null, null, pg_temp.u('c5621'), pg_temp.u('c5641'), pg_temp.u('907'),
+    now());
   -- The accountant's read sweeps, and raises today's request.
   perform count(*) from erp.payment_requests(pg_temp.u('907'), null, null, 500);
 end $d$;
