@@ -217,11 +217,47 @@ Deno.test('every books route, as erp_edge, through the router and the driver, ro
         equal((history.body['decisions'] as Row[]).map((d) => d['kind']), ['asset_cancelled', 'asset_added'], 'its history');
       });
 
+      await t.step('a bank statement is imported, read, set aside and reconciled (0319)', async () => {
+        const bankAccount = id();
+        equal((await a('POST', `/accounts/${bankAccount}`, { decision_id: id(), code: '1121', account_type: 'asset',
+          statement_group: 'cash', name_en: 'Test bank', name_ar: 'بنك تجريبي', expected_decision_id: null, reason: null })).http,
+          200, 'a bank account in the cash group');
+        const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+        const row = (line: number, amount: number, description: string) => ({ line, date: today, direction: 'out',
+          amount_minor: amount, description, reference: null, beneficiary: null, balance_minor: null, keep: false });
+        const imp = id();
+        const statement = { gl_account_id: bankAccount, file_name: 'dec.csv', file_sha256: 'cd'.repeat(32), kept_reason: null,
+          rows: [row(1, 1500, 'Bank fee'), row(2, 900000, 'Transfer')] };
+        const done = await a('POST', `/bank/imports/${imp}`, statement);
+        equal([done.http, done.body['imported'], done.body['left_out']], [200, 2, 0], 'imported');
+        equal((await a('POST', `/bank/imports/${imp}`, statement)).body['status'], 'already_recorded', 'a retry');
+        const again = await a('POST', `/bank/imports/${id()}`, { ...statement, rows: [...statement.rows, row(3, 700, 'Card fee')] });
+        equal([again.http, again.body['imported'], again.body['left_out']], [200, 1, 2], 'repeats left out');
+        const bad = await a('POST', `/bank/imports/${id()}`, { ...statement, rows: [{ ...row(1, 5, 'x'), date: '2026-02-30' }] });
+        equal([bad.http, bad.body['constraint'], bad.body['detail']], [422, 'bank_statement_rows_are_valid', 'line 1: date'],
+          'a row that cannot be read is named');
+        const next = new Date(Date.parse(today) + 86400_000).toISOString().slice(0, 10);
+        const lines = await a('GET', `/bank/lines?account=${bankAccount}&from=${today}&to=${next}`);
+        const fee = (lines.body['lines'] as Row[]).find((l) => l['description'] === 'Bank fee')!;
+        equal([lines.http, fee['status'], fee['amount_minor']], [200, 'to_match', 1500], 'a line to match, in halalas');
+        equal((await a('GET', `/bank/lines/${fee['line_id']}/suggestions`)).http, 200, 'suggestions read');
+        equal((await a('POST', `/bank/lines/${fee['line_id']}/aside`, { decision_id: id(), aside: true, reason: 'Bank fee' })).http,
+          200, 'set aside');
+        const month = today.slice(0, 8) + '01';
+        const rec = await a('GET', `/bank/reconciliation?account=${bankAccount}&month=${month}`);
+        const r = rec.body['reconciliation'] as Row;
+        equal([rec.http, r['lines'], r['money_out_minor'], r['aside_minor'], r['to_match']], [200, 3, 902200, 1500, 2],
+          'the month reconciled');
+        const own = await a('POST', `/bank/lines/${fee['line_id']}/void`, { decision_id: id(), reason: 'Wrong' });
+        equal(own.http, 403, 'the accountant voids nothing');
+      });
+
       await t.step('the cashier is refused every route', async () => {
         for (const answer of [
           await through(cashier.token, 'GET', '/accounts'),
           await through(cashier.token, 'GET', `/accounts/${account}/history`),
           await through(cashier.token, 'GET', '/fixed-assets'),
+          await through(cashier.token, 'GET', '/bank/imports'),
           await through(cashier.token, 'POST', `/accounts/${id()}`, { decision_id: id(), code: '6996', account_type: 'expense',
             statement_group: 'operating', name_en: 'x', name_ar: 'x', expected_decision_id: null, reason: null }),
         ]) {

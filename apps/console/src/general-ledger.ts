@@ -19,6 +19,7 @@ export const BOOKED_KINDS = [
   'branch_shelf', 'till_day',
   'journal', 'journal_reversal',
   'fixed_asset', 'fixed_asset_depreciation', 'fixed_asset_disposed',
+  'bank_match',
 ] as const;
 
 export interface TrialTotals {

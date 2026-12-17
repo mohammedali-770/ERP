@@ -73,7 +73,7 @@ import type {
 } from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 import type { LazywaitDb, PullOutcome } from '../_shared/lazywait-db.ts';
-import type { GlAccountRow, TrialBalanceRow } from '../_shared/books-db.ts';
+import type { BankImportResult, GlAccountRow, TrialBalanceRow } from '../_shared/books-db.ts';
 
 export interface Connection extends Db {
   end(): Promise<void>;
@@ -1625,6 +1625,58 @@ export function makeDb(sql: Sql): Db {
     cancelFixedAsset: (actor, i) => run(async () => {
       await sql`select erp.cancel_fixed_asset(
         ${i.decisionId}::uuid, ${i.fixedAssetId}::uuid, ${i.reason}::text, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    // 0319 (ADR-0320). The bank statement, imported and matched to the payments made.
+    bankLines: (actor, account, p) => run(async () => (await sql`
+      select line_id, code, line_date::text as line_date, direction, amount_minor, description, reference, beneficiary,
+             balance_minor, import_id, import_row, kept, status, matched_minor, rest_minor, aside_reason, void_reason,
+             last_decision_id
+        from erp.bank_lines(${actor}::uuid, ${account}::uuid, ${p.from}::date, ${p.to}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.bank_lines', row,
+      ['amount_minor', 'balance_minor', 'matched_minor', 'rest_minor']))),
+    bankLineMatches: (actor, id) => run(async () => (await sql`
+      select match_id, payment_kind, payment_id, amount_minor, paid_on::text as paid_on, reference, supplier_id, supplier_code,
+             supplier_en, supplier_ar, payment_stands, matched_by_en, matched_by_ar, matched_at::text as matched_at, undone, undo_reason
+        from erp.bank_line_matches(${actor}::uuid, ${id}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.bank_line_matches', row, ['amount_minor']))),
+    bankLineSuggestions: (actor, id) => run(async () => (await sql`
+      select payment_kind, payment_id, payment_request_id, amount_minor, paid_on::text as paid_on, reference, supplier_id,
+             supplier_code, supplier_en, supplier_ar, score, same_amount, days_apart, same_reference, same_name
+        from erp.bank_line_suggestions(${actor}::uuid, ${id}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.bank_line_suggestions', row, ['amount_minor']))),
+    bankReconciliation: (actor, account, month) => run(async () => {
+      const [row] = await sql`
+        select month::text as month, lines, money_in_minor, money_out_minor, statement_balance_minor, books_balance_minor,
+               to_match, to_match_minor, aside_minor, matched_minor
+          from erp.bank_reconciliation(${actor}::uuid, ${account}::uuid, ${month}::date)`;
+      return row === undefined ? null : withMinor<Record<string, unknown>>('erp.bank_reconciliation', row,
+        ['money_in_minor', 'money_out_minor', 'statement_balance_minor', 'books_balance_minor', 'to_match_minor', 'aside_minor',
+         'matched_minor']);
+    }),
+    bankImports: (actor) => run(async () => (await sql`
+      select import_id, gl_account_id, file_name, rows_total, imported, left_out, kept_reason, actor_en, actor_ar,
+             decided_at::text as decided_at
+        from erp.bank_imports(${actor}::uuid)`
+    ) as unknown as Record<string, unknown>[]),
+    importBankStatement: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.import_bank_statement(
+        ${i.importId}::uuid, ${i.glAccountId}::uuid, ${i.fileName}::text, ${i.fileSha256}::text,
+        ${sql.json(i.rows as unknown as postgres.JSONValue)}::jsonb, ${i.keptReason}::text, ${actor}::uuid, now()) as result`;
+      return row!.result as BankImportResult;
+    }),
+    matchBankLine: (actor, i) => run(async () => {
+      await sql`select erp.match_bank_line(
+        ${i.decisionId}::uuid, ${i.lineId}::uuid, ${i.paymentKind}::text, ${i.paymentId}::uuid, ${actor}::uuid, now())`;
+    }),
+    undoBankMatch: (actor, i) => run(async () => {
+      await sql`select erp.undo_bank_match(${i.decisionId}::uuid, ${i.matchId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    setBankLineAside: (actor, i) => run(async () => {
+      await sql`select erp.set_bank_line_aside(
+        ${i.decisionId}::uuid, ${i.lineId}::uuid, ${i.aside}::boolean, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    voidBankLine: (actor, i) => run(async () => {
+      await sql`select erp.void_bank_line(${i.decisionId}::uuid, ${i.lineId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
     // 0056 (ADR-0066). The two lists every payment names, kept by the accountant.
     expenseCategories: (actor) => run(async () => (await sql`

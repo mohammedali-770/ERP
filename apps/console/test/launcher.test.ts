@@ -34,7 +34,7 @@ const ALL_ITEMS = NAVIGATION.flatMap((g) => g.items);
 const PLANNED = ALL_ITEMS.filter((i) => i.planned === true);
 
 test('a planned entry is shown to everyone signed in, even with no right at all, and never as a door', () => {
-  assert.ok(PLANNED.length >= 10, 'every feature of the plan not built yet has its entry (barcodes, settings, help, journals, month end, statements, VAT and fixed assets since built)');
+  assert.ok(PLANNED.length >= 9, 'every feature of the plan not built yet has its entry (barcodes, settings, help, journals, month end, statements, VAT, fixed assets and the bank since built)');
   const groups = menuGroups(NAVIGATION, NOBODY);
   const shown = groups.flatMap((g) => g.entries);
   for (const item of PLANNED) {
@@ -133,8 +133,8 @@ test('the greeting follows Riyadh\'s hour, whatever the device\'s zone', () => {
 test('the launcher\'s search finds applications by name or description and screens by their own name, in either language', () => {
   const groups = menuGroups(NAVIGATION, NOBODY);
   const found = (q: string) => launcherSearch(groups, q);
-  assert.deepEqual(found('bank reconciliation').screens.map((s) => s.entry.id), ['bank_reconciliation']);
-  assert.equal(found('bank reconciliation').screens[0]?.app.id, 'finance');
+  assert.deepEqual(found('customers').screens.map((s) => s.entry.id), ['customers']);
+  assert.equal(found('customers').screens[0]?.app.id, 'finance');
   assert.ok(found('الرواتب').screens.some((s) => s.entry.id === 'payroll'), 'found by its Arabic name');
   assert.ok(found('finance').apps.some((a) => a.id === 'finance'), 'an application with a Soon screen is found by its name');
   assert.equal(found('accounting').screens.length, 0, 'a screen is not found by its application\'s name alone');

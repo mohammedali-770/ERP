@@ -11,4 +11,6 @@ export const booksNotUsed = notUsed<BooksDb>('books', {
   glPeriods: true, decideGlPeriod: true,
   fixedAssets: true, fixedAssetHistory: true, addFixedAsset: true, changeFixedAsset: true, disposeFixedAsset: true,
   cancelFixedAsset: true,
+  bankLines: true, bankLineMatches: true, bankLineSuggestions: true, bankReconciliation: true, bankImports: true,
+  importBankStatement: true, matchBankLine: true, undoBankMatch: true, setBankLineAside: true, voidBankLine: true,
 });

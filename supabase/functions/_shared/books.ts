@@ -23,6 +23,16 @@
  *   POST  /books/fixed-assets/{id}/change      erp.change_fixed_asset()
  *   POST  /books/fixed-assets/{id}/dispose     erp.dispose_fixed_asset()
  *   POST  /books/fixed-assets/{id}/cancel      erp.cancel_fixed_asset()
+ *   GET   /books/bank/lines?account&from&to    erp.bank_lines()            (ADR-0320)
+ *   GET   /books/bank/lines/{id}/matches       erp.bank_line_matches()
+ *   GET   /books/bank/lines/{id}/suggestions   erp.bank_line_suggestions()
+ *   GET   /books/bank/reconciliation?account&month  erp.bank_reconciliation()
+ *   GET   /books/bank/imports                  erp.bank_imports()
+ *   POST  /books/bank/imports/{id}             erp.import_bank_statement()
+ *   POST  /books/bank/lines/{id}/match         erp.match_bank_line()
+ *   POST  /books/bank/lines/{id}/aside         erp.set_bank_line_aside()
+ *   POST  /books/bank/lines/{id}/void          erp.void_bank_line()
+ *   POST  /books/bank/matches/{id}/undo        erp.undo_bank_match()
  *
  *   A JOURNAL LINE carries on only its account, `debit_minor` and `credit_minor` as whole JSON
  *   numbers (one more than nothing, the other nothing), `branch_id`, `supplier_id` and
@@ -36,6 +46,14 @@
  *   `maintenance_asset_id`, `invoice_no` and `notes` are stated, `null` for none. Which of them
  *   its funding needs, and every bound, is 0318's. A change, a disposal and a cancellation state
  *   the stamp they were read against; the asset and its step are the path.
+ *
+ *   A BANK STATEMENT crosses as the rows the console read from the bank's file: 1 to 3000, each its
+ *   `line` and `amount_minor` as whole JSON numbers, `date`, `direction` and `description` as text,
+ *   `reference` and `beneficiary` as text or `null`, `balance_minor` a whole JSON number or `null`,
+ *   and `keep` a JSON boolean, each stated; anything else on a row is dropped. Which rows can be read
+ *   is 0319's, which names each failing line. The file is named by its lower-case SHA-256, and
+ *   `kept_reason` is stated, `null` for none. A match names its `payment_kind` and `payment_id`; the
+ *   line, the match and the step are the path.
  *
  *   A PERIOD is two calendar days, `from` and `to` (the day after the last), stated, never
  *   defaulted to the edge's today; how long it may be is 0314's refusal.
@@ -63,7 +81,7 @@ import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
 import { day } from './branch-order-reports.ts';
 import { form, Malformed, noSuchRoute, ok, routeOf, shaped, text, UUID, uuid, type Source } from './fields.ts';
-import type { JournalLineInput } from './books-db.ts';
+import type { BankRowInput, JournalLineInput } from './books-db.ts';
 
 /** A uuid or null, which must be stated: absent is never read as null. */
 function statedUuid(source: Source, field: string): string | null {
@@ -252,6 +270,109 @@ async function fixedAssets(request: Request, path: string[], actor: string, deps
   return ok({ decision_id: decisionId });
 }
 
+const MAX_BANK_ROWS = 3000;
+
+/** A whole JSON number, of either sign: never text or a fraction. */
+function whole(source: Source, field: string, label: string): number {
+  const v = source[field];
+  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw new Malformed(label);
+  return v;
+}
+
+/** A statement's rows: 1 to 3000 objects, each carrying on only its own fields, each stated. */
+function bankRows(source: Source): BankRowInput[] {
+  const v = source['rows'];
+  if (!Array.isArray(v) || v.length < 1 || v.length > MAX_BANK_ROWS) throw new Malformed('rows');
+  return v.map((raw, i) => {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Malformed(`rows[${i}]`);
+    const r = raw as Source;
+    const name = (f: string) => `rows[${i}].${f}`;
+    const txt = (f: string, max: number) => {
+      if (typeof r[f] !== 'string' || (r[f] as string).length > max) throw new Malformed(name(f));
+      return r[f] as string;
+    };
+    const orNull = (f: string, max: number) => {
+      if (!(f in r)) throw new Malformed(name(f));
+      return r[f] === null ? null : txt(f, max);
+    };
+    if (!('balance_minor' in r)) throw new Malformed(name('balance_minor'));
+    if (typeof r['keep'] !== 'boolean') throw new Malformed(name('keep'));
+    return {
+      line: whole(r, 'line', name('line')),
+      date: txt('date', 10),
+      direction: txt('direction', 3),
+      amount_minor: whole(r, 'amount_minor', name('amount_minor')),
+      description: txt('description', 600),
+      reference: orNull('reference', 200),
+      beneficiary: orNull('beneficiary', 300),
+      balance_minor: r['balance_minor'] === null ? null : whole(r, 'balance_minor', name('balance_minor')),
+      keep: r['keep'],
+    };
+  });
+}
+
+const SHA256 = /^[0-9a-f]{64}$/;
+
+async function bank(request: Request, path: string[], actor: string, deps: Deps): Promise<Reply> {
+  const q = Object.fromEntries(new URL(request.url).searchParams);
+  if (request.method === 'GET') {
+    if (path.length === 2 && path[1] === 'lines') {
+      const account = uuid(q, 'account');
+      return ok({ lines: await deps.db.bankLines(actor, account, { from: day(q, 'from'), to: day(q, 'to') }) });
+    }
+    if (path.length === 2 && path[1] === 'imports') return ok({ imports: await deps.db.bankImports(actor) });
+    if (path.length === 2 && path[1] === 'reconciliation') {
+      const account = uuid(q, 'account');
+      return ok({ reconciliation: await deps.db.bankReconciliation(actor, account, monthOf(q['month'] ?? '')) });
+    }
+    if (path.length === 4 && path[1] === 'lines' && path[3] === 'matches') {
+      return ok({ matches: await deps.db.bankLineMatches(actor, uuid({ id: path[2] }, 'id')) });
+    }
+    if (path.length === 4 && path[1] === 'lines' && path[3] === 'suggestions') {
+      return ok({ suggestions: await deps.db.bankLineSuggestions(actor, uuid({ id: path[2] }, 'id')) });
+    }
+    return noSuchRoute;
+  }
+  if (path.length === 3 && path[1] === 'imports') {
+    const importId = uuid({ import_id: path[2] }, 'import_id');
+    const b = await form(request);
+    const sha = b['file_sha256'];
+    if (typeof sha !== 'string' || !SHA256.test(sha)) throw new Malformed('file_sha256');
+    const result = await deps.db.importBankStatement(actor, {
+      importId,
+      glAccountId: uuid(b, 'gl_account_id'),
+      fileName: text(b, 'file_name', 200),
+      fileSha256: sha,
+      rows: bankRows(b),
+      keptReason: statedText(b, 'kept_reason', 300),
+    });
+    return ok({ import_id: importId, ...result });
+  }
+  if (path.length === 4 && path[1] === 'matches' && path[3] === 'undo') {
+    const matchId = uuid({ match_id: path[2] }, 'match_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await deps.db.undoBankMatch(actor, { decisionId, matchId, reason: text(b, 'reason', 300) });
+    return ok({ decision_id: decisionId });
+  }
+  if (path.length === 4 && path[1] === 'lines' && (path[3] === 'match' || path[3] === 'aside' || path[3] === 'void')) {
+    const lineId = uuid({ line_id: path[2] }, 'line_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    if (path[3] === 'match') {
+      await deps.db.matchBankLine(actor, {
+        decisionId, lineId, paymentKind: text(b, 'payment_kind', 20), paymentId: uuid(b, 'payment_id'),
+      });
+    } else if (path[3] === 'aside') {
+      await deps.db.setBankLineAside(actor, { decisionId, lineId, aside: flag(b, 'aside'), reason: statedText(b, 'reason', 300) });
+    } else {
+      await deps.db.voidBankLine(actor, { decisionId, lineId, reason: text(b, 'reason', 300) });
+    }
+    return ok({ decision_id: decisionId });
+  }
+  return noSuchRoute;
+}
+
 async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply> {
   const path = routeOf(request, 'books');
   const actor = s.personId;
@@ -262,6 +383,7 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   if (path[0] === 'journals') return journals(request, path, actor, deps);
   if (path[0] === 'periods') return periods(request, path, actor, deps);
   if (path[0] === 'fixed-assets') return fixedAssets(request, path, actor, deps);
+  if (path[0] === 'bank') return bank(request, path, actor, deps);
   if (path[0] !== 'accounts') return noSuchRoute;
 
   if (request.method === 'GET') {

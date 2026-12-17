@@ -76,7 +76,8 @@ test('the page writes nothing, holds no timer and names no actor', () => {
 const PAYABLES = read('supabase/migrations/20261219501500_books_keep_payables.sql')
   + read('supabase/migrations/20261219501600_books_keep_branches.sql')
   + read('supabase/migrations/20261219501700_journals_and_month_close.sql')
-  + read('supabase/migrations/20261219501800_fixed_assets.sql');
+  + read('supabase/migrations/20261219501800_fixed_assets.sql')
+  + read('supabase/migrations/20261219501900_bank_statements.sql');
 
 test('every entry 0315 and 0316 book is worded: what erp.gl_book() and erp.gl_book_mirror() are told it is about', () => {
   const abouts = new Set<string>();
