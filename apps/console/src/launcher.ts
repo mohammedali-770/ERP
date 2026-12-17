@@ -7,7 +7,7 @@
  * the markup around it. Like the menu it is NOT A CONTROL (CAP-P04): a tile links to a hash,
  * and every route asks the database.
  */
-import { builtEntries, filterMenu, type MenuEntry, type MenuGroup } from './navigation.ts';
+import { builtEntries, type MenuEntry, type MenuGroup, type NavSub } from './navigation.ts';
 import { labelsMatch } from './screen-search.ts';
 
 /** The hour in Riyadh, 0 to 23, whatever the device's own clock zone is. */
@@ -27,21 +27,33 @@ export function tileCount(group: MenuGroup): { key: 'lx_screen_count' | 'lx_one_
   return n === 0 ? { key: 'lx_soon_only', n } : n === 1 ? { key: 'lx_one_screen', n } : { key: 'lx_screen_count', n };
 }
 
-/** One screen found by the launcher's search, with the application it is in. */
+/**
+ * One screen found by the launcher's search, with the application it is in: a screen whose own
+ * name matched (`sub` null), or one of its sub-pages whose own name did, which opens that
+ * sub-page and not its screen.
+ */
 export interface FoundScreen {
   readonly entry: MenuEntry;
+  readonly sub: NavSub | null;
   readonly app: MenuGroup;
+}
+
+/** Where a found screen opens. */
+export function foundHref(found: FoundScreen): string {
+  return found.sub !== null ? found.sub.hash : `#${found.entry.id}`;
 }
 
 /**
  * What the launcher's search finds: the applications whose name or description matches, and
- * every screen whose own name matches, in either language. Planned screens are found too; they
+ * every screen and sub-page whose own name matches, in either language. Planned screens are found too; they
  * open the "not built yet" page. An empty search finds nothing: the launcher shows its tiles.
  */
 export function launcherSearch(groups: readonly MenuGroup[], query: string): { apps: MenuGroup[]; screens: FoundScreen[] } {
   if (query.trim() === '') return { apps: [], screens: [] };
   const apps = groups.filter((g) => labelsMatch([g.labelKey, g.descKey], query));
-  const screens = filterMenu(groups, query, (keys, q) => labelsMatch(keys.slice(0, 1), q))
-    .flatMap((g) => g.entries.map((entry) => ({ entry, app: groups.find((x) => x.id === g.id)! })));
+  const screens = groups.flatMap((app) => app.entries.flatMap((entry): FoundScreen[] => [
+    ...(labelsMatch([entry.labelKey], query) ? [{ entry, sub: null, app }] : []),
+    ...entry.subs.filter((sub) => labelsMatch([sub.labelKey], query)).map((sub) => ({ entry, sub, app })),
+  ]));
   return { apps, screens };
 }

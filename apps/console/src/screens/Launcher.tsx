@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { label, t, type Lang } from '../i18n.ts';
-import { greetingKey, launcherSearch, riyadhHour, tileCount } from '../launcher.ts';
+import { foundHref, greetingKey, launcherSearch, riyadhHour, tileCount } from '../launcher.ts';
 import { appHref, type MenuGroup } from '../navigation.ts';
 import type { ScreenEntry } from '../screen-search.ts';
 import { Icon } from './Icon.tsx';
@@ -76,8 +76,8 @@ export function Launcher({ lang, groups, person, place, favourites, recent, chil
                    onKeyDown={(e) => {
                      if (e.key === 'Escape' && query !== '') { e.stopPropagation(); setQuery(''); }
                      if (e.key === 'Enter') {
-                       const first = found.screens[0]?.entry.id ?? (found.apps[0] ? appHref(found.apps[0]).slice(1) : null);
-                       if (first !== null) window.location.hash = `#${first}`;
+                       const first = found.screens[0] !== undefined ? foundHref(found.screens[0]) : (found.apps[0] ? appHref(found.apps[0]) : null);
+                       if (first !== null) window.location.hash = first;
                      }
                    }} />
           </div>
@@ -97,11 +97,12 @@ export function Launcher({ lang, groups, person, place, favourites, recent, chil
             <section className="lx-sec">
               <h2 className="lx-h">{t(lang, 'lx_screens')}</h2>
               <div className="lx-hits">
-                {found.screens.map(({ entry, app }) => (
-                  <a key={entry.id} className={entry.planned ? 'lx-hit planned' : 'lx-hit'} href={`#${entry.id}`}>
-                    <span className={`gem sm t-${app.id}`} aria-hidden="true"><Icon name={app.icon} /></span>
-                    <b>{label(lang, entry.labelKey)}</b>
-                    <small>{entry.planned ? t(lang, 'menu_soon') : label(lang, app.labelKey)}</small>
+                {found.screens.map((hit) => (
+                  <a key={foundHref(hit)} className={hit.entry.planned ? 'lx-hit planned' : 'lx-hit'} href={foundHref(hit)}>
+                    <span className={`gem sm t-${hit.app.id}`} aria-hidden="true"><Icon name={hit.app.icon} /></span>
+                    <b>{label(lang, (hit.sub ?? hit.entry).labelKey)}</b>
+                    <small>{hit.entry.planned ? t(lang, 'menu_soon')
+                      : hit.sub !== null ? `${label(lang, hit.app.labelKey)} · ${label(lang, hit.entry.labelKey)}` : label(lang, hit.app.labelKey)}</small>
                     <span className="app-go" aria-hidden="true"><Icon name="chevR" /></span>
                   </a>
                 ))}

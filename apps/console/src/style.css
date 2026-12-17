@@ -517,6 +517,15 @@ input, select, textarea {
 @keyframes menu-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
 @keyframes tile-in { from { opacity: 0; transform: translateY(14px); } }
 
+/* dark mode: each tile's wash is its tone mixed into the dark surface, so its words stay light on dark */
+@media (prefers-color-scheme: dark) {
+  .app-card { background: linear-gradient(150deg, var(--surface) 40%, color-mix(in srgb, var(--tile-ink) 26%, var(--surface))); box-shadow: 0 0 0 1px var(--line), 0 24px 36px -24px rgb(0 0 0 / 0.6); }
+  .app-card:hover, .app-card:focus-visible { box-shadow: 0 0 0 1px var(--line), 0 44px 56px -28px rgb(0 0 0 / 0.7); }
+  .app-mark { color: var(--text); }
+  .lx-dock { box-shadow: 0 0 0 1px var(--line), var(--sh-lg); }
+  .lx-h { color: var(--gold-on-dark); }
+}
+
 /* phone and small tablet: the same bar, tighter; no drawer */
 @media (max-width: 860px) {
   :root { --hud-h: 3.375rem; --rail-h: 2.875rem; --main-pad: 1rem; }
