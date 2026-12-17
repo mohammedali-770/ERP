@@ -297,3 +297,45 @@ export function staffOutcomeText(lang: Lang, outcome: string): string {
   const key = STAFF_OUTCOME_KEY[outcome];
   return key === undefined ? outcome : t(lang, key);
 }
+
+// --- suppliers (0200, ADR-0140) -----------------------------------------------------
+
+const SUPPLIER_REASON_KEY: Readonly<Record<string, Key>> = {
+  signed_out: 'lw_reason_signed_out',
+  lazywait_unreachable: 'lw_reason_unreachable',
+  lazywait_refused: 'lw_reason_refused',
+  lazywait_answer_unreadable: 'lw_reason_unreadable',
+  too_many_suppliers: 'lw_sup_reason_too_many_suppliers',
+  too_many_leavers: 'lw_sup_reason_too_many_leavers',
+  refused_by_suppliers: 'lw_sup_reason_refused_by_suppliers',
+  name_missing: 'lw_sup_reason_name_missing',
+  name_taken: 'lw_sup_reason_name_taken',
+  payment_terms_assumed: 'lw_sup_reason_terms_assumed',
+};
+
+/** Every reason 0200 records, for a night or a line, worded. */
+export const SUPPLIER_REASONS: readonly string[] = Object.keys(SUPPLIER_REASON_KEY);
+
+export function supplierReasonText(lang: Lang, reason: string | null): string {
+  if (reason === null) return '';
+  const key = SUPPLIER_REASON_KEY[reason];
+  return key === undefined ? reason : t(lang, key);
+}
+
+const SUPPLIER_OUTCOME_KEY: Readonly<Record<string, Key>> = {
+  synced: 'lw_staff_outcome_synced',
+  failed: 'lw_outcome_failed',
+  added: 'lw_staff_outcome_added',
+  linked: 'lw_sup_outcome_linked',
+  retired: 'lw_sup_outcome_retired',
+  reinstated: 'lw_sup_outcome_reinstated',
+  skipped: 'lw_staff_outcome_skipped',
+};
+
+/** Every outcome 0200 records, for a night or a line, worded. */
+export const SUPPLIER_OUTCOMES: readonly string[] = Object.keys(SUPPLIER_OUTCOME_KEY);
+
+export function supplierOutcomeText(lang: Lang, outcome: string): string {
+  const key = SUPPLIER_OUTCOME_KEY[outcome];
+  return key === undefined ? outcome : t(lang, key);
+}
