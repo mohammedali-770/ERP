@@ -118,3 +118,27 @@ rights and the fakes, and one more function would be one more deploy.
 - **Voiding** is the accountant's, saying why; the keeper voids nothing.
 - **Retries** are 409 `already_recorded` on `petty_cash_box_decision_pkey`,
   `petty_cash_top_up_decision_pkey`, `petty_cash_spend_pkey` or `petty_cash_spend_void_pkey`.
+
+## Console addendum (2026-12-17)
+
+Petty cash has its own menu entry under Finance (`#petty_cash`, a box at `#petty_cash/{box_id}`;
+`apps/console/src/screens/PettyCash.tsx`, logic in `src/petty-cash.ts`).
+
+- **Where it is offered.** Organisation-wide, whoever reads payment requests sees every box and the
+  top-ups not yet handed over; the accountant (write on payment requests and on petty cash) proposes
+  a box at a facility chosen from the list, its keeper picked from `/keepers/{facility_id}`, and
+  raises, cancels and hands over top-ups and voids spends; the CFO (approve) approves or rejects a
+  box or a top-up someone else proposed or raised. At a facility, the boxes there are read, and the
+  box's keeper alone is offered a spend, only while the box is approved and in use.
+- **Figures** are typed in riyals and read by their digits into whole halalas, more than nothing,
+  within 0220's cap read from the migration; a most for one spend over the float is refused before
+  sending. A spend's room is the lesser of the cap and what the box holds, and its day is Riyadh's
+  today back 92 days, both checked before sending.
+- **Receipts.** One to three photos, each shrunk and redrawn as a delivery photo is
+  (`shrinkPhoto`), so no camera position is kept; a receipt's bytes are fetched only when asked for.
+- **A top-up** sends no amount: the page shows what it will be, the float less what the box holds.
+  Only handing over states its day, its way and its reference, `null` for none.
+- Every form is the shared write lifecycle (`useWrite`): a Retry resends the request first built,
+  and a lost write is known by its own id in the box read again. No page holds a timer. Every
+  constraint 0220 raises is worded in English and Arabic; its retry keys and guards are not
+  (`apps/console/test/petty-cash.test.ts`).

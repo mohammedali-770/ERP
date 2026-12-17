@@ -395,8 +395,9 @@ export const NAVIGATION: readonly NavGroup[] = [
           { hash: '#payment_requests/budgets', labelKey: 'bud_title' },
         ],
       },
-      // Wave 5, step 6 (gaps 46, 48, 62).
-      { id: 'petty_cash', labelKey: 'nav_petty_cash', capability: 'finance.petty_cash', action: 'read', planned: true },
+      // Wave 5, step 6 (gap 48).
+      // A box is kept at a facility (0220): its keeper reads it there, finance organisation-wide.
+      { id: 'petty_cash', labelKey: 'nav_petty_cash', capability: 'finance.petty_cash', action: 'read' },
       { id: 'payments_dashboard', labelKey: 'nav_payments_dashboard', capability: 'finance.payment_requests', action: 'read', planned: true },
     ],
   },

@@ -5304,13 +5304,13 @@ export interface Api {
   pettyCashSpendLists(boxId: string): Promise<Answer<readonly PettyCashSpendList[]>>;
   pettyCashTopUps(): Promise<Answer<readonly PettyCashTopUp[]>>;
   pettyCashReceipts(spendId: string): Promise<Answer<readonly PettyCashReceipt[]>>;
-  pettyCashReceipt(spendId: string, seq: number): Promise<Answer<{ readonly seq: number; readonly content_type: string; readonly content_base64: string }>>;
+  pettyCashReceipt(spendId: string, seq: number): Promise<Answer<{ readonly seq: number; readonly content_type: PhotoType; readonly content_base64: string }>>;
   proposePettyCashBox(input: ProposePettyCashBoxInput): Promise<Answer<{ decision_id: string }>>;
-  decidePettyCashBox(boxId: string, decision: PettyCashBoxDecision, input: DecidePettyCashBoxInput): Promise<Answer<{ decision_id: string }>>;
+  decidePettyCashBox(target: { readonly boxId: string; readonly decision: PettyCashBoxDecision }, input: DecidePettyCashBoxInput): Promise<Answer<{ decision_id: string }>>;
   recordPettyCashSpend(input: RecordPettyCashSpendInput): Promise<Answer<{ spend_id: string }>>;
   voidPettyCashSpend(spendId: string, input: { readonly reason: string }): Promise<Answer<{ spend_id: string }>>;
   raisePettyCashTopUp(input: RaisePettyCashTopUpInput): Promise<Answer<{ decision_id: string }>>;
-  decidePettyCashTopUp(topUpId: string, decision: PettyCashTopUpDecision, input: DecidePettyCashTopUpInput): Promise<Answer<{ decision_id: string }>>;
+  decidePettyCashTopUp(target: { readonly topUpId: string; readonly decision: PettyCashTopUpDecision }, input: DecidePettyCashTopUpInput): Promise<Answer<{ decision_id: string }>>;
   maintenanceJobs(query: MaintenanceJobQuery): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   myMaintenanceJobs(query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   getMaintenanceJob(maintenanceJobId: string): Promise<Answer<MaintenanceJob>>;
@@ -6001,18 +6001,18 @@ export function createApi(config: ApiConfig): Api {
         (b) => b['photos'] as PettyCashReceipt[]),
     pettyCashReceipt: (id, seq) =>
       call('GET', `/payment-requests/petty-cash/spends/${encodeURIComponent(id)}/photos/${seq}`, undefined,
-        (b) => b['photo'] as { seq: number; content_type: string; content_base64: string }),
+        (b) => b['photo'] as { seq: number; content_type: PhotoType; content_base64: string }),
     proposePettyCashBox: (input) => call('POST', '/payment-requests/petty-cash/boxes', input, decision),
-    decidePettyCashBox: (id, kind, input) =>
-      call('POST', `/payment-requests/petty-cash/boxes/${encodeURIComponent(id)}/${kind}`, input, decision),
+    decidePettyCashBox: (target, input) =>
+      call('POST', `/payment-requests/petty-cash/boxes/${encodeURIComponent(target.boxId)}/${target.decision}`, input, decision),
     recordPettyCashSpend: (input) =>
       call('POST', '/payment-requests/petty-cash/spends', input, (b) => ({ spend_id: String(b['spend_id']) })),
     voidPettyCashSpend: (id, input) =>
       call('POST', `/payment-requests/petty-cash/spends/${encodeURIComponent(id)}/void`, input,
         (b) => ({ spend_id: String(b['spend_id']) })),
     raisePettyCashTopUp: (input) => call('POST', '/payment-requests/petty-cash/top-ups', input, decision),
-    decidePettyCashTopUp: (id, kind, input) =>
-      call('POST', `/payment-requests/petty-cash/top-ups/${encodeURIComponent(id)}/${kind}`, input, decision),
+    decidePettyCashTopUp: (target, input) =>
+      call('POST', `/payment-requests/petty-cash/top-ups/${encodeURIComponent(target.topUpId)}/${target.decision}`, input, decision),
     maintenanceJobs: (q) =>
       call('GET', `/maintenance/jobs${query({ facility_id: q.facilityId, state: q.state, before: q.before, limit: q.limit })}`,
         undefined, (b) => ({ jobs: b['jobs'] as MaintenanceJobRow[], next_before: text(b['next_before']) })),

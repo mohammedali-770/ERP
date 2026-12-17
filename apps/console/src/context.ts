@@ -13,6 +13,7 @@ import type { ProductionPlace, ProductionRights } from './production.ts';
 import type { TillSalesRights } from './till-sales.ts';
 import type { SupplierInvoiceRights } from './supplier-invoices.ts';
 import type { PaymentRequestRights } from './payment-requests.ts';
+import type { PettyCashRights } from './petty-cash.ts';
 import type { MaintenanceRights } from './maintenance.ts';
 import type { DeliveryRights } from './deliveries.ts';
 import type { CashPurchaseRights } from './cash-purchases.ts';
@@ -88,6 +89,8 @@ export interface Ctx {
   readonly supplierInvoices: SupplierInvoiceRights;
   /** What the person may do with payment requests, organisation-wide only, by 0051's gates (payment-requests.ts). */
   readonly paymentRequests: PaymentRequestRights;
+  /** Petty cash (0220): finance's boxes organisation-wide, a keeper's at the facility worked at. */
+  readonly pettyCash: PettyCashRights;
   /** What the person may do with maintenance jobs where they work, and with their own jobs, by 0100's gates (maintenance.ts). */
   readonly maintenance: MaintenanceRights;
   /** What the person may do with drivers' deliveries, and with their own stops, by 0080's gates (deliveries.ts). */
