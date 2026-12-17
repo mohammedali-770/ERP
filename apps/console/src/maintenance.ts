@@ -20,8 +20,9 @@ import type {
   MaintenanceSchedule, ReportMaintenanceJobInput, RetireMaintenanceAssetInput, RetireMaintenanceLicenseInput,
   SetMaintenanceAssetInput, RetireMaintenanceScheduleInput, SetMaintenanceLicenseInput,
   SetMaintenanceScheduleInput, WorkMaintenanceJobInput,
-  AddMaintenanceLicenseCopyInput, MaintenanceLicenseCopyRow, IssueMaintenancePartsInput, MaintenanceJobPart, StockLineInput,
+  AddMaintenanceLicenseCopyInput, MaintenanceLicenseCopyRow, IssueMaintenancePartsInput, MaintenanceJobPart, StockLineInput, MaintenanceBill, RecordMaintenanceBillInput,
 } from './api.ts';
+import { amountInput } from './cash-purchases.ts';
 import { holds, stateOf, type NavItem, type Viewer } from './navigation.ts';
 
 /** The two capabilities (0100). */
@@ -461,4 +462,64 @@ export function partsBody(ids: { decision_id: string }, lines: readonly StockLin
 /** Whether a lost issue was recorded: its own stock decision is among the job's parts. */
 export function holdsPart(seen: unknown, decisionId: string): boolean {
   return ((seen as readonly MaintenanceJobPart[] | null) ?? []).some((p) => p.stock_decision_id === decisionId);
+}
+
+// --- contractor bills (0107, ADR-0115; owner answers Q2 and Q7) ------------------------------------
+
+/** 0107's lengths. */
+export const MAX_BILL_NUMBER = 64;
+export const MAX_WORK_DONE = 2000;
+
+/** A bill is recorded by the supervisor, on any job not cancelled: a bill often arrives after the close. */
+export function billsOffered(job: Pick<MaintenanceJob, 'state'>, supervises: boolean): boolean {
+  return supervises && job.state !== 'cancelled';
+}
+
+export type BillProblem = 'contractor' | 'number' | 'day' | 'future' | 'amount' | 'work';
+
+/**
+ * A bill as typed, checked as 0107 will check it: a contractor chosen, a number with a letter or a
+ * digit, a calendar day not after Riyadh's today, an amount in riyals read into whole halalas by its
+ * digits, and what was done. `today` is the console's Riyadh day.
+ */
+export function billProblem(f: { supplierId: string; billNumber: string; billedOn: string; amount: string; workDone: string },
+                            today: string): BillProblem | null {
+  if (f.supplierId === '') return 'contractor';
+  const n = f.billNumber.trim();
+  if (n.length === 0 || [...n].length > MAX_BILL_NUMBER || !/[\p{L}\p{N}]/u.test(n)) return 'number';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.billedOn) || Number.isNaN(Date.parse(`${f.billedOn}T00:00:00Z`))) return 'day';
+  if (f.billedOn > today) return 'future';
+  const a = amountInput(f.amount);
+  if (!a.ok || a.value < 1) return 'amount';
+  const w = f.workDone.trim();
+  if (w.length === 0 || [...w].length > MAX_WORK_DONE) return 'work';
+  return null;
+}
+
+/** A bill to send, once billProblem() is null; a copy only where one was chosen and passed. */
+export function billBody(ids: { bill_id: string }, f: {
+  supplierId: string; billNumber: string; billedOn: string; amount: string; workDone: string;
+}, copy: Extract<PreparedCopy, { ok: true }> | null): RecordMaintenanceBillInput {
+  const a = amountInput(f.amount);
+  if (!a.ok) throw new Error('billBody before billProblem');
+  return {
+    bill_id: ids.bill_id,
+    supplier_id: f.supplierId,
+    bill_number: f.billNumber.trim(),
+    billed_on: f.billedOn,
+    amount_minor: a.value,
+    work_done: f.workDone.trim(),
+    copy_type: copy === null ? null : copy.contentType,
+    copy_base64: copy === null ? null : copy.base64,
+  };
+}
+
+/** Whether a lost bill was recorded: it is among the job's bills by its own id. */
+export function holdsBill(seen: unknown, billId: string): boolean {
+  return ((seen as readonly MaintenanceBill[] | null) ?? []).some((b) => b.bill_id === billId);
+}
+
+/** Whether a lost void was recorded: the bill reads as voided. */
+export function holdsVoid(seen: unknown, billId: string): boolean {
+  return ((seen as readonly MaintenanceBill[] | null) ?? []).some((b) => b.bill_id === billId && b.voided);
 }

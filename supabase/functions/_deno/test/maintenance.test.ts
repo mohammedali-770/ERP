@@ -278,6 +278,28 @@ Deno.test('a job reported, given out, done and closed, as erp_edge, through the 
         equal([refused.http, refused.body.status], [403, 'forbidden'], 'the supervisor keeps no stock');
       });
 
+      await t.step('the supervisor records a contractor\'s bill on the fryer job with its copy, and voids it', async () => {
+        const fryer = '01936f00-0000-7000-8000-0000000ea051';
+        const contractors = await through(supervisor, 'GET', '/contractors');
+        const local = (contractors.body.contractors as Row[]).find((c) => c.code === 'SUP-LOCAL')!;
+        const bill = id();
+        const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+        const body = { bill_id: bill, supplier_id: local.supplier_id, bill_number: `T-${bill.slice(-6)}`, billed_on: today,
+          amount_minor: 57500, work_done: note, copy_type: 'application/pdf', copy_base64: btoa('%PDF-1.7 bill') };
+        equal((await through(supervisor, 'POST', `/jobs/${fryer}/bills`, body)).http, 200, 'recorded');
+        const again = await through(supervisor, 'POST', `/jobs/${fryer}/bills`, body);
+        equal([again.http, again.body.status], [409, 'already_recorded'], 'the retry');
+        const twice = await through(supervisor, 'POST', `/jobs/${fryer}/bills`, { ...body, bill_id: id() });
+        equal([twice.http, twice.body.status], [409, 'conflict'], 'the same number again');
+        const read = await through(cashier, 'GET', `/jobs/${fryer}/bills`);
+        equal((read.body.bills as Row[]).map((b) => [b.amount_minor, b.copy_bytes, b.voided]), [[57500, 13, false]], 'the cashier reads it');
+        const copy = await through(cashier, 'GET', `/bills/${bill}/copy`);
+        equal(atob(copy.body.copy.content_base64), '%PDF-1.7 bill', 'and opens its copy');
+        equal((await through(supervisor, 'POST', `/bills/${bill}/void`, { reason: 'Entered on the wrong job.' })).http, 200, 'voided');
+        const refused = await through(one, 'POST', `/jobs/${fryer}/bills`, { ...body, bill_id: id() });
+        equal([refused.http, refused.body.status], [403, 'forbidden'], 'a technician records no bill');
+      });
+
       throw new Rollback();
     });
   } catch (error) {

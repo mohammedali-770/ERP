@@ -926,6 +926,29 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'maintenance-bill-guard-triggers-exist',
+    title: 'erp.maintenance_contractor_bill and its voiding refuse any change and any delete, TRUNCATE included',
+    because:
+      'ADR-0115: a contractor\'s bill and its voiding are written once — only because 0107\'s triggers ' +
+      'say so, binding the owner too. A consistent seed passes with any of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.maintenance_contractor_bill'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.maintenance_contractor_bill_guard()'::regprocedure),
+                  ('erp.maintenance_contractor_bill'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.maintenance_contractor_bill_guard()'::regprocedure),
+                  ('erp.maintenance_contractor_bill_void'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.maintenance_contractor_bill_guard()'::regprocedure),
+                  ('erp.maintenance_contractor_bill_void'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.maintenance_contractor_bill_guard()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'maintenance-job-part-guard-triggers-exist',
     title: 'erp.maintenance_job_part refuses any change and any delete, TRUNCATE included',
     because:
@@ -1425,6 +1448,24 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
                          where x.maintenance_asset_id = d.maintenance_asset_id and x.seq > d.seq
                            and x.recorded_at < (select r.recorded_at from erp.maintenance_job_decision r
                                                  where r.decision_id = j.reported_decision_id))`,
+  },
+  {
+    id: 'maintenance-bills-hold-together',
+    title: 'every contractor bill is at its job\'s facility, and no contractor has two standing bills of one number',
+    because:
+      'ADR-0115 §3: 0107 refuses a second standing bill of one number under that number\'s lock, which no ' +
+      'key states, since a voided bill frees its number; and a bill is kept at its job\'s facility, which ' +
+      'its reads are gated on. Asked of the seed and again after the probes.',
+    sql: `select 'bill ' || b.bill_id || ' is not at its job''s facility' as violation
+          from erp.maintenance_contractor_bill b
+          join erp.maintenance_job j on j.maintenance_job_id = b.maintenance_job_id
+          where b.facility_id <> j.facility_id
+          union all
+          select 'contractor ' || b.supplier_id || ' has ' || count(*) || ' standing bills numbered ' || b.number_key
+          from erp.maintenance_contractor_bill b
+          where not exists (select 1 from erp.maintenance_contractor_bill_void v where v.bill_id = b.bill_id)
+          group by b.supplier_id, b.number_key
+          having count(*) > 1`,
   },
   {
     id: 'maintenance-job-parts-match-their-stock',

@@ -308,6 +308,69 @@ export interface IssueMaintenanceParts {
   readonly overrideReason: string | null;
 }
 
+/** A contractor's bill on a job, without its copy's bytes (erp.maintenance_job_bills(), 0107, ADR-0115). */
+export interface MaintenanceBillRow {
+  readonly bill_id: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly bill_number: string;
+  /** 'YYYY-MM-DD'. */
+  readonly billed_on: string;
+  /** Whole halalas, with VAT. */
+  readonly amount_minor: number;
+  readonly currency: string;
+  readonly work_done: string;
+  readonly copy_type: string | null;
+  readonly copy_bytes: number | null;
+  readonly recorded_by: string;
+  readonly recorded_at: string;
+  readonly voided: boolean;
+  readonly void_reason: string | null;
+  readonly voided_by: string | null;
+  readonly voided_at: string | null;
+}
+
+export interface MaintenanceBillCopy {
+  readonly bill_id: string;
+  readonly maintenance_job_id: string;
+  readonly copy_type: string;
+  readonly copy_content: Uint8Array;
+  readonly copy_sha256: string;
+}
+
+export interface MaintenanceContractor {
+  readonly supplier_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+}
+
+/** A contractor's bill recorded on a job by the supervisor (ADR-0115). */
+export interface RecordMaintenanceBill {
+  /** Minted by the console: a retry is answered on maintenance_contractor_bill_pkey. */
+  readonly billId: string;
+  /** Named in the path. */
+  readonly maintenanceJobId: string;
+  readonly supplierId: string;
+  readonly billNumber: string;
+  /** 'YYYY-MM-DD'. */
+  readonly billedOn: string;
+  /** Whole halalas, with VAT. */
+  readonly amountMinor: number;
+  readonly workDone: string;
+  /** Both, or null for no copy. */
+  readonly copyType: string | null;
+  readonly copyContent: Uint8Array | null;
+}
+
+export interface VoidMaintenanceBill {
+  /** Named in the path: a retry is answered on maintenance_contractor_bill_void_pkey. */
+  readonly billId: string;
+  readonly reason: string;
+}
+
 export interface MaintenanceDb {
   maintenanceJobs(actor: string, query: MaintenanceJobQuery): Promise<readonly MaintenanceJobRow[]>;
   myMaintenanceJobs(actor: string, query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<readonly MaintenanceJobRow[]>;
@@ -335,4 +398,9 @@ export interface MaintenanceDb {
   reportMaintenanceJobAboutAsset(actor: string, input: ReportMaintenanceJobAboutAsset): Promise<void>;
   maintenanceJobParts(actor: string, maintenanceJobId: string): Promise<readonly MaintenanceJobPartRow[]>;
   issueMaintenanceParts(actor: string, input: IssueMaintenanceParts): Promise<void>;
+  maintenanceJobBills(actor: string, maintenanceJobId: string): Promise<readonly MaintenanceBillRow[]>;
+  maintenanceBillCopy(actor: string, billId: string): Promise<MaintenanceBillCopy>;
+  maintenanceContractors(actor: string): Promise<readonly MaintenanceContractor[]>;
+  recordMaintenanceBill(actor: string, input: RecordMaintenanceBill): Promise<void>;
+  voidMaintenanceBill(actor: string, input: VoidMaintenanceBill): Promise<void>;
 }

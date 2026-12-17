@@ -49,7 +49,7 @@ import type {
   BranchClosing, BranchTransfer, BranchTransferLine, BranchUsageRow, ClosingCountDue, TransferBranch, WastePhotoRow,
 } from '../_shared/branch-stock-db.ts';
 import type {
-  MaintenanceAssetRow, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
+  MaintenanceAssetRow, MaintenanceBillCopy, MaintenanceBillRow, MaintenanceContractor, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
 } from '../_shared/maintenance-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
 import type {
@@ -1385,6 +1385,34 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.issue_maintenance_parts(
         ${i.decisionId}::uuid, ${i.maintenanceJobId}::uuid, ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.overrideReason}::text,
         ${actor}::uuid, now())`;
+    }),
+    // 0107 (ADR-0115). Days and moments as text; an amount through withMinor(), a safe integer or refused.
+    maintenanceJobBills: (actor, maintenanceJobId) => run(async () => (await sql`
+      select bill_id, supplier_id, supplier_code, supplier_name_en, supplier_name_ar, bill_number,
+             billed_on::text as billed_on, amount_minor, currency, work_done, copy_type, copy_bytes,
+             recorded_by, recorded_at::text as recorded_at, voided, void_reason, voided_by, voided_at::text as voided_at
+        from erp.maintenance_job_bills(${actor}::uuid, ${maintenanceJobId}::uuid)`
+    ).map((r) => withMinor<MaintenanceBillRow>('erp.maintenance_job_bills', r, ['amount_minor']))),
+    maintenanceBillCopy: (actor, billId) => run(async () => {
+      const [row] = await sql`
+        select bill_id, maintenance_job_id, copy_type, encode(copy_content, 'hex') as content_hex, copy_sha256
+          from erp.maintenance_bill_copy(${actor}::uuid, ${billId}::uuid)`;
+      return {
+        bill_id: row!['bill_id'], maintenance_job_id: row!['maintenance_job_id'], copy_type: row!['copy_type'],
+        copy_content: fromHex(row!['content_hex'] as string), copy_sha256: row!['copy_sha256'],
+      } as MaintenanceBillCopy;
+    }),
+    maintenanceContractors: (actor) => run(async () => (await sql`
+      select supplier_id, code, name_en, name_ar from erp.maintenance_contractors(${actor}::uuid)`
+    ) as unknown as MaintenanceContractor[]),
+    recordMaintenanceBill: (actor, i) => run(async () => {
+      await sql`select erp.record_maintenance_bill(
+        ${i.billId}::uuid, ${i.maintenanceJobId}::uuid, ${i.supplierId}::uuid, ${i.billNumber}::text, ${i.billedOn}::date,
+        ${i.amountMinor}::bigint, ${i.workDone}::text, ${i.copyType}::text,
+        decode(${i.copyContent === null ? null : toHex(i.copyContent)}::text, 'hex'), ${actor}::uuid, now())`;
+    }),
+    voidMaintenanceBill: (actor, i) => run(async () => {
+      await sql`select erp.void_maintenance_bill(${i.billId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
   };
 }

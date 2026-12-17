@@ -3667,6 +3667,57 @@ export interface MaintenanceJobPart {
   readonly reversed: boolean;
 }
 
+/** A contractor's bill on a job, without its copy's bytes (erp.maintenance_job_bills(), 0107, ADR-0115). */
+export interface MaintenanceBill {
+  readonly bill_id: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly bill_number: string;
+  readonly billed_on: string;
+  /** Whole halalas, with VAT. */
+  readonly amount_minor: number;
+  readonly currency: string;
+  readonly work_done: string;
+  readonly copy_type: string | null;
+  readonly copy_bytes: number | null;
+  readonly recorded_by: string;
+  readonly recorded_at: string;
+  readonly voided: boolean;
+  readonly void_reason: string | null;
+  readonly voided_by: string | null;
+  readonly voided_at: string | null;
+}
+
+/** One bill's copy, whole. */
+export interface MaintenanceBillCopy {
+  readonly bill_id: string;
+  readonly copy_type: string;
+  readonly sha256: string;
+  readonly content_base64: string;
+}
+
+/** A contractor the supervisor may name: an active supplier. */
+export interface MaintenanceContractor {
+  readonly supplier_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+}
+
+/** A contractor's bill recorded on a job; its copy's type and bytes both, or both null. */
+export interface RecordMaintenanceBillInput {
+  readonly bill_id: string;
+  readonly supplier_id: string;
+  readonly bill_number: string;
+  readonly billed_on: string;
+  readonly amount_minor: number;
+  readonly work_done: string;
+  readonly copy_type: string | null;
+  readonly copy_base64: string | null;
+}
+
 /** Parts handed over for a job: a stock decision's id, each line a pack and a quantity; every line goes out. */
 export interface IssueMaintenancePartsInput {
   readonly decision_id: string;
@@ -4045,6 +4096,12 @@ export interface Api {
   /** 0106: a job's spare parts, and parts handed over for it from the facility's stock. */
   maintenanceJobParts(maintenanceJobId: string): Promise<Answer<readonly MaintenanceJobPart[]>>;
   issueMaintenanceParts(maintenanceJobId: string, input: IssueMaintenancePartsInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0107: a job's contractor bills, one bill's copy, the contractors, and a bill recorded or voided. */
+  maintenanceJobBills(maintenanceJobId: string): Promise<Answer<readonly MaintenanceBill[]>>;
+  maintenanceBillCopy(billId: string): Promise<Answer<MaintenanceBillCopy>>;
+  maintenanceContractors(): Promise<Answer<readonly MaintenanceContractor[]>>;
+  recordMaintenanceBill(maintenanceJobId: string, input: RecordMaintenanceBillInput): Promise<Answer<{ bill_id: string }>>;
+  voidMaintenanceBill(billId: string, input: { readonly reason: string }): Promise<Answer<{ bill_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -4621,5 +4678,15 @@ export function createApi(config: ApiConfig): Api {
       call('GET', `/maintenance/jobs/${encodeURIComponent(id)}/parts`, undefined, (b) => b['parts'] as MaintenanceJobPart[]),
     issueMaintenanceParts: (id, input) =>
       call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/parts`, input, decision),
+    maintenanceJobBills: (id) =>
+      call('GET', `/maintenance/jobs/${encodeURIComponent(id)}/bills`, undefined, (b) => b['bills'] as MaintenanceBill[]),
+    maintenanceBillCopy: (id) =>
+      call('GET', `/maintenance/bills/${encodeURIComponent(id)}/copy`, undefined, (b) => b['copy'] as MaintenanceBillCopy),
+    maintenanceContractors: () =>
+      call('GET', '/maintenance/contractors', undefined, (b) => b['contractors'] as MaintenanceContractor[]),
+    recordMaintenanceBill: (id, input) =>
+      call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/bills`, input, (b) => ({ bill_id: b['bill_id'] as string })),
+    voidMaintenanceBill: (id, input) =>
+      call('POST', `/maintenance/bills/${encodeURIComponent(id)}/void`, input, (b) => ({ bill_id: b['bill_id'] as string })),
   };
 }

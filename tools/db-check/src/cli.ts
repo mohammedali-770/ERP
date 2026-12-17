@@ -758,6 +758,15 @@ try {
        '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "0.1"}]'::jsonb, null,
        ${id('000000000904')}, now())`,
      'stock_decision_pkey'],
+    // 0107's two write routes: the supervisor records SUP-LOCAL's bill on the probe job …da005 at
+    // BR-001, the bill's id the retried one; then voids it, whose key is that bill's id too.
+    ['record_maintenance_bill', (d) => `select erp.record_maintenance_bill(${d}, ${id('0000000da005')},
+       ${id('000000005103')}, 'DBCHECK-1', erp.maintenance_today(), 1000, 'db-check retry probe', null, null,
+       ${id('0000000ea001')}, now())`,
+     'maintenance_contractor_bill_pkey'],
+    ['void_maintenance_bill', () => `select erp.void_maintenance_bill(${decisionOf('record_maintenance_bill')},
+       'db-check retry probe', ${id('0000000ea001')}, now())`,
+     'maintenance_contractor_bill_void_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {
