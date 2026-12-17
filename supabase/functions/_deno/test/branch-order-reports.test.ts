@@ -89,6 +89,9 @@ Deno.test('as erp_edge, a branch cashier reads no report, not even at their bran
         call('branch-order-reports', signedIn.token, 'GET', `/totals?from=2026-12-01&to=2027-01-01${where}`), deps);
       equal([report.status, (await report.json()).status], [403, 'forbidden'], `a BR-001 cashier reads nothing at '${where}'`);
     }
+    const scorecard = await branchOrderReports(
+      call('branch-order-reports', signedIn.token, 'GET', '/scorecard?from=2026-12-01&to=2027-01-01'), deps);
+    equal([scorecard.status, (await scorecard.json()).status], [403, 'forbidden'], 'nor the branch scorecard (W3-I)');
   } finally {
     await db.end();
   }
@@ -96,7 +99,7 @@ Deno.test('as erp_edge, a branch cashier reads no report, not even at their bran
 
 class Rollback extends Error {}
 
-Deno.test('both reports, as erp_edge, through the router and the driver, rolled back', (t) => asErpEdge(async (url) => {
+Deno.test('both reports and the scorecard, as erp_edge, through the router and the driver, rolled back', (t) => asErpEdge(async (url) => {
   const edge = postgres(url, { max: 1, prepare: false, onnotice: () => {} });
   const suffix = crypto.randomUUID().slice(0, 8);
   const note = `Integration test ${suffix}.`;
@@ -185,6 +188,20 @@ Deno.test('both reports, as erp_edge, through the router and the driver, rolled 
         equal([factory.http, factory.body.totals], [200, []], 'FA-001 supplied none of it');
         const branch = await report(`/totals?${period}&facility_id=${BRANCH_ONE}`, manager.token);
         equal([branch.http, branch.body.constraint], [422, 'branch_order_report_scope'], 'a branch is refused by name');
+      });
+
+      await t.step('the scorecard sets every branch side by side, shortfalls at each line\'s price (0077)', async () => {
+        const [{ before, after }] = await tx`
+          select ((now() at time zone 'Asia/Riyadh')::date - 1)::text as before,
+                 ((now() at time zone 'Asia/Riyadh')::date + 2)::text as after`;
+        const card = await report(`/scorecard?from=${before}&to=${after}&facility_id=${WAREHOUSE}`);
+        equal(card.http, 200, 'the scorecard');
+        equal((card.body.scorecard as Row[]).map((r) =>
+          [r.code, r.written_off_minor, r.unexplained_minor, r.shortfall_minor, r.unpriced_items, r.currency]),
+        [['BR-001', 0, 0, 14250, 0, 'SAR'], ['BR-002', 0, 0, 6333, 0, 'SAR']],
+        'short and damaged, as halalas: 0.75 and 0.333333 of a 190.00 carton');
+        const decade = await report(`/scorecard?from=2020-01-01&to=${after}`);
+        equal([decade.http, decade.body.constraint], [422, 'branch_order_report_period'], 'its period is 0027\'s');
       });
 
       throw new Rollback();
