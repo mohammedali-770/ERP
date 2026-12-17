@@ -13,7 +13,7 @@
 -- Fixture ids are …0ec6NN, inside 0120's held range, used by no seed row and no other suite.
 
 begin;
-select plan(20);
+select plan(21);
 
 create function pg_temp.u(p text) returns uuid language sql immutable as $f$
   select case when p is null then null when length(p) = 36 then p::uuid
@@ -153,6 +153,15 @@ select is(pg_temp.after($$select status from erp.person where person_id = pg_tem
   $$select pg_temp.connect('ec601')$$, $$select pg_temp.first()$$,
   $$select pg_temp.sync('ec612', jsonb_build_array(pg_temp.e('e-1000', '1000')))$$),
   'active', 'CONTROL: nobody is switched off by a refused night');
+select is(pg_temp.after($$select status from erp.person where person_id = pg_temp.u('902')$$,
+  $$select pg_temp.connect('ec601')$$, $$select pg_temp.first()$$,
+  $$select erp.connect_lazywait(pg_temp.u('ec602'), pg_temp.u('202'), 'lwmcpc_test', repeat('A', 64),
+                                now() + interval '1 hour', pg_temp.u('900'), now())$$,
+  $$select erp.sync_lazywait_staff(pg_temp.u('ec621'), pg_temp.u('202'), pg_temp.u('ec602'),
+                                   jsonb_build_array(pg_temp.e('b-1002', '1002')), now())$$,
+  $$select pg_temp.sync('ec612', jsonb_build_array(pg_temp.e('e-1000', '1000'), pg_temp.e('e-1001', '1001'),
+                                                    pg_temp.e('e-1003', '1003')))$$),
+  'active', 'a person who moved to another brand''s list is not switched off by this brand''s night');
 
 -- ---------------------------------------------------------------------------
 -- Reads, refusals, retries

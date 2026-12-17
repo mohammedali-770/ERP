@@ -4,7 +4,7 @@ import {
   asSessionAnswer, asSignInAnswer, asSignOutAnswer, asViewerAnswer, UnexpectedAnswer,
   type Db, type SessionAnswer, type SignInAnswer, type SignOutAnswer, type ViewerAnswer,
 } from '../db.ts';
-import { bearerToken, endpoint, parseAllowedOrigins, type Deps } from '../http.ts';
+import { bearerToken, endpoint, parseAllowedOrigins, requestAddress, signInSourceHasher, type Deps } from '../http.ts';
 import type { ItemsDb } from '../items-db.ts';
 import type { SuppliersDb } from '../suppliers-db.ts';
 import type { TransferPricesDb } from '../transfer-prices-db.ts';
@@ -19,6 +19,7 @@ import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { PreferencesDb } from '../preferences-db.ts';
 import type { RolesDb } from '../roles-db.ts';
+import type { CapabilitiesDb } from '../capabilities-db.ts';
 import type { ChangeLogDb } from '../change-log-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import type { HomeDb } from '../home-db.ts';
@@ -126,6 +127,9 @@ const lotsNotUsed = notUsed<LotsDb>('lots', {
 const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
   myPreferences: true, saveMyPreference: true,
 });
+const capabilitiesNotUsed = notUsed<CapabilitiesDb>('capabilities', {
+  listCapabilities: true, capabilityHistory: true, setCapabilityState: true,
+});
 const rolesNotUsed = notUsed<RolesDb>('roles', {
   listRoles: true, roleHistory: true, createRole: true, renameRole: true, changeRolePermissions: true,
   retireRole: true, listPeople: true, grantRole: true, revokeRole: true,
@@ -148,8 +152,9 @@ function fakeDb(answers: {
   signIn?: SignInAnswer;
   session?: SessionAnswer;
   signOut?: SignOutAnswer;
-} = {}): Db & { calls: string[] } {
+} = {}): Db & { calls: string[]; sources: string[] } {
   const calls: string[] = [];
+  const sources: string[] = [];
   return {
     ...maintenanceNotUsed,
     ...deliveriesNotUsed,
@@ -169,6 +174,7 @@ function fakeDb(answers: {
     ...lotsNotUsed,
     ...preferencesNotUsed,
     ...rolesNotUsed,
+    ...capabilitiesNotUsed,
     ...changeLogNotUsed,
     ...branchStockNotUsed,
     ...messagesNotUsed,
@@ -178,8 +184,10 @@ function fakeDb(answers: {
     ...homeNotUsed,
     ...costingNotUsed,
     calls,
-    async signIn(n, p) {
+    sources,
+    async signIn(n, p, source) {
       calls.push(`signIn ${n} ${p}`);
+      sources.push(source);
       return answers.signIn ?? { status: 'wrong', attempts_left: 4 };
     },
     async resolveSession(t) {
@@ -197,7 +205,11 @@ function fakeDb(answers: {
   };
 }
 
-const deps = (db: Db, origins: string[] = [ORIGIN]): Deps => ({ db, allowedOrigins: new Set(origins) });
+/** What the fake source hasher answers: a fixed 64-hex value, so a test can see it was passed on. */
+const SOURCE = 'ab'.repeat(32);
+const deps = (db: Db, origins: string[] = [ORIGIN]): Deps => ({
+  db, allowedOrigins: new Set(origins), signInSource: async () => SOURCE,
+});
 
 function post(body: unknown, headers: Record<string, string> = {}): Request {
   return new Request('https://edge.example.test/sign-in', {
@@ -236,6 +248,44 @@ test('each refusal maps to its own HTTP status, with the database answer unchang
     assert.equal(response.status, http, answer.status);
     assert.deepEqual(await response.json(), answer);
   }
+});
+
+test('a throttled source is answered 429, as the database said it', async () => {
+  const response = await signIn(post({ employee_number: '1001', pin: '000000' }), deps(fakeDb({ signIn: { status: 'throttled' } })));
+  assert.equal(response.status, 429);
+  assert.deepEqual(await response.json(), { status: 'throttled' });
+});
+
+test('the source handed to the database is the keyed hash, never the address', async () => {
+  const db = fakeDb();
+  await signIn(post({ employee_number: '1001', pin: '100001' }, { 'x-forwarded-for': '203.0.113.7' }), deps(db));
+  assert.deepEqual(db.sources, [SOURCE]);
+});
+
+test('CONTROL: with no SIGN_IN_SOURCE_KEY, sign-in answers 503 and asks the database nothing', async () => {
+  // Signing in without a source would step round the limit (0171, Q-24).
+  const db = fakeDb();
+  const response = await signIn(post({ employee_number: '1001', pin: '100001' }), { db, allowedOrigins: new Set([ORIGIN]) });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { status: 'not_configured' });
+  assert.deepEqual(db.calls, []);
+});
+
+test('the source hasher: none without a key of 32 characters; one address, one hash; the first forwarded entry', async () => {
+  assert.equal(await signInSourceHasher(undefined), undefined);
+  assert.equal(await signInSourceHasher('k'.repeat(31)), undefined);
+  const hash = await signInSourceHasher('k'.repeat(32));
+  assert.ok(hash !== undefined);
+  const from = (headers: Record<string, string>) => hash(new Request('https://edge.example.test/sign-in', { headers }));
+  const a = await from({ 'x-forwarded-for': '203.0.113.7' });
+  assert.match(a, /^[0-9a-f]{64}$/);
+  assert.equal(await from({ 'x-forwarded-for': ' 203.0.113.7 , 10.0.0.1' }), a, 'the first entry, trimmed, is the address');
+  assert.notEqual(await from({ 'x-forwarded-for': '203.0.113.8' }), a);
+  assert.equal(await from({}), await from({ 'x-forwarded-for': '' }), 'no header shares the empty bucket');
+  const other = await signInSourceHasher('j'.repeat(32));
+  assert.notEqual(await other!(new Request('https://e.test', { headers: { 'x-forwarded-for': '203.0.113.7' } })), a,
+    'another key gives another hash, so the address cannot be read back without the key');
+  assert.equal(requestAddress(new Request('https://e.test', { headers: { 'x-forwarded-for': '198.51.100.1, 10.0.0.2' } })), '198.51.100.1');
 });
 
 test('a malformed format still reaches the database, which records the attempt', async () => {

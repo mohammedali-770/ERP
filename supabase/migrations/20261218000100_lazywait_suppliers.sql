@@ -289,7 +289,8 @@ begin
     into v_active, v_leaving
     from erp.lazywait_supplier l
     join erp.supplier s on s.supplier_id = l.supplier_id
-   where l.brand_id = p_brand_id;
+   where l.brand_id = p_brand_id
+     and not exists (select 1 from erp.lazywait_supplier o where o.supplier_id = l.supplier_id and o.brand_id <> p_brand_id);
   if v_leaving > 0 and v_leaving * 2 > v_active then
     insert into erp.lazywait_supplier_sync_log (sync_id, brand_id, connection_decision_id, outcome, reason,
                                                 supplier_count, actor_id, started_at)

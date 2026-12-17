@@ -186,6 +186,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'lazywait_connection_decision_pkey', 'lazywait_branch_decision_pkey', 'lazywait_pull_log_pkey',
   'lazywait_staff_sync_log_pkey',
   'lazywait_supplier_sync_log_pkey',
+  // 0172: a capability decision taken from the console (ADR-0130 §6).
+  'capability_decision_pkey',
 ]);
 
 /** The stamps an edit form sends back, whose 23001 means someone changed the record since. */
@@ -198,6 +200,7 @@ const STALE: ReadonlySet<string> = new Set([
   'calendar_entry_stale',
   'driver_route_stale',
   'lazywait_branch_stale', 'lazywait_connection_stale',
+  'capability_stale',
 ]);
 
 export function refusalReply(r: Refusal): Reply {

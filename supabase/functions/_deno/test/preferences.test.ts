@@ -13,6 +13,7 @@
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
+import { testSource } from './source.ts';
 import postgres from 'postgres';
 import { makeDb } from '../db.ts';
 import { preferences } from '../../_shared/preferences.ts';
@@ -70,7 +71,7 @@ Deno.test('every preferences route, as erp_edge, through the router and the driv
     await edge.begin(async (tx) => {
       const db = makeDb(tx);
       const deps = { db, allowedOrigins: new Set<string>() };
-      const cashier = await db.signIn('1001', '100001');
+      const cashier = await db.signIn('1001', '100001', testSource());
       assert(cashier.status === 'ok', 'the seeded cashier signs in');
       const through = async (method: string, path: string, body?: unknown) => {
         try {

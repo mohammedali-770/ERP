@@ -20,6 +20,7 @@
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
+import { testSource } from './source.ts';
 import postgres from 'postgres';
 import { connect, makeDb } from '../db.ts';
 import { branchOrders } from '../../_shared/branch-orders.ts';
@@ -87,7 +88,7 @@ type Row = Record<string, any>;
 Deno.test('as erp_edge, a branch cashier acts only at their branch', () => asErpEdge(async (url) => {
   const db = connect(url);
   try {
-    const signedIn = await db.signIn('1001', '100001');
+    const signedIn = await db.signIn('1001', '100001', testSource());
     assert(signedIn.status === 'ok', 'the seeded cashier signs in');
     const deps = { db, allowedOrigins: new Set<string>() };
     for (const path of ['', `?facility_id=${WAREHOUSE}`, `?facility_id=${BRANCH_TWO}`]) {
@@ -116,9 +117,9 @@ Deno.test('every branch-orders route, as erp_edge, through the router and the dr
       await tx`select erp.set_pin(${id()}::uuid, ${MANAGER}::uuid, '100904', 'Integration test.', ${ADMIN}::uuid, now())`;
       const db = makeDb(tx);
       const deps = { db, allowedOrigins: new Set<string>() };
-      const worker = await db.signIn('1001', '100001');
-      const colleague = await db.signIn('1002', '100002');
-      const manager = await db.signIn('1004', '100904');
+      const worker = await db.signIn('1001', '100001', testSource());
+      const colleague = await db.signIn('1002', '100002', testSource());
+      const manager = await db.signIn('1004', '100904', testSource());
       assert(worker.status === 'ok' && colleague.status === 'ok' && manager.status === 'ok',
         'two of BR-001\'s workers and the warehouse manager sign in');
       class Refused extends Error {
