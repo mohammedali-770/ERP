@@ -160,6 +160,54 @@ export interface DecidePaymentChange {
   readonly reason: string;
 }
 
+/** One statement as erp.supplier_statements() lists it, newest first (0054, ADR-0064). */
+export interface SupplierStatementRow {
+  readonly supplier_statement_id: string;
+  /** Decimal text: the page cursor. */
+  readonly seq: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly statement_date: string;
+  readonly period_from: string;
+  readonly period_to: string;
+  readonly currency: string;
+  /** As printed, or null where the statement prints none. */
+  readonly closing_balance_minor: number | null;
+  readonly line_count: number;
+  readonly statement_total_minor: number;
+  readonly recorded_by: string;
+  readonly recorded_at: string;
+}
+
+export interface SupplierStatementQuery {
+  /** One supplier's statements, or null for every one. */
+  readonly supplierId: string | null;
+  readonly beforeSeq: string | null;
+  readonly limit: number;
+}
+
+/** A statement line as typed: the number as printed, its halalas, and its day where printed. */
+export interface SupplierStatementLine {
+  readonly number: string;
+  readonly amount_minor: number;
+  readonly invoice_date: string | null;
+}
+
+export interface RecordSupplierStatement {
+  readonly decisionId: string;
+  readonly supplierStatementId: string;
+  readonly supplierId: string;
+  readonly statementDate: string;
+  readonly periodFrom: string;
+  readonly periodTo: string;
+  /** As printed, or null where the statement prints none. */
+  readonly closingBalanceMinor: number | null;
+  readonly lines: readonly SupplierStatementLine[];
+  readonly reason: string;
+}
+
 export interface PaymentRequestsDb {
   paymentRequests(actor: string, query: PaymentRequestQuery): Promise<readonly PaymentRequestRow[]>;
   getPaymentRequest(actor: string, paymentRequestId: string): Promise<Record<string, unknown>>;
@@ -171,4 +219,7 @@ export interface PaymentRequestsDb {
   getPaymentChange(actor: string, paymentChangeId: string): Promise<Record<string, unknown>>;
   requestPaymentChange(actor: string, input: RequestPaymentChange): Promise<void>;
   decidePaymentChange(actor: string, input: DecidePaymentChange): Promise<void>;
+  supplierStatements(actor: string, query: SupplierStatementQuery): Promise<readonly SupplierStatementRow[]>;
+  getSupplierStatement(actor: string, supplierStatementId: string): Promise<Record<string, unknown>>;
+  recordSupplierStatement(actor: string, input: RecordSupplierStatement): Promise<void>;
 }

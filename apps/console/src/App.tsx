@@ -53,6 +53,7 @@ import { ScheduleNew, SchedulePage, SchedulesList } from './screens/MaintenanceS
 import { LicenseNew, LicensePage, LicensesList } from './screens/MaintenanceLicenses.tsx';
 import { AssetNew, AssetPage, AssetsList } from './screens/MaintenanceAssets.tsx';
 import { ChangeNew, ChangePage, ChangesList } from './screens/PaymentChanges.tsx';
+import { StatementNew, StatementPage, StatementsList } from './screens/SupplierStatements.tsx';
 import { RequestNew, RequestPage, RequestsList } from './screens/PaymentRequests.tsx';
 import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
 import { cashPurchaseRights } from './cash-purchases.ts';
@@ -840,6 +841,9 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'payment_changes': return <ChangesList ctx={ctx} />;
       case 'payment_change_new': return <ChangeNew ctx={ctx} supplierInvoiceId={route.supplierInvoiceId} />;
       case 'payment_change': return <ChangePage ctx={ctx} paymentChangeId={route.paymentChangeId} />;
+      case 'supplier_statements': return <StatementsList ctx={ctx} />;
+      case 'supplier_statement_new': return <StatementNew ctx={ctx} />;
+      case 'supplier_statement': return <StatementPage ctx={ctx} supplierStatementId={route.supplierStatementId} />;
     }
   }
   if (navIdOf(route) === 'maintenance') {

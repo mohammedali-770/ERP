@@ -209,9 +209,10 @@ test('CONTROL: supplier changes are offered only organisation-wide, where 0016 c
 
 test('every constraint the console words for suppliers is one 0016, 0012 or 0042 names', () => {
   // A mapped constraint that no migration names is a sentence nobody will ever read.
-  // supplier_invoice_ ones are 0050's, held by supplier-invoices.test.ts.
+  // supplier_invoice_ ones are 0050's, held by supplier-invoices.test.ts; supplier_statement_
+  // ones 0054's, held by supplier-statements.test.ts.
   const source = readFileSync(new URL('../src/messages.ts', import.meta.url), 'utf8');
-  const mapped = [...source.matchAll(/^\s+(supplier_(?!invoice_)\w+|item_admits_no_new_work): '/gm)].map((m) => m[1]!);
+  const mapped = [...source.matchAll(/^\s+(supplier_(?!invoice_|statement_)\w+|item_admits_no_new_work): '/gm)].map((m) => m[1]!);
   assert.ok(mapped.length >= 20);
   for (const c of mapped) {
     assert.ok(new RegExp(`\\b${c}\\b`).test(SUPPLIERS_MIGRATION) || new RegExp(`\\b${c}\\b`).test(ITEMS_MIGRATION)
