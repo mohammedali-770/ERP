@@ -92,3 +92,46 @@ by 0056's pattern, read from the migration, and a department only of the chosen 
 rename keeps code and place. The raise form and the recurring payment form offer active entries
 only and send nothing until both are chosen. Every 0056 refusal is worded in both languages
 (`apps/console/test/spend-lists.test.ts`).
+
+## Documents addendum (2026-12-17) — an invoice's scanned copy and a payment's proof
+
+Gap 47's second half. The owner chose on 2026-12-17 (card): a supplier invoice keeps its scanned
+copy, and a payment marked paid keeps its proof (the transfer slip or the cheque's copy), each a
+photo or a PDF, up to three. Migration 0057 (`20261216005700_payables_documents.sql`), modelled
+on a license's scanned copy (ADR-0112's addendum):
+
+- **D1.** `erp.supplier_invoice_copy` belongs to the invoice. It is added by whoever records
+  invoices (write on `finance.supplier_invoices`, with its reads), one at a time, at most three,
+  never to a rejected or voided invoice (`supplier_invoice_copy_invoice_stands`).
+- **D2.** `erp.payment_proof` belongs to the payment as marked paid: the request's `request_paid`
+  decision, stated by the caller as the stamp it read (`payment_proof_stale`). It is added by
+  whoever marks payments paid, only while the request is paid. A payment taken back (0052) and
+  paid again is a new payment and takes three of its own; the earlier proofs stay, listed as no
+  longer current.
+- **D3.** Each is the file its bytes say: JPEG, PNG or WebP by signature, or a PDF; 1 byte to
+  2 MiB. The console draws a photo again before sending, as for a license.
+- **D4.** Each is a record of money, kept for good: never changed, deleted or truncated, binding
+  the owner too (`payables_document_is_kept`, `payables_document_is_fixed`; db:check
+  `payables-document-guard-triggers-exist`).
+- **D5.** Each is read by whoever reads its invoice or request, organisation-wide (F4), and its
+  bytes only when asked for.
+
+Over the edge: `GET`/`POST /supplier-invoices/{id}/copies`, `GET /supplier-invoices/{id}/copies/{copy_id}`,
+and the same under `/payment-requests/{id}/proofs`, a proof stating `expected_decision_id`. A body
+states `copy_id`, `content_type` and `content_base64` (padded, 1 byte to 2 MiB, up to 3 MB);
+a document is read only under its own record. A retry is answered on `supplier_invoice_copy_pkey`
+or `payment_proof_pkey`. The console shows both on the invoice page and on a request that is or
+was paid, offering the add only where 0057 takes it (`apps/console/test/payables-documents.test.ts`).
+pgTAP 570 holds the rules.
+
+## Retirement addendum (2026-12-17) — not under a recurring payment
+
+Found in review of PR #183: 0055's sweep raises a recurring payment's request with the category
+and cost centre it names, without asking whether they are still active, so an entry retired
+under a live recurring payment kept being named by new spending. Refusing in the sweep would
+break the payables reads that run it, and skipping a due payment would lose money owed. Migration
+0058 refuses the retirement instead (`expense_category_in_recurring_use`,
+`cost_centre_in_recurring_use`): the accountant changes or retires the recurring payment first.
+Naming an entry now takes its row lock shared, so a payment set while the entry is being retired
+waits and is refused as retired, and a retirement sees a recurring payment set just before it.
+pgTAP 560 holds both.

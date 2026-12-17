@@ -38,6 +38,7 @@ const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true })
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
   supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
   recordSupplierInvoice: true, decideSupplierInvoice: true,
+  supplierInvoiceCopies: true, supplierInvoiceCopyContent: true, addSupplierInvoiceCopy: true,
 });
 const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   paymentRequests: true, getPaymentRequest: true, supplierInvoicesToPay: true, raisePaymentRequest: true,
@@ -48,6 +49,8 @@ const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   payablesCalendar: true,
   expenseCategories: true, setExpenseCategory: true, retireExpenseCategory: true, costCentres: true,
   costCentreDepartments: true, setCostCentre: true, retireCostCentre: true,
+  paymentProofs: true, paymentProofContent: true, addPaymentProof: true,
+  budgets: true, getBudget: true, paymentRequestBudget: true, proposeBudget: true, decideBudget: true,
 });
 
 const TOKEN = 'ef'.repeat(32);

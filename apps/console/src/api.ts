@@ -4065,6 +4065,44 @@ export interface SetExpenseCategoryInput {
 }
 
 /** A cost centre set: where it sits stated, null for the organisation and for no department. */
+/** One scanned copy of a supplier invoice, or one proof of a payment, without its bytes (0057). */
+export interface PayablesDocumentRow {
+  readonly copy_id: string;
+  readonly seq: number;
+  readonly content_type: string;
+  readonly byte_size: number;
+  readonly sha256: string;
+  readonly added_by: string;
+  readonly added_at: string;
+  /** A proof only: the paid decision it shows. */
+  readonly paid_decision_id?: string;
+  /** A proof only: whether it shows the payment as the request stands, not one taken back. */
+  readonly current?: boolean;
+}
+
+/** One document whole, as the edge answers it (0057). */
+export interface PayablesDocument {
+  readonly copy_id: string;
+  readonly content_type: string;
+  readonly sha256: string;
+  readonly content_base64: string;
+}
+
+/** An invoice's scanned copy added: the invoice is the path (0057). */
+export interface AddSupplierInvoiceCopyInput {
+  readonly copy_id: string;
+  readonly content_type: string;
+  readonly content_base64: string;
+}
+
+/** A payment's proof added: the request is the path; the stamp is the paid decision the page read (0057). */
+export interface AddPaymentProofInput {
+  readonly copy_id: string;
+  readonly expected_decision_id: string;
+  readonly content_type: string;
+  readonly content_base64: string;
+}
+
 export interface SetCostCentreInput {
   readonly decision_id: string;
   readonly cost_centre_id: string;
@@ -4082,6 +4120,58 @@ export interface RetireListEntryInput {
   readonly decision_id: string;
   readonly expected_decision_id: string;
   readonly reason: string;
+}
+
+/** One budget line of a month (0059, ADR-0067): a budget set, or spending with none (budget_id null). */
+export interface BudgetRow {
+  readonly budget_id: string | null;
+  readonly month: string;
+  readonly expense_category_id: string;
+  readonly expense_category_code: string;
+  readonly expense_category_name_en: string;
+  readonly expense_category_name_ar: string;
+  readonly cost_centre_id: string;
+  readonly cost_centre_code: string;
+  readonly cost_centre_name_en: string;
+  readonly cost_centre_name_ar: string;
+  /** The figure in force, approved by the CFO; null where none is. */
+  readonly approved_minor: number | null;
+  /** A figure waiting for the CFO; null where none waits. */
+  readonly proposed_minor: number | null;
+  readonly proposed_by: string | null;
+  readonly spent_minor: number;
+  readonly as_of_decision_id: string | null;
+}
+
+/** A payment request against its month's budget: over_minor null where no budget is approved. */
+export interface PaymentRequestBudget {
+  readonly month: string;
+  readonly budget_id: string | null;
+  readonly approved_minor: number | null;
+  readonly spent_minor: number;
+  readonly amount_minor: number;
+  readonly over_minor: number | null;
+}
+
+/** A budget proposed: against the decision read, null for one not yet set; a reason null for none. */
+export interface ProposeBudgetInput {
+  readonly decision_id: string;
+  readonly budget_id: string;
+  readonly month: string;
+  readonly expense_category_id: string;
+  readonly cost_centre_id: string;
+  readonly amount_minor: number;
+  readonly expected_decision_id: string | null;
+  readonly reason: string | null;
+}
+
+export type BudgetDecision = 'approve' | 'reject' | 'withdraw';
+
+/** A budget decided: the kind and the budget are the path. */
+export interface DecideBudgetInput {
+  readonly decision_id: string;
+  readonly expected_decision_id: string;
+  readonly reason: string | null;
 }
 
 /** One line of the payables calendar. */
@@ -5031,6 +5121,17 @@ export interface Api {
   costCentreDepartments(): Promise<Answer<readonly CostCentreDepartmentRow[]>>;
   setCostCentre(input: SetCostCentreInput): Promise<Answer<{ decision_id: string }>>;
   retireCostCentre(costCentreId: string, input: RetireListEntryInput): Promise<Answer<{ decision_id: string }>>;
+  supplierInvoiceCopies(supplierInvoiceId: string): Promise<Answer<readonly PayablesDocumentRow[]>>;
+  supplierInvoiceCopy(supplierInvoiceId: string, copyId: string): Promise<Answer<PayablesDocument>>;
+  addSupplierInvoiceCopy(supplierInvoiceId: string, input: AddSupplierInvoiceCopyInput): Promise<Answer<{ copy_id: string }>>;
+  paymentProofs(paymentRequestId: string): Promise<Answer<readonly PayablesDocumentRow[]>>;
+  paymentProof(paymentRequestId: string, copyId: string): Promise<Answer<PayablesDocument>>;
+  addPaymentProof(paymentRequestId: string, input: AddPaymentProofInput): Promise<Answer<{ copy_id: string }>>;
+  /** A month, named by its first day. */
+  budgets(month: string): Promise<Answer<readonly BudgetRow[]>>;
+  paymentRequestBudget(paymentRequestId: string): Promise<Answer<PaymentRequestBudget>>;
+  proposeBudget(input: ProposeBudgetInput): Promise<Answer<{ decision_id: string }>>;
+  decideBudget(budgetId: string, decision: BudgetDecision, input: DecideBudgetInput): Promise<Answer<{ decision_id: string }>>;
   maintenanceJobs(query: MaintenanceJobQuery): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   myMaintenanceJobs(query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   getMaintenanceJob(maintenanceJobId: string): Promise<Answer<MaintenanceJob>>;
@@ -5682,6 +5783,27 @@ export function createApi(config: ApiConfig): Api {
     setCostCentre: (input) => call('POST', '/payment-requests/cost-centres', input, decision),
     retireCostCentre: (id, input) =>
       call('POST', `/payment-requests/cost-centres/${encodeURIComponent(id)}/retire`, input, decision),
+    // 0057: an invoice's scanned copies and a payment's proofs, each read whole only when asked for.
+    supplierInvoiceCopies: (id) =>
+      call('GET', `/supplier-invoices/${encodeURIComponent(id)}/copies`, undefined, (b) => b['copies'] as PayablesDocumentRow[]),
+    supplierInvoiceCopy: (id, copyId) =>
+      call('GET', `/supplier-invoices/${encodeURIComponent(id)}/copies/${encodeURIComponent(copyId)}`, undefined,
+        (b) => b['copy'] as PayablesDocument),
+    addSupplierInvoiceCopy: (id, input) =>
+      call('POST', `/supplier-invoices/${encodeURIComponent(id)}/copies`, input, (b) => ({ copy_id: b['copy_id'] as string })),
+    paymentProofs: (id) =>
+      call('GET', `/payment-requests/${encodeURIComponent(id)}/proofs`, undefined, (b) => b['proofs'] as PayablesDocumentRow[]),
+    paymentProof: (id, copyId) =>
+      call('GET', `/payment-requests/${encodeURIComponent(id)}/proofs/${encodeURIComponent(copyId)}`, undefined,
+        (b) => b['proof'] as PayablesDocument),
+    addPaymentProof: (id, input) =>
+      call('POST', `/payment-requests/${encodeURIComponent(id)}/proofs`, input, (b) => ({ copy_id: b['copy_id'] as string })),
+    budgets: (month) => call('GET', `/payment-requests/budgets${query({ month })}`, undefined, (b) => b['budgets'] as BudgetRow[]),
+    paymentRequestBudget: (id) =>
+      call('GET', `/payment-requests/${encodeURIComponent(id)}/budget`, undefined, (b) => b['budget'] as PaymentRequestBudget),
+    proposeBudget: (input) => call('POST', '/payment-requests/budgets', input, decision),
+    decideBudget: (id, kind, input) =>
+      call('POST', `/payment-requests/budgets/${encodeURIComponent(id)}/${kind}`, input, decision),
     maintenanceJobs: (q) =>
       call('GET', `/maintenance/jobs${query({ facility_id: q.facilityId, state: q.state, before: q.before, limit: q.limit })}`,
         undefined, (b) => ({ jobs: b['jobs'] as MaintenanceJobRow[], next_before: text(b['next_before']) })),
