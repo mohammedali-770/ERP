@@ -1282,6 +1282,27 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'lazywait-menu-guard-triggers-exist',
+    title: 'erp.lazywait_menu_item carries its enabled guard triggers, TRUNCATE included',
+    because:
+      'ADR-0146: a Lazywait menu item stays its brand\'s, under its id and its till product, and is never ' +
+      'deleted, only because 0240\'s triggers say so, binding the owner too. The sync and line logs are ' +
+      'covered by every-decision-log-is-append-only; this list is not a log by name, so it is named here. ' +
+      'A consistent seed passes with either trigger gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.lazywait_menu_item'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.lazywait_menu_item_is_kept()'::regprocedure),
+                  ('erp.lazywait_menu_item'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.lazywait_menu_item_is_kept()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'ordering-setup-guard-triggers-exist',
     title: 'erp.replenishment_source, erp.order_cutoff and erp.par_level carry their enabled guard triggers, TRUNCATE included',
     because:
@@ -2090,6 +2111,40 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
                  and (c.decision_id is null or c.kind <> 'item_created' or c.item_id <> d.item_id
                       or c.actor_id <> d.actor_id
                       or (d.pack_item_unit_id is not null and (u.item_unit_id is null or u.item_id <> d.item_id))))`,
+  },
+  {
+    id: 'lazywait-menu-holds-together',
+    title: 'every Lazywait menu item is as its latest sync line left it, and is the till product of its code',
+    because:
+      'ADR-0146: the menu list is what Lazywait last listed, so a row its lines do not explain was changed ' +
+      'by nothing the log records; and a menu item is the till product of its own code, so its price is ' +
+      'shown beside the product a sale of it counts against. A failed sync made nothing. Asked of the seed ' +
+      'and again after the probes.',
+    sql: `select 'Lazywait menu item ' || m.menu_item_id || ' is not as its latest line left it' as violation
+          from erp.lazywait_menu_item m
+          left join lateral (select l.* from erp.lazywait_menu_line_log l
+                               join erp.lazywait_menu_sync_log s on s.sync_id = l.sync_id
+                              where l.brand_id = m.brand_id and l.menu_item_id = m.menu_item_id
+                              order by s.seq desc, l.line_no desc limit 1) l on true
+          where l.sync_id is null or l.sync_id <> m.as_of_sync_id
+             or (l.name_en, l.name_ar, l.category_name, l.price_minor)
+                is distinct from (m.name_en, m.name_ar, m.category_name, m.price_minor)
+          union all
+          select 'Lazywait menu item ' || m.menu_item_id || ' is not the till product of its code'
+          from erp.lazywait_menu_item m
+          join erp.till_product p on p.till_product_id = m.till_product_id
+          where lower(p.code) <> lower(m.menu_item_id) or p.brand_id <> m.brand_id
+          union all
+          select 'menu sync ' || s.sync_id || ' is not its connection''s'
+          from erp.lazywait_menu_sync_log s
+          join erp.lazywait_connection_decision d on d.decision_id = s.connection_decision_id
+          where d.kind <> 'connected' or d.actor_id <> s.actor_id
+          union all
+          select 'failed menu sync ' || s.sync_id || ' has lines or products'
+          from erp.lazywait_menu_sync_log s
+          where s.outcome = 'failed'
+            and (exists (select 1 from erp.lazywait_menu_line_log l where l.sync_id = s.sync_id)
+                 or exists (select 1 from erp.till_product p where p.first_menu_sync_id = s.sync_id))`,
   },
   {
     id: 'branch-closings-match-their-decisions',
@@ -3371,6 +3426,16 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           join erp.facility f on f.facility_id = x.branch_id
           join erp.operating_unit ou on ou.operating_unit_id = f.operating_unit_id
           where f.facility_type <> 'branch' or ou.brand_id <> x.brand_id
+          union all
+          select 'till product ' || p.code || ' is not first listed by the menu sync of its brand that names it'
+          from erp.till_product p
+          where p.first_menu_sync_id is not null
+            and (p.till_product_id <> erp.till_product_id(p.brand_id, p.code)
+                 or not exists (select 1 from erp.lazywait_menu_line_log l
+                                 join erp.lazywait_menu_item m
+                                   on m.brand_id = l.brand_id and m.menu_item_id = l.menu_item_id
+                                where l.sync_id = p.first_menu_sync_id and l.outcome = 'new'
+                                  and m.till_product_id = p.till_product_id))
           union all
           select 'till product ' || p.code || ' is not its code''s, or not first named by its first import'
           from erp.till_product p

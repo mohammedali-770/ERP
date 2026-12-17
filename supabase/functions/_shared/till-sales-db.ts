@@ -127,11 +127,17 @@ export interface TillProductRow {
   readonly brand_id: string;
   readonly code: string;
   readonly name: string;
-  readonly first_decision_id: string;
+  /** The import that first named it, or null where Lazywait's menu did (ADR-0146). */
+  readonly first_decision_id: string | null;
   readonly first_seen_at: string;
   readonly mapping_decision_id: string | null;
   readonly mapping_effective_from: string | null;
   readonly mapping_line_count: number | null;
+  /** The menu sync that first listed it, or null where an import named it first. */
+  readonly first_menu_sync_id: string | null;
+  /** Its Lazywait menu price, VAT included, in whole halalas, or null where the menu states none. */
+  readonly menu_price_minor: number | null;
+  readonly menu_category_name: string | null;
 }
 
 /** One mapping decision about a product, newest day first. */
