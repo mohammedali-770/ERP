@@ -4590,6 +4590,27 @@ export interface ExpenseAlertRow {
   readonly days: number | null;
 }
 
+/** 0307 (ADR-0307): 7, 3 and 1 days before, the day, and overdue. */
+export type PaymentReminderStage = 'd7' | 'd3' | 'd1' | 'd0' | 'overdue';
+
+/** One payment reminder (0307): a request not yet paid, or an invoice with something still to request. */
+export interface PaymentReminderRow {
+  readonly subject: 'request' | 'invoice';
+  readonly subject_id: string;
+  readonly stage: PaymentReminderStage;
+  readonly due_on: string;
+  readonly days: number;
+  readonly amount_minor: number;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly invoice_number: string | null;
+  readonly recurring_title: string | null;
+  readonly request_state: string | null;
+  readonly seen: boolean;
+}
+
 export interface PayablesCalendarLine {
   readonly due_on: string;
   readonly line_kind: 'invoice' | 'request' | 'recurring';
@@ -5563,6 +5584,9 @@ export interface Api {
   /** From one day up to, not including, another, grouped. */
   paymentsReport(from: string, to: string, by: PaymentsReportGroup): Promise<Answer<readonly PaymentsBreakdownRow[]>>;
   expenseAlerts(): Promise<Answer<readonly ExpenseAlertRow[]>>;
+  /** 0307: what is due within 7 days or overdue, and the reader's own marks. */
+  paymentReminders(): Promise<Answer<readonly PaymentReminderRow[]>>;
+  markPaymentRemindersRead(items: readonly { subject_id: string; stage: PaymentReminderStage }[]): Promise<Answer<number>>;
   expenseCategories(): Promise<Answer<readonly ExpenseCategoryRow[]>>;
   setExpenseCategory(input: SetExpenseCategoryInput): Promise<Answer<{ decision_id: string }>>;
   retireExpenseCategory(expenseCategoryId: string, input: RetireListEntryInput): Promise<Answer<{ decision_id: string }>>;
@@ -6273,6 +6297,9 @@ export function createApi(config: ApiConfig): Api {
     paymentsReport: (from, to, by) =>
       call('GET', `/payment-requests/report${query({ from, to, by })}`, undefined, (b) => b['rows'] as PaymentsBreakdownRow[]),
     expenseAlerts: () => call('GET', '/payment-requests/alerts', undefined, (b) => b['alerts'] as ExpenseAlertRow[]),
+    paymentReminders: () => call('GET', '/payment-requests/reminders', undefined, (b) => b['reminders'] as PaymentReminderRow[]),
+    markPaymentRemindersRead: (items) =>
+      call('POST', '/payment-requests/reminders/read', { items }, (b) => Number(b['marked'])),
     expenseCategories: () => call('GET', '/payment-requests/categories', undefined, (b) => b['categories'] as ExpenseCategoryRow[]),
     setExpenseCategory: (input) => call('POST', '/payment-requests/categories', input, decision),
     retireExpenseCategory: (id, input) =>

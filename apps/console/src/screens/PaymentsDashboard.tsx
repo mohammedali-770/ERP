@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ExpenseAlertRow, Failure, PaymentsBreakdownRow, PaymentsOverview, PaymentsReportGroup } from '../api.ts';
+import type { ExpenseAlertRow, Failure, PaymentReminderRow, PaymentsBreakdownRow, PaymentsOverview, PaymentsReportGroup } from '../api.ts';
 import type { Ctx } from '../context.ts';
 import { formatTotal, lastDay, monthOf, monthPeriod, rangePeriod, type Period } from '../branch-order-reports.ts';
 import { dayIn } from '../cash-purchases.ts';
@@ -8,6 +8,7 @@ import {
   ALERT_KINDS, alertCounts, alertHref, columnTotal, percentAbove, previousPeriod, REPORT_GROUPS, sideBySide, weekOf,
   type SideBySideRow,
 } from '../payments-dashboard.ts';
+import { byStage, reminderCounts, reminderHref, unseenMarks } from '../payment-reminders.ts';
 import { FailureNotice, Loading, Notice } from './ui.tsx';
 
 const SAR = 'SAR';
@@ -92,6 +93,7 @@ export function PaymentsDashboard({ ctx }: { ctx: Ctx }) {
             {card(t(lang, 'pdash_due_30'), overview.due_30_count, overview.due_30_minor, '#payment_requests/calendar')}
             {card(t(lang, 'pdash_to_request'), overview.to_request_count, overview.to_request_minor, '#payment_requests/new')}
           </ul>
+          <p><a href="#payment_requests/reminders">{t(lang, 'rem_open')}</a> · <a href="#payment_requests/calendar">{t(lang, 'paycal_title')}</a></p>
           <dl className="facts">
             <dt>{t(lang, 'pdash_month_due')}</dt><dd><bdi dir="ltr">{money(BigInt(overview.month_due_minor))}</bdi></dd>
             <dt>{t(lang, 'pdash_month_paid')}</dt><dd><bdi dir="ltr">{money(BigInt(overview.month_paid_minor))}</bdi></dd>
@@ -222,6 +224,102 @@ export function ExpenseAlerts({ ctx }: { ctx: Ctx }) {
         </>
       )}
       <p className="muted">{ALERT_KINDS.length > 0 ? t(lang, 'alerts_rules') : null}</p>
+    </section>
+  );
+}
+
+/**
+ * Payment reminders (0307, ADR-0307): what falls due within 7 days or is overdue, nearest first,
+ * at its stage — 7, 3 and 1 days before, on the day, overdue — as the Spicy Meal ERP reminds.
+ * Inside the system only: nothing is sent anywhere. Each reader marks their own read; a payment
+ * reaching its next stage reminds again. Read when the page opens, never on a timer.
+ */
+export function PaymentReminders({ ctx }: { ctx: Ctx }) {
+  const { api, lang, onFailure } = ctx;
+  const [rows, setRows] = useState<readonly PaymentReminderRow[] | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void api.paymentReminders().then((answer) => {
+      if (!live) return;
+      if (answer.ok) setRows(answer.value); else if (!onFailure(answer)) setFailure(answer);
+    });
+    return () => { live = false; };
+  }, [api, onFailure]);
+
+  /** Marks read the ones named, then shows them read here. Nothing is sent for none. */
+  async function mark(items: readonly { subject_id: string; stage: PaymentReminderRow['stage'] }[]) {
+    if (items.length === 0) return;
+    setBusy(true);
+    const answer = await api.markPaymentRemindersRead(items);
+    setBusy(false);
+    if (!answer.ok) {
+      if (!onFailure(answer)) setFailure(answer);
+      return;
+    }
+    setFailure(null);
+    const marked = new Set(items.map((m) => `${m.subject_id}|${m.stage}`));
+    setRows((current) => (current ?? []).map((r) => (marked.has(`${r.subject_id}|${r.stage}`) ? { ...r, seen: true } : r)));
+  }
+
+  const counts = rows === null ? null : reminderCounts(rows);
+  return (
+    <section>
+      <a href="#payment_requests">{t(lang, 'back')}</a>
+      <header className="page-header">
+        <h1>{t(lang, 'rem_title')}</h1>
+        {rows !== null && counts !== null && counts.unseen > 0 ? (
+          <div className="actions">
+            <button type="button" disabled={busy} onClick={() => void mark(unseenMarks(rows))}>{t(lang, 'rem_mark_all')}</button>
+          </div>
+        ) : null}
+      </header>
+      <p className="muted">{t(lang, 'rem_hint')}</p>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {rows === null ? (failure ? null : <Loading lang={lang} />) : rows.length === 0
+        ? <Notice tone="ok" text={t(lang, 'rem_none')} /> : (
+        <>
+          <p>{t(lang, 'rem_counts', { unseen: String(counts!.unseen), overdue: String(counts!.overdue) })}</p>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{t(lang, 'rem_stage')}</th><th>{t(lang, 'supplier')}</th><th>{t(lang, 'paycal_what')}</th>
+                <th>{t(lang, 'rec_due_on')}</th><th>{t(lang, 'pay_amount')}</th><th>{t(lang, 'rem_read')}</th>
+              </tr>
+            </thead>
+            {byStage(rows).map((g) => (
+              <tbody key={g.stage}>
+                {g.rows.map((r) => (
+                  <tr key={`${r.subject}-${r.subject_id}`} className={!r.seen ? 'attention' : undefined}>
+                    <td>
+                      {label(lang, `rem_stage_${r.stage}`)}
+                      {r.stage === 'overdue' ? <> · <span className="muted">{t(lang, 'rem_days_late', { days: String(-r.days) })}</span></> : null}
+                    </td>
+                    <td><bdi dir="ltr">{r.supplier_code}</bdi> — <bdi>{localName(lang, { name_en: r.supplier_name_en, name_ar: r.supplier_name_ar })}</bdi></td>
+                    <td>
+                      <a href={reminderHref(r)}>
+                        {label(lang, r.subject === 'request' ? 'rem_subject_request' : 'rem_subject_invoice')}
+                        {r.invoice_number !== null || r.recurring_title !== null ? <> <bdi>{r.invoice_number ?? r.recurring_title}</bdi></> : null}
+                      </a>
+                      {r.request_state !== null ? <> · <span className="muted">{label(lang, `pay_state_${r.request_state}`)}</span></> : null}
+                    </td>
+                    <td><bdi dir="ltr">{r.due_on}</bdi></td>
+                    <td><bdi dir="ltr">{formatTotal(lang, BigInt(r.amount_minor), SAR)}</bdi></td>
+                    <td>
+                      {r.seen ? <span className="muted">{t(lang, 'rem_seen')}</span> : (
+                        <button type="button" className="small" disabled={busy}
+                          onClick={() => void mark([{ subject_id: r.subject_id, stage: r.stage }])}>{t(lang, 'rem_mark')}</button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+          </table>
+        </>
+      )}
     </section>
   );
 }

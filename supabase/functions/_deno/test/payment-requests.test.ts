@@ -545,6 +545,24 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         equal(Array.isArray(alerts.body.alerts), true, 'a list');
       });
 
+      await t.step('a payment due in two days reminds at three, and each reader marks their own read (0307)', async () => {
+        const soon = id();
+        const due = new Date(Date.parse(`${riyadhDay()}T00:00:00Z`) + 2 * 86400000).toISOString().slice(0, 10);
+        equal((await byAccountant('POST', '', {
+          ...raise, decision_id: id(), payment_request_id: soon, amount_minor: 700, pay_by: due,
+        })).http, 200, 'raised');
+        const mine = async () => ((await byCfo('GET', '/reminders')).body.reminders as Row[]).find((r) => r.subject_id === soon);
+        const before = await mine();
+        equal([before?.stage, before?.days, before?.amount_minor, before?.due_on, before?.seen], ['d3', 2, 700, due, false], 'reminded');
+        const marked = await byCfo('POST', '/reminders/read', { items: [{ subject_id: soon, stage: 'd3' }] });
+        equal([marked.http, marked.body.marked], [200, 1], 'marked');
+        equal((await mine())?.seen, true, 'seen');
+        equal((await byCfo('POST', '/reminders/read', { items: [{ subject_id: soon, stage: 'd3' }] })).body.marked, 0, 'once');
+        const theirs = ((await byAccountant('GET', '/reminders')).body.reminders as Row[]).find((r) => r.subject_id === soon);
+        equal(theirs?.seen, false, 'the accountant\'s own marks');
+        equal((await byCfo('POST', '/reminders/read', { items: [] })).http, 400, 'nothing to mark');
+      });
+
       throw new Rollback();
     });
   } catch (error) {

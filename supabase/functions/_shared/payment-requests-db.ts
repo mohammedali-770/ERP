@@ -374,6 +374,34 @@ export interface ExpenseAlertRow {
   readonly days: number | null;
 }
 
+/** 0307 (ADR-0307): a reminder stage — 7, 3 and 1 days before, the day, and overdue. */
+export const PAYMENT_REMINDER_STAGES = ['d7', 'd3', 'd1', 'd0', 'overdue'] as const;
+export type PaymentReminderStage = (typeof PAYMENT_REMINDER_STAGES)[number];
+
+/** One payment reminder (0307): a request not yet paid, or an invoice with something still to request. */
+export interface PaymentReminderRow {
+  readonly subject: 'request' | 'invoice';
+  readonly subject_id: string;
+  readonly stage: PaymentReminderStage;
+  /** 'YYYY-MM-DD'. */
+  readonly due_on: string;
+  readonly days: number;
+  readonly amount_minor: number;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly invoice_number: string | null;
+  readonly recurring_title: string | null;
+  readonly request_state: string | null;
+  readonly seen: boolean;
+}
+
+export interface PaymentReminderMark {
+  readonly subjectId: string;
+  readonly stage: PaymentReminderStage;
+}
+
 /** One line of the payables calendar (0055 §3). */
 export interface PayablesCalendarLine {
   /** 'YYYY-MM-DD'. */
@@ -764,6 +792,9 @@ export interface PaymentRequestsDb {
   paymentsOverview(actor: string): Promise<PaymentsOverview>;
   paymentsBreakdown(actor: string, from: string, to: string, by: PaymentsReportGroup): Promise<readonly PaymentsBreakdownRow[]>;
   expenseAlerts(actor: string): Promise<readonly ExpenseAlertRow[]>;
+  /** 0307: what is due within 7 days or overdue, and the reader's own marks. */
+  paymentReminders(actor: string): Promise<readonly PaymentReminderRow[]>;
+  markPaymentRemindersRead(actor: string, items: readonly PaymentReminderMark[]): Promise<number>;
   paymentChanges(actor: string, query: PaymentChangeQuery): Promise<readonly PaymentChangeRow[]>;
   getPaymentChange(actor: string, paymentChangeId: string): Promise<Record<string, unknown>>;
   requestPaymentChange(actor: string, input: RequestPaymentChange): Promise<void>;

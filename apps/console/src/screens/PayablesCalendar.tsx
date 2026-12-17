@@ -8,7 +8,8 @@ import {
   calendarDays, calendarHref, calendarPeriodProblem, calendarTotals, defaultCalendarPeriod, recurringRights,
 } from '../recurring-payments.ts';
 import { formatMinor } from '../transfer-prices.ts';
-import { FailureNotice, Loading, Notice } from './ui.tsx';
+import { icsStamp, payablesIcs } from '../payment-reminders.ts';
+import { download, FailureNotice, Loading, Notice } from './ui.tsx';
 
 /**
  * What falls due, day by day (0055's erp.payables_calendar()): invoices not yet asked for,
@@ -74,6 +75,12 @@ export function PayablesCalendar({ ctx }: { ctx: Ctx }) {
 
       {lines !== null && lines.length > 0 && totals !== null ? (
         <>
+          <div className="actions">
+            <button type="button" onClick={() => download(`payables-${period.from}.ics`, payablesIcs(lines, (l) =>
+              `${label(lang, `paycal_line_${l.line_kind}`)}: ${l.supplier_code} ${l.invoice_number ?? l.recurring_title ?? ''} — ${formatMinor(lang, l.amount_minor, l.currency)}`,
+              icsStamp(new Date())), 'text/calendar;charset=utf-8')}>{t(lang, 'paycal_ics')}</button>
+          </div>
+          <p className="muted">{t(lang, 'paycal_ics_hint')}</p>
           <p>
             {t(lang, 'paycal_total')}: <strong><bdi dir="ltr">{formatMinor(lang, totals.total)}</bdi></strong>
             {totals.overdue > 0 ? <> · {t(lang, 'paycal_overdue')}: <strong><bdi dir="ltr">{formatMinor(lang, totals.overdue)}</bdi></strong></> : null}

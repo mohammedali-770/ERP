@@ -27,6 +27,8 @@
  *   GET   /payment-requests/dashboard                   erp.payments_overview()
  *   GET   /payment-requests/report?from=&to=&by=        erp.payments_breakdown()
  *   GET   /payment-requests/alerts                      erp.expense_alerts()
+ *   GET   /payment-requests/reminders                   erp.payment_reminders() (0307)
+ *   POST  /payment-requests/reminders/read              erp.mark_payment_reminders_read() (0307)
  *   GET   /payment-requests/categories                  erp.expense_categories()
  *   POST  /payment-requests/categories                  erp.set_expense_category()
  *   POST  /payment-requests/categories/{id}/retire      erp.retire_expense_category()
@@ -154,13 +156,34 @@ import { day } from './branch-order-reports.ts';
 import { base64Of } from './branch-orders.ts';
 import { COPY_BODY_LIMIT, copyBytes } from './maintenance.ts';
 import { readPettyCash, writePettyCash } from './petty-cash.ts';
-import { PAYMENTS_REPORT_GROUPS } from './payment-requests-db.ts';
+import { PAYMENT_REMINDER_STAGES, PAYMENTS_REPORT_GROUPS } from './payment-requests-db.ts';
 import type {
   PaymentSplitShare,
   DecideBudget, DecidePaymentChange, DecidePaymentRequest, ProposeBudget, RecordSupplierStatement, RequestPaymentChange,
-  CostCentreImportRow, ImportCostCentres, PaymentsReportGroup,
+  CostCentreImportRow, ImportCostCentres, PaymentReminderMark, PaymentReminderStage, PaymentsReportGroup,
   RetireListEntry, SetCostCentre, SetExpenseCategory, SetRecurringPayment, SupplierStatementLine,
 } from './payment-requests-db.ts';
+
+/** 400 marks of a uuid and a stage, with room: 64 KiB. */
+export const REMINDER_MARK_LIMIT = 64 * 1024;
+
+/**
+ * 0307 (ADR-0307): the reminders marked read, 1 to 400, each its `subject_id` and `stage` and
+ * nothing else; nothing to mark is a 400, never read as every one.
+ */
+export function reminderMarks(b: Record<string, unknown>): PaymentReminderMark[] {
+  const v = b['items'];
+  if (!Array.isArray(v) || v.length < 1 || v.length > 400) throw new Malformed('items');
+  return v.map((item, i) => {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new Malformed(`items[${i}]`);
+    const x = item as Record<string, unknown>;
+    const stage = x['stage'];
+    if (typeof stage !== 'string' || !(PAYMENT_REMINDER_STAGES as readonly string[]).includes(stage)) {
+      throw new Malformed(`items[${i}].stage`);
+    }
+    return { subjectId: uuid(x, 'subject_id'), stage: stage as PaymentReminderStage };
+  });
+}
 
 /** 500 lines of a 64-character number, an amount and a day, with room: 128 KiB. */
 export const STATEMENT_LIMIT = 128 * 1024;
@@ -512,6 +535,11 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
     if (path.length !== 1) return noSuchRoute;
     return ok({ alerts: await db.expenseAlerts(actor) });
   }
+  // 0307 (ADR-0307): reminders are worked out when asked; nothing is sent anywhere.
+  if (path[0] === 'reminders') {
+    if (path.length !== 1) return noSuchRoute;
+    return ok({ reminders: await db.paymentReminders(actor) });
+  }
   if (path.length === 0) {
     const limit = listLimit(q);
     const requests = await db.paymentRequests(actor, {
@@ -566,6 +594,11 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     return ok({ decision_id: recorded.decisionId, supplier_statement_id: recorded.supplierStatementId });
   }
   if (path[0] === 'calendar' || path[0] === 'dashboard' || path[0] === 'report' || path[0] === 'alerts') return noSuchRoute;
+  if (path[0] === 'reminders') {
+    if (path.length !== 2 || path[1] !== 'read') return noSuchRoute;
+    const items = reminderMarks(await form(request, REMINDER_MARK_LIMIT));
+    return ok({ marked: await db.markPaymentRemindersRead(actor, items) });
+  }
   if (path[0] === 'categories') {
     if (path.length === 1) {
       const set = categorySet(await form(request));

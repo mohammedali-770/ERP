@@ -67,7 +67,7 @@ import type {
   OrderToInvoiceRow, SupplierInvoiceCopyContent, SupplierInvoiceCopyRow, SupplierInvoiceRow,
 } from '../_shared/supplier-invoices-db.ts';
 import type {
-  BudgetRow, CostCentreDepartmentRow, CostCentreImportLogRow, PaymentPartResult, PaymentPartRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine, PaymentsOverview, PaymentsBreakdownRow, ExpenseAlertRow,
+  BudgetRow, CostCentreDepartmentRow, CostCentreImportLogRow, PaymentPartResult, PaymentPartRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine, PaymentsOverview, PaymentsBreakdownRow, ExpenseAlertRow, PaymentReminderRow,
   PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentSplitRow, PaymentRequestRow, PettyCashBoxRow,
   PettyCashKeeperRow, PettyCashReceiptContent, PettyCashSpendListRow, PettyCashReceiptRow, PettyCashTopUpRow, RecurringPaymentRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
@@ -1462,6 +1462,17 @@ export function makeDb(sql: Sql): Db {
              code, name_en, name_ar, amount_minor, compare_minor, periods, days
         from erp.expense_alerts(${actor}::uuid)`
     ).map((r) => withMinor<ExpenseAlertRow>('erp.expense_alerts', r, ['amount_minor', 'compare_minor']))),
+    // 0307 (ADR-0307). Payment reminders and the reader's own marks.
+    paymentReminders: (actor) => run(async () => (await sql`
+      select subject, subject_id, stage, due_on::text as due_on, days, amount_minor, supplier_id, supplier_code,
+             supplier_name_en, supplier_name_ar, invoice_number, recurring_title, request_state, seen
+        from erp.payment_reminders(${actor}::uuid)`
+    ).map((r) => withMinor<PaymentReminderRow>('erp.payment_reminders', r, ['amount_minor']))),
+    markPaymentRemindersRead: (actor, items) => run(async () => {
+      const marks = items.map((m) => ({ subject_id: m.subjectId, stage: m.stage }));
+      const [r] = await sql`select erp.mark_payment_reminders_read(${actor}::uuid, ${sql.json(marks as postgres.JSONValue)}::jsonb, now()) as marked`;
+      return Number(r!.marked);
+    }),
     // 0056 (ADR-0066). The two lists every payment names, kept by the accountant.
     expenseCategories: (actor) => run(async () => (await sql`
       select expense_category_id, code, name_en, name_ar, status, as_of_decision_id

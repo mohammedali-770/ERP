@@ -170,7 +170,8 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     if (method === 'recordPaymentPart') return { paid_minor: 400, left_minor: 600, state: 'approved' };
     if (method === 'paymentRequestParts') return [];
     if (method === 'paymentsOverview') return { today: '2026-12-17', overdue_count: 0 };
-    if (method === 'paymentsBreakdown' || method === 'expenseAlerts') return [];
+    if (method === 'paymentsBreakdown' || method === 'expenseAlerts' || method === 'paymentReminders') return [];
+    if (method === 'markPaymentRemindersRead') return 1;
     if (method === 'costCentreImports') return [];
     if (method === 'pettyCashBoxes' || method === 'pettyCashTopUps' || method === 'pettyCashReceipts' || method === 'pettyCashKeepers'
         || method === 'pettyCashSpendLists') return [];
@@ -259,6 +260,8 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     paymentsOverview: record('paymentsOverview') as PaymentRequestsDb['paymentsOverview'],
     paymentsBreakdown: record('paymentsBreakdown') as PaymentRequestsDb['paymentsBreakdown'],
     expenseAlerts: record('expenseAlerts') as PaymentRequestsDb['expenseAlerts'],
+    paymentReminders: record('paymentReminders') as PaymentRequestsDb['paymentReminders'],
+    markPaymentRemindersRead: record('markPaymentRemindersRead') as PaymentRequestsDb['markPaymentRemindersRead'],
     costCentreImports: record('costCentreImports') as PaymentRequestsDb['costCentreImports'],
     proposeBudget: record('proposeBudget') as PaymentRequestsDb['proposeBudget'],
     decideBudget: record('decideBudget') as PaymentRequestsDb['decideBudget'],
@@ -372,6 +375,7 @@ const PART_VOID = { reason: 'Typed twice.' };
 
 const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ['raisePaymentRequest', '', RAISE],
+  ['markPaymentRemindersRead', '/reminders/read', { items: [{ subject_id: REQUEST, stage: 'd7' }] }],
   ['recordPaymentPart', `/${REQUEST}/parts`, PART],
   ['voidPaymentPart', `/${REQUEST}/parts/${PART_ID}/void`, PART_VOID],
   ['importCostCentres', '/cost-centres/import', CENTRE_FILE],
@@ -441,7 +445,7 @@ test('every payment requests read asks as the signed-in person, and never at a f
                  ['budgets', '/budgets?month=2027-01-01'], ['getBudget', `/budgets/${BUDGET}?`],
                  ['paymentRequestBudget', `/${REQUEST}/budget?`], ['paymentRequestSplit', `/${REQUEST}/split?`],
                  ['paymentRequestParts', `/${REQUEST}/parts?`],
-                 ['paymentsOverview', '/dashboard?'], ['expenseAlerts', '/alerts?'],
+                 ['paymentsOverview', '/dashboard?'], ['expenseAlerts', '/alerts?'], ['paymentReminders', '/reminders?'],
                  ['paymentsBreakdown', '/report?from=2026-12-01&to=2027-01-01&by=supplier'],
                  ['pettyCashBoxes', '/petty-cash/boxes?'], ['getPettyCashBox', `/petty-cash/boxes/${BOX}?from=2026-12-01`],
                  ['pettyCashTopUps', '/petty-cash/top-ups?'], ['pettyCashSpendLists', `/petty-cash/boxes/${BOX}/spend-lists?`], ['pettyCashReceipts', `/petty-cash/spends/${SPEND}/photos?`],
@@ -485,6 +489,31 @@ test('a payments report states its period and names its grouping, never defaulte
   const posted = fakeDb(CFO);
   assert.equal((await paymentRequests(post('/alerts', {}), deps(posted))).status, 404, 'the alerts are only read');
   assert.deepEqual(posted.calls, []);
+});
+
+test('reminders are marked read by subject and stage alone, 1 to 400, never read as every one (ADR-0307)', async () => {
+  const db = fakeDb(CFO);
+  const response = await paymentRequests(post('/reminders/read', {
+    items: [{ subject_id: REQUEST, stage: 'overdue', person_id: ADMIN, facility_id: WAREHOUSE }],
+  }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', marked: 1 });
+  assert.deepEqual(db.calls[0]!.args, [[{ subjectId: REQUEST, stage: 'overdue' }]]);
+  const many = Array.from({ length: 401 }, () => ({ subject_id: REQUEST, stage: 'd7' }));
+  for (const body of [{}, { items: [] }, { items: many }, { items: 'all' }, { items: [{ subject_id: REQUEST }] },
+                      { items: [{ subject_id: REQUEST, stage: 'd5' }] }, { items: [{ subject_id: 'x', stage: 'd7' }] },
+                      { items: [[REQUEST, 'd7']] }]) {
+    const none = fakeDb(CFO);
+    const refused = await paymentRequests(post('/reminders/read', body), deps(none));
+    assert.equal(refused.status, 400, JSON.stringify(body).slice(0, 60));
+    assert.deepEqual(none.calls, []);
+  }
+  for (const [path, request] of [['/reminders/x', get('/reminders/x')], ['/reminders', post('/reminders', { items: [] })],
+                                 ['/reminders/read/x', post('/reminders/read/x', {})]] as const) {
+    const none = fakeDb(CFO);
+    assert.equal((await paymentRequests(request, deps(none))).status, 404, path);
+    assert.deepEqual(none.calls, []);
+  }
 });
 
 test('raising passes every field in its place, and nothing else', async () => {
