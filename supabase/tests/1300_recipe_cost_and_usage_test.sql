@@ -74,7 +74,7 @@ $f$;
 create function pg_temp.uc() returns text language sql as $f$
   select coalesce(string_agg(concat_ws(':', code, batch_count, expected, used, difference,
                                        coalesce(difference_value_minor::text, 'none')), ', ' order by code), 'nothing')
-    from erp.production_usage_cost(pg_temp.u('907'), pg_temp.u('404'), current_date - 1, current_date + 1)
+    from erp.production_usage_cost(pg_temp.u('907'), pg_temp.u('404'), (now() at time zone 'Asia/Riyadh')::date - 1, (now() at time zone 'Asia/Riyadh')::date + 1)
 $f$;
 
 create function pg_temp.refusal(variadic p_sql text[]) returns text language plpgsql as $f$
@@ -170,7 +170,7 @@ select is(pg_temp.after($$select pg_temp.uc()$$, $$select pg_temp.stock_and_cost
                         $$select pg_temp.batch('ed010', '4.5', '0.6')$$),
   'RM-CHK-BREAST:1:4.5:4.5:0:0, RM-FRYING-OIL:1:0.5:0.6:0.1:none',
   'CONTROL: oil with no cost has no value, never a value of nothing');
-select is(pg_temp.refusal($$select * from erp.production_usage_cost(pg_temp.u('907'), pg_temp.u('404'), current_date, current_date)$$),
+select is(pg_temp.refusal($$select * from erp.production_usage_cost(pg_temp.u('907'), pg_temp.u('404'), (now() at time zone 'Asia/Riyadh')::date, (now() at time zone 'Asia/Riyadh')::date)$$),
   '22023 production_period', 'a period is at least a day, stated, as the yield check''s');
 
 select * from finish();
