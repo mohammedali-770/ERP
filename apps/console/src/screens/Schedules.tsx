@@ -9,7 +9,7 @@ import { localName, t, type Key, type Lang } from '../i18n.ts';
 import { isUnanswered, writeOutcome } from '../items.ts';
 import { schedulingRights } from '../scheduling.ts';
 import {
-  atPlace, blankShift, dayIndex, dayKey, dayName, daysOf, dayShifts, jobName, JOBS_OF, KINDS_OF, loadedHolds, lookAt, MAX_DAY_SHIFTS,
+  atPlace, blankShift, dayIndex, dayKey, dayName, daysOf, dayShifts, jobName, JOBS_OF, KINDS_OF, loadedHolds, lookAt, MAX_DAY_SHIFTS, placesOf,
   MAX_NAME, MAX_NOTE, MAX_REASON, needsPlace, readPlan, scheduleHolds, schedulePlaceName, schedulePrint, shiftDraft, shiftLong,
   shiftShort, usualTimes, workplaceRef, type PlanProblem, type PrintView, type ShiftDraft,
 } from '../schedules.ts';
@@ -566,10 +566,10 @@ function ScheduleView({ ctx, scheduleId, sets }: { ctx: Ctx; scheduleId: string;
   const built = asBuildRecord(s.build);
   const days = daysOf(s.start_on, s.end_on);
   const index = dayIndex(s);
-  const look = lookAt(s);
+  const look = lookAt(s, known);
   const byPerson = new Map(s.people.map((p) => [p.person_id, p]));
   const who = (id: string) => { const p = byPerson.get(id); return p === undefined ? '' : personLabel(lang, p); };
-  const placeShown = place !== '' ? place : s.places[0]?.place_ref ?? '';
+  const placeShown = place !== '' ? place : placesOf(s, known)[0]?.place_ref ?? '';
   const oneShown = one !== '' ? one : s.people[0] === undefined ? '' : `${s.people[0].job}|${s.people[0].person_id}`;
   const [oneJob, onePerson] = oneShown.split('|') as [StaffScheduleJob, string];
   const offText = (personId: string) => s.hide_off.includes(personId) ? '' : '·';
@@ -658,7 +658,7 @@ function ScheduleView({ ctx, scheduleId, sets }: { ctx: Ctx; scheduleId: string;
         <>
           <Field label={t(lang, 'ss_place')}>
             <select value={placeShown} onChange={(e) => setPlace(e.target.value)}>
-              {s.places.map((pl) => <option key={pl.place_ref} value={pl.place_ref}>{localName(lang, { name_en: pl.label_en, name_ar: pl.label_ar })}</option>)}
+              {placesOf(s, known).map((pl) => <option key={pl.place_ref} value={pl.place_ref}>{localName(lang, { name_en: pl.label_en, name_ar: pl.label_ar })}</option>)}
             </select>
           </Field>
           <table className="table">

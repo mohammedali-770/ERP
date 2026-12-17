@@ -21,7 +21,8 @@
 --    and a credit note locked only the invoice, so a receipt in flight could set money against
 --    an invoice being cancelled, or past what a credit note left owed. Both now take the
 --    customer's lock first, as money received does, and so does a receipt's cancellation, which
---    sets other money received again. A db:check race holds the cancellation.
+--    sets other money received again. A db:check race holds the cancellation. A credit note's
+--    e-invoice number is now held to one standing record, as an invoice's always was.
 --
 -- 4. VAT booked late into a period a return was already filed for (0328). A return's figures
 --    were the period's VAT lines, so anything the books booked into a filed period afterwards (a
@@ -177,6 +178,14 @@ begin
   if p_einvoice_no is not null and (btrim(p_einvoice_no) = '' or length(btrim(p_einvoice_no)) > 60) then
     raise exception 'an e-invoice number is at most 60 characters'
       using errcode = 'check_violation', constraint = 'customer_einvoice_no_is_canonical';
+  end if;
+  -- One standing record to an e-invoice number, a credit note's as an invoice's (0333).
+  if nullif(btrim(p_einvoice_no), '') is not null then
+    perform pg_advisory_xact_lock(hashtextextended('erp.customer_einvoice:' || btrim(p_einvoice_no), 0));
+    if exists (select 1 from erp.customer_invoice x where x.einvoice_no = btrim(p_einvoice_no) and x.status = 'issued') then
+      raise exception 'e-invoice % is already recorded', btrim(p_einvoice_no)
+        using errcode = 'unique_violation', constraint = 'customer_einvoice_no_is_unique';
+    end if;
   end if;
   select o.open_minor into v_open from erp.customer_invoice_open(i.customer_invoice_id) o;
   select * into v_t from erp.check_customer_lines(p_lines);

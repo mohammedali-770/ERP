@@ -9,7 +9,7 @@ import { NAVIGATION } from '../src/navigation.ts';
 import { formatRoute, parseRoute } from '../src/route.ts';
 import {
   dayShifts, daysOf, KINDS_OF, lookAt, MAX_DAY_SHIFTS, MAX_DAYS, MAX_NOTE, MAX_REASON, placeKey, readPlan, scheduleHolds,
-  schedulePrint, suggestAgent, usualTimes, weeksOf, workplaceRef,
+  placesOf, schedulePrint, suggestAgent, usualTimes, weeksOf, workplaceRef,
 } from '../src/schedules.ts';
 
 const root = new URL('../../../', import.meta.url);
@@ -180,6 +180,26 @@ test('what deserves a look only points, as his lookAt does', () => {
   assert.deepEqual(lookAt(schedule({ kind: 'call_centre' })).gaps, [], 'a call centre has no places to fill');
   assert.deepEqual(usualTimes(schedule(), 'cashier', 'evening'), { from: '16:00', to: '23:00' });
   assert.equal(usualTimes(schedule(), 'cashier', 'day'), null, 'nothing is assumed where none is used');
+});
+
+test('a day shift is no night support, and a place a change named is shown, checked and printed', () => {
+  const withSupport = (kind: 'day' | 'evening') => schedule({
+    people: [...schedule().people, { job: 'support', person_id: 'p3', employee_number: '1003', full_name_en: 'Ali', full_name_ar: 'علي',
+      status: 'active', last_day: null, hours: null, label: null, roles: [] }],
+    days: [...schedule().days, { job: 'support', person_id: 'p3', day: '2027-01-03', shifts: [{ kind, place: 'f:f2', from: null, to: null, note: null }] }],
+  });
+  assert.ok(lookAt(withSupport('day')).kitchenNights.some((k) => k.day === '2027-01-03' && k.place === 'f:f2'),
+    'a support day shift leaves a kitchen cashier\'s night unsupported');
+  assert.ok(!lookAt(withSupport('evening')).kitchenNights.some((k) => k.day === '2027-01-03' && k.place === 'f:f2'));
+  const moved = schedule({
+    days: [...schedule().days, { job: 'cashier', person_id: 'p2', day: '2027-01-03', shifts: [{ kind: 'evening', place: 'f:f9', from: null, to: null, note: null }] }],
+  });
+  const known = [{ place_ref: 'f:f9', facility_code: 'B9', label_en: 'Nakheel', label_ar: 'النخيل', is_facility: true, facility_type: 'branch',
+    active_staff: 0, shift_pattern: 'evening' } as unknown as SchedulingPlace];
+  assert.deepEqual(placesOf(moved, known).map((p) => [p.place_ref, p.label_en, p.two_shifts]),
+    [['f:f1', 'Olaya', true], ['f:f2', 'Malqa', false], ['f:f9', 'Nakheel', false]]);
+  assert.ok(lookAt(moved, known).gaps.some((g) => g.place === 'f:f9' && g.day === '2027-01-02'), 'its gaps are checked too');
+  assert.equal(schedulePrint('branch', 'en', moved, known, '2027-01-01T00:00:00Z').length, 3, 'and it is printed');
 });
 
 test('a day is stated whole and checked by 0324\'s rules before sending', () => {

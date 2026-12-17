@@ -297,7 +297,9 @@ export function Scheduling({ ctx }: { ctx: Ctx }) {
   const [rules, setRules] = useState<SchedulingRules | null>(null);
   const [findings, setFindings] = useState<readonly SchedulingFinding[]>([]);
   const [failure, setFailure] = useState<Failure | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  // A person and a place are opened apart, so neither form is closed by the other or by a tab.
+  const [openPerson, setOpenPerson] = useState<string | null>(null);
+  const [openPlace, setOpenPlace] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -321,17 +323,19 @@ export function Scheduling({ ctx }: { ctx: Ctx }) {
 
   if (!rights.reads) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
 
-  const done: Done = () => {
-    setMessage(t(lang, 'staff_saved'));
-    setOpen(null);
+  // Saved only when it was: a stamp that moved says so, and a doubt settled by reading saved nothing.
+  const done: Done = (outcome) => {
+    setMessage(outcome === 'stale' ? t(lang, 'rule_sch_stale') : outcome === 'checked' ? null : t(lang, 'staff_saved'));
+    setOpenPerson(null);
+    setOpenPlace(null);
     setTick((n) => n + 1);
   };
   const summary = people === null ? null : factsSummary(people);
   const q = search.trim().toLowerCase();
   const shown = (people ?? []).filter((p) => p.status === 'active' && (q === '' || p.employee_number.toLowerCase().includes(q)
     || p.full_name_en.toLowerCase().includes(q) || p.full_name_ar.includes(q)));
-  const person = people?.find((p) => p.person_id === open) ?? null;
-  const place = places.find((p) => p.place_ref === open) ?? null;
+  const person = people?.find((p) => p.person_id === openPerson) ?? null;
+  const place = places.find((p) => p.place_ref === openPlace) ?? null;
   const list = (xs: readonly string[], group: string) => xs.length === 0 ? '—' : xs.map((x) => word(lang, group, x)).join(', ');
 
   return (
@@ -341,7 +345,7 @@ export function Scheduling({ ctx }: { ctx: Ctx }) {
       <div className="actions" role="tablist">
         {(['people', 'places', 'rules', 'check'] as const).map((x) => (
           <button key={x} type="button" role="tab" aria-selected={tab === x} className={tab === x ? 'primary' : undefined}
-            onClick={() => { setTab(x); setOpen(null); setMessage(null); }}>
+            onClick={() => { setTab(x); setMessage(null); }}>
             {t(lang, `sch_tab_${x}` as Key)}{x === 'check' && findings.length > 0 ? ` (${findings.length})` : ''}
           </button>
         ))}
@@ -350,8 +354,9 @@ export function Scheduling({ ctx }: { ctx: Ctx }) {
       {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
       {people === null || rules === null ? (failure ? null : <Loading lang={lang} />) : (
         <>
-          {tab === 'people' ? (
-            <>
+          {/* Every tab stays mounted, hidden when not chosen, so a write in flight or in doubt
+              in one is still there, with its Retry, when the person comes back to it. */}
+          <div role="tabpanel" hidden={tab !== 'people'}>
               {summary !== null ? <p>{t(lang, 'sch_summary', summary)}</p> : null}
               <div className="actions" role="search">
                 <input type="search" aria-label={t(lang, 'staff_search')} placeholder={t(lang, 'staff_search')} value={search}
@@ -365,9 +370,9 @@ export function Scheduling({ ctx }: { ctx: Ctx }) {
                 </tr></thead>
                 <tbody>
                   {shown.map((p) => (
-                    <tr key={p.person_id} className={p.person_id === open ? 'selected' : undefined}>
+                    <tr key={p.person_id} className={p.person_id === openPerson ? 'selected' : undefined}>
                       <td><bdi dir="ltr">{p.employee_number}</bdi></td>
-                      <td><button type="button" className="link" onClick={() => setOpen(p.person_id === open ? null : p.person_id)}>
+                      <td><button type="button" className="link" onClick={() => setOpenPerson(p.person_id === openPerson ? null : p.person_id)}>
                         <bdi>{localName(lang, { name_en: p.full_name_en, name_ar: p.full_name_ar })}</bdi></button></td>
                       <td dir="auto">{placeName(lang, places, p.home_ref) ?? '—'}</td>
                       <td>{p.scheduling === null ? t(lang, 'sch_not_recorded') : word(lang, 'scheduling', p.scheduling)}</td>
@@ -388,10 +393,8 @@ export function Scheduling({ ctx }: { ctx: Ctx }) {
                     : <p dir="auto">{person.note ?? ''}</p>}
                 </aside>
               ) : null}
-            </>
-          ) : null}
-          {tab === 'places' ? (
-            <>
+          </div>
+          <div role="tabpanel" hidden={tab !== 'places'}>
               <table className="table">
                 <thead><tr>
                   <th>{t(lang, 'staff_place')}</th><th>{t(lang, 'sch_active_staff')}</th><th>{t(lang, 'sch_shift_pattern')}</th>
@@ -399,8 +402,8 @@ export function Scheduling({ ctx }: { ctx: Ctx }) {
                 </tr></thead>
                 <tbody>
                   {places.map((p) => (
-                    <tr key={p.place_ref} className={p.place_ref === open ? 'selected' : undefined}>
-                      <td><button type="button" className="link" onClick={() => setOpen(p.place_ref === open ? null : p.place_ref)}>
+                    <tr key={p.place_ref} className={p.place_ref === openPlace ? 'selected' : undefined}>
+                      <td><button type="button" className="link" onClick={() => setOpenPlace(p.place_ref === openPlace ? null : p.place_ref)}>
                         <bdi>{localName(lang, { name_en: p.label_en, name_ar: p.label_ar })}</bdi></button></td>
                       <td>{p.active_staff}</td>
                       <td>{p.shift_pattern === null ? t(lang, 'sch_not_recorded') : word(lang, 'pattern', p.shift_pattern)}</td>
@@ -416,19 +419,18 @@ export function Scheduling({ ctx }: { ctx: Ctx }) {
                   <PlaceForm key={place.as_of_decision_id ?? place.place_ref} ctx={ctx} place={place} onDone={done} />
                 </aside>
               ) : null}
-            </>
-          ) : null}
-          {tab === 'rules' ? <RulesForm key={rules.as_of_decision_id ?? 'none'} ctx={ctx} rules={rules} sets={rights.sets} onDone={done} /> : null}
-          {tab === 'check' ? (
-            <>
+          </div>
+          <div role="tabpanel" hidden={tab !== 'rules'}>
+            <RulesForm key={rules.as_of_decision_id ?? 'none'} ctx={ctx} rules={rules} sets={rights.sets} onDone={done} />
+          </div>
+          <div role="tabpanel" hidden={tab !== 'check'}>
               <p className="muted">{t(lang, 'sch_check_hint')}</p>
               {findings.length === 0 ? <p>{t(lang, 'sch_check_none')}</p> : (
                 <ul>
                   {findings.map((f, i) => <li key={i} dir="auto">{findingText(lang, f, places)}</li>)}
                 </ul>
               )}
-            </>
-          ) : null}
+          </div>
         </>
       )}
     </section>

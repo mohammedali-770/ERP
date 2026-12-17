@@ -76,8 +76,8 @@ function statedDay(source: Source, field: string): string | null {
 }
 
 export const MAX_STAFF_ROWS = 2000;
-/** 2000 rows with their details in Arabic: 2 MiB, never the 8 KiB a form is. */
-export const STAFF_FORM_LIMIT = 2 * 1024 * 1024;
+/** 2000 rows with every detail full in Arabic (about 1.6 KiB a row as UTF-8): 4 MiB, never the 8 KiB a form is. */
+export const STAFF_FORM_LIMIT = 4 * 1024 * 1024;
 
 /** A file's rows: 1 to 2000 objects, each carrying on only its own fields. */
 function staffRows(source: Source): StaffRowInput[] {

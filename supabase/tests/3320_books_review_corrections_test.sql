@@ -6,7 +6,7 @@
 -- Fixture ids are …f332NN.
 
 begin;
-select plan(11);
+select plan(12);
 
 create function pg_temp.u(p text) returns uuid language sql immutable as $f$
   select ('01936f00-0000-7000-8000-' || lpad(p, 12, '0'))::uuid
@@ -178,6 +178,19 @@ select ok(erp.gl_next_journal_number('2099-01-01') = 'JV-2099-0001'
           and pg_get_functiondef('erp.gl_next_journal_number(date)'::regprocedure) ~ 'greatest\(4, length\(n::text\)\)'
           and pg_get_functiondef('erp.customer_next_number(text, date)'::regprocedure) ~ 'greatest\(4, length\(v_next::text\)\)',
   'a journal and a customer number keep four digits at least, and every digit past the fourth');
+
+-- A credit note's e-invoice number --------------------------------------------------------------
+
+select is(pg_temp.after($$select 'recorded'$$,
+            $$select erp.set_customer(pg_temp.u('f33270'), pg_temp.u('f3327'), 'Catering client', null, null, null, 30, 5000000, true,
+                null, pg_temp.u('907'), now())$$,
+            format($s$select erp.record_customer_invoice(pg_temp.u('f33271'), pg_temp.u('f3327'), %L::date, null, pg_temp.u('401'), null,
+                'EI-3327', null, '[{"description": "Lunch boxes", "quantity": "2", "unit_price_minor": 10000, "vat_rate_bp": 1500}]'::jsonb,
+                pg_temp.u('907'), now())$s$, (now() at time zone 'Asia/Riyadh')::date),
+            format($s$select erp.record_customer_credit(pg_temp.u('f33272'), pg_temp.u('f33271'), %L::date, 'EI-3327', 'short delivered',
+                '[{"description": "Lunch boxes", "quantity": "1", "unit_price_minor": 10000, "vat_rate_bp": 1500}]'::jsonb,
+                pg_temp.u('907'), now())$s$, (now() at time zone 'Asia/Riyadh')::date)),
+  'refused 23505 customer_einvoice_no_is_unique', 'CONTROL: a credit note never takes an e-invoice number already recorded');
 
 select * from finish();
 rollback;

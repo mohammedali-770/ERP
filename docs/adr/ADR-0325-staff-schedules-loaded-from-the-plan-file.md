@@ -58,3 +58,12 @@ follows as a step of its own.
 - No pay is stored (HR-015). The schedule builder, the draft and "Start using it" are the next step;
   `draft` exists now so a draft never blocks a schedule in use.
 - The plan file travels as JSON of up to 8 MiB; the edge reads its keys stated, as every form.
+
+## Addendum, 2026-12-17: corrections found in review
+
+- A day changed to a known place outside the plan is saved, so the schedule's views now take
+  their places from its list and then from every place a shift names (`placesOf`): such a place is
+  offered in the branch view, checked for gaps and printed with the rest.
+- Night support is counted only from a shift that reaches the night: a support day shift no longer
+  marks a branch's night as supported, so a kitchen cashier's evening without support is pointed
+  at.

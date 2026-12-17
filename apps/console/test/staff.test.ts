@@ -99,3 +99,9 @@ test('a refused file names each failing line in the reader\'s language', () => {
     assert.notEqual(msg.text, failureMessage('en', { ok: false, field: null,  http: 422, status: 'invalid', constraint: 'nothing_known', message: 'x', detail: null } as never).text, `${c[1]} is worded`);
   }
 });
+
+test('a stamp that moved is never said to be saved', () => {
+  const screen = readFileSync(new URL('apps/console/src/screens/Staff.tsx', root), 'utf8');
+  assert.match(screen, /outcome === 'stale' \? t\(lang, 'rule_staff_stale'\)/);
+  assert.match(screen, /outcome === 'checked' \? null/);
+});

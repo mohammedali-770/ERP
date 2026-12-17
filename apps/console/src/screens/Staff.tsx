@@ -302,7 +302,9 @@ export function Staff({ ctx }: { ctx: Ctx }) {
     setImporting(false);
     setTick((n) => n + 1);
   };
-  const done: Done = () => reload(t(lang, 'staff_saved'));
+  // Saved only when it was: a stamp that moved says so, and a doubt settled by reading saved nothing.
+  const done: Done = (outcome) => reload(outcome === 'stale' ? t(lang, 'rule_staff_stale')
+    : outcome === 'checked' ? null : t(lang, 'staff_saved'));
   const set = (patch: Partial<StaffFilter>) => setFilter((f) => ({ ...f, ...patch }));
   const shown = rows === null ? [] : filterStaff(lang, rows, filter);
   const options = rows === null ? { jobs: [], departments: [], places: [] } : staffOptions(lang, rows);
