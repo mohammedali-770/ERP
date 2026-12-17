@@ -20,6 +20,7 @@ import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import { messages } from '../messages.ts';
 import { teams } from '../teams.ts';
 import { requests } from '../requests.ts';
+import { calendar } from '../calendar.ts';
 import { Refusal } from '../refusal.ts';
 import type { TillSalesDb } from '../till-sales-db.ts';
 import type { HomeDb } from '../home-db.ts';
@@ -171,6 +172,17 @@ function fakeDb(person: string | null, fail: Error | null = null): Db & { calls:
     changeRequestDue: record('changeRequestDue'),
     finishRequest: record('finishRequest'),
     closeOrReopenRequest: record('closeOrReopenRequest'),
+    myCalendar: async (actor, q) => { calls.push({ method: 'myCalendar', actor, args: [q] }); return { entries: [] }; },
+    getCalendarEntry: async (actor, q) => { calls.push({ method: 'getCalendarEntry', actor, args: [q] }); return { entry_id: q.entryId }; },
+    calendarPeople: async (actor, facilityId) => {
+      calls.push({ method: 'calendarPeople', actor, args: [facilityId] });
+      return { people: [], teams: [] };
+    },
+    makeCalendarEntry: record('makeCalendarEntry'),
+    changeCalendarEntry: record('changeCalendarEntry'),
+    inviteToCalendarEntry: record('inviteToCalendarEntry'),
+    answerCalendarInvitation: record('answerCalendarInvitation'),
+    cancelCalendarEntry: record('cancelCalendarEntry'),
     notificationChoices: record('notificationChoices'),
     setNotificationChoice: record('setNotificationChoice'),
   };
@@ -513,4 +525,125 @@ test('a request retried is answered as already recorded, on its log\'s key', asy
   const response = await requests(post('requests', '', RAISE), deps(db));
   assert.equal(response.status, 409);
   assert.equal((await json(response))['status'], 'already_recorded');
+});
+
+
+// --- calendar (0095, ADR-0104) -----------------------------------------------------
+
+const ENTRY = '01936f00-0000-7000-8000-0000000f9501';
+const STAMP = '01936f00-0000-7000-8000-0000000f9502';
+const TIMED = {
+  title: 'Supplier visit', notes: null, place: 'Office', all_day: false,
+  starts_at: '2026-12-20T09:00:00+03:00', ends_at: '2026-12-20T10:00:00+03:00',
+};
+const MAKE = { facility_id: BRANCH, decision_id: D1, entry_id: ENTRY, ...TIMED, team_id: null, people: [OTHER] };
+
+test('CONTROL: an entry is made as the signed-in person, whatever the request names', async () => {
+  const db = fakeDb(WORKER);
+  const response = await calendar(post('calendar', '', { ...MAKE, actor_id: ADMIN, owner_id: ADMIN, status: 'cancelled' }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1, entry_id: ENTRY });
+  assert.equal(db.calls[0]!.actor, WORKER);
+  assert.deepEqual(db.calls[0]!.args[0], {
+    facilityId: BRANCH, decisionId: D1, entryId: ENTRY, title: 'Supplier visit', notes: null, place: 'Office',
+    allDay: false, startsAt: '2026-12-20T09:00:00+03:00', endsAt: '2026-12-20T10:00:00+03:00', firstDay: null, lastDay: null,
+    teamId: null, invitees: [OTHER],
+  });
+});
+
+test('an all-day entry states its two days and no moment; a timed one its two moments with their offsets', async () => {
+  const db = fakeDb(WORKER);
+  const allDay = { ...MAKE, all_day: true, starts_at: null, ends_at: undefined, first_day: '2026-12-20', last_day: '2026-12-21', people: [] };
+  assert.equal((await calendar(post('calendar', '', allDay), deps(db))).status, 200);
+  const args = db.calls[0]!.args[0] as Record<string, unknown>;
+  assert.deepEqual([args['allDay'], args['startsAt'], args['endsAt'], args['firstDay'], args['lastDay'], args['invitees']],
+    [true, null, null, '2026-12-20', '2026-12-21', []]);
+  const cases: [Record<string, unknown>, string][] = [
+    [{ ...MAKE, all_day: 'false' }, 'all_day'],
+    [{ ...MAKE, all_day: undefined }, 'all_day'],
+    [{ ...MAKE, starts_at: '2026-12-20T09:00:00' }, 'starts_at'],
+    [{ ...MAKE, ends_at: undefined }, 'ends_at'],
+    [{ ...MAKE, first_day: '2026-12-20' }, 'first_day'],
+    [{ ...allDay, first_day: '2026-02-30' }, 'first_day'],
+    [{ ...allDay, starts_at: '2026-12-20T09:00:00+03:00' }, 'starts_at'],
+    [{ ...MAKE, notes: undefined }, 'notes'],
+    [{ ...MAKE, place: undefined }, 'place'],
+    [{ ...MAKE, team_id: undefined }, 'team_id'],
+    [{ ...MAKE, facility_id: undefined }, 'facility_id'],
+    [{ ...MAKE, people: undefined }, 'people'],
+    [{ ...MAKE, people: ['someone'] }, 'people[0]'],
+    [{ ...MAKE, people: Array.from({ length: 51 }, () => OTHER) }, 'people'],
+  ];
+  for (const [body, field] of cases) {
+    const d = fakeDb(WORKER);
+    const response = await calendar(post('calendar', '', body), deps(d));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(d.calls, [], field);
+  }
+});
+
+test('the entry and its step are the path; a change states its stamp, a cancel its reason, null for none', async () => {
+  const db = fakeDb(WORKER);
+  for (const [step, body] of [
+    ['change', { facility_id: null, decision_id: D1, expected_decision_id: STAMP, ...TIMED, entry_id: CONV }],
+    ['invite', { facility_id: null, decision_id: D1, people: [ADMIN] }],
+    ['uninvite', { facility_id: null, decision_id: D1, people: [ADMIN] }],
+    ['answer', { facility_id: BRANCH, decision_id: D1, answer: 'declined', kind: 'made' }],
+    ['cancel', { facility_id: null, decision_id: D1, reason: null }],
+  ] as const) {
+    assert.equal((await calendar(post('calendar', `/${ENTRY}/${step}`, body), deps(db))).status, 200, step);
+  }
+  const common = { facilityId: null, decisionId: D1, entryId: ENTRY };
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]), [
+    ['changeCalendarEntry', { ...common, expectedDecisionId: STAMP, title: 'Supplier visit', notes: null, place: 'Office',
+      allDay: false, startsAt: '2026-12-20T09:00:00+03:00', endsAt: '2026-12-20T10:00:00+03:00', firstDay: null, lastDay: null }],
+    ['inviteToCalendarEntry', { ...common, step: 'invite', people: [ADMIN] }],
+    ['inviteToCalendarEntry', { ...common, step: 'uninvite', people: [ADMIN] }],
+    ['answerCalendarInvitation', { ...common, facilityId: BRANCH, answer: 'declined' }],
+    ['cancelCalendarEntry', { ...common, reason: null }],
+  ]);
+  for (const [step, body, field] of [
+    ['change', { facility_id: null, decision_id: D1, expected_decision_id: null, ...TIMED }, 'expected_decision_id'],
+    ['invite', { facility_id: null, decision_id: D1, people: [] }, 'people'],
+    ['answer', { facility_id: null, decision_id: D1, answer: 'maybe' }, 'answer'],
+    ['cancel', { facility_id: null, decision_id: D1 }, 'reason'],
+  ] as const) {
+    const d = fakeDb(WORKER);
+    const response = await calendar(post('calendar', `/${ENTRY}/${step}`, body), deps(d));
+    assert.equal(response.status, 400, step);
+    assert.equal((await json(response))['field'], field, step);
+    assert.deepEqual(d.calls, []);
+  }
+  const d = fakeDb(WORKER);
+  assert.equal((await calendar(post('calendar', `/${ENTRY}/delete`, { decision_id: D1 }), deps(d))).status, 404);
+  assert.deepEqual(d.calls, []);
+});
+
+test('a calendar is read for two calendar days stated, never defaulted, where the person works', async () => {
+  const db = fakeDb(WORKER);
+  await calendar(get('calendar', '', `facility_id=${BRANCH}&from=2026-12-01&to=2027-01-01`), deps(db));
+  await calendar(get('calendar', `/${ENTRY}`), deps(db));
+  await calendar(get('calendar', '/people'), deps(db));
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]), [
+    ['myCalendar', { facilityId: BRANCH, from: '2026-12-01', to: '2027-01-01' }],
+    ['getCalendarEntry', { facilityId: null, entryId: ENTRY }],
+    ['calendarPeople', null],
+  ]);
+  for (const q of ['from=2026-12-01', 'to=2026-12-02', 'from=2026-12-01T00:00:00Z&to=2026-12-02', 'from=2026-02-30&to=2026-03-02']) {
+    const d = fakeDb(WORKER);
+    assert.equal((await calendar(get('calendar', '', q), deps(d))).status, 400, q);
+    assert.deepEqual(d.calls, [], q);
+  }
+});
+
+test('a calendar decision retried is already recorded, and a change against a moved stamp is stale', async () => {
+  const retried = fakeDb(WORKER, new Refusal('23505', 'decision is already recorded', 'calendar_decision_pkey', null, null, true));
+  const r1 = await calendar(post('calendar', '', MAKE), deps(retried));
+  assert.equal(r1.status, 409);
+  assert.equal((await json(r1))['status'], 'already_recorded');
+  const stale = fakeDb(WORKER, new Refusal('23001', 'the entry changed since it was read', 'calendar_entry_stale', null, null, true));
+  const r2 = await calendar(post('calendar', `/${ENTRY}/change`, { facility_id: null, decision_id: D1, expected_decision_id: STAMP, ...TIMED }), deps(stale));
+  assert.equal(r2.status, 409);
+  assert.equal((await json(r2))['status'], 'stale');
 });

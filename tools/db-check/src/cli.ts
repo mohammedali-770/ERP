@@ -702,6 +702,24 @@ try {
     // 0092's one write route: Cashier One turns lots off on their own bell.
     ['set_notification_choice', (d) => `select erp.set_notification_choice(${d}, 'lots', true, null,
        ${id('000000000901')}, ${id('000000000401')}, now())`, 'notification_choice_decision_pkey'],
+    // 0095's routes. The warehouse manager makes an entry for tomorrow (…d9501) with Cashier One
+    // invited, moves its place, invites Cashier Two; Cashier One accepts; Cashier Two is taken off;
+    // the manager cancels it.
+    ['make_calendar_entry', (d) => `select erp.make_calendar_entry(${d}, ${id('0000000d9501')}, 'Retry probe (synthetic)',
+       null, 'Office', false, now() + interval '1 day', now() + interval '25 hours', null, null, null,
+       array[${id('000000000901')}]::uuid[], ${id('000000000904')}, null, now())`, 'calendar_decision_pkey'],
+    ['change_calendar_entry', (d) => `select erp.change_calendar_entry(${d}, ${id('0000000d9501')},
+       ${decisionOf('make_calendar_entry')}, 'Retry probe (synthetic)', null, 'Warehouse', false,
+       now() + interval '1 day', now() + interval '25 hours', null, null, ${id('000000000904')}, null, now())`,
+     'calendar_decision_pkey'],
+    ['invite_to_calendar_entry', (d) => `select erp.invite_to_calendar_entry(${d}, ${id('0000000d9501')},
+       array[${id('000000000902')}]::uuid[], ${id('000000000904')}, null, now())`, 'calendar_decision_pkey'],
+    ['answer_calendar_invitation', (d) => `select erp.answer_calendar_invitation(${d}, ${id('0000000d9501')}, 'accepted',
+       ${id('000000000901')}, ${id('000000000401')}, now())`, 'calendar_decision_pkey'],
+    ['uninvite_from_calendar_entry', (d) => `select erp.uninvite_from_calendar_entry(${d}, ${id('0000000d9501')},
+       array[${id('000000000902')}]::uuid[], ${id('000000000904')}, null, now())`, 'calendar_decision_pkey'],
+    ['cancel_calendar_entry', (d) => `select erp.cancel_calendar_entry(${d}, ${id('0000000d9501')}, 'db-check retry probe',
+       ${id('000000000904')}, null, now())`, 'calendar_decision_pkey'],
     // 0100's four write routes. A cashier reports a broken freezer at BR-001 (…da001); the seed's
     // maintenance supervisor gives it to the first technician, due today; the technician starts
     // it and marks it done; the supervisor closes it.

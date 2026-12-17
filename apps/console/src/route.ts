@@ -78,6 +78,9 @@ export type Route =
   /** A new request, and the page it is about ("Ask someone about this screen"), without its '#', or null. */
   | { readonly screen: 'request_new'; readonly about: string | null }
   | { readonly screen: 'request'; readonly requestId: string }
+  | { readonly screen: 'calendar' }
+  | { readonly screen: 'calendar_new' }
+  | { readonly screen: 'calendar_entry'; readonly entryId: string }
   | { readonly screen: 'purchase_order'; readonly purchaseOrderId: string }
   | { readonly screen: 'replenishment_sources' }
   | { readonly screen: 'replenishment_source'; readonly itemId: string }
@@ -386,6 +389,14 @@ export function parseRoute(hash: string): Route {
     if (path.length === 2 && UUID.test(id)) return { screen: 'request', requestId: id.toLowerCase() };
     return unknown;
   }
+  // A person's calendar (0095, ADR-0104): the month shown is the page's own, never the route's.
+  if (path[0] === 'calendar') {
+    if (path.length === 1) return { screen: 'calendar' };
+    if (path.length === 2 && path[1] === 'new') return { screen: 'calendar_new' };
+    const id = path[1]!;
+    if (path.length === 2 && UUID.test(id)) return { screen: 'calendar_entry', entryId: id.toLowerCase() };
+    return unknown;
+  }
   // The bell's page: the person's own, from every facility they may open.
   if (path[0] === 'notifications') return path.length === 1 ? { screen: 'notifications' } : unknown;
   if (path[0] === 'transfer_prices') {
@@ -467,6 +478,9 @@ export function formatRoute(route: Route): string {
     case 'requests': return '#requests';
     case 'request_new': return route.about === null ? '#requests/new' : `#requests/new/${route.about}`;
     case 'request': return `#requests/${route.requestId}`;
+    case 'calendar': return '#calendar';
+    case 'calendar_new': return '#calendar/new';
+    case 'calendar_entry': return `#calendar/${route.entryId}`;
     case 'purchase_order': return `#purchase_orders/${route.purchaseOrderId}`;
     case 'replenishment_sources': return '#replenishment_sources';
     case 'replenishment_source': return `#replenishment_sources/${route.itemId}`;
@@ -528,6 +542,7 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'messages' || route.screen === 'message_new' || route.screen === 'conversation') return 'messages';
   if (route.screen === 'teams' || route.screen === 'team') return 'teams';
   if (route.screen === 'requests' || route.screen === 'request_new' || route.screen === 'request') return 'requests';
+  if (route.screen === 'calendar' || route.screen === 'calendar_new' || route.screen === 'calendar_entry') return 'calendar';
   if (route.screen === 'cash_purchases' || route.screen === 'cash_purchase_new' || route.screen === 'cash_purchase') return 'cash_purchases';
   // Before stock's: both begin `stock_`.
   if (route.screen === 'stock_day') return 'stock_day';

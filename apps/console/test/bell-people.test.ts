@@ -25,7 +25,7 @@ const WAREHOUSE = '01936f00-0000-7000-8000-000000000403';
 
 const note = (over: Partial<Notification>): Notification => ({
   notification_id: N, seq: '1', kind: 'message_received', facility_id: null, facility_code: null, stock_decision_id: null,
-  created_at: '2026-12-16T10:00:00.000Z', read_at: null, items: [], branch_order: null, conversation: null, request: null, approval: null, ...over,
+  created_at: '2026-12-16T10:00:00.000Z', read_at: null, items: [], branch_order: null, conversation: null, request: null, approval: null, calendar: null, ...over,
 });
 
 test('a message or request notification opens where the person is, with no switch', () => {
