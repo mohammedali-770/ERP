@@ -23,6 +23,9 @@ import { Icon } from './screens/Icon.tsx';
 import { Launcher } from './screens/Launcher.tsx';
 import { PEEK_MIN_WIDTH, peekList } from './peek.ts';
 import { PeekPanel } from './screens/Peek.tsx';
+import { HelpPanel } from './screens/Help.tsx';
+import { helpFor } from './help.ts';
+import { HELP } from './help-content.ts';
 import { SupplierContact } from './screens/SupplierContact.tsx';
 import { SupplierDetail } from './screens/SupplierDetail.tsx';
 import { SupplierCreate, SupplierEdit } from './screens/SupplierForm.tsx';
@@ -198,6 +201,9 @@ export function App() {
   const [favourites, setFavourites] = useState<readonly string[]>([]);
   const [prefsAsk, setPrefsAsk] = useState(0);
   const [starring, setStarring] = useState<string | null>(null);
+  /** Whether the how-to guide is open beside the screen (help.ts). */
+  const [helpOpen, setHelpOpen] = useState(false);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
   /** Whether the window is wide enough to show a record beside its list (peek.ts). */
   const [wide, setWide] = useState(() => window.matchMedia(`(min-width: ${PEEK_MIN_WIDTH}px)`).matches);
   useEffect(() => {
@@ -569,6 +575,8 @@ export function App() {
   // list stays where it is in the tree, so it keeps its search, filters and place.
   const peekOf = peekList(route, wide ? PEEK_MIN_WIDTH : 0);
   const screen = <Screen ctx={ctx} route={peekOf ?? route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />;
+  const topic = helpFor(HELP, navId === null && route.screen !== 'home' ? 'none' : navId);
+  const helpTitle = navId === null ? t(lang, 'home') : (currentScreen !== undefined ? label(lang, currentScreen.labelKey) : '');
   const peek = peekOf === null ? null : (
     <PeekPanel lang={lang} closeHash={formatRoute(peekOf)}>
       <Screen key={formatRoute(route)} ctx={ctx} route={route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />
@@ -576,7 +584,7 @@ export function App() {
   );
 
   return (
-    <div className={peek === null ? 'shell' : 'shell peek-open'}>
+    <div className={`shell${peek === null ? '' : ' peek-open'}${helpOpen && topic !== null ? ' help-open' : ''}`}>
       {/* The bar at the top of every screen and the application's tabs under it (Spicy Meal merge
           plan, Phase A, owner answer 1, 2026-12-17): there is no sidebar on any screen size. */}
       <header className="hud">
@@ -627,6 +635,12 @@ export function App() {
               {badge(unread) !== '' ? <span className="badge" aria-hidden="true">{badge(unread)}</span> : null}
             </a>
           ) : null}
+          {topic !== null ? (
+            <button type="button" className="hud-btn hud-help" aria-pressed={helpOpen} onClick={() => setHelpOpen((o) => !o)}
+                    title={t(lang, 'help_open')} aria-label={t(lang, 'help_open')}>
+              <Icon name="help" />
+            </button>
+          ) : null}
           <button type="button" className="hud-btn hud-lang" onClick={toggleLang} title={t(lang, 'language')}>
             <Icon name="globe" /><span>{t(lang, 'language')}</span>
           </button>
@@ -662,6 +676,7 @@ export function App() {
         ) : screen}
       </main>
       {peek}
+      {helpOpen && topic !== null ? <HelpPanel lang={lang} title={helpTitle} topic={topic} onClose={closeHelp} /> : null}
       <ScreenSearch lang={lang} open={searchOpen} entries={screens} favourites={favourites} recent={recent}
               onClose={() => setSearchOpen(false)} />
     </div>
