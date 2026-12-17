@@ -193,6 +193,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'lazywait_supplier_sync_log_pkey',
   // 0210: Lazywait's raw materials, read each night and reviewed (ADR-0141).
   'lazywait_raw_material_sync_log_pkey', 'lazywait_raw_material_decision_pkey',
+  // 0240: Lazywait's menu, read each night into till products (ADR-0146).
+  'lazywait_menu_sync_log_pkey',
   // 0172: a capability decision taken from the console (ADR-0130 §6).
   'capability_decision_pkey',
 ]);

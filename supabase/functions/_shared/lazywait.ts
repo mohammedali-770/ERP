@@ -43,7 +43,7 @@ import type { Session } from './handlers.ts';
 import { form, listLimit, Malformed, noSuchRoute, ok, routeOf, shaped, text, uuid, type Source } from './fields.ts';
 import { Refusal } from './refusal.ts';
 import type {
-  LazywaitDb, PullFailure, PullTarget, PulledItem, RawMaterialFailure, RawMaterialItem, RawMaterialOutcome, StaffFailure,
+  LazywaitDb, MenuFailure, PullFailure, PullTarget, PulledItem, RawMaterialFailure, RawMaterialItem, RawMaterialOutcome, StaffFailure,
   SupplierFailure,
 } from './lazywait-db.ts';
 import {
@@ -438,6 +438,44 @@ export async function syncRawMaterialsBrand(config: LazywaitConfig, target: Pull
   }
 }
 
+export interface BrandMenu {
+  readonly brand_id: string;
+  readonly outcome: 'synced' | 'failed';
+  readonly reason?: string;
+  readonly new?: number;
+  readonly changed?: number;
+  readonly products_added?: number;
+  readonly capped?: boolean;
+}
+
+/**
+ * Brings one brand's menu items in as till products ready to map (ADR-0146). As much of the menu
+ * as Lazywait gives; nothing here maps or retires anything; every way it ends is recorded.
+ */
+export async function syncMenuBrand(config: LazywaitConfig, target: PullTarget): Promise<BrandMenu> {
+  const syncId = config.mint();
+  const base = { syncId, brandId: target.brand_id, connectionDecisionId: target.connection_decision_id };
+  try {
+    const { items, capped } = await (await sessionFor(config, target)).menu();
+    const answer = await config.db.syncLazywaitMenu({ ...base, items, capped });
+    return { brand_id: target.brand_id, ...answer, capped };
+  } catch (error) {
+    let reason: MenuFailure;
+    if (error instanceof LazywaitFailure) {
+      reason = error.reason === 'signed_out' || error.reason === 'lazywait_unreachable' || error.reason === 'lazywait_refused'
+        ? error.reason : 'lazywait_answer_unreadable';
+    } else if (error instanceof Refusal) reason = 'lazywait_answer_unreadable';
+    else throw error;
+    console.error(`lazywait: the menu read for brand ${target.brand_id} failed: ${reason}`);
+    try {
+      await config.db.recordLazywaitMenuFailure({ ...base, reason });
+    } catch (recording) {
+      if (!(recording instanceof Refusal)) throw recording;
+    }
+    return { brand_id: target.brand_id, outcome: 'failed', reason };
+  }
+}
+
 async function pullNight(request: Request, config: LazywaitConfig): Promise<Reply> {
   const given = request.headers.get('x-lazywait-pull-secret');
   if (config.pullSecret === null) return noSuchRoute;
@@ -452,7 +490,9 @@ async function pullNight(request: Request, config: LazywaitConfig): Promise<Repl
   for (const target of await config.db.lazywaitPullTargets()) suppliers.push(await syncSuppliersBrand(config, target));
   const raw_materials: BrandRawMaterials[] = [];
   for (const target of await config.db.lazywaitPullTargets()) raw_materials.push(await syncRawMaterialsBrand(config, target));
-  return ok({ sales_day: day, pulls, staff, suppliers, raw_materials });
+  const menu: BrandMenu[] = [];
+  for (const target of await config.db.lazywaitPullTargets()) menu.push(await syncMenuBrand(config, target));
+  return ok({ sales_day: day, pulls, staff, suppliers, raw_materials, menu });
 }
 
 // ---------------------------------------------------------------------------
@@ -510,6 +550,12 @@ function dispatch(config: LazywaitConfig) {
       }
       if (path.length === 1 && path[0] === 'raw-materials') {
         return ok({ raw_materials: await db.lazywaitRawMaterials(actor, uuid(q, 'brand_id')) });
+      }
+      if (path.length === 1 && path[0] === 'menu-syncs') {
+        const limit = listLimit(q);
+        const syncs = await db.lazywaitMenuSyncs(actor, { brandId: uuid(q, 'brand_id'), beforeSeq: beforeSeq(q), limit });
+        const last = syncs[syncs.length - 1];
+        return ok({ syncs, next_before: syncs.length === limit && last !== undefined ? last.seq : null });
       }
       if (path.length === 1 && path[0] === 'raw-material-syncs') {
         const limit = listLimit(q);

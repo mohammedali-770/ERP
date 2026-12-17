@@ -915,10 +915,11 @@ export function makeDb(sql: Sql): Db {
     ).map((row) => withMinor<TillSalesImportRow>('erp.till_sales_imports', row, ['amount_minor']))),
     tillProducts: (actor, q) => run(async () => (await sql`
       select till_product_id, brand_id, code, name, first_decision_id, first_seen_at, mapping_decision_id,
-             mapping_effective_from::text as mapping_effective_from, mapping_line_count
+             mapping_effective_from::text as mapping_effective_from, mapping_line_count, first_menu_sync_id,
+             menu_price_minor, menu_category_name
         from erp.till_products(${actor}::uuid, ${q.on}::date, ${q.unmappedOnly}::boolean, ${q.afterCode}::text,
                                ${q.afterId}::uuid, ${q.limit}::integer)`
-    ) as unknown as TillProductRow[]),
+    ).map((row) => withMinor<TillProductRow>('erp.till_products', row, ['menu_price_minor']))),
     tillProductMappings: (actor, tillProductId) => run(async () => (await sql`
       select decision_id, seq::text as seq, kind, effective_from::text as effective_from, in_force_today, reason, actor_id,
              decided_at, lines
@@ -1893,6 +1894,24 @@ export function makeLazywaitDb(sql: Sql): LazywaitDb {
              back_count, actor_id, started_at, recorded_at
         from erp.lazywait_raw_material_syncs(${actor}::uuid, ${q.brandId}::uuid, ${q.beforeSeq}::bigint, ${q.limit}::integer)`
     ) as unknown as Awaited<ReturnType<LazywaitDb['lazywaitRawMaterialSyncs']>>),
+    syncLazywaitMenu: (i) => run(async () => {
+      const [row] = await sql`select erp.sync_lazywait_menu(
+        ${i.syncId}::uuid, ${i.brandId}::uuid, ${i.connectionDecisionId}::uuid,
+        ${sql.json(i.items as unknown as postgres.JSONValue)}::jsonb, ${i.capped}::boolean, now()) as answer`;
+      const answer = row?.['answer'] as Record<string, unknown> | undefined;
+      if (answer === undefined || answer['outcome'] !== 'synced') throw new Error('sync_lazywait_menu answered nothing');
+      const n = (k: string) => (typeof answer[k] === 'number' ? answer[k] as number : 0);
+      return { outcome: 'synced', new: n('new'), changed: n('changed'), products_added: n('products_added') };
+    }),
+    recordLazywaitMenuFailure: (i) => run(async () => {
+      await sql`select erp.record_lazywait_menu_failure(
+        ${i.syncId}::uuid, ${i.brandId}::uuid, ${i.connectionDecisionId}::uuid, ${i.reason}::text, now())`;
+    }),
+    lazywaitMenuSyncs: (actor, q) => run(async () => (await sql`
+      select seq::text as seq, sync_id, outcome, reason, item_count, capped, new_count, changed_count, products_added,
+             actor_id, started_at, recorded_at
+        from erp.lazywait_menu_syncs(${actor}::uuid, ${q.brandId}::uuid, ${q.beforeSeq}::bigint, ${q.limit}::integer)`
+    ) as unknown as Awaited<ReturnType<LazywaitDb['lazywaitMenuSyncs']>>),
     lazywaitRawMaterials: (actor, brandId) => run(async () => (await sql`
       select lazywait_raw_material_id, name_en, name_ar, unit_name, listed, state, decision_id, item_id, item_code,
              item_name_en, item_name_ar, decided_by, decided_at

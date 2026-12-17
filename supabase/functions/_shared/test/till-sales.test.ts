@@ -80,6 +80,7 @@ const IMPORT_ROW: TillSalesImportRow = {
 const PRODUCT_ROW: TillProductRow = {
   till_product_id: PRODUCT, brand_id: BRAND, code: 'SW-01', name: 'Strips sandwich', first_decision_id: IMPORT,
   first_seen_at: '2026-12-02T06:00:00.000Z', mapping_decision_id: null, mapping_effective_from: null, mapping_line_count: null,
+  first_menu_sync_id: null, menu_price_minor: 2300, menu_category_name: 'Sandwiches',
 };
 const MAPPING_ROW: TillMappingRow = {
   decision_id: D1, seq: '4', kind: 'mapping_set', effective_from: '2026-12-01', in_force_today: true, reason: 'Four strips.',

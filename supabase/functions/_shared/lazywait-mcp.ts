@@ -22,7 +22,7 @@
  * Lazywait says reaches the database or a person unchecked.
  */
 import type {
-  PulledBranch, PulledEmployee, PulledItem, PulledRawMaterial, PulledSupplier, PullFailure,
+  PulledBranch, PulledEmployee, PulledItem, PulledMenuItem, PulledRawMaterial, PulledSupplier, PullFailure,
 } from './lazywait-db.ts';
 
 export const LAZYWAIT_ORIGIN = 'https://apiv2.lazywait.com';
@@ -31,7 +31,7 @@ const PROTOCOL = '2025-06-18';
 
 /** The tools this edge may call. */
 export const ONLY_TOOLS = [
-  'list_branches', 'get_top_items', 'search_employees', 'list_suppliers', 'get_stock_levels',
+  'list_branches', 'get_top_items', 'search_employees', 'list_suppliers', 'get_stock_levels', 'search_menu_items',
 ] as const;
 type Tool = typeof ONLY_TOOLS[number];
 
@@ -49,6 +49,13 @@ export const SUPPLIER_LIMIT = 2000;
 export const RAW_MATERIAL_LIMIT = 5000;
 /** ...from at most this many pages of get_stock_levels, one row per raw material per place. */
 export const RAW_MATERIAL_PAGES = 200;
+
+/** search_menu_items answers at most this many items, with no next page (ADR-0146 §2)... */
+export const MENU_PAGE = 100;
+/** ...so a full answer is followed by one search per category it names, at most this many. */
+export const MENU_CATEGORIES = 200;
+/** The menu read keeps at most this many items (0240's bound). */
+export const MENU_LIMIT = 5000;
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -366,6 +373,38 @@ export class LazywaitSession {
     }
     return [...seen.values()];
   }
+
+  /**
+   * As much of the menu as search_menu_items gives (ADR-0146 §2): 100 items with no filter, and
+   * where that answer is full, 100 of each category those items name. `capped` says an answer
+   * was full, so an item may have been missed; a night never reads a missed item as gone.
+   */
+  async menu(): Promise<{ items: PulledMenuItem[]; capped: boolean }> {
+    const seen = new Map<string, PulledMenuItem>();
+    const categories: string[] = [];
+    let capped = false;
+    const read = async (args: Record<string, unknown>): Promise<void> => {
+      const s = await this.tool('search_menu_items', { ...args, limit: MENU_PAGE });
+      const list = s['items'] ?? s['menu_items'] ?? s['results'];
+      if (!Array.isArray(list) || list.length > MENU_PAGE) throw unreadable();
+      if (list.length === MENU_PAGE || s['truncated'] === true) capped = true;
+      for (const x of list) {
+        const m = menuItemOf(x);
+        if (m === null) continue;
+        if (m.category_id !== null && !categories.includes(m.category_id)) categories.push(m.category_id);
+        const key = m.item.menu_item_id.toLowerCase();
+        if (!seen.has(key)) seen.set(key, m.item);
+      }
+      if (seen.size > MENU_LIMIT) throw unreadable();
+    };
+    await read({});
+    if (capped) {
+      capped = false;
+      for (const category_id of categories.slice(0, MENU_CATEGORIES)) await read({ category_id });
+      if (categories.length > MENU_CATEGORIES) capped = true;
+    }
+    return { items: [...seen.values()], capped };
+  }
 }
 
 /** Text of at most `max` characters, trimmed, or null where Lazywait gives none. */
@@ -436,6 +475,54 @@ export function rawMaterialOf(r: unknown): PulledRawMaterial | null {
     name_ar: textOrNull(x['name_ar'], 160),
     unit_name: typeof unitName === 'string' ? textOrNull(unitName, 40) : null,
   };
+}
+
+/**
+ * One menu item as search_menu_items lists it: its id, names, category and price only (ADR-0146
+ * §2), with its category's id to search by. Sizes, pictures and the rest are dropped here. A row
+ * that is no menu item's, with no id the tills could use as a code, is skipped: null.
+ */
+export function menuItemOf(r: unknown): { item: PulledMenuItem; category_id: string | null } | null {
+  if (typeof r !== 'object' || r === null) throw unreadable();
+  const x = r as Record<string, unknown>;
+  const rawId = x['menu_item_id'] ?? x['item_id'] ?? x['id'];
+  const id = typeof rawId === 'number' && Number.isSafeInteger(rawId) && rawId >= 0 ? String(rawId) : rawId;
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(id)) return null;
+  const category = x['category'];
+  const c = typeof category === 'object' && category !== null ? category as Record<string, unknown> : null;
+  const categoryName = x['category_name'] ?? (c !== null ? c['name_en'] ?? c['name'] : category);
+  const categoryId = textOrNull(x['category_id'] ?? (c !== null ? c['category_id'] ?? c['id'] : null), 64);
+  return {
+    item: {
+      menu_item_id: id,
+      name_en: textOrNull(x['name_en'] ?? x['name'], 200),
+      name_ar: textOrNull(x['name_ar'], 200),
+      category_name: typeof categoryName === 'string' ? textOrNull(categoryName, 120) : null,
+      price_minor: menuPrice(x['price'] ?? x['base_price']),
+    },
+    category_id: categoryId !== null && /^[A-Za-z0-9_-]{1,64}$/.test(categoryId) ? categoryId : null,
+  };
+}
+
+/**
+ * A menu price in whole halalas, from riyals as a number or as decimal text with at most two
+ * places, 0 to 1,000,000 riyals; null where it is anything else, as an item priced only by its
+ * sizes is. A price is shown, never counted, so one not read is left out rather than refused.
+ */
+export function menuPrice(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+    try {
+      const minor = halalas(value);
+      return minor <= 100_000_000 ? minor : null;
+    } catch {
+      return null;
+    }
+  }
+  if (typeof value !== 'string') return null;
+  const m = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(value.trim());
+  if (m === null) return null;
+  const minor = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
+  return minor <= 100_000_000 ? minor : null;
 }
 
 /** Payment terms as whole days 0 to 365, read from a whole number or text such as "Net 30"; else null. */
