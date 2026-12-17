@@ -3663,7 +3663,7 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
       'I-8, as requests-match-their-decisions holds it: an entry must carry the words and time of ' +
       'its latest making or change, be cancelled only by a cancellation, and be stamped with its ' +
       'latest such decision; it was made once, first, by its owner, at its moment, from where and ' +
-      'for the team it names. An invitation must be the latest decision naming its person, taken ' +
+      'for the team it names, company-wide or not (0231, C1). An invitation must be the latest decision naming its person, taken ' +
       'off only by a taking off, and carry the answer given since it was last made. Its owner alone ' +
       'changes, invites, takes off and cancels; only the person invited answers (ADR-0104). A ' +
       'drifted invitation would show an entry to someone taken off it. And the producer\'s rules ' +
@@ -3683,7 +3683,7 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
              or e.status <> case l.kind when 'cancelled' then 'cancelled' else 'active' end
              or f.kind is distinct from 'made' or f.actor_id is distinct from e.owner_id
              or f.decided_at is distinct from e.made_at or f.facility_id is distinct from e.facility_id
-             or f.team_id is distinct from e.team_id
+             or f.team_id is distinct from e.team_id or f.company is distinct from e.company
           union all
           select 'invitation ' || i.entry_id || '/' || i.person_id
           from erp.calendar_invitation i

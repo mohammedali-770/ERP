@@ -792,6 +792,8 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   calendar_owner_is_not_invited: 'rule_calendar_owner_invited',
   calendar_invitee_is_active: 'rule_calendar_invitee_inactive',
   calendar_team_is_the_owners: 'rule_calendar_team',
+  calendar_entry_company_shares_no_team: 'rule_calendar_company_team',
+  calendar_entry_company_is_stated: 'rule_calendar_company_stated',
   calendar_decision_answer_is_known: 'rule_calendar_answer',
   calendar_invitation_answer_is_known: 'rule_calendar_answer',
   calendar_decision_reason_is_short: 'rule_calendar_reason',
