@@ -1587,6 +1587,45 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.close_gl_month(
         ${i.decisionId}::uuid, ${i.month}::date, ${i.close}::boolean, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    // 0318 (ADR-0319). The fixed asset register, booked when read.
+    fixedAssets: (actor) => run(async () => (await sql`
+      select fixed_asset_id, code, name, category, facility_id, facility_code, facility_en, facility_ar,
+             acquired_on::text as acquired_on, cost_minor, vat_minor, salvage_minor, life_months, funding,
+             paid_account_id, supplier_id, supplier_code, supplier_en, supplier_ar, opening_accum_minor,
+             maintenance_asset_id, maintenance_asset_code, invoice_no, notes, status, disposed_on::text as disposed_on,
+             proceeds_minor, proceeds_account_id, reason, depreciated_minor, months_booked, book_value_minor,
+             added_by, as_of_decision_id
+        from erp.fixed_assets(${actor}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.fixed_assets', row,
+      ['cost_minor', 'vat_minor', 'salvage_minor', 'opening_accum_minor', 'proceeds_minor', 'depreciated_minor', 'book_value_minor']))),
+    fixedAssetHistory: (actor, id) => run(async () => (await sql`
+      select decision_id, kind, name, facility_id, salvage_minor, life_months, disposed_on::text as disposed_on, proceeds_minor,
+             reason, actor_id, actor_en, actor_ar, decided_at::text as decided_at
+        from erp.fixed_asset_history(${actor}::uuid, ${id}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.fixed_asset_history', row, ['salvage_minor', 'proceeds_minor']))),
+    addFixedAsset: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.add_fixed_asset(
+        ${i.decisionId}::uuid, ${i.fixedAssetId}::uuid, ${i.name}::text, ${i.category}::text, ${i.facilityId}::uuid,
+        ${i.acquiredOn}::date, ${i.costMinor}::bigint, ${i.vatMinor}::bigint, ${i.salvageMinor}::bigint, ${i.lifeMonths}::integer,
+        ${i.funding}::text, ${i.paidAccountId}::uuid, ${i.supplierId}::uuid, ${i.openingAccumMinor}::bigint,
+        ${i.maintenanceAssetId}::uuid, ${i.invoiceNo}::text, ${i.notes}::text, ${actor}::uuid, now()) as code`;
+      return row!.code as string;
+    }),
+    changeFixedAsset: (actor, i) => run(async () => {
+      await sql`select erp.change_fixed_asset(
+        ${i.decisionId}::uuid, ${i.fixedAssetId}::uuid, ${i.name}::text, ${i.facilityId}::uuid, ${i.salvageMinor}::bigint,
+        ${i.lifeMonths}::integer, ${i.maintenanceAssetId}::uuid, ${i.invoiceNo}::text, ${i.notes}::text,
+        ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    disposeFixedAsset: (actor, i) => run(async () => {
+      await sql`select erp.dispose_fixed_asset(
+        ${i.decisionId}::uuid, ${i.fixedAssetId}::uuid, ${i.disposedOn}::date, ${i.proceedsMinor}::bigint,
+        ${i.proceedsAccountId}::uuid, ${i.reason}::text, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    cancelFixedAsset: (actor, i) => run(async () => {
+      await sql`select erp.cancel_fixed_asset(
+        ${i.decisionId}::uuid, ${i.fixedAssetId}::uuid, ${i.reason}::text, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
     // 0056 (ADR-0066). The two lists every payment names, kept by the accountant.
     expenseCategories: (actor) => run(async () => (await sql`
       select expense_category_id, code, name_en, name_ar, status, as_of_decision_id

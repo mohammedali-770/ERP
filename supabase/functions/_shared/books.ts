@@ -17,6 +17,12 @@
  *   GET   /books/periods                       erp.gl_periods()
  *   POST  /books/periods/{YYYY-MM-01}/close    erp.close_gl_month(close)
  *   POST  /books/periods/{YYYY-MM-01}/reopen   erp.close_gl_month(reopen)
+ *   GET   /books/fixed-assets                  erp.fixed_assets()          (ADR-0319)
+ *   GET   /books/fixed-assets/{id}/history     erp.fixed_asset_history()
+ *   POST  /books/fixed-assets/{id}             erp.add_fixed_asset()
+ *   POST  /books/fixed-assets/{id}/change      erp.change_fixed_asset()
+ *   POST  /books/fixed-assets/{id}/dispose     erp.dispose_fixed_asset()
+ *   POST  /books/fixed-assets/{id}/cancel      erp.cancel_fixed_asset()
  *
  *   A JOURNAL LINE carries on only its account, `debit_minor` and `credit_minor` as whole JSON
  *   numbers (one more than nothing, the other nothing), `branch_id`, `supplier_id` and
@@ -24,6 +30,12 @@
  *   line is dropped. Whether it balances, its account is on and its branch is a branch is 0317's.
  *   A journal's step, and a month's, is the path: no body names a kind. A reason is stated, `null`
  *   for none; whether one is needed is 0317's.
+ *
+ *   A FIXED ASSET states its money as whole JSON numbers and its life as a JSON integer; its
+ *   `facility_id` (where it is, `null` for the organisation), `paid_account_id`, `supplier_id`,
+ *   `maintenance_asset_id`, `invoice_no` and `notes` are stated, `null` for none. Which of them
+ *   its funding needs, and every bound, is 0318's. A change, a disposal and a cancellation state
+ *   the stamp they were read against; the asset and its step are the path.
  *
  *   A PERIOD is two calendar days, `from` and `to` (the day after the last), stated, never
  *   defaulted to the edge's today; how long it may be is 0314's refusal.
@@ -172,6 +184,74 @@ async function periods(request: Request, path: string[], actor: string, deps: De
   return ok({ decision_id: decisionId });
 }
 
+/** A whole number of months, 1 to 600 checked by 0318: a JSON integer, never text. */
+function months(source: Source, field: string): number {
+  const v = source[field];
+  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw new Malformed(field);
+  return v;
+}
+
+async function fixedAssets(request: Request, path: string[], actor: string, deps: Deps): Promise<Reply> {
+  if (request.method === 'GET') {
+    if (path.length === 1) return ok({ assets: await deps.db.fixedAssets(actor) });
+    if (path.length === 3 && path[2] === 'history') {
+      return ok({ decisions: await deps.db.fixedAssetHistory(actor, uuid({ id: path[1] }, 'id')) });
+    }
+    return noSuchRoute;
+  }
+  if (path.length < 2 || path.length > 3) return noSuchRoute;
+  const step = path[2];
+  if (step !== undefined && step !== 'change' && step !== 'dispose' && step !== 'cancel') return noSuchRoute;
+  const fixedAssetId = uuid({ fixed_asset_id: path[1] }, 'fixed_asset_id');
+  const b = await form(request);
+  const decisionId = uuid(b, 'decision_id');
+  if (step === undefined) {
+    const code = await deps.db.addFixedAsset(actor, {
+      decisionId, fixedAssetId,
+      name: text(b, 'name', 120),
+      category: text(b, 'category', 20),
+      facilityId: statedUuid(b, 'facility_id'),
+      acquiredOn: day(b, 'acquired_on'),
+      costMinor: minor(b, 'cost_minor', 'cost_minor'),
+      vatMinor: minor(b, 'vat_minor', 'vat_minor'),
+      salvageMinor: minor(b, 'salvage_minor', 'salvage_minor'),
+      lifeMonths: months(b, 'life_months'),
+      funding: text(b, 'funding', 20),
+      paidAccountId: statedUuid(b, 'paid_account_id'),
+      supplierId: statedUuid(b, 'supplier_id'),
+      openingAccumMinor: minor(b, 'opening_accum_minor', 'opening_accum_minor'),
+      maintenanceAssetId: statedUuid(b, 'maintenance_asset_id'),
+      invoiceNo: statedText(b, 'invoice_no', 60),
+      notes: statedText(b, 'notes', 500),
+    });
+    return ok({ decision_id: decisionId, code });
+  }
+  const expectedDecisionId = uuid(b, 'expected_decision_id');
+  if (step === 'change') {
+    await deps.db.changeFixedAsset(actor, {
+      decisionId, fixedAssetId, expectedDecisionId,
+      name: text(b, 'name', 120),
+      facilityId: statedUuid(b, 'facility_id'),
+      salvageMinor: minor(b, 'salvage_minor', 'salvage_minor'),
+      lifeMonths: months(b, 'life_months'),
+      maintenanceAssetId: statedUuid(b, 'maintenance_asset_id'),
+      invoiceNo: statedText(b, 'invoice_no', 60),
+      notes: statedText(b, 'notes', 500),
+    });
+  } else if (step === 'dispose') {
+    await deps.db.disposeFixedAsset(actor, {
+      decisionId, fixedAssetId, expectedDecisionId,
+      disposedOn: day(b, 'disposed_on'),
+      proceedsMinor: minor(b, 'proceeds_minor', 'proceeds_minor'),
+      proceedsAccountId: statedUuid(b, 'proceeds_account_id'),
+      reason: text(b, 'reason', 300),
+    });
+  } else {
+    await deps.db.cancelFixedAsset(actor, { decisionId, fixedAssetId, expectedDecisionId, reason: text(b, 'reason', 300) });
+  }
+  return ok({ decision_id: decisionId });
+}
+
 async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply> {
   const path = routeOf(request, 'books');
   const actor = s.personId;
@@ -181,6 +261,7 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   }
   if (path[0] === 'journals') return journals(request, path, actor, deps);
   if (path[0] === 'periods') return periods(request, path, actor, deps);
+  if (path[0] === 'fixed-assets') return fixedAssets(request, path, actor, deps);
   if (path[0] !== 'accounts') return noSuchRoute;
 
   if (request.method === 'GET') {

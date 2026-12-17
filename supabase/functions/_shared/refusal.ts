@@ -177,6 +177,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'gl_account_decision_pkey',
   // 0317: a journal's and a month's decisions (ADR-0317).
   'gl_journal_decision_pkey', 'gl_period_decision_pkey',
+  // 0318: a fixed asset's decisions (ADR-0319).
+  'fixed_asset_decision_pkey',
   // 0045: a photo is its own record, named by its id, so a retry collides on its key (ADR-0054).
   'delivery_photo_pkey',
   // 0070: a branch's closing time (ADR-0080).
@@ -226,6 +228,7 @@ const STALE: ReadonlySet<string> = new Set([
   'item_barcode_stale',
   'payment_split_stale', 'payment_second_approval_limit_stale', 'purchase_budget_stale',
   'gl_account_stale',
+  'fixed_asset_stale',
 ]);
 
 export function refusalReply(r: Refusal): Reply {

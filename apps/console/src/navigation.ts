@@ -370,7 +370,8 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'financial_statements', labelKey: 'nav_financial_statements', capability: 'finance.ledger', action: 'read' },
       { id: 'bank_reconciliation', labelKey: 'nav_bank_reconciliation', capability: 'finance.bank', action: 'read', planned: true },
       { id: 'customers', labelKey: 'nav_customers', capability: 'finance.customers', action: 'read', planned: true },
-      { id: 'fixed_assets', labelKey: 'nav_fixed_assets', capability: 'finance.fixed_assets', action: 'read', planned: true },
+      // 0318: the fixed asset register, depreciated by the books month by month (ADR-0319).
+      { id: 'fixed_assets', labelKey: 'nav_fixed_assets', capability: 'finance.ledger', action: 'read' },
       { id: 'vat_return', labelKey: 'nav_vat_return', capability: 'finance.ledger', action: 'read' },
       { id: 'e_invoicing', labelKey: 'nav_e_invoicing', capability: 'finance.e_invoicing', action: 'read', planned: true },
       { id: 'auditor_export', labelKey: 'nav_auditor_export', capability: 'finance.ledger', action: 'read', planned: true },

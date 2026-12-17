@@ -18,6 +18,7 @@ export const BOOKED_KINDS = [
   'invoice', 'contractor_invoice', 'recurring_due', 'payment', 'payment_part', 'payment_taken_back', 'petty_spend', 'petty_top_up',
   'branch_shelf', 'till_day',
   'journal', 'journal_reversal',
+  'fixed_asset', 'fixed_asset_depreciation', 'fixed_asset_disposed',
 ] as const;
 
 export interface TrialTotals {
@@ -65,8 +66,11 @@ export function runningLines(opening: number, lines: readonly GlLineRow[]): Read
 }
 
 /** The i18n key of what a line books; a reversal names what it reverses, with that kind's key. */
-export function aboutKeys(line: Pick<GlLineRow, 'about' | 'reverses_kind'>): { key: string | null; reverses: string | null } {
+export function aboutKeys(line: Pick<GlLineRow, 'about' | 'reverses_kind'> & { readonly source_kind?: string }):
+    { key: string | null; reverses: string | null } {
   const known = (k: string | null): k is string => k !== null && (BOOKED_KINDS as readonly string[]).includes(k);
+  // 0318: a month's depreciation carries its asset in about, so it is known by its source.
+  if (line.source_kind === 'fixed_asset_depreciation') return { key: 'gl_about_fixed_asset_depreciation', reverses: null };
   if (line.about === 'reversal') return { key: 'gl_about_reversal', reverses: known(line.reverses_kind) ? `gl_about_${line.reverses_kind}` : null };
   return { key: known(line.about) ? `gl_about_${line.about}` : null, reverses: null };
 }

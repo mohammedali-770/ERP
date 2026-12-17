@@ -4774,6 +4774,44 @@ export interface GlPeriodRow {
   readonly journals_waiting: number;
 }
 
+/** 0318: a fixed asset, as erp.fixed_assets() lists it, booked when read. */
+export interface FixedAssetRow {
+  readonly fixed_asset_id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly category: 'vehicles' | 'kitchen' | 'furniture' | 'it' | 'leasehold' | 'other';
+  readonly facility_id: string | null;
+  readonly facility_code: string | null;
+  readonly facility_en: string | null;
+  readonly facility_ar: string | null;
+  readonly acquired_on: string;
+  readonly cost_minor: number;
+  readonly vat_minor: number;
+  readonly salvage_minor: number;
+  readonly life_months: number;
+  readonly funding: 'paid' | 'supplier' | 'opening';
+  readonly paid_account_id: string | null;
+  readonly supplier_id: string | null;
+  readonly supplier_code: string | null;
+  readonly supplier_en: string | null;
+  readonly supplier_ar: string | null;
+  readonly opening_accum_minor: number;
+  readonly maintenance_asset_id: string | null;
+  readonly maintenance_asset_code: string | null;
+  readonly invoice_no: string | null;
+  readonly notes: string | null;
+  readonly status: 'in_use' | 'disposed' | 'cancelled';
+  readonly disposed_on: string | null;
+  readonly proceeds_minor: number | null;
+  readonly proceeds_account_id: string | null;
+  readonly reason: string | null;
+  readonly depreciated_minor: number;
+  readonly months_booked: number;
+  readonly book_value_minor: number;
+  readonly added_by: string;
+  readonly as_of_decision_id: string;
+}
+
 /** 0308: the limit above which an approved payment needs a second approval; null when none was ever set. */
 export interface SecondApprovalLimit {
   readonly decision_id: string;
@@ -5812,6 +5850,18 @@ export interface Api {
     Promise<Answer<{ decision_id: string }>>;
   switchGlAccount(glAccountId: string, body: { decision_id: string; active: boolean; expected_decision_id: string; reason: string | null }):
     Promise<Answer<{ decision_id: string }>>;
+  fixedAssets(): Promise<Answer<readonly FixedAssetRow[]>>;
+  addFixedAsset(fixedAssetId: string, body: { decision_id: string; name: string; category: FixedAssetRow['category'];
+    facility_id: string | null; acquired_on: string; cost_minor: number; vat_minor: number; salvage_minor: number; life_months: number;
+    funding: FixedAssetRow['funding']; paid_account_id: string | null; supplier_id: string | null; opening_accum_minor: number;
+    maintenance_asset_id: string | null; invoice_no: string | null; notes: string | null }): Promise<Answer<{ decision_id: string }>>;
+  changeFixedAsset(fixedAssetId: string, body: { decision_id: string; name: string; facility_id: string | null; salvage_minor: number;
+    life_months: number; maintenance_asset_id: string | null; invoice_no: string | null; notes: string | null;
+    expected_decision_id: string }): Promise<Answer<{ decision_id: string }>>;
+  disposeFixedAsset(fixedAssetId: string, body: { decision_id: string; disposed_on: string; proceeds_minor: number;
+    proceeds_account_id: string | null; reason: string; expected_decision_id: string }): Promise<Answer<{ decision_id: string }>>;
+  cancelFixedAsset(fixedAssetId: string, body: { decision_id: string; reason: string; expected_decision_id: string }):
+    Promise<Answer<{ decision_id: string }>>;
   setSecondApprovalLimit(body: { decision_id: string; limit_minor: number | null; expected_decision_id: string | null;
     reason: string | null }): Promise<Answer<{ decision_id: string }>>;
   secondApprovals(): Promise<Answer<readonly SecondApprovalRow[]>>;
@@ -6559,6 +6609,11 @@ export function createApi(config: ApiConfig): Api {
     reverseGlJournal: (journalId, body) =>
       call('POST', `/books/journals/${encodeURIComponent(journalId)}/reverse`, body, decision),
     glPeriods: () => call('GET', '/books/periods', undefined, (b) => b['periods'] as GlPeriodRow[]),
+    fixedAssets: () => call('GET', '/books/fixed-assets', undefined, (b) => b['assets'] as FixedAssetRow[]),
+    addFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}`, body, decision),
+    changeFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}/change`, body, decision),
+    disposeFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}/dispose`, body, decision),
+    cancelFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}/cancel`, body, decision),
     decideGlPeriod: (month, step, body) =>
       call('POST', `/books/periods/${encodeURIComponent(month)}/${step}`, body, decision),
     setSecondApprovalLimit: (body) => call('POST', '/payment-requests/second-approval-limit', body, decision),

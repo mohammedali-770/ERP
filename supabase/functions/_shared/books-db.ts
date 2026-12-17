@@ -109,7 +109,67 @@ export interface DecidePeriodInput {
   readonly reason: string | null;
 }
 
+/** A fixed asset added (0318; ADR-0319). Paid from a cash account, owed to a supplier, or owned when the books started. */
+export interface AddFixedAssetInput {
+  readonly decisionId: string;
+  readonly fixedAssetId: string;
+  readonly name: string;
+  readonly category: string;
+  readonly facilityId: string | null;
+  readonly acquiredOn: string;
+  readonly costMinor: number;
+  readonly vatMinor: number;
+  readonly salvageMinor: number;
+  readonly lifeMonths: number;
+  readonly funding: string;
+  readonly paidAccountId: string | null;
+  readonly supplierId: string | null;
+  readonly openingAccumMinor: number;
+  readonly maintenanceAssetId: string | null;
+  readonly invoiceNo: string | null;
+  readonly notes: string | null;
+}
+
+/** What a change of an asset in use states whole, against the decision read. */
+export interface ChangeFixedAssetInput {
+  readonly decisionId: string;
+  readonly fixedAssetId: string;
+  readonly name: string;
+  readonly facilityId: string | null;
+  readonly salvageMinor: number;
+  readonly lifeMonths: number;
+  readonly maintenanceAssetId: string | null;
+  readonly invoiceNo: string | null;
+  readonly notes: string | null;
+  readonly expectedDecisionId: string;
+}
+
+/** An asset sold or written off on a day, with what was received and where, saying why. */
+export interface DisposeFixedAssetInput {
+  readonly decisionId: string;
+  readonly fixedAssetId: string;
+  readonly disposedOn: string;
+  readonly proceedsMinor: number;
+  readonly proceedsAccountId: string | null;
+  readonly reason: string;
+  readonly expectedDecisionId: string;
+}
+
+/** An asset entered by mistake cancelled, saying why. */
+export interface CancelFixedAssetInput {
+  readonly decisionId: string;
+  readonly fixedAssetId: string;
+  readonly reason: string;
+  readonly expectedDecisionId: string;
+}
+
 export interface BooksDb {
+  fixedAssets(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  fixedAssetHistory(actor: string, fixedAssetId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  addFixedAsset(actor: string, input: AddFixedAssetInput): Promise<string>;
+  changeFixedAsset(actor: string, input: ChangeFixedAssetInput): Promise<void>;
+  disposeFixedAsset(actor: string, input: DisposeFixedAssetInput): Promise<void>;
+  cancelFixedAsset(actor: string, input: CancelFixedAssetInput): Promise<void>;
   glJournals(actor: string, state: string | null): Promise<readonly Readonly<Record<string, unknown>>[]>;
   glJournalLines(actor: string, journalId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   writeGlJournal(actor: string, input: WriteJournalInput): Promise<string>;
