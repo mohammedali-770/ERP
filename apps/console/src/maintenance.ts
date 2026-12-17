@@ -20,6 +20,7 @@ import type {
   MaintenanceSchedule, ReportMaintenanceJobInput, RetireMaintenanceAssetInput, RetireMaintenanceLicenseInput,
   SetMaintenanceAssetInput, RetireMaintenanceScheduleInput, SetMaintenanceLicenseInput,
   SetMaintenanceScheduleInput, WorkMaintenanceJobInput,
+  AddMaintenanceLicenseCopyInput, MaintenanceLicenseCopyRow,
 } from './api.ts';
 import { holds, stateOf, type NavItem, type Viewer } from './navigation.ts';
 
@@ -373,4 +374,57 @@ export function retireAssetBody(ids: { decision_id: string }, expected: string, 
 /** Whether an asset read after a lost answer holds the decision in doubt. */
 export function assetHoldsDecision(seen: unknown, decisionId: string): boolean {
   return ((seen as MaintenanceAsset | null)?.history ?? []).some((h) => h.decision_id === decisionId);
+}
+
+// --- a license's scanned copy (0105, owner answer Q4) ---------------------------------------
+
+/** 0105's types, size cap and count per version, which the test reads from the migration. */
+export const COPY_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const;
+export const COPY_MAX_BYTES = 2097152;
+export const COPIES_PER_VERSION = 3;
+
+/** What a file's first bytes say it is, as 0105 checks them; null for anything else. */
+export function sniffCopyType(bytes: Uint8Array): (typeof COPY_TYPES)[number] | null {
+  const at = (i: number, ...b: number[]) => bytes.length >= i + b.length && b.every((x, k) => bytes[i + k] === x);
+  if (at(0, 0xff, 0xd8, 0xff)) return 'image/jpeg';
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return 'image/webp';
+  if (at(0, 0x25, 0x50, 0x44, 0x46, 0x2d)) return 'application/pdf';
+  return null;
+}
+
+/** A copy ready to send, or why it cannot be. */
+export type PreparedCopy =
+  | { readonly ok: true; readonly contentType: string; readonly base64: string; readonly bytes: number }
+  | { readonly ok: false; readonly problem: 'not_a_scan' | 'too_large' | 'empty' };
+
+/** The bytes to send (a photo already shrunk by the screen, a PDF as scanned), checked as 0105 will. */
+export function prepareCopy(bytes: Uint8Array): PreparedCopy {
+  if (bytes.length === 0) return { ok: false, problem: 'empty' };
+  if (bytes.length > COPY_MAX_BYTES) return { ok: false, problem: 'too_large' };
+  const contentType = sniffCopyType(bytes);
+  if (contentType === null) return { ok: false, problem: 'not_a_scan' };
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return { ok: true, contentType, base64: btoa(binary), bytes: bytes.length };
+}
+
+/** Whether a copy may be added from here: the supervisor, an active license, fewer than three on the version in force. */
+export function copyAdmitted(supervises: boolean, status: string, copies: readonly Pick<MaintenanceLicenseCopyRow, 'current'>[]): boolean {
+  return supervises && status === 'active' && copies.filter((c) => c.current).length < COPIES_PER_VERSION;
+}
+
+/** The request: the copy's id is the form's, the stamp the one the license page read. */
+export function copyBody(ids: { copy_id: string }, expected: string, copy: Extract<PreparedCopy, { ok: true }>): AddMaintenanceLicenseCopyInput {
+  return { copy_id: ids.copy_id, expected_decision_id: expected, content_type: copy.contentType, content_base64: copy.base64 };
+}
+
+/** Whether the copies read after a lost answer hold the copy in doubt: a copy is known by its own id. */
+export function holdsCopy(seen: unknown, copyId: string): boolean {
+  return ((seen as readonly MaintenanceLicenseCopyRow[] | null) ?? []).some((c) => c.copy_id === copyId);
+}
+
+/** A copy to open: a data URL of the type the database checked, never one the file claimed. */
+export function copyUrl(c: { content_type: string; content_base64: string }): string {
+  return `data:${c.content_type};base64,${c.content_base64}`;
 }

@@ -3509,6 +3509,36 @@ export interface MaintenanceLicense extends Omit<MaintenanceLicenseRow, 'renewal
   readonly history: readonly MaintenanceLicenseDecision[];
 }
 
+/** One scanned copy of a license, without its bytes (erp.maintenance_license_copies(), 0105). */
+export interface MaintenanceLicenseCopyRow {
+  readonly copy_id: string;
+  readonly license_decision_id: string;
+  readonly seq: number;
+  readonly content_type: string;
+  readonly byte_size: number;
+  readonly sha256: string;
+  readonly added_by: string;
+  readonly added_at: string;
+  /** Whether it belongs to the license as it stands, not a version before a renewal. */
+  readonly current: boolean;
+}
+
+/** One copy whole, as the edge answers it. */
+export interface MaintenanceLicenseCopy {
+  readonly copy_id: string;
+  readonly content_type: string;
+  readonly sha256: string;
+  readonly content_base64: string;
+}
+
+/** A scanned copy added to a license: the license is the path; the stamp is the one the page read. */
+export interface AddMaintenanceLicenseCopyInput {
+  readonly copy_id: string;
+  readonly expected_decision_id: string;
+  readonly content_type: string;
+  readonly content_base64: string;
+}
+
 /** A license recorded, changed or renewed: the license is the path; what is not known is null. */
 export interface SetMaintenanceLicenseInput {
   readonly decision_id: string;
@@ -3978,6 +4008,10 @@ export interface Api {
   getMaintenanceLicense(maintenanceLicenseId: string): Promise<Answer<MaintenanceLicense>>;
   setMaintenanceLicense(maintenanceLicenseId: string, input: SetMaintenanceLicenseInput): Promise<Answer<{ decision_id: string }>>;
   retireMaintenanceLicense(maintenanceLicenseId: string, input: RetireMaintenanceLicenseInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0105: a license's scanned copies, every version's, without bytes; one whole; one added. */
+  maintenanceLicenseCopies(maintenanceLicenseId: string): Promise<Answer<readonly MaintenanceLicenseCopyRow[]>>;
+  maintenanceLicenseCopy(maintenanceLicenseId: string, copyId: string): Promise<Answer<MaintenanceLicenseCopy>>;
+  addMaintenanceLicenseCopy(maintenanceLicenseId: string, input: AddMaintenanceLicenseCopyInput): Promise<Answer<{ copy_id: string }>>;
   maintenanceAssets(facilityId: string | null): Promise<Answer<readonly MaintenanceAssetRow[]>>;
   getMaintenanceAsset(maintenanceAssetId: string): Promise<Answer<MaintenanceAsset>>;
   setMaintenanceAsset(maintenanceAssetId: string, input: SetMaintenanceAssetInput): Promise<Answer<{ decision_id: string }>>;
@@ -4538,6 +4572,14 @@ export function createApi(config: ApiConfig): Api {
     setMaintenanceLicense: (id, input) => call('POST', `/maintenance/licenses/${encodeURIComponent(id)}`, input, decision),
     retireMaintenanceLicense: (id, input) =>
       call('POST', `/maintenance/licenses/${encodeURIComponent(id)}/retire`, input, decision),
+    maintenanceLicenseCopies: (id) =>
+      call('GET', `/maintenance/licenses/${encodeURIComponent(id)}/copies`, undefined,
+        (b) => b['copies'] as MaintenanceLicenseCopyRow[]),
+    maintenanceLicenseCopy: (id, copyId) =>
+      call('GET', `/maintenance/licenses/${encodeURIComponent(id)}/copies/${encodeURIComponent(copyId)}`, undefined,
+        (b) => b['copy'] as MaintenanceLicenseCopy),
+    addMaintenanceLicenseCopy: (id, input) =>
+      call('POST', `/maintenance/licenses/${encodeURIComponent(id)}/copies`, input, (b) => ({ copy_id: b['copy_id'] as string })),
     maintenanceAssets: (facilityId) =>
       call('GET', `/maintenance/assets${query({ facility_id: facilityId })}`, undefined,
         (b) => b['assets'] as MaintenanceAssetRow[]),

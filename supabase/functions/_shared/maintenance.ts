@@ -61,6 +61,14 @@
  * license_number, issuer and issued_on are stated, null where not known; expires_on is calendar
  * text; renew_lead_days a JSON integer. A retry is 409 on maintenance_license_decision_pkey.
  *
+ *   GET   /maintenance/licenses/{id}/copies            erp.maintenance_license_copies(): every version's, no bytes
+ *   GET   /maintenance/licenses/{id}/copies/{copy_id}  erp.maintenance_license_copy_content(), whole as base64
+ *   POST  /maintenance/licenses/{id}/copies            erp.add_maintenance_license_copy() (0105)
+ * A SCANNED COPY (owner answer Q4) is optional: one at a time, its copy_id minted by the console,
+ * the stamp the page read stated, its type as text and its bytes as standard base64, 1 byte to
+ * 2 MiB. Which types are kept, and that the bytes are what the type says, are 0105's to refuse by
+ * name. A copy of another license is 404. A retry is 409 on maintenance_license_copy_pkey.
+ *
  * AN ASSET (ADR-0113) is the same shape: named in its path, its facility on every set (a move is a
  * set at another). Its plate_number, make_model, serial_number and in_service_on are stated, null
  * where there is none. A report about an asset is POST /maintenance/jobs with maintenance_asset_id
@@ -71,6 +79,7 @@ import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
 import { form, listLimit, Malformed, noSuchRoute, ok, optionalText, optionalUuid, routeOf, shaped, text, uuid, type Source } from './fields.ts';
 import { day } from './branch-order-reports.ts';
+import { base64Of } from './branch-orders.ts';
 import type { DecideMaintenanceJob } from './maintenance-db.ts';
 
 const DECISIONS: Readonly<Record<string, DecideMaintenanceJob['kind']>> = {
@@ -120,6 +129,35 @@ function statedReason(source: Source): string | null {
   return optionalText(source, 'reason', 500);
 }
 
+/** A copy's body: 2 MiB of bytes as base64 is under 2.8 MB, and the rest of the form is small. */
+export const COPY_BODY_LIMIT = 3_000_000;
+const COPY_MAX_BYTES = 2_097_152;
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+/** Standard base64, padded, to bytes: anything else, nothing, or past 2 MiB is malformed. */
+function copyBytes(source: Source, field: string): Uint8Array {
+  const v = source[field];
+  if (typeof v !== 'string' || v.length === 0 || !BASE64.test(v)) throw new Malformed(field);
+  const binary = atob(v);
+  if (binary.length === 0 || binary.length > COPY_MAX_BYTES) throw new Malformed(field);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+/** GET /maintenance/licenses/{id}/copies[/{copy_id}]. A copy is read only under its own license. */
+async function readCopies(path: string[], actor: string, deps: Deps): Promise<Reply> {
+  const maintenanceLicenseId = uuid({ maintenance_license_id: path[1] }, 'maintenance_license_id');
+  if (path.length === 3) {
+    return ok({ copies: await deps.db.maintenanceLicenseCopies(actor, maintenanceLicenseId) });
+  }
+  const copy = await deps.db.maintenanceLicenseCopyContent(actor, uuid({ copy_id: path[3] }, 'copy_id'));
+  if (copy.maintenance_license_id !== maintenanceLicenseId) return noSuchRoute;
+  return ok({
+    copy: { copy_id: copy.copy_id, content_type: copy.content_type, sha256: copy.sha256, content_base64: base64Of(copy.content) },
+  });
+}
+
 async function read(request: Request, path: string[], actor: string, deps: Deps): Promise<Reply> {
   const q: Source = Object.fromEntries(new URL(request.url).searchParams);
   const db = deps.db;
@@ -144,6 +182,7 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
       const maintenanceLicenseId = uuid({ maintenance_license_id: path[1] }, 'maintenance_license_id');
       return ok({ license: await db.getMaintenanceLicense(actor, maintenanceLicenseId) });
     }
+    if ((path.length === 3 || path.length === 4) && path[2] === 'copies') return readCopies(path, actor, deps);
     return noSuchRoute;
   }
   if (path[0] === 'schedules') {
@@ -197,6 +236,16 @@ async function schedule(request: Request, path: string[], actor: string, deps: D
 
 /** POST /maintenance/licenses/{id} sets; /retire retires. The license is the path. */
 async function license(request: Request, path: string[], actor: string, deps: Deps): Promise<Reply> {
+  if (path.length === 3 && path[2] === 'copies') {
+    const maintenanceLicenseId = uuid({ maintenance_license_id: path[1] }, 'maintenance_license_id');
+    const b = await form(request, COPY_BODY_LIMIT);
+    const copyId = uuid(b, 'copy_id');
+    await deps.db.addMaintenanceLicenseCopy(actor, {
+      copyId, maintenanceLicenseId, expectedDecisionId: uuid(b, 'expected_decision_id'),
+      contentType: text(b, 'content_type', 32), content: copyBytes(b, 'content_base64'),
+    });
+    return ok({ copy_id: copyId, maintenance_license_id: maintenanceLicenseId });
+  }
   if (path.length !== 2 && !(path.length === 3 && path[2] === 'retire')) return noSuchRoute;
   const maintenanceLicenseId = uuid({ maintenance_license_id: path[1] }, 'maintenance_license_id');
   const b = await form(request);
