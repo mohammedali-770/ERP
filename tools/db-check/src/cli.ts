@@ -847,7 +847,7 @@ try {
     // invited, moves its place, invites Cashier Two; Cashier One accepts; Cashier Two is taken off;
     // the manager cancels it.
     ['make_calendar_entry', (d) => `select erp.make_calendar_entry(${d}, ${id('0000000d9501')}, 'Retry probe (synthetic)',
-       null, 'Office', false, now() + interval '1 day', now() + interval '25 hours', null, null, null,
+       null, 'Office', false, now() + interval '1 day', now() + interval '25 hours', null, null, null, false,
        array[${id('000000000901')}]::uuid[], ${id('000000000904')}, null, now())`, 'calendar_decision_pkey'],
     ['change_calendar_entry', (d) => `select erp.change_calendar_entry(${d}, ${id('0000000d9501')},
        ${decisionOf('make_calendar_entry')}, 'Retry probe (synthetic)', null, 'Warehouse', false,

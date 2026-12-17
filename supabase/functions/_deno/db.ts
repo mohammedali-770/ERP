@@ -1147,7 +1147,7 @@ export function makeDb(sql: Sql): Db {
     makeCalendarEntry: (actor, i) => run(async () => {
       await sql`select erp.make_calendar_entry(${i.decisionId}::uuid, ${i.entryId}::uuid, ${i.title}::text, ${i.notes}::text,
         ${i.place}::text, ${i.allDay}::boolean, ${i.startsAt}::timestamptz, ${i.endsAt}::timestamptz, ${i.firstDay}::date,
-        ${i.lastDay}::date, ${i.teamId}::uuid, ${i.invitees as string[]}::uuid[], ${actor}::uuid, ${i.facilityId}::uuid, now())`;
+        ${i.lastDay}::date, ${i.teamId}::uuid, ${i.company}::boolean, ${i.invitees as string[]}::uuid[], ${actor}::uuid, ${i.facilityId}::uuid, now())`;
     }),
     changeCalendarEntry: (actor, i) => run(async () => {
       await sql`select erp.change_calendar_entry(${i.decisionId}::uuid, ${i.entryId}::uuid, ${i.expectedDecisionId}::uuid,

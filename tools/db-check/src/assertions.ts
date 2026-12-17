@@ -3347,7 +3347,8 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
       'ADR-0103 (0094): what waits for an approval tells whoever may approve it, never its asker, and ' +
       'only when it truly waits (an order raised pending, an invoice recorded pending, a request or ' +
       'change asked); an approval or a rejection tells the asker, never whoever decided. An order\'s ' +
-      'line is told at its facility, finance\'s at none. Its data holds the record\'s id and nothing ' +
+      'line is told at its facility, finance\'s at none. A payment marked paid tells its raiser too, ' +
+      'never whoever marked it (0230, A2). Its data holds the record\'s id and nothing ' +
       'more (SUP-007): no amount reaches the bell.',
     sql: `select 'notification ' || n.notification_id || ' is not told as purchase order decision ' || d.decision_id || ' is' as violation
           from erp.notification n
@@ -3380,7 +3381,8 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           join erp.payment_request_decision d on d.decision_id = n.payment_request_decision_id
           where n.kind is distinct from case d.kind when 'request_raised' then 'payment_request_waiting'
                                when 'request_approved' then 'payment_request_approved'
-                               when 'request_rejected' then 'payment_request_rejected' end
+                               when 'request_rejected' then 'payment_request_rejected'
+                               when 'request_paid' then 'payment_request_paid' end
              or n.recipient_id = d.actor_id
              or n.facility_id is not null
              or n.data <> jsonb_build_object('payment_request_id', d.payment_request_id)
@@ -3799,7 +3801,7 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
       'I-8, as requests-match-their-decisions holds it: an entry must carry the words and time of ' +
       'its latest making or change, be cancelled only by a cancellation, and be stamped with its ' +
       'latest such decision; it was made once, first, by its owner, at its moment, from where and ' +
-      'for the team it names. An invitation must be the latest decision naming its person, taken ' +
+      'for the team it names, company-wide or not (0231, C1). An invitation must be the latest decision naming its person, taken ' +
       'off only by a taking off, and carry the answer given since it was last made. Its owner alone ' +
       'changes, invites, takes off and cancels; only the person invited answers (ADR-0104). A ' +
       'drifted invitation would show an entry to someone taken off it. And the producer\'s rules ' +
@@ -3819,7 +3821,7 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
              or e.status <> case l.kind when 'cancelled' then 'cancelled' else 'active' end
              or f.kind is distinct from 'made' or f.actor_id is distinct from e.owner_id
              or f.decided_at is distinct from e.made_at or f.facility_id is distinct from e.facility_id
-             or f.team_id is distinct from e.team_id
+             or f.team_id is distinct from e.team_id or f.company is distinct from e.company
           union all
           select 'invitation ' || i.entry_id || '/' || i.person_id
           from erp.calendar_invitation i

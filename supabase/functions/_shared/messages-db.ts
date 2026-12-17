@@ -148,6 +148,8 @@ interface CalendarStep {
 
 export interface MakeCalendarEntryInput extends CalendarStep, CalendarWhat {
   readonly teamId: string | null;
+  /** Company-wide (0231, C1). */
+  readonly company: boolean;
   readonly invitees: readonly string[];
 }
 
