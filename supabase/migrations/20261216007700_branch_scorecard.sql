@@ -201,16 +201,19 @@ begin
       from erp.facility f
      where f.facility_type = 'branch'
   ),
-  -- The period's days that have closed, under a closing time in force when they closed.
+  -- The period's days that have closed, each under the closing time in force when it closed:
+  -- day D closed under decision K when K is the decision in force at D's closing moment by K's
+  -- own time. Never today's time for every day, which a change would move (found in review).
   closed as (
-    select b.facility_id, count(*)::integer as n
+    select b.facility_id, count(distinct g.d)::integer as n
       from b
       cross join generate_series(p_from, p_to - 1, interval '1 day') g(d)
-      cross join lateral (select erp.branch_closing_at(b.facility_id, now()) as c) now_c
-      cross join lateral (select erp.branch_day_closes_at(g.d::date, b.tz_name, now_c.c) as at) x
-     where now_c.c is not null
-       and x.at <= now()
-       and erp.branch_closing_at(b.facility_id, x.at) is not null
+      join erp.branch_closing_decision k on k.facility_id = b.facility_id
+      cross join lateral (select erp.branch_day_closes_at(g.d::date, b.tz_name, k.closing) as at) x
+     where x.at <= now()
+       and k.decision_id = (select i.decision_id from erp.branch_closing_decision i
+                             where i.facility_id = b.facility_id and i.effective_at <= x.at
+                             order by i.effective_at desc limit 1)
      group by b.facility_id
   ),
   counts as (

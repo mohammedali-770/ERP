@@ -16,7 +16,7 @@
 -- accountant …0907 read the reports. Fixture ids are …0e77NN.
 
 begin;
-select plan(17);
+select plan(18);
 
 -- ---------------------------------------------------------------------------
 -- Helpers — pgTAP only; db-fixtures never sees them
@@ -141,6 +141,13 @@ select is((select string_agg(s.code || ' ' || s.written_off_minor || ' ' || s.un
 
 select is(pg_temp.after($$select pg_temp.card(5, 2, 'days')$$, $$select pg_temp.closes()$$),
   '3 closed, 0 counted', 'three days closed under a closing time in force, none counted');
+select is(pg_temp.after($$select pg_temp.card(5, 4, 'days')$$,
+  $$insert into erp.branch_closing_decision (decision_id, kind, facility_id, closing, effective_at, reason, actor_id, decided_at)
+    values (pg_temp.u('e7702'), 'closing_set', pg_temp.u('402'), time '02:00',
+            (pg_temp.ago(4) + time '01:00') at time zone 'Asia/Riyadh', 'testing', pg_temp.u('900'), now() - interval '10 days'),
+           (pg_temp.u('e7703'), 'closing_set', pg_temp.u('402'), time '23:00',
+            (pg_temp.ago(3) + time '12:00') at time zone 'Asia/Riyadh', 'testing', pg_temp.u('900'), now() - interval '10 days')$$),
+  '1 closed, 0 counted', 'a day closed under the closing time in force when it closed, not under today''s');
 select is(pg_temp.after($$select pg_temp.card(5, 2, 'days')$$, $$select 1$$),
   '0 closed, 0 counted', 'with no closing time, no day closes');
 select is(pg_temp.after($$select pg_temp.card(5, 2, 'days')$$, $$select pg_temp.closes()$$,
