@@ -81,7 +81,7 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         payment_request_decision_pkey,
  *                         payment_change_decision_pkey, supplier_statement_decision_pkey,
  *                         delivery_photo_pkey, branch_closing_decision_pkey,
- *                         branch_transfer_outcome_pkey,
+ *                         branch_transfer_outcome_pkey, till_deduction_decision_pkey,
  *                         team_decision_pkey, conversation_pkey, message_pkey, request_decision_pkey,
  *                         maintenance_job_decision_pkey, maintenance_schedule_decision_pkey,
  *                         maintenance_license_decision_pkey,
@@ -99,7 +99,7 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         (item_stale, supplier_stale, supplier_item_stale, facility_stale,
  *                         stock_minimum_stale, purchase_limit_stale, replenishment_source_stale,
  *                         order_cutoff_stale, par_level_stale, branch_order_stale, lot_rule_stale,
- *                         stock_cost_stale, branch_closing_stale).
+ *                         stock_cost_stale, branch_closing_stale, till_deduction_stale).
  *   403 forbidden         23001 with no constraint: erp.assert_permitted() refused — the
  *                         capability is hidden or closed, or the person may not act here.
  *                         Every other 23001 a route reachable here raises names a
@@ -157,6 +157,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'branch_closing_decision_pkey',
   // 0073: how a transfer between branches ended, keyed by its own decision (ADR-0080 step 2c).
   'branch_transfer_outcome_pkey',
+  // 0076: a branch's till sales switch (ADR-0080 step 4).
+  'till_deduction_decision_pkey',
   // 0090: a team's log, and a conversation and a message, each keyed by its own id (ADR-0100).
   'team_decision_pkey', 'conversation_pkey', 'message_pkey',
   // 0091: a request's log (ADR-0101).
@@ -175,7 +177,7 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
 const STALE: ReadonlySet<string> = new Set([
   'item_stale', 'supplier_stale', 'supplier_item_stale', 'facility_stale', 'stock_minimum_stale', 'purchase_limit_stale',
   'replenishment_source_stale', 'order_cutoff_stale', 'par_level_stale', 'branch_order_stale', 'lot_rule_stale',
-  'stock_cost_stale', 'branch_closing_stale', 'notification_choice_is_current', 'maintenance_schedule_stale',
+  'stock_cost_stale', 'branch_closing_stale', 'till_deduction_stale', 'notification_choice_is_current', 'maintenance_schedule_stale',
   'maintenance_license_stale',
   'maintenance_asset_stale',
   'lazywait_branch_stale', 'lazywait_connection_stale',

@@ -15,7 +15,9 @@
  *   POST  /branch-stock/transfers/{facility_id}                         erp.send_branch_transfer()
  *   POST  /branch-stock/transfers/{facility_id}/{transfer_id}/receive   erp.receive_branch_transfer()
  *   POST  /branch-stock/transfers/{facility_id}/{transfer_id}/cancel    erp.cancel_branch_transfer()
- *   GET   /branch-stock/usage/{facility_id}?from=&to=                   erp.branch_usage()            (0075)
+ *   GET   /branch-stock/usage/{facility_id}?from=&to=                   erp.branch_usage()            (0075, 0076)
+ *   GET   /branch-stock/till-deductions                                 erp.till_deductions()         (0076)
+ *   POST  /branch-stock/till-deductions/{facility_id}                   erp.set_till_deduction()
  *
  * As ./ordering-setup.ts's cut-offs, line for line where the routes allow:
  *
@@ -64,7 +66,14 @@
  * USAGE BETWEEN CLOSING COUNTS (0075, W3-E) is read at the branch named in the path, for a period
  * stated as two calendar days, `from` and `to`, as ./branch-order-reports.ts states one: never
  * defaulted, since "this week" is the console's, not the edge's UTC clock. How long a period may
- * be, and that only a branch has one, are 0075's refusals. Its figures pass as decimal text.
+ * be, and that only a branch has one, are 0075's refusals. Its figures pass as decimal text; since
+ * 0076 they include `sold`, what the tills sold, and `unaccounted`, what is used less that.
+ *
+ * A BRANCH'S TILL SALES SWITCH (0076, W3-F) names its branch only in the path. `starts_on` is
+ * stated: a calendar day to switch on from, or null to stop; left out it is a 400, never read as
+ * either. That the day is not before the branch's own, that the branch has a closing time and is
+ * a branch at all, are 0076's to refuse by name. The stamp is stated as a closing time's is, and a
+ * retry is answered on till_deduction_decision_pkey. The read asks as the closings' read does.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
@@ -149,6 +158,11 @@ function photoSeq(v: string): number {
   return Number(v);
 }
 
+/** A switch's start: a calendar day, or null to stop. Absent is malformed, never read as either. */
+function startsOn(source: Source): string | null {
+  return source['starts_on'] === null ? null : day(source, 'starts_on');
+}
+
 function statedStamp(source: Source): string | null {
   // Only null is none: absent and empty fail uuid(), and are malformed.
   return source['expected_decision_id'] === null ? null : uuid(source, 'expected_decision_id');
@@ -193,6 +207,9 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
       const q = Object.fromEntries(new URL(request.url).searchParams);
       return ok({ usage: await deps.db.branchUsage(actor, { facilityId, from: day(q, 'from'), to: day(q, 'to') }) });
     }
+    if (path.length === 1 && path[0] === 'till-deductions') {
+      return ok({ deductions: await deps.db.tillDeductions(actor, facilityOf(request)) });
+    }
     return noSuchRoute;
   }
 
@@ -203,6 +220,15 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     const decisionId = uuid(b, 'decision_id');
     await deps.db.setBranchClosing(actor, {
       decisionId, facilityId, closing: closing(b), expectedDecisionId: statedStamp(b), reason: text(b, 'reason', 500),
+    });
+    return ok({ decision_id: decisionId });
+  }
+  if (path.length === 2 && path[0] === 'till-deductions') {
+    const facilityId = uuid({ facility_id: path[1] }, 'facility_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await deps.db.setTillDeduction(actor, {
+      decisionId, facilityId, startsOn: startsOn(b), expectedDecisionId: statedStamp(b), reason: text(b, 'reason', 500),
     });
     return ok({ decision_id: decisionId });
   }

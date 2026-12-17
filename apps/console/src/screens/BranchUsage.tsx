@@ -92,6 +92,8 @@ function UsageReport({ ctx, branchId }: { ctx: Ctx; branchId: string }) {
               <th>{t(lang, 'usage_adjusted')}</th>
               <th>{t(lang, 'usage_closing')}</th>
               <th>{t(lang, 'usage_used')}</th>
+              <th>{t(lang, 'usage_sold')}</th>
+              <th>{t(lang, 'usage_unaccounted')}</th>
             </tr>
           </thead>
           <tbody>
@@ -112,6 +114,8 @@ function UsageReport({ ctx, branchId }: { ctx: Ctx; branchId: string }) {
                     ? <strong title={t(lang, 'usage_found_more')}><bdi dir="ltr">{formatQuantity(r.used)}</bdi></strong>
                     : <bdi dir="ltr">{formatQuantity(r.used)}</bdi>}
                 </td>
+                <td className="code"><bdi dir="ltr">{formatQuantity(r.sold)}</bdi></td>
+                <td className="code"><bdi dir="ltr">{formatQuantity(r.unaccounted)}</bdi></td>
               </tr>
             ))}
           </tbody>
