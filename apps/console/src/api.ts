@@ -4304,17 +4304,23 @@ export interface PettyCashBoxPage {
   readonly code: string;
   readonly name: string;
   readonly keeper_id: string | null;
+  readonly keeper_name_en: string | null;
+  readonly keeper_name_ar: string | null;
   readonly float_minor: number | null;
   readonly cap_minor: number | null;
   readonly balance_minor: number;
+  /** Named, so whoever approves sees who will hold the cash. */
   readonly proposed_keeper_id: string | null;
+  readonly proposed_keeper_name_en: string | null;
+  readonly proposed_keeper_name_ar: string | null;
   readonly proposed_float_minor: number | null;
   readonly proposed_cap_minor: number | null;
   readonly proposed_by: string | null;
   readonly status: 'active' | 'retired';
   readonly as_of_decision_id: string;
   readonly history: readonly {
-    readonly decision_id: string; readonly kind: string; readonly keeper_id: string | null; readonly float_minor: number | null;
+    readonly decision_id: string; readonly kind: string; readonly keeper_id: string | null;
+    readonly keeper_name_en: string | null; readonly keeper_name_ar: string | null; readonly float_minor: number | null;
     readonly cap_minor: number | null; readonly reason: string | null; readonly actor_id: string; readonly decided_at: string;
   }[];
   readonly spends: readonly PettyCashSpend[];

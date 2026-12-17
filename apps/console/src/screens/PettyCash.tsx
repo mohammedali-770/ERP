@@ -39,6 +39,12 @@ function money(lang: Lang, minor: number | null): string {
   return minor === null ? '—' : formatMinor(lang, minor);
 }
 
+/** A person by name in the reader's language, or the short id where no name was read. */
+function personName(lang: Lang, id: string | null, en: string | null, ar: string | null): string {
+  if (id === null) return '—';
+  return localName(lang, { name_en: en, name_ar: ar }) || shortId(id);
+}
+
 function keeperName(lang: Lang, b: Pick<PettyCashBox, 'keeper_id' | 'keeper_name_en' | 'keeper_name_ar'>): string {
   if (b.keeper_id === null) return '—';
   return localName(lang, { name_en: b.keeper_name_en, name_ar: b.keeper_name_ar }) || shortId(b.keeper_id);
@@ -302,7 +308,9 @@ function BoxDecideForm({ ctx, page, decision, see, onDone, onCancel }: {
       <h3>{t(lang, BOX_DECISION_KEY[decision])}</h3>
       {page.proposed_keeper_id !== null ? (
         <p className="muted">
-          {t(lang, 'pc_proposed')}: {t(lang, 'pc_float')} <bdi dir="ltr">{money(lang, page.proposed_float_minor)}</bdi> ·{' '}
+          {t(lang, 'pc_proposed')}: {t(lang, 'pc_keeper')}{' '}
+          {personName(lang, page.proposed_keeper_id, page.proposed_keeper_name_en, page.proposed_keeper_name_ar)} ·{' '}
+          {t(lang, 'pc_float')} <bdi dir="ltr">{money(lang, page.proposed_float_minor)}</bdi> ·{' '}
           {t(lang, 'pc_cap')} <bdi dir="ltr">{money(lang, page.proposed_cap_minor)}</bdi>
         </p>
       ) : null}
@@ -672,7 +680,7 @@ export function PettyCashBoxPage({ ctx, boxId }: { ctx: Ctx; boxId: string }) {
       {notice !== null ? <Notice tone="ok" text={notice} /> : null}
       <dl className="facts">
         <dt>{t(lang, 'pc_facility')}</dt><dd><bdi dir="ltr">{row?.facility_code ?? shortId(page.facility_id)}</bdi></dd>
-        <dt>{t(lang, 'pc_keeper')}</dt><dd>{row !== null ? keeperName(lang, row) : page.keeper_id === null ? '—' : shortId(page.keeper_id)}</dd>
+        <dt>{t(lang, 'pc_keeper')}</dt><dd>{personName(lang, page.keeper_id, page.keeper_name_en, page.keeper_name_ar)}</dd>
         <dt>{t(lang, 'pc_float')}</dt><dd><bdi dir="ltr">{money(lang, page.float_minor)}</bdi></dd>
         <dt>{t(lang, 'pc_cap')}</dt><dd><bdi dir="ltr">{money(lang, page.cap_minor)}</bdi></dd>
         <dt>{t(lang, 'pc_balance')}</dt><dd><bdi dir="ltr">{money(lang, page.balance_minor)}</bdi></dd>
@@ -681,9 +689,10 @@ export function PettyCashBoxPage({ ctx, boxId }: { ctx: Ctx; boxId: string }) {
           <>
             <dt>{t(lang, 'pc_proposed')}</dt>
             <dd>
+              {t(lang, 'pc_keeper')} {personName(lang, page.proposed_keeper_id, page.proposed_keeper_name_en, page.proposed_keeper_name_ar)}
+              {page.proposed_keeper_id !== page.keeper_id ? <> ({t(lang, 'pc_new_keeper')})</> : null} ·{' '}
               {t(lang, 'pc_float')} <bdi dir="ltr">{money(lang, page.proposed_float_minor)}</bdi> · {t(lang, 'pc_cap')}{' '}
               <bdi dir="ltr">{money(lang, page.proposed_cap_minor)}</bdi>
-              {page.proposed_keeper_id !== page.keeper_id ? <> · {t(lang, 'pc_new_keeper')}</> : null}
             </dd>
           </>
         ) : null}
@@ -792,13 +801,14 @@ export function PettyCashBoxPage({ ctx, boxId }: { ctx: Ctx; boxId: string }) {
       <h2>{t(lang, 'pc_history')}</h2>
       <table className="table">
         <thead>
-          <tr><th>{t(lang, 'pc_when')}</th><th>{t(lang, 'pc_what')}</th><th className="code">{t(lang, 'pc_float')}</th><th className="code">{t(lang, 'pc_cap')}</th><th>{t(lang, 'reason')}</th></tr>
+          <tr><th>{t(lang, 'pc_when')}</th><th>{t(lang, 'pc_what')}</th><th>{t(lang, 'pc_keeper')}</th><th className="code">{t(lang, 'pc_float')}</th><th className="code">{t(lang, 'pc_cap')}</th><th>{t(lang, 'reason')}</th></tr>
         </thead>
         <tbody>
           {page.history.map((h) => (
             <tr key={h.decision_id}>
               <td><bdi dir="ltr">{formatRiyadh(lang, h.decided_at)}</bdi></td>
               <td>{t(lang, `pc_kind_${h.kind}` as Key)}</td>
+              <td>{personName(lang, h.keeper_id, h.keeper_name_en, h.keeper_name_ar)}</td>
               <td className="code"><bdi dir="ltr">{money(lang, h.float_minor)}</bdi></td>
               <td className="code"><bdi dir="ltr">{money(lang, h.cap_minor)}</bdi></td>
               <td>{h.reason ?? '—'}</td>

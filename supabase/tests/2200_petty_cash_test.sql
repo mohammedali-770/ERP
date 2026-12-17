@@ -15,7 +15,7 @@
 -- Fixture ids are …0f20NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(35);
+select plan(38);
 
 create function pg_temp.u(p text) returns uuid language sql immutable as $f$
   select case when p is null then null else ('01936f00-0000-7000-8000-' || lpad(p, 12, '0'))::uuid end
@@ -229,6 +229,19 @@ select is(pg_temp.after($$select string_agg(distinct l.list, ',' order by l.list
 select is(pg_temp.refusal(pg_temp.propose('f2001'),
   $$select * from erp.petty_cash_spend_lists(pg_temp.u('903'), pg_temp.u('f2051'))$$),
   'P0002 petty_cash_box_exists', 'another branch''s keeper reads none of its lists');
+
+select is(pg_temp.after($$select (proposed_keeper_name_en is not null and keeper_name_en is null)::text
+                            from erp.get_petty_cash_box(pg_temp.u('950'), pg_temp.u('f2051'), current_date)$$, pg_temp.propose('f2001')),
+  'true', 'whoever approves reads the proposed keeper by name, before anyone keeps the box');
+-- CAP-P04: the CFO approves on a read of petty cash, so the state is asked on its own.
+select is(pg_temp.refusal(pg_temp.propose('f2001'),
+  $$select erp.decide_capability(pg_temp.u('f2091'), 'finance.petty_cash', null, 'read_only', 'testing', pg_temp.u('900'), 'administrator', now())$$,
+  pg_temp.decide('f2002', 'box_approved', 'f2001')),
+  '23001 -', 'petty cash read only: the CFO approves no box');
+select is(pg_temp.refusal(pg_temp.propose('f2001'), pg_temp.decide('f2002', 'box_approved', 'f2001'), pg_temp.top_up('f2003', 'f2061'),
+  $$select erp.decide_capability(pg_temp.u('f2091'), 'finance.petty_cash', null, 'read_only', 'testing', pg_temp.u('900'), 'administrator', now())$$,
+  pg_temp.settle('f2004', 'f2061', 'top_up_approved')),
+  '23001 -', 'petty cash read only: nor a top-up');
 
 select * from finish();
 rollback;

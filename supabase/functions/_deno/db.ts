@@ -1504,8 +1504,9 @@ export function makeDb(sql: Sql): Db {
       'proposed_float_minor', 'proposed_cap_minor', 'standing_top_up_minor']))),
     getPettyCashBox: (actor, boxId, from) => run(async () => {
       const [row] = await sql`
-        select box_id, facility_id, code, name, keeper_id, float_minor, cap_minor, balance_minor, proposed_keeper_id,
-               proposed_float_minor, proposed_cap_minor, proposed_by, status, as_of_decision_id, history, spends, top_ups
+        select box_id, facility_id, code, name, keeper_id, keeper_name_en, keeper_name_ar, float_minor, cap_minor,
+               balance_minor, proposed_keeper_id, proposed_keeper_name_en, proposed_keeper_name_ar, proposed_float_minor,
+               proposed_cap_minor, proposed_by, status, as_of_decision_id, history, spends, top_ups
           from erp.get_petty_cash_box(${actor}::uuid, ${boxId}::uuid, ${from}::date)`;
       if (row === undefined) throw new UnexpectedAnswer('erp.get_petty_cash_box', { status: 'no row' });
       return withMinor<Record<string, unknown>>('erp.get_petty_cash_box', row,

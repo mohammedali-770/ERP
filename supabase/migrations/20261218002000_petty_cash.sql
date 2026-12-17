@@ -640,6 +640,9 @@ begin
   perform erp.assert_permitted(p_actor_id, 'finance.payment_requests',
                                case when p_kind in ('box_approved', 'box_rejected') then 'approve' else 'write' end, null);
   perform erp.assert_permitted(p_actor_id, 'finance.petty_cash', 'read', null);
+  -- The CFO holds no petty cash write, so read asks the right; whether petty cash admits
+  -- new work (read_only or withdrawn do not) is asked here on its own (CAP-P04).
+  perform erp.assert_capability_admits('finance.petty_cash', null);
   perform erp.assert_payment_request_reads(p_actor_id);
   perform erp.assert_petty_cash_is_new('box', p_decision_id);
   v_reason := erp.petty_cash_reason(p_reason, p_kind in ('box_rejected', 'box_retired'));
@@ -945,6 +948,9 @@ begin
   perform erp.assert_permitted(p_actor_id, 'finance.payment_requests',
                                case when p_kind in ('top_up_approved', 'top_up_rejected') then 'approve' else 'write' end, null);
   perform erp.assert_permitted(p_actor_id, 'finance.petty_cash', 'read', null);
+  -- The CFO holds no petty cash write, so read asks the right; whether petty cash admits
+  -- new work (read_only or withdrawn do not) is asked here on its own (CAP-P04).
+  perform erp.assert_capability_admits('finance.petty_cash', null);
   perform erp.assert_payment_request_reads(p_actor_id);
   perform erp.assert_petty_cash_is_new('top_up', p_decision_id);
   v_reason := erp.petty_cash_reason(p_reason, p_kind = 'top_up_rejected');
@@ -1039,8 +1045,9 @@ $$;
 -- One box whole: its history, its spends from a day, and its top-ups.
 create or replace function erp.get_petty_cash_box(p_actor_id uuid, p_box_id uuid, p_from date)
 returns table (
-  box_id uuid, facility_id uuid, code text, name text, keeper_id uuid, float_minor bigint, cap_minor bigint,
-  balance_minor bigint, proposed_keeper_id uuid, proposed_float_minor bigint, proposed_cap_minor bigint,
+  box_id uuid, facility_id uuid, code text, name text, keeper_id uuid, keeper_name_en text, keeper_name_ar text,
+  float_minor bigint, cap_minor bigint, balance_minor bigint, proposed_keeper_id uuid, proposed_keeper_name_en text,
+  proposed_keeper_name_ar text, proposed_float_minor bigint, proposed_cap_minor bigint,
   proposed_by uuid, status text, as_of_decision_id uuid, history jsonb, spends jsonb, top_ups jsonb
 )
 language plpgsql
@@ -1059,11 +1066,21 @@ begin
       using errcode = 'check_violation', constraint = 'petty_cash_period_is_stated';
   end if;
   return query
-  select b.box_id, b.facility_id, b.code, b.name, b.keeper_id, b.float_minor, b.cap_minor,
-         erp.petty_cash_balance(b.box_id), b.proposed_keeper_id, b.proposed_float_minor, b.proposed_cap_minor,
+  -- The keeper in force and the one proposed are named, so whoever approves sees who will
+  -- hold the cash before they approve it.
+  select b.box_id, b.facility_id, b.code, b.name, b.keeper_id,
+         (select p.full_name_en from erp.person p where p.person_id = b.keeper_id),
+         (select p.full_name_ar from erp.person p where p.person_id = b.keeper_id),
+         b.float_minor, b.cap_minor, erp.petty_cash_balance(b.box_id), b.proposed_keeper_id,
+         (select p.full_name_en from erp.person p where p.person_id = b.proposed_keeper_id),
+         (select p.full_name_ar from erp.person p where p.person_id = b.proposed_keeper_id),
+         b.proposed_float_minor, b.proposed_cap_minor,
          b.proposed_by, b.status, b.as_of_decision_id,
          (select coalesce(jsonb_agg(jsonb_build_object(
-                   'decision_id', d.decision_id, 'kind', d.kind, 'keeper_id', d.keeper_id, 'float_minor', d.float_minor,
+                   'decision_id', d.decision_id, 'kind', d.kind, 'keeper_id', d.keeper_id,
+                   'keeper_name_en', (select p.full_name_en from erp.person p where p.person_id = d.keeper_id),
+                   'keeper_name_ar', (select p.full_name_ar from erp.person p where p.person_id = d.keeper_id),
+                   'float_minor', d.float_minor,
                    'cap_minor', d.cap_minor, 'reason', d.reason, 'actor_id', d.actor_id, 'decided_at', d.decided_at)
                    order by d.seq), '[]'::jsonb)
             from erp.petty_cash_box_decision d where d.box_id = b.box_id),

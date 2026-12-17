@@ -128,6 +128,9 @@ test('every body states what 0220 asks, its place as box_facility_id, and a reas
   assert.equal(boxHoldsSpend({ spends: [{ spend_id: S, voided: false }] } as never, S), true);
   assert.equal(boxHoldsSpend({ spends: [{ spend_id: S, voided: false }] } as never, S, true), false, 'a voiding not yet taken');
   assert.equal(boxHoldsTopUp({ top_ups: [{ top_up_id: U, as_of_decision_id: D }] } as never, U, D), true);
+  // Whoever approves sees who will hold the cash (Codex on #199): the proposal names its keeper.
+  assert.match(SCREEN, /personName\(lang, page\.proposed_keeper_id, page\.proposed_keeper_name_en, page\.proposed_keeper_name_ar\)/);
+  assert.match(SCREEN, /personName\(lang, h\.keeper_id, h\.keeper_name_en, h\.keeper_name_ar\)/, 'and the history its keepers');
   assert.doesNotMatch(SCREEN, /actor_id|[^_]facility_id:|setInterval|setTimeout/, 'no body names an actor or facility_id, and no timer');
 });
 

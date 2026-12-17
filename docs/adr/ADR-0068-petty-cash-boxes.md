@@ -136,6 +136,12 @@ Petty cash has its own menu entry under Finance (`#petty_cash`, a box at `#petty
   today back 92 days, both checked before sending.
 - **Receipts.** One to three photos, each shrunk and redrawn as a delivery photo is
   (`shrinkPhoto`), so no camera position is kept; a receipt's bytes are fetched only when asked for.
+- **Who will hold the cash is named.** A box's page reads its keeper and its proposed keeper by
+  name (`get_petty_cash_box()`), and its history each decision's keeper, so whoever approves sees
+  the person before approving (found in review on #199).
+- **Admission.** The CFO approves on a read of petty cash, so both decision routes also ask
+  `erp.assert_capability_admits('finance.petty_cash', null)`: read only or withdrawn, no box or
+  top-up is decided (CAP-P04, found in review on #199).
 - **A top-up** sends no amount: the page shows what it will be, the float less what the box holds.
   Only handing over states its day, its way and its reference, `null` for none.
 - Every form is the shared write lifecycle (`useWrite`): a Retry resends the request first built,
