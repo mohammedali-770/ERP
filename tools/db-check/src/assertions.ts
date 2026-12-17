@@ -3075,7 +3075,9 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
       'ADR-0038 and ADR-0011 §4: an opening is a count posted through 0020\'s seam, and its log ' +
       'names the file it came from. A log row whose decision is not a count, or whose count holds ' +
       'more or fewer lines than the rows it says the file had, would trace a figure to a file that ' +
-      'did not produce it. O1, that no item with a lot rule in force is counted by one, is not asked ' +
+      'did not produce it. Since 0173 an item that expires is one row per lot, and its lots in one ' +
+      'pack share a count line, so the rows are the count\'s lines plus the lots that shared one. ' +
+      'That an item that expires states its expiry on every line is not asked ' +
       'here: a log\'s recorded_at is its transaction\'s start, which does not order a rule against an ' +
       'import (found in review). The race probe below holds it instead.',
     sql: `select 'import ' || o.decision_id || ' is a ' || coalesce(d.kind, 'missing decision') || ' at '
@@ -3084,11 +3086,39 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           left join erp.stock_decision d on d.decision_id = o.decision_id
           where d.kind is distinct from 'count' or d.facility_id is distinct from o.facility_id
           union all
-          select 'import ' || o.decision_id || ' had ' || o.row_count || ' rows and counted ' || count(c.line_no) || ' lines'
+          select 'import ' || o.decision_id || ' had ' || o.row_count || ' rows and counted ' || k.lines
+                 || ' lines, with ' || k.lots || ' lots in ' || k.lot_packs || ' of them'
           from erp.opening_stock_import_log o
-          left join erp.stock_count_log c on c.decision_id = o.decision_id
-          group by o.decision_id, o.row_count
-          having count(c.line_no) <> o.row_count`,
+          cross join lateral (
+            select (select count(*) from erp.stock_count_log c where c.decision_id = o.decision_id) as lines,
+                   (select count(*) from erp.opening_stock_lot_log s where s.decision_id = o.decision_id) as lots,
+                   (select count(distinct s.item_unit_id) from erp.opening_stock_lot_log s
+                     where s.decision_id = o.decision_id) as lot_packs) k
+          where k.lines - k.lot_packs + k.lots <> o.row_count`,
+  },
+  {
+    id: 'opening-stock-lots-match-their-lots',
+    title: 'every lot an opening stock import stated began, at its expiry, by that import\'s count, and no count began another with an expiry',
+    because:
+      'ADR-0038 answer C (0173): an opening of an item that expires states its lots, and each begins ' +
+      'at the expiry on its label, never of unknown expiry. A stated lot with no lot behind it, or a ' +
+      'lot begun by a count with an expiry no file stated, would put a date on stock nobody read off ' +
+      'a label, and the bell would tell, or keep quiet, by it. A count\'s lots otherwise begin of ' +
+      'unknown expiry (0029).',
+    sql: `select 'count ' || coalesce(s.decision_id, b.decision_id) || ' of item ' || coalesce(s.item_id, b.item_id)
+                 || ' expiring ' || coalesce(s.expires_on, b.expires_on) || ': stated ' || coalesce(s.base, 0)
+                 || ', began ' || coalesce(b.base, 0) as violation
+          from (select x.decision_id, x.item_id, x.expires_on, sum(x.base_quantity) as base
+                  from erp.opening_stock_lot_log x
+                 group by x.decision_id, x.item_id, x.expires_on) s
+          full join (select e.decision_id, l.item_id, l.expires_on, sum(x.base_quantity) as base
+                       from erp.stock_lot l
+                       join erp.stock_ledger e on e.entry_id = l.begun_by_entry_id
+                       join erp.stock_lot_ledger x on x.lot_id = l.lot_id and x.entry_id = e.entry_id and x.direction = 'in'
+                      where e.kind = 'count' and l.expires_on is not null
+                      group by e.decision_id, l.item_id, l.expires_on) b
+            on b.decision_id = s.decision_id and b.item_id = s.item_id and b.expires_on = s.expires_on
+          where s.base is distinct from b.base`,
   },
   {
     id: 'till-sales-match-their-imports',

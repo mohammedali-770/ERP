@@ -3,7 +3,8 @@
 -- 0030 is module 17: a file of item codes, packs and quantities, posted as one count through
 -- 0020's seam, every failing line named at once and nothing saved unless all pass, and the
 -- file's name and SHA-256 kept with the count (ADR-0038, ADR-0011 §2, §4). An item that expires
--- is refused by name (O1). Cases marked CONTROL are why the suite exists.
+-- states its expiry on every line since 0173 (answer C; suite 1730), and is refused by name where
+-- it states none. Cases marked CONTROL are why the suite exists.
 --
 -- ORDER MATTERS, as in 150 to 230: every stateful case runs inside pg_temp.after() or
 -- pg_temp.refusal(), which roll back whatever they did, and the suite rolls back at the end.
@@ -110,7 +111,7 @@ select ok(not has_function_privilege('anon', 'erp.import_opening_stock(uuid, uui
 select is(pg_temp.after($$select pg_temp.import('e3201', jsonb_build_array(pg_temp.row(2, 'RM-RICE', 'bag', '4'),
                                                                      pg_temp.row(3, 'rm-rice', 'KG', '2.5')))::text$$,
                         $$select 1$$),
-  jsonb_build_object('decision_id', pg_temp.u('e3201'), 'lines', 2, 'items', 1)::text,
+  jsonb_build_object('decision_id', pg_temp.u('e3201'), 'lines', 2, 'items', 1, 'lots', 0)::text,
   'a file of two lines of one item, its code and pack in any case, is one count of one item');
 
 select is(pg_temp.after($$select trim_scale(on_hand)::text from erp.stock_balance
@@ -178,7 +179,7 @@ select is(pg_temp.detail($$select pg_temp.import('e3211', jsonb_build_array(
             pg_temp.row(12, '', 'kg', '1')))$$),
   'line 2: no item NOT-AN-ITEM in WH-001''s brand' || E'\n' ||
   'line 3: item RM-FRYING-OIL-OLD is retired and admits no new work' || E'\n' ||
-  'line 4: SF-CHK-STRIPS expires, and opening stock cannot yet state its expiry (ADR-0038, O1)' || E'\n' ||
+  'line 4: SF-CHK-STRIPS expires: state the expiry on its label, as YYYY-MM-DD' || E'\n' ||
   'line 5: the pack is missing: write kg for the base unit' || E'\n' ||
   'line 6: FP-COLA-330 has no pack crate in use. In use: can, carton (24 can)' || E'\n' ||
   'line 8: RM-RICE in bag is already on line 7: add the quantities together' || E'\n' ||
@@ -186,7 +187,7 @@ select is(pg_temp.detail($$select pg_temp.import('e3211', jsonb_build_array(
   'line 10: 0.0001 g is past six decimal places in kg: enter it in a larger pack, or in the base unit' || E'\n' ||
   'line 11: a quantity is a number with up to twelve digits and six decimal places, written with a point' || E'\n' ||
   'line 12: the item code is missing',
-  'every failing line is named at once, by the file''s own line: an unknown code, a retired item, an item that expires, a missing pack, a pack it has none of, a repeated pack, a decimal comma, an inexact quantity, a number sent as a number and an empty code');
+  'every failing line is named at once, by the file''s own line: an unknown code, a retired item, an item that expires with no expiry, a missing pack, a pack it has none of, a repeated pack, a decimal comma, an inexact quantity, a number sent as a number and an empty code');
 
 select is(pg_temp.detail($$select pg_temp.import('e3212', jsonb_build_array(pg_temp.row(2, 'B2-PKG-MEAL-BOX-M', 'piece', '1')))$$),
   'line 2: no item B2-PKG-MEAL-BOX-M in WH-001''s brand', 'an item of another brand is no item here');
