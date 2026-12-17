@@ -343,6 +343,17 @@ test('a receipt line states the expiry on its label as a calendar day, which goe
     'whether a line must state one is 0029\'s rule; a receipt line names no lot');
 });
 
+test('a receipt line may state the supplier\'s batch number as text, which goes on as typed; null is none (0110)', async () => {
+  const receive = fakeDb(ADMIN);
+  const response = await purchaseOrders(post(`/${ORDER}/receipts`, {
+    ...RECEIVE, lines: [{ line_no: 1, quantity: '2', supplier_lot: '  RB-2611-A7 ' }, { line_no: 2, quantity: '1', supplier_lot: null }],
+  }), deps(receive));
+  assert.equal(response.status, 200);
+  assert.deepEqual((receive.calls[0]!.args[0] as { lines: unknown }).lines,
+    [{ line_no: 1, quantity: '2', supplier_lot: '  RB-2611-A7 ' }, { line_no: 2, quantity: '1' }],
+    'its spaces and length are 0110\'s to judge, by name');
+});
+
 test('a receipt with no moment is now, and a limit set where none ever was states null', async () => {
   const now = fakeDb(ADMIN);
   await purchaseOrders(post(`/${ORDER}/receipts`, without(without(RECEIVE, 'received_at'), 'delivery_note')), deps(now));
@@ -469,6 +480,9 @@ test('a malformed purchase-orders field is a 400 naming it, and nothing reaches 
     [post(`/${ORDER}/receipts`, rline({ expiry_date: '15/01/2027' })), 'lines[0].expiry_date'],
     [post(`/${ORDER}/receipts`, rline({ expiry_date: '' })), 'lines[0].expiry_date'],
     [post(`/${ORDER}/receipts`, rline({ expiry_date: 20270115 })), 'lines[0].expiry_date'],
+    // A batch number is text: a number is never made into one.
+    [post(`/${ORDER}/receipts`, rline({ supplier_lot: 12345 })), 'lines[0].supplier_lot'],
+    [post(`/${ORDER}/receipts`, rline({ supplier_lot: ['RB-1'] })), 'lines[0].supplier_lot'],
     [post(`/${ORDER}/receipts`, without(RECEIVE, 'facility_id')), 'facility_id'],
     [post('/receipts/not-a-uuid/reverse', REVERSE), 'receipt_id'],
     [post(`/receipts/${RECEIPT}/reverse`, without(REVERSE, 'reason')), 'reason'],

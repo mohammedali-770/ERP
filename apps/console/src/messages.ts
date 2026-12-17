@@ -246,6 +246,7 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   purchase_receipt_exceeds_order: 'rule_receipt_exceeds',
   purchase_receipt_before_order: 'rule_receipt_before_order',
   purchase_receipt_delivery_note_is_canonical: 'rule_delivery_note',
+  purchase_receipt_line_supplier_lot_is_canonical: 'rule_supplier_lot',
   purchase_receipt_line_once: 'rule_receipt_line_once',
   purchase_receipt_lines_are_stated: 'rule_receipt_lines',
   stock_receipt_reversed_through_its_order: 'rule_stock_receipt_through_order',

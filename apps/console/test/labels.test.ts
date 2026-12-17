@@ -117,7 +117,7 @@ function lot(over: Partial<LotRow> = {}): LotRow {
     lot_id: '01936f00-0000-7000-8000-000000000a01', code: 'SHAWARMA-MIX-261216-1', item_id: ITEM, item_code: 'SHAWARMA-MIX',
     name_en: 'Shawarma mix', name_ar: 'خلطة شاورما', base_unit_key: 'kg', begun_on: '2026-12-16', expires_on: '2026-12-19',
     on_hand: '40', expiry_state: 'in_date', days_left: 3, warning_days: 1, begun_kind: 'production',
-    begun_decision_id: STOCK_DECISION, as_of_decision_id: STOCK_DECISION, ...over,
+    begun_decision_id: STOCK_DECISION, as_of_decision_id: STOCK_DECISION, supplier_lot: null, ...over,
   };
 }
 

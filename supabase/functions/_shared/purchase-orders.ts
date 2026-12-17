@@ -122,7 +122,8 @@ function orderLines(source: Source): PurchaseOrderLine[] {
  * A receipt's lines: 1 to 200, each an order line's number and a quantity as decimal text, and
  * since 0029 the expiry on its label as a calendar day, 'YYYY-MM-DD'. Whether a line must state
  * one (lot_expiry_stated_iff_rule) and whether it has already passed (lot_expiry_already_passed)
- * are 0029's rules; a day off the calendar is a 400 here.
+ * are 0029's rules; a day off the calendar is a 400 here. Since 0110 a line may also state the
+ * supplier's batch number as text.
  */
 function receiptLines(source: Source): ReceiptLine[] {
   return lineArray(source).map((l, i) => {
@@ -130,9 +131,17 @@ function receiptLines(source: Source): ReceiptLine[] {
     if (typeof lineNo !== 'number' || !Number.isSafeInteger(lineNo) || lineNo < 1) throw new Malformed(`lines[${i}].line_no`);
     const quantity = l['quantity'];
     if (typeof quantity !== 'string' || !QUANTITY.test(quantity)) throw new Malformed(`lines[${i}].quantity`);
-    if (l['expiry_date'] === undefined || l['expiry_date'] === null) return { line_no: lineNo, quantity };
+    // Since 0110, the supplier's batch number from the label, as text, for a recall (ADR-0037,
+    // answer C). Optional on every line; null or absent is none. Its length, its spaces and a
+    // second line are 0110's to refuse by name; a number is a 400 here, never made text.
+    const supplierLot = l['supplier_lot'];
+    if (supplierLot !== undefined && supplierLot !== null && typeof supplierLot !== 'string') {
+      throw new Malformed(`lines[${i}].supplier_lot`);
+    }
+    const lot = typeof supplierLot === 'string' ? { supplier_lot: supplierLot } : {};
+    if (l['expiry_date'] === undefined || l['expiry_date'] === null) return { line_no: lineNo, quantity, ...lot };
     const field = `lines[${i}].expiry_date`;
-    return { line_no: lineNo, quantity, expiry_date: day({ [field]: l['expiry_date'] }, field) };
+    return { line_no: lineNo, quantity, expiry_date: day({ [field]: l['expiry_date'] }, field), ...lot };
   });
 }
 

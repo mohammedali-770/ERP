@@ -181,18 +181,18 @@ The warehouse manager, at WH-001.
 | # | Task | Passes when |
 |---|---|---|
 | 3.1 | Open Purchase orders, and open 30 September's rice and cola order | Approved. Rice, 20 Bag still to come; cola, 10 Carton. **Receive goods** is offered |
-| 3.2 | Press Receive goods | Each line has **Arrived now** and **Expiry on label** |
+| 3.2 | Press Receive goods | Each line has **Arrived now**, **Expiry on label** and **Supplier batch no.**, which may be left empty |
 | 3.3 | Type 20 for rice and 10 for cola, leave both expiries empty, and press Receive goods | **Refused**: "An item kept by expiry date needs the expiry on its label, and any other item takes none." Nothing is received |
 | 3.4 | Give rice the expiry **yesterday**, and press Receive goods | **Refused**: "That expiry is before the day the stock arrived." |
 | 3.5 | Make rice's expiry **today+20**. Give cola one too, any day ahead, and press Receive goods | **Refused**, as in 3.3: cola has no expiry rule, and takes no expiry |
-| 3.6 | Clear cola's expiry, and press Receive goods | "Received into stock." Rice 20 received, nothing still to come; cola 10 |
+| 3.6 | Clear cola's expiry. Give rice the supplier batch number **RB-2611-A7**, as on its label, and press Receive goods | "Received into stock." Rice 20 received, nothing still to come; cola 10 |
 | 3.7 | Open Current stock | Rice **200** Kilogram; cola **1254** Can (1014 and 240) |
 
 ## Part 4 · The lots after the receipt
 
 | # | Task | Passes when |
 |---|---|---|
-| 4.1 | Open rice's stock card | Lots, two rows, **the dated one first**: `RM-RICE-`*yymmdd*`-1`, Began today, Expires *today+20* **Expiring soon**, On hand **100**; `RM-RICE-260925-1`, Expiry unknown, **100**. They add up to the 200 on hand |
+| 4.1 | Open rice's stock card | Lots, two rows, **the dated one first**: `RM-RICE-`*yymmdd*`-1`, Began today, Expires *today+20* **Expiring soon**, On hand **100**, and under its code "Supplier batch RB-2611-A7"; `RM-RICE-260925-1`, Expiry unknown, **100**. They add up to the 200 on hand |
 | 4.2 | Say why the new lot is "Expiring soon" though it has twenty days left | The rule warns 30 days before expiry (Part 2) |
 | 4.3 | Open cola's stock card | Two lots, both **Expiry unknown**: the one begun 2026-09-27, 1014, and a new one begun today, **240**. Cola is not kept by expiry date, and still keeps lots |
 

@@ -7,7 +7,7 @@ import { failureMessage } from '../src/messages.ts';
 import { NAVIGATION, itemIsVisible } from '../src/navigation.ts';
 import {
   clearLimitBody, compareQuantity, currentLimit, decideBody, formatVat, LIMIT_KINDS, limitInput, limitStamp, lineAmount,
-  MAX_ORDER_LINES, NO_PURCHASE_RIGHTS, ORDER_DECISION_KINDS, ORDER_DECISIONS, ORDER_PROGRESS, ORDER_STATES, orderActions,
+  MAX_ORDER_LINES, MAX_SUPPLIER_LOT, NO_PURCHASE_RIGHTS, ORDER_DECISION_KINDS, ORDER_DECISIONS, ORDER_PROGRESS, ORDER_STATES, orderActions,
   orderLines, orderTotals, purchaseRights, raiseBody, receiptBody, receiptLines, receiptReversalBody, receiptReversible,
   setLimitBody, vatInput, type DraftOrderLine, type PurchaseRights,
 } from '../src/purchase-orders.ts';
@@ -19,6 +19,7 @@ const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
 const MIGRATION = read('supabase/migrations/20261007000400_purchase_orders.sql');
 const EDGE = read('supabase/functions/_shared/purchase-orders.ts');
 const SCREEN = read('apps/console/src/screens/PurchaseOrders.tsx');
+const SUPPLIER_LOT = read('supabase/migrations/20261217000100_supplier_lot_on_receipts.sql');
 const APP = read('apps/console/src/App.tsx');
 
 const WAREHOUSE = '01936f00-0000-7000-8000-000000000403';
@@ -182,10 +183,30 @@ test('CONTROL: a receipt line carries the label\'s expiry only where one was typ
   assert.deepEqual(receiptLines(order, { 1: '5' }, { 2: '2027-01-31' }), { ok: true, value: [{ line_no: 1, quantity: '5' }] },
     'an expiry on a line that did not arrive goes nowhere');
   assert.match(EDGE, /expiry_date/, 'the edge carries it on');
-  assert.match(SCREEN, /receiptLines\(order, typed, expiries\)/);
+  assert.match(SCREEN, /receiptLines\(order, typed, expiries, supplierLots\)/);
   assert.match(SCREEN, /setExpiries\(\{\}\)/, 'Start over clears what was typed');
-  assert.match(SCREEN, /const dirty = \[\.\.\.Object\.values\(typed\), \.\.\.Object\.values\(expiries\)\]/,
+  assert.match(SCREEN, /const dirty = \[\.\.\.Object\.values\(typed\), \.\.\.Object\.values\(expiries\)/,
     'an expiry typed alone is work the leave guard keeps (found in review)');
+});
+
+test('CONTROL: a receipt line carries the supplier\'s batch number only where typed, trimmed, and past 0110\'s 64 characters names its line', () => {
+  const order = { lines: [{ line_no: 1, remaining: '15' }, { line_no: 2, remaining: '9.5' }] } as unknown as PurchaseOrder;
+  assert.deepEqual(receiptLines(order, { 1: '5', 2: '1' }, { 1: '2027-01-31' }, { 1: '  RB-2611-A7 ', 2: '   ' }),
+    { ok: true, value: [{ line_no: 1, quantity: '5', expiry_date: '2027-01-31', supplier_lot: 'RB-2611-A7' }, { line_no: 2, quantity: '1' }] },
+    'a batch number goes on less its outer spaces; one of spaces alone is none');
+  assert.deepEqual(receiptLines(order, { 1: '5' }, {}, { 1: 'x'.repeat(65) }), { ok: false, problem: { kind: 'supplier_lot', line: 1 } });
+  // Counted by code point, as PostgreSQL's length() counts: 64 four-byte characters are 128 UTF-16 units.
+  assert.deepEqual(receiptLines(order, { 1: '5' }, {}, { 1: '😀'.repeat(64) }),
+    { ok: true, value: [{ line_no: 1, quantity: '5', supplier_lot: '😀'.repeat(64) }] });
+  assert.deepEqual(receiptLines(order, { 1: '5' }, {}, { 2: 'RB-1' }), { ok: true, value: [{ line_no: 1, quantity: '5' }] },
+    'a batch number on a line that did not arrive goes nowhere');
+  assert.equal(MAX_SUPPLIER_LOT, 64);
+  assert.match(SUPPLIER_LOT, /length\(supplier_lot\) between 1 and 64/, '0110\'s bound, which MAX_SUPPLIER_LOT holds');
+  assert.match(EDGE, /supplier_lot/, 'the edge carries it on');
+  assert.match(SCREEN, /setSupplierLots\(\{\}\)/, 'Start over clears what was typed');
+  assert.match(SCREEN, /\.\.\.Object\.values\(supplierLots\)\]\.some/, 'a batch number typed alone is work the leave guard keeps');
+  assert.match(failureMessage('en', { ok: false, http: 422, status: 'invalid', message: 'm',
+    constraint: 'purchase_receipt_line_supplier_lot_is_canonical', detail: null, field: null }).text, /64/, '0110\'s refusal is worded');
 });
 
 // --- the limit -------------------------------------------------------------------
@@ -405,10 +426,11 @@ test('every constraint 0023 raises for a person to act on is worded, and neither
   }
   const messages = read('apps/console/src/messages.ts');
   assert.doesNotMatch(messages, /purchase_(order|limit)_decision_pkey:/, 'a native collision is no "already saved"');
-  // 0042 raises two of its own about a receipt and its returns (ADR-0052).
-  const returns = read('supabase/migrations/20261216004200_supplier_returns.sql');
+  // 0042 raises two of its own about a receipt and its returns (ADR-0052), and 0110 one about a
+  // receipt line's supplier batch number (ADR-0037, answer C).
+  const returns = read('supabase/migrations/20261216004200_supplier_returns.sql') + SUPPLIER_LOT;
   for (const c of [...messages.matchAll(/^\s+(purchase_\w+): '/gm)].map((m) => m[1]!)) {
-    assert.match(MIGRATION + returns, new RegExp(`constraint = '${c}'`), `${c} is one 0023 or 0042 raises`);
+    assert.match(MIGRATION + returns, new RegExp(`constraint = '${c}'`), `${c} is one 0023, 0042 or 0110 raises`);
   }
 });
 
