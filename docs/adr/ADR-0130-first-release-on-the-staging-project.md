@@ -6,7 +6,8 @@
 - **Related:** ADR-0018 and its addendum of 2026-10-15 · ADR-0025 · ADR-0120 ·
   [`../program/supabase-deployment.md`](../program/supabase-deployment.md) ·
   [`../program/open-questions.md`](../program/open-questions.md) Q-20, Q-24 ·
-  `.github/workflows/staging-deploy.yml`
+  `.github/workflows/staging-deploy.yml` ·
+  `supabase/migrations/20261217006000_organisation_set_up.sql`
 
 ## Context
 
@@ -93,3 +94,12 @@ Each was asked on a card with a recommended option.
   scoped token reaches this project alone; moving it to an organisation of its own (runbook §1)
   is still the durable separation.
 - The seed stays, for the local stack and CI only.
+
+## 4. The organisation set-up (0170)
+
+`erp.set_up_organisation()` makes one company, legal entity, brand and operating unit, on a
+database that holds no company, and refuses anywhere else. It is granted to nobody, so only
+the owner runs it, from `psql`, as `erp.bootstrap_administrator()` is run; the names and tax
+number are typed there, never written in this public repository. `db:check` now builds a
+database from the migrations alone and sets it up exactly as the runbook says, so the clean
+start is proved on every change, not first tried on the real project.

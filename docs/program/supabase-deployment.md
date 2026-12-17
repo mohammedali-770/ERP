@@ -119,6 +119,36 @@ the migration of real data, which is its own approved plan and not this document
 > no longer applies: there is no synthetic administrator, and the first administrator is
 > bootstrapped by the owner. Where this section says the run resets or seeds, read it as true
 > only of runs before the clean start.
+>
+> **After the clean start**, in `psql` as `postgres` (5 below says how to connect), the owner
+> sets up the organisation and the first administrator, once each. Nothing here is stored in
+> the repository: the names, the tax number and the PIN are typed at the prompt.
+>
+> 1. The organisation (0170). Codes are capital letters, digits or hyphens; the tax number is
+>    the fifteen-digit VAT number, or `null`:
+>
+>    ```
+>    select * from erp.set_up_organisation(
+>      'FT', '<company, English>', '<company, Arabic>',
+>      'FT-LE1', '<legal entity, English>', '<legal entity, Arabic>', '<VAT number or null>',
+>      'SPICY', 'Spicy Meal', '<brand, Arabic>',
+>      'OU-CENTRAL', '<operating unit, English>', '<operating unit, Arabic>');
+>    ```
+>
+> 2. The first administrator (0011's `erp.bootstrap_administrator()`), with the owner's own
+>    employee number and names, noting the person id it is given:
+>
+>    ```
+>    select gen_random_uuid() as person_id \gset
+>    select erp.bootstrap_administrator(gen_random_uuid(), :'person_id', '<employee number>',
+>      '<name, English>', '<name, Arabic>', 'First administrator, clean start (ADR-0130).');
+>    ```
+>
+> 3. Their PIN, as 7 below sets one, with `:'person_id'` in place of the synthetic
+>    administrator's id, both as the person and as the actor.
+>
+> Everything after that (facilities, people, roles, items, suppliers) is done in the console
+> by that administrator, or by the imports and Lazywait pulls.
 
 On the owner's instruction, staging exists ahead of the schedule at the top of this
 document: `first-taste-erp-staging`, ref `olrqvewevfndvqwwkner`, `eu-central-1`, in the
