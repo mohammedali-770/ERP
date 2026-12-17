@@ -33,7 +33,7 @@ import type {
   MaintenanceAssetRow, MaintenanceDb, MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow,
 } from '../maintenance-db.ts';
 const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', {
-  branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true, branchTransfers: true, transferBranches: true, branchTransferLines: true, branchUsage: true,
+  branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true, branchTransfers: true, transferBranches: true, branchTransferLines: true, branchUsage: true, tillDeductions: true, setTillDeduction: true,
   sendBranchTransfer: true, receiveBranchTransfer: true, cancelBranchTransfer: true,
 });
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });

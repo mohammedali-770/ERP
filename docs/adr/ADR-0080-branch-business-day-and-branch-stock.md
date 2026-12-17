@@ -371,3 +371,20 @@ off anyway**; the stock page shows the shortfall and the next closing count corr
 `stock-ledger-matches-its-decisions`, and the retry probe on `set_till_deduction`); Node tests
 (`apps/console/test/stock.test.ts`) for the kind's words. The edge routes, the console's switch
 page and the usage page's `sold` column are step 4b.
+
+## Addendum — 2026-12-17: the till sales switch over the edge and in the console (step 4b)
+
+- The branch-stock function serves `GET /branch-stock/till-deductions` (at the query's
+  `facility_id`, or organisation-wide) and `POST /branch-stock/till-deductions/{facility_id}`. The
+  branch is the path; `starts_on` is stated, calendar text to switch on from or `null` to stop, and
+  absent, a moment or a day off the calendar is a 400 naming it; `expected_decision_id` is stated as
+  a closing time's is. A retry is answered on `till_deduction_decision_pkey`. The usage read passes
+  `sold` and `unaccounted` as decimal text.
+- The console sets the switch on the branch closing times page, beside the closing time, for
+  whoever sets closing times, at an open branch that has one. The day is typed as a calendar day
+  and refused before sending when it is before the business day the list reads; a stop sends
+  `null`; each is sent against the stamp the switches list read. Every 0076 refusal is worded in
+  both languages. The usage page shows what the tills sold and what is left unexplained.
+
+**Verification:** Node tests (`supabase/functions/_shared/test/branch-stock.test.ts`,
+`apps/console/test/branch-stock.test.ts`); the Deno branch-stock test.
