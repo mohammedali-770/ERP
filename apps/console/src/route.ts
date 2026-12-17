@@ -66,6 +66,11 @@ export type Route =
   | { readonly screen: 'maintenance_asset'; readonly maintenanceAssetId: string }
   | { readonly screen: 'my_jobs' }
   | { readonly screen: 'my_job'; readonly maintenanceJobId: string }
+  | { readonly screen: 'delivery_board' }
+  | { readonly screen: 'delivery_routes' }
+  | { readonly screen: 'picking_sheet' }
+  | { readonly screen: 'driver_performance' }
+  | { readonly screen: 'my_deliveries' }
   | { readonly screen: 'costing_item'; readonly itemId: string }
   | { readonly screen: 'purchase_orders' }
   | { readonly screen: 'purchase_order_new' }
@@ -274,6 +279,17 @@ export function parseRoute(hash: string): Route {
     if (path.length === 2 && id !== undefined && UUID.test(id)) return { screen: 'my_job', maintenanceJobId: id.toLowerCase() };
     return unknown;
   }
+  // The dispatcher's board, usual routes, picking sheets and performance (ADR-0090): the day is
+  // chosen on the page, never in the path.
+  if (path[0] === 'deliveries') {
+    if (path.length === 1) return { screen: 'delivery_board' };
+    if (path.length === 2 && path[1] === 'routes') return { screen: 'delivery_routes' };
+    if (path.length === 2 && path[1] === 'picking') return { screen: 'picking_sheet' };
+    if (path.length === 2 && path[1] === 'performance') return { screen: 'driver_performance' };
+    return unknown;
+  }
+  // A driver's own stops: the token is the driver, never the path.
+  if (path[0] === 'my_deliveries') return path.length === 1 ? { screen: 'my_deliveries' } : unknown;
   // An order goes to the facility worked at (ADR-0032 P1): no route names a facility.
   if (path[0] === 'purchase_orders') {
     if (path.length === 1) return { screen: 'purchase_orders' };
@@ -483,6 +499,11 @@ export function formatRoute(route: Route): string {
     case 'maintenance_asset': return `#maintenance/assets/${route.maintenanceAssetId}`;
     case 'my_jobs': return '#my_jobs';
     case 'my_job': return `#my_jobs/${route.maintenanceJobId}`;
+    case 'delivery_board': return '#deliveries';
+    case 'delivery_routes': return '#deliveries/routes';
+    case 'picking_sheet': return '#deliveries/picking';
+    case 'driver_performance': return '#deliveries/performance';
+    case 'my_deliveries': return '#my_deliveries';
     case 'purchase_orders': return '#purchase_orders';
     case 'purchase_order_new': return '#purchase_orders/new';
     case 'purchase_limits': return '#purchase_limits';
@@ -553,6 +574,9 @@ export function navIdOf(route: Route): string | null {
       || route.screen === 'maintenance_licenses' || route.screen === 'maintenance_license_new' || route.screen === 'maintenance_license'
       || route.screen === 'maintenance_assets' || route.screen === 'maintenance_asset_new' || route.screen === 'maintenance_asset') return 'maintenance';
   if (route.screen === 'my_jobs' || route.screen === 'my_job') return 'my_jobs';
+  if (route.screen === 'delivery_board' || route.screen === 'delivery_routes' || route.screen === 'picking_sheet'
+      || route.screen === 'driver_performance') return 'deliveries';
+  if (route.screen === 'my_deliveries') return 'my_deliveries';
   if (route.screen === 'change_log') return 'change_log';
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';
   if (route.screen === 'till_sales' || route.screen.startsWith('till_sales_')) return 'till_sales';

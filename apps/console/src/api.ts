@@ -3521,6 +3521,141 @@ export interface PaymentRequestQuery {
   readonly limit: number;
 }
 
+// --- drivers and deliveries (Wave 4, 0080, ADR-0090) -----------------------------------------------
+
+export type DeliveryState = 'assigned' | 'unassigned' | 'loaded' | 'delivered';
+
+/** A stop of a driver's usual route, in visiting order. */
+export interface RouteStop {
+  readonly stop_no: number;
+  readonly branch_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+}
+
+/** A driver and their usual route (erp.driver_routes()); route_decision_id is null for none ever set. */
+export interface DriverRouteRow {
+  readonly driver_id: string;
+  readonly employee_number: string;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
+  readonly route_decision_id: string | null;
+  readonly stops: readonly RouteStop[];
+}
+
+/** One order on the dispatcher's board (erp.delivery_board()), with who carries it, if anyone. */
+export interface DeliveryBoardRow {
+  readonly branch_order_id: string;
+  readonly number: string;
+  readonly order_state: string;
+  readonly for_date: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly branch_id: string;
+  readonly branch_code: string;
+  readonly branch_name_en: string;
+  readonly branch_name_ar: string;
+  readonly driver_id: string | null;
+  readonly driver_name_en: string | null;
+  readonly driver_name_ar: string | null;
+  readonly run_date: string | null;
+  readonly stop_no: number | null;
+  readonly delivery_state: DeliveryState | null;
+  readonly loaded_at: string | null;
+  readonly delivered_at: string | null;
+  readonly as_of_decision_id: string | null;
+}
+
+/** One pack to pick for a driver's day (erp.picking_sheet()): quantity and orders as decimal text. */
+export interface PickingLine {
+  readonly item_id: string;
+  readonly item_code: string;
+  readonly item_name_en: string;
+  readonly item_name_ar: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  readonly quantity: string;
+  readonly orders: string;
+}
+
+/** One line of a stop's order, as erp.my_deliveries() gives it: its quantity as text. */
+export interface MyDeliveryLine {
+  readonly line_no: number;
+  readonly item_id: string;
+  readonly item_code: string;
+  readonly item_name_en: string;
+  readonly item_name_ar: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  readonly quantity: string;
+}
+
+/** One stop of the driver's own day (erp.my_deliveries()). */
+export interface MyDeliveryRow {
+  readonly branch_order_id: string;
+  readonly number: string;
+  readonly order_state: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly branch_id: string;
+  readonly branch_code: string;
+  readonly branch_name_en: string;
+  readonly branch_name_ar: string;
+  readonly address_en: string | null;
+  readonly address_ar: string | null;
+  readonly stop_no: number;
+  readonly delivery_state: DeliveryState;
+  readonly loaded_at: string | null;
+  readonly delivered_at: string | null;
+  readonly lines: readonly MyDeliveryLine[];
+}
+
+/** One driver's figures over a period (erp.driver_performance()): counts as decimal text. */
+export interface DriverPerformanceRow {
+  readonly driver_id: string;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
+  readonly stops: string;
+  readonly loaded: string;
+  readonly delivered: string;
+  readonly with_differences: string;
+  readonly average_minutes: number | null;
+}
+
+export interface SetDriverRouteInput {
+  readonly decision_id: string;
+  readonly expected_decision_id: string | null;
+  readonly branch_ids: readonly string[];
+  readonly note: string | null;
+}
+
+export interface AssignDeliveryInput {
+  readonly decision_id: string;
+  readonly facility_id: string | null;
+  readonly driver_id: string;
+  readonly run_date: string;
+  readonly stop_no: number | null;
+  readonly note: string | null;
+}
+
+export interface UnassignDeliveryInput {
+  readonly decision_id: string;
+  readonly facility_id: string | null;
+  readonly note: string | null;
+}
+
+export interface MarkLoadedInput {
+  readonly decision_id: string;
+}
+
+export interface MarkDeliveredInput {
+  readonly decision_id: string;
+  readonly position: Position | null;
+}
+
 // --- maintenance (Wave 8, 0100, ADR-0110) -------------------------------------------------------
 
 /** One job as erp.maintenance_jobs() and erp.my_maintenance_jobs() list it, newest first. */
@@ -4423,6 +4558,17 @@ export interface Api {
   /** 0106: a job's spare parts, and parts handed over for it from the facility's stock. */
   maintenanceJobParts(maintenanceJobId: string): Promise<Answer<readonly MaintenanceJobPart[]>>;
   issueMaintenanceParts(maintenanceJobId: string, input: IssueMaintenancePartsInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0080 (ADR-0090): drivers' usual routes, the day's board, a picking sheet, the driver's own stops, performance. */
+  driverRoutes(): Promise<Answer<readonly DriverRouteRow[]>>;
+  deliveryBoard(facilityId: string | null, runDate: string): Promise<Answer<readonly DeliveryBoardRow[]>>;
+  pickingSheet(facilityId: string | null, driverId: string, runDate: string): Promise<Answer<readonly PickingLine[]>>;
+  myDeliveries(runDate: string): Promise<Answer<readonly MyDeliveryRow[]>>;
+  driverPerformance(from: string, to: string): Promise<Answer<readonly DriverPerformanceRow[]>>;
+  setDriverRoute(driverId: string, input: SetDriverRouteInput): Promise<Answer<{ decision_id: string }>>;
+  assignDelivery(branchOrderId: string, input: AssignDeliveryInput): Promise<Answer<{ decision_id: string }>>;
+  unassignDelivery(branchOrderId: string, input: UnassignDeliveryInput): Promise<Answer<{ decision_id: string }>>;
+  markLoaded(branchOrderId: string, input: MarkLoadedInput): Promise<Answer<{ decision_id: string }>>;
+  markDelivered(branchOrderId: string, input: MarkDeliveredInput): Promise<Answer<{ decision_id: string }>>;
   /** 0107: a job's contractor bills, one bill's copy, the contractors, and a bill recorded or voided. */
   maintenanceJobBills(maintenanceJobId: string): Promise<Answer<readonly MaintenanceBill[]>>;
   maintenanceBillCopy(billId: string): Promise<Answer<MaintenanceBillCopy>>;
@@ -5034,6 +5180,22 @@ export function createApi(config: ApiConfig): Api {
       call('GET', `/maintenance/jobs/${encodeURIComponent(id)}/parts`, undefined, (b) => b['parts'] as MaintenanceJobPart[]),
     issueMaintenanceParts: (id, input) =>
       call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/parts`, input, decision),
+    driverRoutes: () => call('GET', '/deliveries/routes', undefined, (b) => b['drivers'] as DriverRouteRow[]),
+    deliveryBoard: (facilityId, runDate) =>
+      call('GET', `/deliveries/board${query({ facility_id: facilityId, run_date: runDate })}`, undefined,
+        (b) => b['orders'] as DeliveryBoardRow[]),
+    pickingSheet: (facilityId, driverId, runDate) =>
+      call('GET', `/deliveries/picking${query({ facility_id: facilityId, driver_id: driverId, run_date: runDate })}`, undefined,
+        (b) => b['lines'] as PickingLine[]),
+    myDeliveries: (runDate) =>
+      call('GET', `/deliveries/mine${query({ run_date: runDate })}`, undefined, (b) => b['stops'] as MyDeliveryRow[]),
+    driverPerformance: (from, to) =>
+      call('GET', `/deliveries/performance${query({ from, to })}`, undefined, (b) => b['drivers'] as DriverPerformanceRow[]),
+    setDriverRoute: (id, input) => call('POST', `/deliveries/routes/${encodeURIComponent(id)}`, input, decision),
+    assignDelivery: (id, input) => call('POST', `/deliveries/orders/${encodeURIComponent(id)}/assign`, input, decision),
+    unassignDelivery: (id, input) => call('POST', `/deliveries/orders/${encodeURIComponent(id)}/unassign`, input, decision),
+    markLoaded: (id, input) => call('POST', `/deliveries/orders/${encodeURIComponent(id)}/loaded`, input, decision),
+    markDelivered: (id, input) => call('POST', `/deliveries/orders/${encodeURIComponent(id)}/delivered`, input, decision),
     maintenanceJobBills: (id) =>
       call('GET', `/maintenance/jobs/${encodeURIComponent(id)}/bills`, undefined, (b) => b['bills'] as MaintenanceBill[]),
     maintenanceBillCopy: (id) =>

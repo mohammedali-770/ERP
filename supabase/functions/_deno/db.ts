@@ -51,6 +51,9 @@ import type {
 import type {
   MaintenanceAssetRow, MaintenanceBillCopy, MaintenanceBillRow, MaintenanceBillToInvoiceRow, MaintenanceContractor, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
 } from '../_shared/maintenance-db.ts';
+import type {
+  DeliveryBoardRow, DriverPerformanceRow, DriverRouteRow, MyDeliveryRow, PickingLine,
+} from '../_shared/deliveries-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
 import type {
   TillBranchRow, TillMappingRow, TillProductRow, TillProductSalesRow, TillSalesImportRow, TillSalesImportSummary,
@@ -1437,6 +1440,54 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.issue_maintenance_parts(
         ${i.decisionId}::uuid, ${i.maintenanceJobId}::uuid, ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.overrideReason}::text,
         ${actor}::uuid, now())`;
+    }),
+    // 0080 (ADR-0090). A day and a moment as text with its offset; a quantity and a count as text.
+    driverRoutes: (actor) => run(async () => (await sql`
+      select driver_id, employee_number, full_name_en, full_name_ar, route_decision_id, stops
+        from erp.driver_routes(${actor}::uuid)`
+    ) as unknown as DriverRouteRow[]),
+    deliveryBoard: (actor, facilityId, runDate) => run(async () => (await sql`
+      select branch_order_id, number, order_state, for_date::text as for_date, supplier_id, supplier_code, branch_id,
+             branch_code, branch_name_en, branch_name_ar, driver_id, driver_name_en, driver_name_ar,
+             run_date::text as run_date, stop_no, delivery_state, loaded_at::text as loaded_at,
+             delivered_at::text as delivered_at, as_of_decision_id
+        from erp.delivery_board(${actor}::uuid, ${facilityId}::uuid, ${runDate}::date)`
+    ) as unknown as DeliveryBoardRow[]),
+    pickingSheet: (actor, facilityId, driverId, runDate) => run(async () => (await sql`
+      select item_id, item_code, item_name_en, item_name_ar, item_unit_id, unit_key, quantity::text as quantity,
+             orders::text as orders
+        from erp.picking_sheet(${actor}::uuid, ${facilityId}::uuid, ${driverId}::uuid, ${runDate}::date)`
+    ) as unknown as PickingLine[]),
+    myDeliveries: (actor, runDate) => run(async () => (await sql`
+      select branch_order_id, number, order_state, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
+             branch_id, branch_code, branch_name_en, branch_name_ar, address_en, address_ar, stop_no, delivery_state,
+             loaded_at::text as loaded_at, delivered_at::text as delivered_at, lines
+        from erp.my_deliveries(${actor}::uuid, ${runDate}::date)`
+    ) as unknown as MyDeliveryRow[]),
+    driverPerformance: (actor, from, to) => run(async () => (await sql`
+      select driver_id, full_name_en, full_name_ar, stops::text as stops, loaded::text as loaded,
+             delivered::text as delivered, with_differences::text as with_differences, average_minutes
+        from erp.driver_performance(${actor}::uuid, ${from}::date, ${to}::date)`
+    ) as unknown as DriverPerformanceRow[]),
+    setDriverRoute: (actor, i) => run(async () => {
+      await sql`select erp.set_driver_route(
+        ${i.decisionId}::uuid, ${i.driverId}::uuid, ${i.expectedDecisionId}::uuid,
+        ${sql.json(i.branchIds as unknown as postgres.JSONValue)}::jsonb, ${i.note}::text, ${actor}::uuid, now())`;
+    }),
+    assignDelivery: (actor, i) => run(async () => {
+      await sql`select erp.assign_delivery(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.branchOrderId}::uuid, ${i.driverId}::uuid, ${i.runDate}::date,
+        ${i.stopNo}::integer, ${i.note}::text, ${actor}::uuid, now())`;
+    }),
+    unassignDelivery: (actor, i) => run(async () => {
+      await sql`select erp.unassign_delivery(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.branchOrderId}::uuid, ${i.note}::text, ${actor}::uuid, now())`;
+    }),
+    markDelivery: (actor, i) => run(async () => {
+      await sql`select erp.mark_delivery(
+        ${i.decisionId}::uuid, ${i.branchOrderId}::uuid, ${i.kind}::text,
+        ${i.position?.latitude ?? null}::numeric, ${i.position?.longitude ?? null}::numeric,
+        ${i.position?.accuracy_m ?? null}::numeric, ${actor}::uuid, now())`;
     }),
     // 0107 (ADR-0115). Days and moments as text; an amount through withMinor(), a safe integer or refused.
     maintenanceJobBills: (actor, maintenanceJobId) => run(async () => (await sql`

@@ -215,7 +215,7 @@ test('a document is stamped with the moment it was printed, in Riyadh', () => {
 test('a saved PDF is named by what it is, in characters every file system takes', () => {
   assert.equal(printTitle({ kind: 'delivery_note', number: 'BO-WH01-000034' }), 'delivery-note-BO-WH01-000034');
   assert.equal(printTitle({ kind: 'purchase_order', number: 'PO/1 2' }), 'purchase-order-PO_1_2');
-  assert.deepEqual([...PRINT_KINDS], ['purchase_order', 'goods_received', 'branch_order', 'delivery_note', 'branch_statement']);
+  assert.deepEqual([...PRINT_KINDS], ['purchase_order', 'goods_received', 'branch_order', 'delivery_note', 'branch_statement', 'picking_sheet']);
 });
 
 test('the print stylesheet hides the document on screen, and the console on paper while printing', () => {

@@ -820,6 +820,35 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'driver-and-delivery-guard-triggers-exist',
+    title: 'erp.driver_route_stop refuses every change, erp.driver_route a delete or a change of driver, and erp.delivery any step but forward, TRUNCATE included',
+    because:
+      'ADR-0090: a route\'s stops are written once, a route is cleared never deleted, and a delivery moves ' +
+      'assigned, loaded, delivered — only because 0080\'s triggers say so, binding the owner too. The two ' +
+      'logs are covered by every-decision-log-is-append-only; these three are not logs by name, so they are ' +
+      'named here. A consistent seed passes with any gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.driver_route_stop'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.driver_route_stop_is_fixed()'::regprocedure),
+                  ('erp.driver_route_stop'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.driver_route_stop_is_fixed()'::regprocedure),
+                  ('erp.driver_route'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.driver_route_is_fixed()'::regprocedure),
+                  ('erp.driver_route'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.driver_route_is_fixed()'::regprocedure),
+                  ('erp.delivery'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.delivery_is_fixed()'::regprocedure),
+                  ('erp.delivery'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.delivery_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'supplier-statement-guard-triggers-exist',
     title: 'erp.supplier_statement_line refuses any change and any delete, TRUNCATE included',
     because:
@@ -1359,6 +1388,61 @@ export const ASSERTIONS: readonly Assertion[] = [
  * two-session probes have posted through the routes: a race the routes lost would show here.
  */
 export const STOCK_ASSERTIONS: readonly Assertion[] = [
+  {
+    id: 'deliveries-match-their-decisions',
+    title: 'every driver\'s route is its latest decision with as many stops as it states, and every delivery equals its latest decisions, marked only by its driver',
+    because:
+      'I-8 and ADR-0090: a picking sheet, a driver\'s day and the performance figures are read from the ' +
+      'projections, so a delivery that drifted from its decisions would send a driver to a stop nobody gave ' +
+      'them. Keys bind the stamps; these are the rules no key states: a route is its driver\'s latest ' +
+      'decision and has the stops it counts; a delivery is in its latest decision\'s state, its driver, day ' +
+      'and stop are its latest assignment\'s, its times are its loaded and delivered decisions\', only the ' +
+      'driver it was given to marked it, and only an order going out was given. Asked of the seed and again ' +
+      'after the probes, which move a delivery through the routes.',
+    sql: `select 'driver route of ' || r.driver_id || ' is not its latest decision' as violation
+          from erp.driver_route r
+          where exists (select 1 from erp.driver_route_decision l
+                         where l.driver_id = r.driver_id and l.seq > (select d.seq from erp.driver_route_decision d
+                                                                       where d.decision_id = r.as_of_decision_id))
+          union all
+          select 'route decision ' || d.decision_id || ' states ' || d.stop_count || ' stops and has others'
+          from erp.driver_route_decision d
+          where d.stop_count <> (select count(*) from erp.driver_route_stop s where s.decision_id = d.decision_id)
+             or exists (select 1 from erp.driver_route_stop s where s.decision_id = d.decision_id and s.stop_no > d.stop_count)
+          union all
+          select 'delivery of ' || x.branch_order_id || ' is not in the state of its latest decision'
+          from erp.delivery x
+          join erp.delivery_decision d on d.decision_id = x.as_of_decision_id
+          where d.state <> x.state or (d.supplier_id, d.branch_id) <> (x.supplier_id, x.branch_id)
+             or exists (select 1 from erp.delivery_decision l where l.branch_order_id = x.branch_order_id and l.seq > d.seq)
+          union all
+          select 'delivery of ' || x.branch_order_id || ' is not its latest assignment'
+          from erp.delivery x
+          join erp.delivery_decision a on a.decision_id = x.assigned_decision_id
+          where (a.driver_id, a.run_date, a.stop_no) <> (x.driver_id, x.run_date, x.stop_no)
+             or exists (select 1 from erp.delivery_decision l
+                         where l.branch_order_id = x.branch_order_id and l.kind = 'delivery_assigned' and l.seq > a.seq)
+          union all
+          select 'delivery of ' || x.branch_order_id || ' does not keep the moments it was loaded and delivered'
+          from erp.delivery x
+          where x.loaded_at is distinct from (select d.decided_at from erp.delivery_decision d
+                                               where d.branch_order_id = x.branch_order_id and d.kind = 'delivery_loaded')
+             or x.delivered_at is distinct from (select d.decided_at from erp.delivery_decision d
+                                                  where d.branch_order_id = x.branch_order_id and d.kind = 'delivery_delivered')
+          union all
+          select 'delivery of ' || d.branch_order_id || ' was ' || d.kind || ' by someone it was not given to'
+          from erp.delivery_decision d
+          where d.kind in ('delivery_loaded', 'delivery_delivered')
+            and d.actor_id is distinct from (
+              select a.driver_id from erp.delivery_decision a
+               where a.branch_order_id = d.branch_order_id and a.kind = 'delivery_assigned' and a.seq < d.seq
+               order by a.seq desc limit 1)
+          union all
+          select 'delivery decision ' || d.decision_id || ' names sides its order does not have'
+          from erp.delivery_decision d
+          join erp.branch_order o on o.branch_order_id = d.branch_order_id
+          where (d.supplier_id, d.branch_id) <> (o.supplier_id, o.branch_id)`,
+  },
   {
     id: 'maintenance-jobs-match-their-decisions',
     title: 'every maintenance job equals its report and its latest decisions, and none was closed by whoever did it',
