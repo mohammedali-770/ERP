@@ -754,6 +754,13 @@ try {
     ['retire_maintenance_asset', (d) => `select erp.retire_maintenance_asset(${d}, ${id('0000000da004')},
        ${decisionOf('set_maintenance_asset')}, 'db-check retry probe', ${id('0000000ea001')}, now())`,
      'maintenance_asset_decision_pkey'],
+    // 0106's one write route: the warehouse manager, who keeps WH-001's stock, hands a tenth of a
+    // kilogram of its rice to the seed's open chiller job there (…ea052). A stock decision, so it
+    // is answered on stock_decision_pkey.
+    ['issue_maintenance_parts', (d) => `select erp.issue_maintenance_parts(${d}, ${id('0000000ea052')},
+       '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "0.1"}]'::jsonb, null,
+       ${id('000000000904')}, now())`,
+     'stock_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {
