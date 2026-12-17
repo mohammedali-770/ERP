@@ -80,6 +80,21 @@ Whoever reads suppliers (`procurement.suppliers`, read) reads the syncs and thei
 The sync runs only for a brand that 0120 has connected, and 0120's `sales.lazywait` capability
 ships hidden. While it stays hidden, nothing pulls.
 
+## Edge addendum (2026-12-17)
+
+The night route `POST /lazywait/pull` pulls yesterday's till sales, then syncs the staff, then the
+suppliers, reading the targets again before each, so every step uses any token pair stored before
+it. `list_suppliers` is the fourth and last tool in `ONLY_TOOLS`, asked with
+`approval_status: active`, 100 at a time, following `next_cursor`, up to 2,000 suppliers. Only the
+id, the two names and the payment terms are kept from each row; a row that says it is not active
+is left out whatever the filter asked. Payment terms are kept only as 0 to 365 whole days, from a
+whole number or text such as `30`, `30 days` or `Net 30`; anything else is sent as `null`, never
+rounded. Contacts, the rating and the rest are dropped before anything reaches the database. If a
+page cannot be read, or the list runs past 2,000, the night is recorded as
+`lazywait_answer_unreadable` or `too_many_suppliers` and nothing is sent. A refusal from 0200 is
+recorded as `refused_by_suppliers`. The console reads `GET /lazywait/supplier-syncs?brand_id` and
+`GET /lazywait/supplier-syncs/{sync_id}/lines` as the token's person.
+
 ## Consequences
 
 - Suppliers for the release come from Lazywait instead of being typed in. VAT and commercial

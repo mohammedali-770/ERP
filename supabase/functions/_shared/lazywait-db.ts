@@ -230,6 +230,80 @@ export interface LazywaitStaffLineRow {
   readonly full_name_ar: string | null;
 }
 
+/** One active supplier as Lazywait lists it (ADR-0140): its id, its names and its terms, nothing more. */
+export interface PulledSupplier {
+  readonly lazywait_supplier_id: string;
+  readonly name_en: string | null;
+  readonly name_ar: string | null;
+  /** Whole days 0 to 365 where Lazywait states them so; null where it does not. */
+  readonly payment_terms_days: number | null;
+}
+
+export interface SyncSuppliers {
+  /** Minted by the edge for this brand and night: the retry key. */
+  readonly syncId: string;
+  readonly brandId: string;
+  readonly connectionDecisionId: string;
+  readonly suppliers: readonly PulledSupplier[];
+}
+
+export interface SuppliersSynced {
+  readonly outcome: 'synced' | 'failed';
+  readonly reason?: 'too_many_leavers';
+  readonly added?: number;
+  readonly linked?: number;
+  readonly retired?: number;
+  readonly reinstated?: number;
+  readonly skipped?: number;
+}
+
+/** 0200's words for why a supplier sync failed. */
+export type SupplierFailure =
+  | 'signed_out' | 'lazywait_unreachable' | 'lazywait_refused' | 'lazywait_answer_unreadable'
+  | 'too_many_suppliers' | 'refused_by_suppliers';
+
+export const SUPPLIER_FAILURES: readonly (SupplierFailure | 'too_many_leavers')[] = [
+  'signed_out', 'lazywait_unreachable', 'lazywait_refused', 'lazywait_answer_unreadable', 'too_many_suppliers',
+  'too_many_leavers', 'refused_by_suppliers',
+];
+
+export interface SupplierSyncFailed {
+  readonly syncId: string;
+  readonly brandId: string;
+  readonly connectionDecisionId: string;
+  readonly reason: SupplierFailure;
+}
+
+export interface LazywaitSupplierSyncRow {
+  readonly seq: string;
+  readonly sync_id: string;
+  readonly outcome: 'synced' | 'failed';
+  readonly reason: SupplierFailure | 'too_many_leavers' | null;
+  readonly supplier_count: number;
+  readonly added_count: number;
+  readonly linked_count: number;
+  readonly retired_count: number;
+  readonly reinstated_count: number;
+  readonly skipped_count: number;
+  readonly actor_id: string;
+  readonly started_at: string;
+  readonly recorded_at: string;
+}
+
+export type SupplierLineOutcome = 'added' | 'linked' | 'retired' | 'reinstated' | 'skipped';
+export type SupplierLineReason = 'name_missing' | 'name_taken' | 'payment_terms_assumed';
+
+export interface LazywaitSupplierLineRow {
+  readonly line_no: number;
+  readonly lazywait_supplier_id: string;
+  readonly outcome: SupplierLineOutcome;
+  readonly reason: SupplierLineReason | null;
+  readonly supplier_id: string | null;
+  readonly code: string | null;
+  readonly name_en: string | null;
+  readonly name_ar: string | null;
+}
+
 export interface LazywaitDb {
   // The console's, each asked of the token's person.
   lazywaitStatus(actor: string): Promise<LazywaitStatusRow[]>;
@@ -248,4 +322,9 @@ export interface LazywaitDb {
   recordLazywaitStaffFailure(input: StaffSyncFailed): Promise<void>;
   lazywaitStaffSyncs(actor: string, query: PullsQuery): Promise<LazywaitStaffSyncRow[]>;
   lazywaitStaffLines(actor: string, syncId: string): Promise<LazywaitStaffLineRow[]>;
+  // ADR-0140: the night's supplier sync, and its reads for whoever reads suppliers.
+  syncLazywaitSuppliers(input: SyncSuppliers): Promise<SuppliersSynced>;
+  recordLazywaitSupplierFailure(input: SupplierSyncFailed): Promise<void>;
+  lazywaitSupplierSyncs(actor: string, query: PullsQuery): Promise<LazywaitSupplierSyncRow[]>;
+  lazywaitSupplierLines(actor: string, syncId: string): Promise<LazywaitSupplierLineRow[]>;
 }
