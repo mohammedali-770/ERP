@@ -265,3 +265,39 @@ probes), `branch-transfer-guard-triggers-exist`, a branch-kind check in
 `stock-ledger-matches-its-decisions`, retries overlapping their originals for all three routes,
 and a receipt racing a cancellation; Node tests (`supabase/functions/_shared/test/branch-stock.test.ts`,
 `apps/console/test/branch-stock.test.ts`) and the Deno branch-stock test.
+
+## Addendum — 2026-12-17: branch-order deliveries into branch stock (step 3a, migration 0074)
+
+Usage between two counts (gap 74, step 3) is the opening count plus what came in, less what went
+out and the closing count. Until 0074 a branch order's receipt moved only its supplier's stock
+(0026: out on dispatch, the shortage back on receipt), so a branch's deliveries were in nobody's
+book and its usage would have read too low. The owner was asked on 2026-12-17 (W3-D) whether a
+receipt should add to branch stock, and answered at 04:33 UTC: **yes, automatically on receipt**
+(the recommended option), as built here.
+
+- When a branch records a receipt, **what arrived usable** — each line sent, less short, less
+  damaged — goes into its stock as one stock decision of a new kind, `delivery_in`, under an id
+  worked out from the receipt's (`erp.branch_delivery_id()`), so a retry names the same one and
+  db:check binds the two without a table. Damage stays the sender's loss (0026, B2), in nobody's
+  stock. A line that brought nothing usable is left out; a receipt that brought nothing makes no
+  delivery.
+- A branch with no closing time at the receipt holds no stock (§2): its receipt moves only the
+  supplier's, as before. The closing time's own key is taken shared before it is asked, after
+  both facilities' stock keys are taken in one `erp.lock_stock()` call.
+- The delivery's lot carries the earliest expiry its dispatch took of the item, as a transfer
+  received does (step 2c). It is dated by the branch's closing time (Q-06).
+- The seam posts a `delivery_in` only for the decision `erp.receive_branch_order()` marks, and
+  only at a branch (`branch_delivery_through_its_order`); for it, and for its reversal, it skips
+  the branch's own right, the route having asked the branch side's right on branch orders, or
+  the supplier side's for a reversal.
+- **A delivery is reversed only with its receipt.** The supplier's reversal of the receipt takes
+  it back out of the branch, as a stock reversal at its own moment; 0020's stock route refuses it
+  (`stock_dispatch_reversed_through_its_order`). Where the branch has counted the item since, or
+  used part of it, the seam refuses by its own words (`stock_reversal_counted_since`,
+  `stock_would_go_negative`, with no override at the branch): the receipt then stands, and the
+  branch corrects its stock by counting.
+
+**Verification:** pgTAP 740; db-check `branch-deliveries-match-their-receipts` (seed and after the
+probes, where BR-002's seeded order is sent, received whole, reversed and received again), the
+branch-kind and reversal-target lists in `stock-ledger-matches-its-decisions`; Node tests
+(`apps/console/test/stock.test.ts`, `apps/console/test/branch-stock.test.ts`) for the kind's words.

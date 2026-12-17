@@ -1654,6 +1654,42 @@ try {
   }
 
   {
+    // BRANCH DELIVERIES (0074). BR-002 has a closing time since the probes above, so what a
+    // branch order brings it now goes into its stock. Its seeded approved order from WH-001
+    // (…6403: two cartons of rice, fifty meal boxes) is sent and received whole; the receipt is
+    // reversed, which takes the delivery back out; and it is received again with half a carton
+    // short and two boxes damaged. Not a race: it gives branch-deliveries-match-their-receipts a
+    // delivery, a reversal and a delivery made again to hold, asked after the probes.
+    const lines = (short: string, damaged: string) => `'[{"line_no": 1, "short_quantity": "${short}", "damaged_quantity": "0"},
+        {"line_no": 2, "short_quantity": "0", "damaged_quantity": "${damaged}"}]'::jsonb`;
+    const steps = [
+      `select erp.dispatch_branch_order(${id('0000000d7016')}, ${id('000000000403')}, ${id('000000006403')},
+        'db-check delivery probe', null, ${id('000000000904')}, now())`,
+      `select erp.receive_branch_order(${id('0000000d7020')}, null, ${id('000000006403')}, ${lines('0', '0')},
+        'db-check delivery probe', null, null, null, ${id('000000000904')}, now())`,
+      `select erp.reverse_branch_order_receipt(${id('0000000d7021')}, ${id('000000000403')}, ${id('000000006403')},
+        'db-check delivery probe', null, ${id('000000000904')}, now())`,
+      `select erp.receive_branch_order(${id('0000000d7022')}, null, ${id('000000006403')}, ${lines('0.5', '2')},
+        'db-check delivery probe', null, null, null, ${id('000000000904')}, now())`,
+    ];
+    let failed = '';
+    try {
+      for (const step of steps) cluster.sql(step);
+      const held = cluster.sql(`select count(*) from erp.stock_decision s
+        where s.decision_id in (erp.branch_delivery_id(${id('0000000d7020')}), erp.branch_delivery_id(${id('0000000d7022')}))
+          and s.kind = 'delivery_in' and s.facility_id = ${id('000000000402')}
+           or s.decision_id = erp.branch_delivery_id(${id('0000000d7021')})
+          and s.reverses_decision_id = erp.branch_delivery_id(${id('0000000d7020')})`).trim();
+      if (held !== '3') failed = `expected two deliveries and one reversal at BR-002, found ${held}`;
+    } catch (e) {
+      failed = (e as Error).message;
+    }
+    report(failed === '',
+      'receive_branch_order: a branch with a closing time takes in what arrived, and gives it back when the receipt is reversed',
+      `receive_branch_order: the delivery probe failed: ${failed}`);
+  }
+
+  {
     // MESSAGES (0093). A member removed from a team while they reply in its conversation: the
     // reply waits on the team's lock and is refused, since it asks after the lock. 0090 asked
     // before it, against the old membership, and sent the reply once the removal committed.
