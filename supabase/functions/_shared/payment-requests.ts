@@ -16,6 +16,9 @@
  *   POST  /payment-requests/changes/{id}/approve        erp.decide_payment_change(), change_approved
  *   POST  /payment-requests/changes/{id}/reject         erp.decide_payment_change(), change_rejected
  *   POST  /payment-requests/changes/{id}/cancel         erp.decide_payment_change(), change_cancelled
+ *   GET   /payment-requests/statements                  erp.supplier_statements()
+ *   GET   /payment-requests/statements/{id}             erp.get_supplier_statement()
+ *   POST  /payment-requests/statements                  erp.record_supplier_statement()
  *
  * The changes are 0052's (ADR-0062): an adjustment to what an invoice costs, or a payment
  * taken back, asked by the accountant and decided by the CFO, under the same capability.
@@ -48,6 +51,13 @@
  *   a JSON boolean, on /approve alone; missing or not a boolean is a 400, never read as no.
  *   Whether the invoice has a possible repeat is 0053's to say, and its refusal names them.
  *
+ *   A SUPPLIER STATEMENT IS TYPED AS ITS LINES (0054, ADR-0064, the owner 2026-12-17): 1 to 500
+ *   of {number, amount_minor, invoice_date}, the number as text, the amount a whole JSON number
+ *   of halalas, the day calendar text or null (absent is null: a statement need not print one).
+ *   Anything else on a line is dropped. Its closing balance is stated, a whole JSON number of
+ *   halalas (a credit is negative) or null where none is printed. A retry is 409 on
+ *   supplier_statement_decision_pkey. The check itself is a read, 0054's.
+ *
  *   NOTHING IS PAID (F3, CLAUDE.md §6). /paid records a payment made by hand: its day, its way
  *   and its reference, stated, null where there is none. No route talks to a bank or a
  *   provider, and none ever will from here.
@@ -58,7 +68,12 @@ import {
   form, listLimit, Malformed, noSuchRoute, ok, optionalText, routeOf, shaped, text, uuid, type Source,
 } from './fields.ts';
 import { day } from './branch-order-reports.ts';
-import type { DecidePaymentChange, DecidePaymentRequest, RequestPaymentChange } from './payment-requests-db.ts';
+import type {
+  DecidePaymentChange, DecidePaymentRequest, RecordSupplierStatement, RequestPaymentChange, SupplierStatementLine,
+} from './payment-requests-db.ts';
+
+/** 500 lines of a 64-character number, an amount and a day, with room: 128 KiB. */
+export const STATEMENT_LIMIT = 128 * 1024;
 
 const CHANGE_DECISIONS: Readonly<Record<string, DecidePaymentChange['kind']>> = {
   approve: 'change_approved',
@@ -132,6 +147,68 @@ function changeAsked(b: Source): RequestPaymentChange {
   throw new Malformed('change_kind');
 }
 
+/** A statement's closing balance: stated, as a whole JSON number of halalas (negative for a credit) or null. */
+function closingBalance(source: Source): number | null {
+  if (!('closing_balance_minor' in source)) throw new Malformed('closing_balance_minor');
+  const v = source['closing_balance_minor'];
+  if (v === null) return null;
+  if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw new Malformed('closing_balance_minor');
+  return v;
+}
+
+/** 1 to 500 statement lines; each carries on only its number, its halalas and its day or null. */
+function statementLines(source: Source): SupplierStatementLine[] {
+  const v = source['lines'];
+  if (!Array.isArray(v) || v.length < 1 || v.length > 500) throw new Malformed('lines');
+  return v.map((line: unknown, i: number) => {
+    if (typeof line !== 'object' || line === null || Array.isArray(line)) throw new Malformed(`lines[${i}]`);
+    const l = line as Source;
+    const number = l['number'];
+    if (typeof number !== 'string' || number.trim().length === 0 || number.length > 64) {
+      throw new Malformed(`lines[${i}].number`);
+    }
+    const amountMinor = l['amount_minor'];
+    if (typeof amountMinor !== 'number' || !Number.isSafeInteger(amountMinor) || amountMinor < 1) {
+      throw new Malformed(`lines[${i}].amount_minor`);
+    }
+    const date = l['invoice_date'];
+    let invoiceDate: string | null = null;
+    if (date !== undefined && date !== null) {
+      try {
+        invoiceDate = day(l, 'invoice_date');
+      } catch {
+        throw new Malformed(`lines[${i}].invoice_date`);
+      }
+    }
+    return { number, amount_minor: amountMinor, invoice_date: invoiceDate };
+  });
+}
+
+function statementRecorded(b: Source): RecordSupplierStatement {
+  return {
+    decisionId: uuid(b, 'decision_id'), supplierStatementId: uuid(b, 'supplier_statement_id'),
+    supplierId: uuid(b, 'supplier_id'), statementDate: day(b, 'statement_date'), periodFrom: day(b, 'period_from'),
+    periodTo: day(b, 'period_to'), closingBalanceMinor: closingBalance(b), lines: statementLines(b),
+    reason: text(b, 'reason', 500),
+  };
+}
+
+async function readStatements(q: Source, path: string[], actor: string, deps: Deps): Promise<Reply> {
+  if (path.length === 0) {
+    const limit = listLimit(q);
+    const statements = await deps.db.supplierStatements(actor, {
+      supplierId: q['supplier'] === undefined ? null : uuid(q, 'supplier'), beforeSeq: beforeSeq(q), limit,
+    });
+    const last = statements[statements.length - 1];
+    return ok({ statements, next_before: statements.length === limit && last !== undefined ? last.seq : null });
+  }
+  if (path.length === 1) {
+    const supplierStatementId = uuid({ supplier_statement_id: path[0] }, 'supplier_statement_id');
+    return ok({ statement: await deps.db.getSupplierStatement(actor, supplierStatementId) });
+  }
+  return noSuchRoute;
+}
+
 async function readChanges(q: Source, path: string[], actor: string, deps: Deps): Promise<Reply> {
   if (path.length === 0) {
     const limit = listLimit(q);
@@ -154,6 +231,7 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   const q = Object.fromEntries(new URL(request.url).searchParams);
   const db = deps.db;
   if (path[0] === 'changes') return readChanges(q, path.slice(1), actor, deps);
+  if (path[0] === 'statements') return readStatements(q, path.slice(1), actor, deps);
   if (path.length === 0) {
     const limit = listLimit(q);
     const requests = await db.paymentRequests(actor, {
@@ -179,6 +257,12 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
 
   // POST. The route is resolved before any field is read, so an unknown path is 404, not 400.
   const db = deps.db;
+  if (path[0] === 'statements') {
+    if (path.length !== 1) return noSuchRoute;
+    const recorded = statementRecorded(await form(request, STATEMENT_LIMIT));
+    await db.recordSupplierStatement(actor, recorded);
+    return ok({ decision_id: recorded.decisionId, supplier_statement_id: recorded.supplierStatementId });
+  }
   if (path[0] === 'changes') {
     if (path.length === 1) {
       const asked = changeAsked(await form(request));
@@ -203,7 +287,7 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     });
     return ok({ decision_id: decisionId, payment_request_id: paymentRequestId });
   }
-  if (path.length !== 2 || path[0] === 'invoices') return noSuchRoute;
+  if (path.length !== 2 || path[0] === 'invoices' || path[0] === 'statements') return noSuchRoute;
   const kind = DECISIONS[path[1]!];
   if (kind === undefined && path[1] !== 'paid') return noSuchRoute;
   const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
