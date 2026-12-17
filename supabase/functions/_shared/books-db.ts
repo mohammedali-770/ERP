@@ -224,6 +224,7 @@ export interface VoidBankLineInput {
 }
 
 export interface BooksDb {
+  glExportLines(actor: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
   bankLines(actor: string, glAccountId: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
   bankLineMatches(actor: string, lineId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   bankLineSuggestions(actor: string, lineId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;

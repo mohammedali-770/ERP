@@ -23,6 +23,7 @@
  *   POST  /books/fixed-assets/{id}/change      erp.change_fixed_asset()
  *   POST  /books/fixed-assets/{id}/dispose     erp.dispose_fixed_asset()
  *   POST  /books/fixed-assets/{id}/cancel      erp.cancel_fixed_asset()
+ *   GET   /books/export?from&to                erp.gl_export_lines()       (ADR-0321)
  *   GET   /books/bank/lines?account&from&to    erp.bank_lines()            (ADR-0320)
  *   GET   /books/bank/lines/{id}/matches       erp.bank_line_matches()
  *   GET   /books/bank/lines/{id}/suggestions   erp.bank_line_suggestions()
@@ -379,6 +380,10 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   if (request.method === 'GET' && path.length === 1 && path[0] === 'trial-balance') {
     const q = Object.fromEntries(new URL(request.url).searchParams);
     return ok({ accounts: await deps.db.glTrialBalance(actor, { from: day(q, 'from'), to: day(q, 'to') }) });
+  }
+  if (request.method === 'GET' && path.length === 1 && path[0] === 'export') {
+    const q = Object.fromEntries(new URL(request.url).searchParams);
+    return ok({ lines: await deps.db.glExportLines(actor, { from: day(q, 'from'), to: day(q, 'to') }) });
   }
   if (path[0] === 'journals') return journals(request, path, actor, deps);
   if (path[0] === 'periods') return periods(request, path, actor, deps);

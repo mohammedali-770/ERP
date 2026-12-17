@@ -137,6 +137,7 @@ export type Route =
   | { readonly screen: 'vat_return' }
   | { readonly screen: 'fixed_assets' }
   | { readonly screen: 'bank_reconciliation' }
+  | { readonly screen: 'auditor_export' }
   | { readonly screen: 'settings' }
   | { readonly screen: 'help' }
   | { readonly screen: 'cash_purchases' }
@@ -442,6 +443,7 @@ export function parseRoute(hash: string): Route {
   if (path[0] === 'vat_return') return path.length === 1 ? { screen: 'vat_return' } : unknown;
   if (path[0] === 'fixed_assets') return path.length === 1 ? { screen: 'fixed_assets' } : unknown;
   if (path[0] === 'bank_reconciliation') return path.length === 1 ? { screen: 'bank_reconciliation' } : unknown;
+  if (path[0] === 'auditor_export') return path.length === 1 ? { screen: 'auditor_export' } : unknown;
   if (path[0] === 'settings') return path.length === 1 ? { screen: 'settings' } : unknown;
   if (path[0] === 'help') return path.length === 1 ? { screen: 'help' } : unknown;
   // Roles and the people holding them are the organisation's (0060, ADR-0070): a role's page
@@ -652,6 +654,7 @@ export function formatRoute(route: Route): string {
     case 'vat_return': return '#vat_return';
     case 'fixed_assets': return '#fixed_assets';
     case 'bank_reconciliation': return '#bank_reconciliation';
+    case 'auditor_export': return '#auditor_export';
     case 'settings': return '#settings';
     case 'help': return '#help';
     case 'cash_purchases': return '#cash_purchases';
@@ -708,6 +711,7 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'vat_return') return 'vat_return';
   if (route.screen === 'fixed_assets') return 'fixed_assets';
   if (route.screen === 'bank_reconciliation') return 'bank_reconciliation';
+  if (route.screen === 'auditor_export') return 'auditor_export';
   if (route.screen === 'settings') return 'settings';
   if (route.screen === 'help') return 'help';
   if (route.screen === 'purchase_limits') return 'purchase_limits';

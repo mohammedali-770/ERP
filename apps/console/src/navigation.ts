@@ -375,7 +375,7 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'fixed_assets', labelKey: 'nav_fixed_assets', capability: 'finance.ledger', action: 'read' },
       { id: 'vat_return', labelKey: 'nav_vat_return', capability: 'finance.ledger', action: 'read' },
       { id: 'e_invoicing', labelKey: 'nav_e_invoicing', capability: 'finance.e_invoicing', action: 'read', planned: true },
-      { id: 'auditor_export', labelKey: 'nav_auditor_export', capability: 'finance.ledger', action: 'read', planned: true },
+      { id: 'auditor_export', labelKey: 'nav_auditor_export', capability: 'finance.ledger', action: 'read' },
     ],
   },
   {

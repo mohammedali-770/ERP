@@ -361,6 +361,17 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     tips: [['A line already imported is left out. Only the CFO keeps one the bank really made twice, saying why, and only the CFO voids a line imported by mistake.',
       'يُستبعد السطر المستورد من قبل. ولا يحتفظ بسطر كرره البنك فعلًا إلا المدير المالي مع ذكر السبب، ولا يلغي سطرًا استُورد خطأً إلا هو.']],
   },
+  auditor_export: {
+    what: ['Every line the books hold for the months chosen, and the chart of accounts, as spreadsheet files for your auditor.',
+      'كل سطر في الدفاتر للأشهر المختارة، ودليل الحسابات، كملفات جداول لمراجع الحسابات.'],
+    steps: [
+      ['Choose the first and the last month, up to twelve.', 'اختر الشهر الأول والأخير، حتى اثني عشر شهرًا.'],
+      ['Check that debits and credits are equal, then use **Download the lines**.', 'تأكد من تساوي المدين والدائن، ثم استخدم **تنزيل الأسطر**.'],
+      ['Use **Download the chart** for the accounts the lines name.', 'استخدم **تنزيل دليل الحسابات** للحسابات التي تذكرها الأسطر.'],
+    ],
+    tips: [['The files are made in your browser from what the books hold now; nothing is sent anywhere.',
+      'تُنشأ الملفات في متصفحك مما تحمله الدفاتر الآن، ولا يُرسل شيء إلى أي مكان.']],
+  },
   financial_statements: {
     what: ['Profit and loss for a period, and the balance sheet at a month\'s end, drawn from the books.',
       'قائمة الدخل لفترة، والميزانية في نهاية شهر، من الدفاتر.'],

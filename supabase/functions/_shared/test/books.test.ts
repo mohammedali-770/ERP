@@ -37,6 +37,7 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     if (method === 'addFixedAsset') return 'FA-0001';
     if (method === 'bankLines' || method === 'bankLineMatches' || method === 'bankLineSuggestions' || method === 'bankImports') return [];
     if (method === 'bankReconciliation') return null;
+    if (method === 'glExportLines') return [];
     if (method === 'importBankStatement') return { imported: 1, left_out: 0, rows: [{ line: 1, outcome: 'imported' }] };
     return undefined;
   };
@@ -65,6 +66,7 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     changeFixedAsset: record('changeFixedAsset'),
     disposeFixedAsset: record('disposeFixedAsset'),
     cancelFixedAsset: record('cancelFixedAsset'),
+    glExportLines: record('glExportLines'),
     bankLines: record('bankLines'),
     bankLineMatches: record('bankLineMatches'),
     bankLineSuggestions: record('bankLineSuggestions'),
@@ -500,5 +502,20 @@ test('lines, a month\'s reconciliation, matches, suggestions and imports are rea
     `/bank/reconciliation?account=${ACCOUNT}&month=2026-12-05`, `/bank/reconciliation?account=${ACCOUNT}`]) {
     assert.equal((await books(get(path), deps(strict))).status, 400, path);
   }
+  assert.deepEqual(strict.calls, []);
+});
+
+// Every line of a period, for the auditor (0320, ADR-0321).
+
+test('the export reads a stated period as the signed-in person, never the edge\'s today', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const r = await books(get('/export?from=2026-12-01&to=2027-01-01&actor_id=' + CASHIER), deps(db));
+  assert.equal(r.status, 200);
+  assert.deepEqual(db.calls, [{ method: 'glExportLines', person: ACCOUNTANT, args: [{ from: '2026-12-01', to: '2027-01-01' }] }]);
+  const strict = fakeDb(ACCOUNTANT);
+  for (const q of ['?from=2026-12-01', '?to=2027-01-01', '?from=2026-02-30&to=2026-03-01']) {
+    assert.equal((await books(get('/export' + q), deps(strict))).status, 400, q);
+  }
+  assert.equal((await books(post('/export', {}), deps(strict))).status, 404);
   assert.deepEqual(strict.calls, []);
 });

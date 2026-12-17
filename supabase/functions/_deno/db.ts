@@ -1626,6 +1626,13 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.cancel_fixed_asset(
         ${i.decisionId}::uuid, ${i.fixedAssetId}::uuid, ${i.reason}::text, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
     }),
+    // 0320 (ADR-0321). Every line of a period, for the auditor.
+    glExportLines: (actor, p) => run(async () => (await sql`
+      select entry_seq, entry_id, entry_date::text as entry_date, source_kind, source_id, about, reverses_kind, reference, line_no,
+             account_code, account_en, account_ar, account_type, amount_minor, facility_code, branch_code, supplier_code,
+             cost_centre_code
+        from erp.gl_export_lines(${actor}::uuid, ${p.from}::date, ${p.to}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_export_lines', { ...row, entry_seq: Number(row.entry_seq) }, ['amount_minor']))),
     // 0319 (ADR-0320). The bank statement, imported and matched to the payments made.
     bankLines: (actor, account, p) => run(async () => (await sql`
       select line_id, code, line_date::text as line_date, direction, amount_minor, description, reference, beneficiary,

@@ -4683,6 +4683,28 @@ export interface TrialBalanceRow {
   readonly closing_minor: number;
 }
 
+/** 0320: one line of the books, as the auditor export reads it. Debit positive, credit negative. */
+export interface GlExportLineRow {
+  readonly entry_seq: number;
+  readonly entry_id: string;
+  readonly entry_date: string;
+  readonly source_kind: string;
+  readonly source_id: string;
+  readonly about: string;
+  readonly reverses_kind: string | null;
+  readonly reference: string | null;
+  readonly line_no: number;
+  readonly account_code: string;
+  readonly account_en: string;
+  readonly account_ar: string;
+  readonly account_type: GlAccountRow['account_type'];
+  readonly amount_minor: number;
+  readonly facility_code: string | null;
+  readonly branch_code: string | null;
+  readonly supplier_code: string | null;
+  readonly cost_centre_code: string | null;
+}
+
 /** 0314: one line of an account. */
 export interface GlLineRow {
   readonly entry_id: string;
@@ -5943,6 +5965,7 @@ export interface Api {
   glAccounts(): Promise<Answer<readonly GlAccountRow[]>>;
   glTrialBalance(from: string, to: string): Promise<Answer<readonly TrialBalanceRow[]>>;
   glAccountLines(glAccountId: string, from: string, to: string): Promise<Answer<readonly GlLineRow[]>>;
+  glExportLines(from: string, to: string): Promise<Answer<readonly GlExportLineRow[]>>;
   setGlAccount(glAccountId: string, body: { decision_id: string; code: string; account_type: GlAccountRow['account_type'];
     statement_group: string; name_en: string; name_ar: string; expected_decision_id: string | null; reason: string | null }):
     Promise<Answer<{ decision_id: string }>>;
@@ -6715,6 +6738,8 @@ export function createApi(config: ApiConfig): Api {
     glAccounts: () => call('GET', '/books/accounts', undefined, (b) => b['accounts'] as GlAccountRow[]),
     glTrialBalance: (from, to) =>
       call('GET', `/books/trial-balance${query({ from, to })}`, undefined, (b) => b['accounts'] as TrialBalanceRow[]),
+    glExportLines: (from, to) =>
+      call('GET', `/books/export${query({ from, to })}`, undefined, (b) => b['lines'] as GlExportLineRow[]),
     glAccountLines: (glAccountId, from, to) =>
       call('GET', `/books/accounts/${encodeURIComponent(glAccountId)}/lines${query({ from, to })}`, undefined,
         (b) => b['lines'] as GlLineRow[]),

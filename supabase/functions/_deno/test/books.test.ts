@@ -252,12 +252,23 @@ Deno.test('every books route, as erp_edge, through the router and the driver, ro
         equal(own.http, 403, 'the accountant voids nothing');
       });
 
+      await t.step('every line of a period is read for the auditor, and balances (0320)', async () => {
+        const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+        const from = new Date(Date.parse(today) - 300 * 86400_000).toISOString().slice(0, 10);
+        const next = new Date(Date.parse(today) + 86400_000).toISOString().slice(0, 10);
+        const out = await a('GET', `/export?from=${from}&to=${next}`);
+        const lines = out.body['lines'] as Row[];
+        equal([out.http, lines.length > 0, typeof lines[0]?.['amount_minor']], [200, true, 'number'], 'lines in halalas');
+        equal(lines.reduce((s, l) => s + (l['amount_minor'] as number), 0), 0, 'they balance');
+      });
+
       await t.step('the cashier is refused every route', async () => {
         for (const answer of [
           await through(cashier.token, 'GET', '/accounts'),
           await through(cashier.token, 'GET', `/accounts/${account}/history`),
           await through(cashier.token, 'GET', '/fixed-assets'),
           await through(cashier.token, 'GET', '/bank/imports'),
+          await through(cashier.token, 'GET', '/export?from=2026-12-01&to=2027-01-01'),
           await through(cashier.token, 'POST', `/accounts/${id()}`, { decision_id: id(), code: '6996', account_type: 'expense',
             statement_group: 'operating', name_en: 'x', name_ar: 'x', expected_decision_id: null, reason: null }),
         ]) {
