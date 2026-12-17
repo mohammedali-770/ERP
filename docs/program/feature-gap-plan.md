@@ -95,7 +95,7 @@ In all, about 36 modules and 20 small steps. The modules built so far took one t
 
 1. A closing time per branch and the business-day rule of decision 2, recorded as the answer to Q-06. **Database layer built 2026-12-16** under [ADR-0080](../adr/ADR-0080-branch-business-day-and-branch-stock.md): counts, adjustments and write-offs at a branch, under a hidden `inventory.branch_stock`.
 2. Branch stock ledger through the existing stock seam: closing counts, waste with reason and photo, branch-to-branch transfers confirmed by the receiver. **Closing counts built 2026-12-16** (0071): a count entered within 6 hours after closing closes that day (owner answer W3-A). **Waste and damage with a photo built 2026-12-17** (0072): at a branch, one to three photos are required (owner answer W3-B). **Transfers between branches built 2026-12-17** (0073): the receiver confirms what arrived, and what it does not confirm goes back to the sender's stock (owner answer W3-C).
-3. Usage between two counts; branches see quantities, never costs (74).
+3. Usage between two counts; branches see quantities, never costs (74). **Branch-order deliveries into branch stock built 2026-12-17** (0074): what arrived usable goes in when the branch records its receipt, and comes out only with the receipt's reversal (owner question W3-D asked; built on the recommended answer).
 4. Switch on the till-sales stock deduction that module 18 already designed.
 5. Branch scorecard (45).
 
