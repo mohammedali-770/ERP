@@ -69,6 +69,13 @@ const fakeLazywait: Fetch = async (url, init) => {
   if (m.method === 'initialize') return Response.json({ jsonrpc: '2.0', id: m.id, result: {} });
   const name = m.params!['name'];
   const args = m.params!['arguments'] as Record<string, string>;
+  if (name === 'search_employees') {
+    // The administrator (1000) and one new cook at Test Branch One; 1001 is no longer listed.
+    return Response.json({ jsonrpc: '2.0', id: m.id, result: { structuredContent: { next_cursor: null, employees: [
+      { employee_id: 'it-admin', employee_number: '1000', name: 'Test Administrator' },
+      { employee_id: 'it-cook', employee_number: '8801', name: 'IT Cook', name_ar: 'طباخ', branch_id: 'lwItA' },
+    ] } } });
+  }
   const structured = name === 'list_branches'
     ? { branches: [{ branch_id: 'lwItA', name_en: 'Test Branch One' }, { branch_id: 'lwItB', name_en: 'Old Mall' }] }
     : { currency: 'SAR', items: args['branch_id'] === 'lwItA'
@@ -186,6 +193,22 @@ Deno.test('every lazywait route, as erp_edge, through the router and the drivers
         const pulls = await through(accountant.token, 'GET', `/pulls?brand_id=${BRAND}&limit=5`);
         const listed = pulls.body.pulls as Row[];
         equal([listed[0]?.sales_day, listed[0]?.outcome, typeof listed[0]?.seq], [day, 'imported', 'string'], 'listed');
+        const staff = (night.body.staff as Row[]).find((s) => s.brand_id === BRAND);
+        equal([staff?.outcome, staff?.added, staff?.linked], ['synced', 1, 1], 'the cook added, the administrator linked');
+        const [cook] = await tx`select full_name_en, full_name_ar, status, primary_facility_id
+                                  from erp.person where employee_number = '8801'`;
+        equal([cook?.['full_name_en'], cook?.['full_name_ar'], cook?.['status'], cook?.['primary_facility_id']],
+          ['IT Cook', 'طباخ', 'active', BRANCH_ONE], 'a person at the matched branch');
+        const syncs = await through(admin.token, 'GET', `/staff-syncs?brand_id=${BRAND}&limit=5`);
+        // Newest first: the second night found nothing new, the first added the cook.
+        const [second, sync] = syncs.body.syncs as Row[];
+        equal([second?.added_count, second?.linked_count, sync?.outcome, sync?.added_count, typeof sync?.seq],
+          [0, 0, 'synced', 1, 'string'], 'the administrator reads each night');
+        const lines = await through(admin.token, 'GET', `/staff-syncs/${sync?.sync_id}/lines`);
+        equal((lines.body.lines as Row[]).map((l) => [l.outcome, l.employee_number]), [['linked', '1000'], ['added', '8801']],
+          'line by line, with the person\'s number');
+        const refused = await through(accountant.token, 'GET', `/staff-syncs?brand_id=${BRAND}`);
+        equal(refused.http, 403, 'the accountant does not read staff syncs');
       });
 
       throw new Rollback();

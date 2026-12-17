@@ -180,6 +180,7 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'driver_route_decision_pkey', 'delivery_decision_pkey',
   // 0120: Lazywait's connection and branch logs, and the pull log (ADR-0120).
   'lazywait_connection_decision_pkey', 'lazywait_branch_decision_pkey', 'lazywait_pull_log_pkey',
+  'lazywait_staff_sync_log_pkey',
 ]);
 
 /** The stamps an edit form sends back, whose 23001 means someone changed the record since. */

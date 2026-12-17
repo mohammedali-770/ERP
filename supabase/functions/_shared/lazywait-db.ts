@@ -1,5 +1,5 @@
 /**
- * What the lazywait function asks the database: 0120's routes (ADR-0120).
+ * What the lazywait function asks the database: 0120's routes (ADR-0120) and 0160's (ADR-0121).
  *
  * Kept apart from ./db.ts's Db, since only the lazywait function asks it: its driver is
  * ../_deno/db.ts's connectLazywait(), and its tests hand it a fake of their own.
@@ -154,6 +154,82 @@ export interface PullFailed {
   readonly reason: PullFailure;
 }
 
+/** One current employee as Lazywait lists them (ADR-0121): ids and names only, nothing more. */
+export interface PulledEmployee {
+  readonly lazywait_employee_id: string;
+  /** As Lazywait states it, trimmed; 0160 decides whether it is readable. */
+  readonly employee_number: string | null;
+  readonly name_en: string | null;
+  readonly name_ar: string | null;
+  readonly lazywait_branch_id: string | null;
+}
+
+export interface SyncStaff {
+  /** Minted by the edge for this brand and night: the retry key. */
+  readonly syncId: string;
+  readonly brandId: string;
+  readonly connectionDecisionId: string;
+  readonly staff: readonly PulledEmployee[];
+}
+
+export interface StaffSynced {
+  readonly outcome: 'synced' | 'failed';
+  readonly reason?: 'too_many_leavers';
+  readonly added?: number;
+  readonly linked?: number;
+  readonly switched_off?: number;
+  readonly switched_on?: number;
+  readonly skipped?: number;
+}
+
+/** 0160's words for why a staff sync failed. */
+export type StaffFailure =
+  | 'signed_out' | 'lazywait_unreachable' | 'lazywait_refused' | 'lazywait_answer_unreadable' | 'too_many_staff'
+  | 'refused_by_identity';
+
+export const STAFF_FAILURES: readonly (StaffFailure | 'too_many_leavers')[] = [
+  'signed_out', 'lazywait_unreachable', 'lazywait_refused', 'lazywait_answer_unreadable', 'too_many_staff',
+  'too_many_leavers', 'refused_by_identity',
+];
+
+export interface StaffSyncFailed {
+  readonly syncId: string;
+  readonly brandId: string;
+  readonly connectionDecisionId: string;
+  readonly reason: StaffFailure;
+}
+
+export interface LazywaitStaffSyncRow {
+  readonly seq: string;
+  readonly sync_id: string;
+  readonly outcome: 'synced' | 'failed';
+  readonly reason: StaffFailure | 'too_many_leavers' | null;
+  readonly staff_count: number;
+  readonly added_count: number;
+  readonly linked_count: number;
+  readonly switched_off_count: number;
+  readonly switched_on_count: number;
+  readonly skipped_count: number;
+  readonly actor_id: string;
+  readonly started_at: string;
+  readonly recorded_at: string;
+}
+
+export type StaffLineOutcome = 'added' | 'linked' | 'switched_off' | 'switched_on' | 'skipped';
+export type StaffSkipReason =
+  | 'employee_number_unreadable' | 'employee_number_taken' | 'name_missing' | 'keeps_a_protected_role';
+
+export interface LazywaitStaffLineRow {
+  readonly line_no: number;
+  readonly lazywait_employee_id: string;
+  readonly outcome: StaffLineOutcome;
+  readonly reason: StaffSkipReason | null;
+  readonly person_id: string | null;
+  readonly employee_number: string | null;
+  readonly full_name_en: string | null;
+  readonly full_name_ar: string | null;
+}
+
 export interface LazywaitDb {
   // The console's, each asked of the token's person.
   lazywaitStatus(actor: string): Promise<LazywaitStatusRow[]>;
@@ -167,4 +243,9 @@ export interface LazywaitDb {
   storeLazywaitTokens(input: StoreTokens): Promise<void>;
   pullLazywaitDay(input: PullDay): Promise<{ outcome: PullOutcome; import_decision_id: string | null }>;
   recordLazywaitPullFailure(input: PullFailed): Promise<void>;
+  // ADR-0121: the night's staff sync, and its reads for whoever administers people.
+  syncLazywaitStaff(input: SyncStaff): Promise<StaffSynced>;
+  recordLazywaitStaffFailure(input: StaffSyncFailed): Promise<void>;
+  lazywaitStaffSyncs(actor: string, query: PullsQuery): Promise<LazywaitStaffSyncRow[]>;
+  lazywaitStaffLines(actor: string, syncId: string): Promise<LazywaitStaffLineRow[]>;
 }

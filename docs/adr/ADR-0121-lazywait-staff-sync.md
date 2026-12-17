@@ -79,6 +79,18 @@ Whoever administers people (`platform.identity_admin`, read) reads the syncs and
 The sync runs only for a brand that 0120 has connected, and 0120's `sales.lazywait` capability
 ships hidden. While it stays hidden, nothing pulls.
 
+## Edge addendum (2026-12-17)
+
+The night route `POST /lazywait/pull` pulls yesterday's till sales first and then syncs the staff,
+reading the targets again in between, so the staff sync uses any token pair the pull stored.
+`search_employees` is the third and last tool in `ONLY_TOOLS`. It is read 100 at a time, following
+`next_cursor`, up to 5,000 employees. Only the id, the employee number, the two names and the
+branch are kept from each row. Phone, salary, position and the rest are dropped before anything
+reaches the database. If a page cannot be read, or the list runs past 5,000, the night is recorded
+as `lazywait_answer_unreadable` or `too_many_staff` and nothing is sent. A refusal from 0160 is
+recorded as `refused_by_identity`. The console reads `GET /lazywait/staff-syncs?brand_id` and
+`GET /lazywait/staff-syncs/{sync_id}/lines` as the token's person.
+
 ## Consequences
 
 - People for the release come from Lazywait instead of being typed in. Roles and PINs are still

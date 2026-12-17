@@ -8,9 +8,9 @@
  *   (dynamic client registration), PKCE, and a refresh token kept going. The server lets no
  *   program in without a person signing in once (ADR-0120, Context).
  *
- *   ONLY TWO TOOLS are ever called: `list_branches` and `get_top_items`. Both are marked
- *   read-only by the server. Nothing here can name another tool (ONLY_TOOLS), so a write
- *   cannot be reached however Lazywait's grant reads.
+ *   ONLY THREE TOOLS are ever called: `list_branches`, `get_top_items` and, for the staff sync
+ *   (ADR-0121), `search_employees`. All are marked read-only by the server. Nothing here can
+ *   name another tool (ONLY_TOOLS), so a write cannot be reached however Lazywait's grant reads.
  *
  *   NO FLOAT REACHES THE DATABASE. Lazywait states money in riyals as JSON numbers; one is
  *   taken only when it has at most two decimal places and is below 2^53 halalas, and is moved
@@ -19,25 +19,29 @@
  * Every failure is one of 0120's words (`PullFailure`), never Lazywait's text, so nothing
  * Lazywait says reaches the database or a person unchecked.
  */
-import type { PulledBranch, PulledItem, PullFailure } from './lazywait-db.ts';
+import type { PulledBranch, PulledEmployee, PulledItem, PullFailure } from './lazywait-db.ts';
 
 export const LAZYWAIT_ORIGIN = 'https://apiv2.lazywait.com';
 export const MCP_URL = `${LAZYWAIT_ORIGIN}/mcp`;
 const PROTOCOL = '2025-06-18';
 
 /** The tools this edge may call. */
-export const ONLY_TOOLS = ['list_branches', 'get_top_items'] as const;
+export const ONLY_TOOLS = ['list_branches', 'get_top_items', 'search_employees'] as const;
 type Tool = typeof ONLY_TOOLS[number];
 
 /** get_top_items answers at most 50 items; a branch that sold more cannot be read whole. */
 export const ITEM_LIMIT = 50;
 
+/** The staff sync reads at most this many employees, 100 to a page (0160's bound). */
+export const STAFF_LIMIT = 5000;
+const STAFF_PAGE = 100;
+
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** A failure in 0120's words. */
 export class LazywaitFailure extends Error {
-  readonly reason: PullFailure;
-  constructor(reason: PullFailure) {
+  readonly reason: PullFailure | 'too_many_staff';
+  constructor(reason: PullFailure | 'too_many_staff') {
     super(`lazywait: ${reason}`);
     this.name = 'LazywaitFailure';
     this.reason = reason;
@@ -253,6 +257,61 @@ export class LazywaitSession {
       };
     });
   }
+
+  /**
+   * Every current employee the signed-in person may see, page by page, read whole or not at all
+   * (ADR-0121 §2): a list cut short would switch off whoever was on the pages not read.
+   */
+  async staff(): Promise<PulledEmployee[]> {
+    const all: PulledEmployee[] = [];
+    let cursor: string | null = null;
+    for (;;) {
+      const args: Record<string, unknown> = { limit: STAFF_PAGE };
+      if (cursor !== null) args['cursor'] = cursor;
+      const s = await this.tool('search_employees', args);
+      const list = s['employees'] ?? s['items'] ?? s['results'];
+      if (!Array.isArray(list) || s['truncated'] === true) throw unreadable();
+      for (const e of list) all.push(employeeOf(e));
+      if (all.length > STAFF_LIMIT) throw new LazywaitFailure('too_many_staff');
+      const next = s['next_cursor'];
+      if (next === undefined || next === null || next === '') break;
+      if (typeof next !== 'string' || next.length > 512 || next === cursor || list.length === 0) throw unreadable();
+      cursor = next;
+    }
+    // One employee listed on two pages is read once; two different ones under one id cannot be told apart.
+    const seen = new Map<string, PulledEmployee>();
+    for (const e of all) {
+      const before = seen.get(e.lazywait_employee_id);
+      if (before !== undefined && JSON.stringify(before) !== JSON.stringify(e)) throw unreadable();
+      seen.set(e.lazywait_employee_id, e);
+    }
+    return [...seen.values()];
+  }
+}
+
+/** Text of at most `max` characters, trimmed, or null where Lazywait gives none. */
+function textOrNull(value: unknown, max: number): string | null {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
+  if (typeof value !== 'string') return null;
+  const t = value.trim();
+  return t === '' ? null : t.slice(0, max);
+}
+
+/** One employee as search_employees lists them: ids and names only (ADR-0121 §3). */
+export function employeeOf(e: unknown): PulledEmployee {
+  if (typeof e !== 'object' || e === null) throw unreadable();
+  const x = e as Record<string, unknown>;
+  const rawId = x['employee_id'] ?? x['id'];
+  const id = typeof rawId === 'number' && Number.isSafeInteger(rawId) ? String(rawId) : rawId;
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw unreadable();
+  const branch = textOrNull(x['branch_id'], 64);
+  return {
+    lazywait_employee_id: id,
+    employee_number: textOrNull(x['employee_number'] ?? x['employee_no'], 64),
+    name_en: textOrNull(x['name_en'] ?? x['name'], 200),
+    name_ar: textOrNull(x['name_ar'], 200),
+    lazywait_branch_id: branch !== null && /^[A-Za-z0-9_-]{1,64}$/.test(branch) ? branch : null,
+  };
 }
 
 /** Riyals as Lazywait states them, in whole halalas, read through their decimal text. */
