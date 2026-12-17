@@ -175,3 +175,26 @@ hold**:
 Held by `apps/console/test/offline.test.ts`, which loads the worker and drives every
 event it handles. Queuing changes for later would need its own ADR, against ADR-0024.
 
+
+## Addendum of 2026-12-17 — the sidebar and the size standard
+
+The owner asked for an organised sidebar, a button for every feature even where it is not built
+yet, and a review of button and text sizes. Three answers, each on its own card:
+
+- **S1 — who sees planned features:** everyone signed in, greyed with a "Soon" tag (chosen over
+  administrators only). A planned entry (`planned: true` in `navigation.ts`) has no route behind it
+  and opens only the "not built yet" page, so it shows no door; `itemIsVisible()` never counts one,
+  so the screen search, the home and the change log are unchanged. A built screen whose capability
+  is `hidden` stays out of the menu, as CAP-P02 requires.
+- **S2 — how the sidebar behaves:** folding sections, remembered per person in this browser as the
+  recent screens are; the section of the page shown opens for it; a box filters the menu in either
+  language; on a phone the menu is a drawer behind ☰. A page's own sub-pages (repeating work,
+  supplier statements and the like) are buttons of their own under it, shown only where their page
+  is and where any further capability they read is held.
+- **S3 — sizes:** "tablet-friendly": body text 16px, no text under 13px, every button and field at
+  least 40px tall and a small button 34px, 44px and 40px on a touch screen. Print sizes are the
+  documents' own.
+
+Sections now follow a working day: my work, inventory, branches, purchasing, ordering setup,
+factory, deliveries, sales, maintenance, finance, accounting, staff and payroll, administration.
+No id, capability or right changed. Held by `apps/console/test/sidebar.test.ts`.

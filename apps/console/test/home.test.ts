@@ -92,8 +92,12 @@ test('CONTROL: the home is asked on the person\'s doing, never on a timer that w
 });
 
 test('the menu leads back to the home from every page', () => {
-  assert.match(APP, /<nav className="menu"[^>]*>\s*<ul>\s*<li>\s*<a href="#" aria-current=\{route\.screen === 'home' \? 'page' : undefined\}>\{t\(lang, 'home'\)\}<\/a>/,
+  // The sidebar (screens/Sidebar.tsx, 2026-12-17): its first entry is Home, marked while the
+  // home is shown, and the shell says when that is.
+  const SIDEBAR = readFileSync(new URL('../src/screens/Sidebar.tsx', import.meta.url), 'utf8');
+  assert.match(SIDEBAR, /<ul className="menu-top">\s*<li>\s*<a href="#" aria-current=\{isHome \? 'page' : undefined\}>\{t\(lang, 'home'\)\}<\/a>/,
     'the first entry of the menu is Home, marked while it is shown');
+  assert.match(APP, /<Sidebar [^>]*isHome=\{route\.screen === 'home'\}/, 'the shell marks the home while it is shown');
 });
 
 test('cards keep 0037\'s order, and one the console does not know is dropped, never drawn blank', () => {
