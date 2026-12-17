@@ -161,6 +161,8 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'branch_closings', labelKey: 'branch_closings', capability: 'inventory.branch_stock', action: 'read' },
       // 0073's reads ask branch stock alone; sending finds items, so read on items too (ADR-0080 step 2c).
       { id: 'branch_transfers', labelKey: 'branch_transfers', capability: 'inventory.branch_stock', action: 'read', alsoReads: ['inventory.items'] },
+      // 0075's read asks branch stock and items at the branch (ADR-0080 step 3b): a row names an item.
+      { id: 'branch_usage', labelKey: 'branch_usage', capability: 'inventory.branch_stock', action: 'read', alsoReads: ['inventory.items'] },
       // Every 0022 read asks for read on stock and items too: a minimum stands beside stock on hand.
       { id: 'stock_alerts', labelKey: 'stock_alerts', capability: 'inventory.stock_alerts', action: 'read', alsoReads: ['inventory.stock', 'inventory.items'] },
     ],

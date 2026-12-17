@@ -70,12 +70,13 @@ import { Notifications } from './screens/Notifications.tsx';
 import { Home } from './screens/Home.tsx';
 import { BranchClosings } from './screens/BranchClosings.tsx';
 import { BranchTransfers } from './screens/BranchTransfers.tsx';
+import { BranchUsage } from './screens/BranchUsage.tsx';
 import { ConversationScreen, MessageNew, MessagesList } from './screens/Messages.tsx';
 import { TeamPage, TeamsList } from './screens/Teams.tsx';
 import { AskNew, AskPage, AsksList } from './screens/Requests.tsx';
 import { messageRights, teamRights } from './messaging.ts';
 import { askHref, requestRights } from './requests.ts';
-import { seesClosings, seesTransfers } from './branch-stock.ts';
+import { seesClosings, seesTransfers, seesUsage } from './branch-stock.ts';
 import { ScreenSearch } from './screens/ScreenSearch.tsx';
 import { entriesFor, opensScreenSearch, recentStore, screenEntries, visit } from './screen-search.ts';
 import { alreadySo, canStarMore, preferenceWrites, signedInLanguage, withStar } from './preferences.ts';
@@ -749,6 +750,10 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
     // Sent, received and cancelled at the branch worked at (0073), which the page checks.
     if (!seesTransfers(ctx.viewer)) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
     return <BranchTransfers ctx={ctx} transferId={route.screen === 'branch_transfer' ? route.transferId : null} />;
+  }
+  if (navIdOf(route) === 'branch_usage') {
+    // Read at the branch worked at (0075), which the page checks.
+    return seesUsage(ctx.viewer) ? <BranchUsage ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
   }
   if (navIdOf(route) === 'purchase_limits') {
     return ctx.seesPurchaseLimits ? <PurchaseLimits ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;

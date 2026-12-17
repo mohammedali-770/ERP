@@ -67,6 +67,7 @@ export type Route =
   | { readonly screen: 'purchase_limits' }
   | { readonly screen: 'branch_closings' }
   | { readonly screen: 'branch_transfers' }
+  | { readonly screen: 'branch_usage' }
   | { readonly screen: 'branch_transfer'; readonly transferId: string }
   | { readonly screen: 'messages' }
   | { readonly screen: 'message_new' }
@@ -350,6 +351,7 @@ export function parseRoute(hash: string): Route {
   // A facility's approval limit: its own entry, read without orders (0023).
   if (path[0] === 'purchase_limits') return path.length === 1 ? { screen: 'purchase_limits' } : unknown;
   if (path[0] === 'branch_closings') return path.length === 1 ? { screen: 'branch_closings' } : unknown;
+  if (path[0] === 'branch_usage') return path.length === 1 ? { screen: 'branch_usage' } : unknown;
   // Transfers between branches (0073): the list, or one transfer by its id.
   if (path[0] === 'branch_transfers') {
     if (path.length === 1) return { screen: 'branch_transfers' };
@@ -455,6 +457,7 @@ export function formatRoute(route: Route): string {
     case 'purchase_limits': return '#purchase_limits';
     case 'branch_closings': return '#branch_closings';
     case 'branch_transfers': return '#branch_transfers';
+    case 'branch_usage': return '#branch_usage';
     case 'branch_transfer': return `#branch_transfers/${route.transferId}`;
     case 'messages': return '#messages';
     case 'message_new': return '#messages/new';
@@ -520,6 +523,7 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'purchase_limits') return 'purchase_limits';
   // Before branch orders': both begin `branch_`.
   if (route.screen === 'branch_closings') return 'branch_closings';
+  if (route.screen === 'branch_usage') return 'branch_usage';
   if (route.screen === 'branch_transfers' || route.screen === 'branch_transfer') return 'branch_transfers';
   if (route.screen === 'messages' || route.screen === 'message_new' || route.screen === 'conversation') return 'messages';
   if (route.screen === 'teams' || route.screen === 'team') return 'teams';

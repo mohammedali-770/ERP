@@ -301,3 +301,32 @@ receipt should add to branch stock, and answered at 04:33 UTC: **yes, automatica
 probes, where BR-002's seeded order is sent, received whole, reversed and received again), the
 branch-kind and reversal-target lists in `stock-ledger-matches-its-decisions`; Node tests
 (`apps/console/test/stock.test.ts`, `apps/console/test/branch-stock.test.ts`) for the kind's words.
+
+## Addendum — 2026-12-17: usage between closing counts (step 3b, migration 0075)
+
+The owner was asked on 2026-12-17 (W3-E) which counts a branch's usage is worked out between, and
+answered at 04:37 UTC: **between closing counts, day by day**; days with no closing count join the
+next counted day. Branches see quantities, never costs (gap 74).
+
+- `erp.branch_usage(actor, facility, from, to)` is a read and nothing more. It answers one row per
+  item a closing count counted, for each closing count whose business day is from `from` to `to`,
+  both counted, that has a closing count before it. The row covers the business days from the one
+  after that earlier count to the day this one closed.
+- Every figure is the ledger's, in the item's base unit, as decimal text: `opening`, the book at
+  the earlier count's moment; `received` (branch-order deliveries, transfers received, what came
+  back from a transfer); `sent` (transfers sent); `written_off` (waste, damage, expiry);
+  `adjusted` (in less out); each of them less what was reversed, since a reversal counts as the
+  kind it reverses; `closing`, what the count found; and `used` = opening + received − sent −
+  written_off + adjusted − closing. A count between the two is a correction of the book, so what it
+  found less is in `used`. More counted than the book accounts for is a negative usage, said as it
+  is. An item the closing count did not count has no row: what it holds is not known.
+- Until the till-sales deduction (step 4), `used` is what was sold and used together.
+- It asks read on branch stock (`erp.stock_right_at()`) and read on items at the branch; any other
+  facility is refused as `branch_usage_at_a_branch`, and a period that is not 1 to 92 days as
+  `branch_usage_period`.
+- The edge reads it as `GET /branch-stock/usage/{facility_id}?from=&to=`, both days calendar text,
+  never defaulted. The console's "Branch usage" page reads it at the branch worked at, opening on
+  the last seven days to Riyadh's today; it adds nothing up and shows no cost.
+
+**Verification:** pgTAP 750; Node tests (`supabase/functions/_shared/test/branch-stock.test.ts`,
+`apps/console/test/branch-stock.test.ts`); the Deno branch-stock test.
