@@ -468,6 +468,7 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   // 0055's, for recurring payments and the payables calendar. Not recurring_payment_decision_pkey (a retry, answered
   // as one) nor recurring_payment_never_deleted (the owner's).
   recurring_payment_stale: 'rule_rec_stale',
+  recurring_payment_occurrence_raised: 'rule_rec_raised',
   recurring_payment_retired_is_final: 'rule_rec_retired',
   recurring_payment_fixed: 'rule_rec_fixed',
   recurring_payment_supplier_is_active: 'rule_rec_supplier',

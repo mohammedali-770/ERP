@@ -34,7 +34,8 @@
 -- exactly one of an invoice or an occurrence of a recurring payment; every route and read that
 -- joined the invoice is widened here to an outer join, and a payment taken back (0052) may name
 -- a request with no invoice. The repeat check (0053) answers nothing for a request with no
--- invoice; an occurrence cannot repeat, since each is raised once.
+-- invoice; an occurrence cannot repeat, since each is raised once. The bell's approval line
+-- (0094's erp.list_notifications()) is widened by 0150, which sorts after 0094.
 --
 -- THE CALENDAR (§3) is a read: within two stated days, what falls due — invoices still to
 -- request by their due day, requests not yet paid by their day to pay, and occurrences of
@@ -512,6 +513,14 @@ begin
   if v_reason is not null and length(v_reason) > 500 then
     raise exception 'a reason is at most 500 characters'
       using errcode = 'check_violation', constraint = 'recurring_payment_reason_is_canonical';
+  end if;
+  -- An occurrence already raised is never due again: the next due day of a change is after
+  -- every day this recurring payment has raised, or the next sweep would raise it twice and
+  -- stop on payment_request_once_per_occurrence for every reader (found in review).
+  if exists (select 1 from erp.payment_request r
+              where r.recurring_payment_id = p_recurring_payment_id and r.due_on >= p_next_due) then
+    raise exception 'a recurring payment next falls due after every day it has already raised'
+      using errcode = 'check_violation', constraint = 'recurring_payment_occurrence_raised';
   end if;
 
   insert into erp.recurring_payment_decision (
@@ -1001,106 +1010,6 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- The bell (0094): a recurring payment's request is named by its title
--- ---------------------------------------------------------------------------
-
--- 0094's page, the same in all but the approval line of a payment request or change with no
--- invoice: its `number` is the recurring payment's title. A later migration replacing
--- erp.list_notifications() keeps these outer joins.
-drop function erp.list_notifications(uuid, uuid, bigint, integer);
-
-create function erp.list_notifications(
-  p_actor_id    uuid,
-  p_facility_id uuid,
-  p_before_seq  bigint  default null,
-  p_limit       integer default 30
-)
-returns table (
-  notification_id uuid, seq bigint, kind text, facility_id uuid, facility_code text, stock_decision_id uuid,
-  created_at timestamptz, read_at timestamptz, items jsonb, branch_order jsonb, conversation jsonb, request jsonb,
-  approval jsonb
-)
-language plpgsql
-volatile
-security definer
-set search_path = pg_catalog, pg_temp
-as $$
-#variable_conflict use_column
-begin
-  perform erp.assert_permitted(p_actor_id, 'platform.notifications', 'read', p_facility_id);
-  if p_limit is null or p_limit not between 1 and 100 then
-    raise exception 'a page holds 1 to 100 notifications'
-      using errcode = 'invalid_parameter_value', constraint = 'notification_page_size';
-  end if;
-  perform erp.sweep_lot_alerts();
-
-  return query
-  select n.notification_id, n.seq, n.kind, n.facility_id, f.code::text, n.stock_decision_id, n.created_at, n.read_at,
-         coalesce((
-           select jsonb_agg(jsonb_build_object(
-                    'item_id', i.item_id, 'code', i.code, 'name_en', i.name_en, 'name_ar', i.name_ar,
-                    'base_unit_key', i.base_unit_key, 'on_hand', x.value ->> 'on_hand')
-                    || case when x.value ? 'minimum' then jsonb_build_object('minimum', x.value ->> 'minimum')
-                            else '{}'::jsonb end
-                    || case when x.value ? 'lot_id' then jsonb_build_object(
-                              'lot_id', x.value ->> 'lot_id',
-                              'lot_code', (select l.code from erp.stock_lot l where l.lot_id = (x.value ->> 'lot_id')::uuid),
-                              'expires_on', x.value ->> 'expires_on')
-                            else '{}'::jsonb end
-                  order by x.ordinality)
-             from jsonb_array_elements(n.data -> 'items') with ordinality as x(value, ordinality)
-             join erp.item i on i.item_id = (x.value ->> 'item_id')::uuid), '[]'::jsonb),
-         (select jsonb_build_object(
-                   'branch_order_id', o.branch_order_id, 'number', o.number,
-                   'branch_id', o.branch_id, 'branch_code', b.code,
-                   'supplier_id', o.supplier_id, 'supplier_code', s.code)
-            from erp.branch_order o
-            join erp.facility b on b.facility_id = o.branch_id
-            join erp.facility s on s.facility_id = o.supplier_id
-           where n.branch_order_decision_id is not null
-             and o.branch_order_id = (n.data ->> 'branch_order_id')::uuid),
-         (select jsonb_build_object('conversation_id', c.conversation_id, 'subject', c.subject)
-            from erp.conversation c
-           where c.conversation_id = n.conversation_id),
-         (select jsonb_build_object('request_id', r.request_id, 'title', r.title)
-            from erp.request_decision d
-            join erp.request r on r.request_id = d.request_id
-           where d.decision_id = n.request_decision_id),
-         coalesce(
-           (select jsonb_build_object('record', 'purchase_order', 'id', o.purchase_order_id, 'number', o.number)
-              from erp.purchase_order_decision d
-              join erp.purchase_order o on o.purchase_order_id = d.purchase_order_id
-             where d.decision_id = n.purchase_order_decision_id),
-           (select jsonb_build_object('record', 'supplier_invoice', 'id', i.supplier_invoice_id, 'number', i.number)
-              from erp.supplier_invoice_decision d
-              join erp.supplier_invoice i on i.supplier_invoice_id = d.supplier_invoice_id
-             where d.decision_id = n.supplier_invoice_decision_id),
-           (select jsonb_build_object('record', 'payment_request', 'id', r.payment_request_id,
-                                      'number', coalesce(i.number, rp.title))
-              from erp.payment_request_decision d
-              join erp.payment_request r on r.payment_request_id = d.payment_request_id
-              left join erp.supplier_invoice i on i.supplier_invoice_id = r.supplier_invoice_id
-              left join erp.recurring_payment rp on rp.recurring_payment_id = r.recurring_payment_id
-             where d.decision_id = n.payment_request_decision_id),
-           (select jsonb_build_object('record', 'payment_change', 'id', c.payment_change_id,
-                                      'number', coalesce(i.number, rp.title))
-              from erp.payment_change_decision d
-              join erp.payment_change c on c.payment_change_id = d.payment_change_id
-              left join erp.payment_request r on r.payment_request_id = c.payment_request_id
-              left join erp.supplier_invoice i on i.supplier_invoice_id = coalesce(c.supplier_invoice_id, r.supplier_invoice_id)
-              left join erp.recurring_payment rp on rp.recurring_payment_id = r.recurring_payment_id
-             where d.decision_id = n.payment_change_decision_id))
-    from erp.notification n
-    left join erp.facility f on f.facility_id = n.facility_id
-   where n.recipient_id = p_actor_id
-     and n.created_at > now() - interval '90 days'
-     and (p_before_seq is null or n.seq < p_before_seq)
-     and erp.notification_is_shown_to(p_actor_id, p_facility_id, n)
-   order by n.seq desc
-   limit p_limit;
-end;
-$$;
 
 -- ---------------------------------------------------------------------------
 -- Privileges
@@ -1115,8 +1024,7 @@ grant execute on function
   erp.get_payment_request(uuid, uuid),
   erp.recurring_payments(uuid),
   erp.get_recurring_payment(uuid, uuid),
-  erp.payables_calendar(uuid, date, date),
-  erp.list_notifications(uuid, uuid, bigint, integer)
+  erp.payables_calendar(uuid, date, date)
 to erp_app;
 
 -- ---------------------------------------------------------------------------

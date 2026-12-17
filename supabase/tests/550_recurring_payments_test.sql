@@ -17,7 +17,7 @@
 -- Fixture ids are …0e55NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(24);
+select plan(25);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -203,6 +203,13 @@ select is(pg_temp.refusal(pg_temp.set('e5501'), $$select pg_temp.raised()$$,
     values (pg_temp.u('e5561'), pg_temp.u('e5591'), pg_temp.today(), pg_temp.u('5102'), 'SAR', 1, pg_temp.today(),
       pg_temp.u('907'), now(), pg_temp.u('e5521'), 'requested', pg_temp.u('e5521'))$$),
   '23505 payment_request_once_per_occurrence', 'CONTROL: one request per occurrence, the owner''s hand included');
+select is(pg_temp.refusal(pg_temp.set('e5501'), $$select pg_temp.raised()$$,
+  $$select erp.set_recurring_payment(pg_temp.u('e5504'), pg_temp.u('e5591'), pg_temp.u('5102'), 'Shop rent', 500000, 1,
+      pg_temp.today(), null, (select p.as_of_decision_id from erp.recurring_payment p where p.recurring_payment_id = pg_temp.u('e5591')),
+      null, pg_temp.u('907'), now())$$,
+  $$select pg_temp.raised()$$),
+  '23514 recurring_payment_occurrence_raised',
+  'CONTROL: a change never sets the next due day back onto a day already raised, which would stop every payables read');
 
 -- ---------------------------------------------------------------------------
 -- Retiring, the calendar, and who reads

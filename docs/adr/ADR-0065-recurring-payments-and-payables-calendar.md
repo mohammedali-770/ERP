@@ -39,7 +39,9 @@ too.
 Occurrences are counted **from the start**, `starts_on + n × every_months`, so 31 January
 monthly falls on 28 February and again on 31 March; setting it again starts counting from its
 new next due day. Setting is against the decision read (`recurring_payment_stale`), only for an
-active supplier, and the next due day is not before Riyadh's today.
+active supplier, and the next due day is not before Riyadh's today nor on or before a day it has
+already raised (`recurring_payment_occurrence_raised`), so a change never makes the sweep raise
+an occurrence twice.
 
 ### 2. The sweep raises requests when payables are read
 
@@ -57,8 +59,10 @@ unread raise two. Unique on (recurring payment, due day): an occurrence is raise
 0051 tied a request to one invoice. A request now stands on **exactly one** of a supplier
 invoice or an occurrence (`payment_request_stands_on_one`). Every read that joined the invoice
 is widened to an outer join, and so is the bell's approval line (`erp.list_notifications()`,
-which names the request by its invoice's number or, here, the recurring payment's title): **a
-later migration replacing `erp.list_notifications()` must keep those outer joins.** A payment
+which names the request by its invoice's number or, here, the recurring payment's title). That
+widening is its own migration, `20261217004000_recurring_payments_on_the_bell.sql` (0150), since
+it must sort after 0094, which recreates the bell: **a later migration replacing
+`erp.list_notifications()` must keep those outer joins.** A payment
 taken back (ADR-0062) may name a request with no invoice; an adjustment still names an invoice.
 The repeat check (ADR-0063) answers nothing for a request with no invoice, since an occurrence
 is raised once.
@@ -86,7 +90,7 @@ balance. No new capability: set under `finance.payment_requests` write, read und
   payment equals its latest decision (`recurring-payments-match-their-decisions`, asked again
   after the probes), and widens `payment-requests-match-their-decisions` to a request raised
   by an occurrence. The retry probe sets and retires one.
-- pgTAP `550_recurring_payments_test.sql`.
+- pgTAP `550_recurring_payments_test.sql` and `1500_recurring_payments_on_the_bell_test.sql`.
 
 ### Edge addendum
 
