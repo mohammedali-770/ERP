@@ -1140,6 +1140,27 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'lazywait-raw-material-guard-triggers-exist',
+    title: 'erp.lazywait_raw_material carries its enabled guard triggers, TRUNCATE included',
+    because:
+      'ADR-0141: a Lazywait raw material stays its brand\'s, under its id, and is never deleted, because ' +
+      'the item keeper\'s decisions name it, only because 0210\'s triggers say so, binding the owner too. ' +
+      'The sync and decision logs are covered by every-decision-log-is-append-only; this list is not a log ' +
+      'by name, so it is named here. A consistent seed passes with either trigger gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.lazywait_raw_material'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.lazywait_raw_material_is_kept()'::regprocedure),
+                  ('erp.lazywait_raw_material'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.lazywait_raw_material_is_kept()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'ordering-setup-guard-triggers-exist',
     title: 'erp.replenishment_source, erp.order_cutoff and erp.par_level carry their enabled guard triggers, TRUNCATE included',
     because:
@@ -1879,6 +1900,54 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           where not exists (select 1 from erp.lazywait_supplier_line_log l
                              where l.sync_id = e.as_of_sync_id and l.lazywait_supplier_id = e.lazywait_supplier_id
                                and l.supplier_id = e.supplier_id and l.outcome in ('added', 'linked'))`,
+  },
+  {
+    id: 'lazywait-raw-materials-hold-together',
+    title: 'every Lazywait raw material is as its latest sync line left it, and every review follows the one before and made what it names',
+    because:
+      'ADR-0141: the review list is what Lazywait last listed, so a row its lines do not explain was changed ' +
+      'by nothing the log records. A review adds an item only through 0012\'s own route, as by the reviewer, ' +
+      'and links only an item of its brand; a decision that names another item, another actor or another ' +
+      'brand\'s would credit the review with what somebody else made. Each review follows the one before: ' +
+      'only a reviewed raw material is reopened, and only a waiting one is reviewed. Asked of the seed and ' +
+      'again after the probes.',
+    sql: `select 'Lazywait raw material ' || m.lazywait_raw_material_id || ' is not as its latest line left it' as violation
+          from erp.lazywait_raw_material m
+          left join lateral (select l.* from erp.lazywait_raw_material_line_log l
+                               join erp.lazywait_raw_material_sync_log s on s.sync_id = l.sync_id
+                              where l.brand_id = m.brand_id and l.lazywait_raw_material_id = m.lazywait_raw_material_id
+                              order by s.seq desc, l.line_no desc limit 1) l on true
+          where l.sync_id is null or l.sync_id <> m.as_of_sync_id
+             or (l.name_en, l.name_ar, l.unit_name, l.outcome <> 'gone')
+                is distinct from (m.name_en, m.name_ar, m.unit_name, m.listed)
+          union all
+          select 'raw-material sync ' || s.sync_id || ' is not its connection''s'
+          from erp.lazywait_raw_material_sync_log s
+          join erp.lazywait_connection_decision d on d.decision_id = s.connection_decision_id
+          where d.kind <> 'connected' or d.actor_id <> s.actor_id
+          union all
+          select 'failed raw-material sync ' || s.sync_id || ' has lines'
+          from erp.lazywait_raw_material_sync_log s
+          where s.outcome = 'failed'
+            and exists (select 1 from erp.lazywait_raw_material_line_log l where l.sync_id = s.sync_id)
+          union all
+          select 'review ' || d.decision_id || ' does not follow the one before it'
+          from erp.lazywait_raw_material_decision d
+          left join lateral (select p.outcome from erp.lazywait_raw_material_decision p
+                              where p.brand_id = d.brand_id and p.lazywait_raw_material_id = d.lazywait_raw_material_id
+                                and p.seq < d.seq order by p.seq desc limit 1) p on true
+          where (d.outcome = 'reopened') is distinct from (p.outcome is not null and p.outcome <> 'reopened')
+          union all
+          select 'review ' || d.decision_id || ' names an item it did not make or another brand''s'
+          from erp.lazywait_raw_material_decision d
+          join erp.item i on i.item_id = d.item_id
+          left join erp.item_decision c on c.decision_id = d.item_decision_id
+          left join erp.item_unit u on u.item_unit_id = d.pack_item_unit_id
+          where i.brand_id <> d.brand_id
+             or (d.outcome = 'added'
+                 and (c.decision_id is null or c.kind <> 'item_created' or c.item_id <> d.item_id
+                      or c.actor_id <> d.actor_id
+                      or (d.pack_item_unit_id is not null and (u.item_unit_id is null or u.item_id <> d.item_id))))`,
   },
   {
     id: 'branch-closings-match-their-decisions',

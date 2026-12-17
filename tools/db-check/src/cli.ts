@@ -644,6 +644,16 @@ try {
        ${decisionOf('connect_lazywait')},
        '[{"lazywait_supplier_id": "dc-s1", "name_en": "Probe Farms", "name_ar": null,
           "payment_terms_days": 14}]'::jsonb, now())`, 'lazywait_supplier_sync_log_pkey'],
+    // 0210's two write routes that take an id, under the same connection: the night's read of
+    // Lazywait's raw materials puts dc-r1 on the review list, as by the administrator who
+    // connected; and the administrator, who may change items, skips it.
+    ['sync_lazywait_raw_materials', (d) => `select erp.sync_lazywait_raw_materials(${d}, ${id('000000000201')},
+       ${decisionOf('connect_lazywait')},
+       '[{"lazywait_raw_material_id": "dc-r1", "name_en": "Probe flour", "name_ar": null, "unit_name": "kg"}]'::jsonb,
+       now())`, 'lazywait_raw_material_sync_log_pkey'],
+    ['review_lazywait_raw_material', (d) => `select erp.review_lazywait_raw_material(${d}, ${id('000000000201')}, 'dc-r1',
+       null, 'skipped', null, null, null, null, null, null, null, null, 'db-check retry probe', ${admin}, now())`,
+     'lazywait_raw_material_decision_pkey'],
     // 0034's two write routes, against 0070's seed: the same lock, under the stock log. The
     // administrator buys 5 kg of rice for cash at WH-001 from the seeded supplier, then reverses
     // it. Both are stock decisions, so they answer on stock_decision_pkey.
