@@ -35,7 +35,7 @@ export interface Notification {
   readonly seq: string;
   /** 'stock_below_zero', 'stock_low' (0022), 'lot_due' or 'lot_expired' (0030), 'branch_order_…' (0032); each later module adds its own. */
   readonly kind: string;
-  /** Null for a message or request notification (0092), which is its people's, wherever they work. */
+  /** Null for a message or request notification (0092), which is its people's, wherever they work, and for a finance approval (0094), which is the organisation's. */
   readonly facility_id: string | null;
   readonly facility_code: string | null;
   /** What it is about, for a stock notification; null for a lot one, whose lot is on its item. */
@@ -49,6 +49,15 @@ export interface Notification {
   readonly conversation: { readonly conversation_id: string; readonly subject: string } | null;
   /** On a request notification only (0092): its request's id and title, read now; null otherwise. */
   readonly request: { readonly request_id: string; readonly title: string } | null;
+  /**
+   * On an approval notification only (0094): the record waiting or answered, and the number a
+   * person knows it by (the order's, or the invoice's), read now; never an amount. Null otherwise.
+   */
+  readonly approval: {
+    readonly record: 'purchase_order' | 'supplier_invoice' | 'payment_request' | 'payment_change';
+    readonly id: string;
+    readonly number: string;
+  } | null;
 }
 
 /** The order a branch order notification is about (0032), as erp.list_notifications() reads it now. */
