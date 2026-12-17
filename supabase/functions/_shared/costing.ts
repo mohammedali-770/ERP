@@ -6,6 +6,8 @@
  *   POST  /costing/costs               erp.set_stock_cost()
  *   GET   /costing/losses              erp.stock_losses() (0040)
  *   GET   /costing/on                  erp.stock_value_on() (0040)
+ *   GET   /costing/recipes             erp.recipe_costs() (0130)
+ *   GET   /costing/usage               erp.production_usage_cost() (0130)
  *
  * As ./lots.ts, line for line where the routes allow:
  *
@@ -32,7 +34,9 @@
  * a cost card at one facility, which 0033 refuses organisation-wide. Losses in a period of two
  * calendar days (`from`, and `to` the day after the last) and the value on one `day`, each at
  * one facility or organisation-wide (ADR-0050). A day is calendar text, never a moment and
- * never defaulted to the edge's UTC clock.
+ * never defaulted to the edge's UTC clock. Recipe costs and usage in money at one factory, which
+ * 0130 refuses anywhere else; usage over a period stated as losses' is (ADR-0042's step 1b
+ * addendum).
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
@@ -70,6 +74,12 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   }
   if (path.length === 1 && path[0] === 'on') {
     return ok({ values: await deps.db.stockValueOn(actor, facilityId, day(q, 'day')) });
+  }
+  if (path.length === 1 && path[0] === 'recipes') {
+    return ok({ recipes: await deps.db.recipeCosts(actor, facilityId) });
+  }
+  if (path.length === 1 && path[0] === 'usage') {
+    return ok({ usage: await deps.db.productionUsageCost(actor, { facilityId, from: day(q, 'from'), to: day(q, 'to') }) });
   }
   if (path.length === 2 && path[0] === 'items') {
     const itemId = uuid({ item_id: path[1] }, 'item_id');
