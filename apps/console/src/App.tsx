@@ -78,6 +78,7 @@ import { ChartOfAccounts } from './screens/ChartOfAccounts.tsx';
 import { GeneralLedger } from './screens/GeneralLedger.tsx';
 import { Journals } from './screens/Journals.tsx';
 import { MonthClose } from './screens/MonthClose.tsx';
+import { FinancialStatements } from './screens/FinancialStatements.tsx';
 import { PurchaseBudgets } from './screens/PurchaseBudgets.tsx';
 import { PayablesCalendar } from './screens/PayablesCalendar.tsx';
 import { SpendLists } from './screens/SpendLists.tsx';
@@ -982,6 +983,8 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
   if (navIdOf(route) === 'general_ledger') return <GeneralLedger ctx={ctx} />;
   if (navIdOf(route) === 'journals') return <Journals ctx={ctx} />;
   if (navIdOf(route) === 'month_end') return <MonthClose ctx={ctx} />;
+  if (navIdOf(route) === 'financial_statements') return <FinancialStatements key="fs" ctx={ctx} view="pl" />;
+  if (navIdOf(route) === 'vat_return') return <FinancialStatements key="vat" ctx={ctx} view="vat" />;
   if (navIdOf(route) === 'lazywait') {
     // Refused without the right; with it, at a facility the page says the connection is the organisation's.
     if (!ctx.lazywait.holds) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;

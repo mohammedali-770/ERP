@@ -366,11 +366,12 @@ export const NAVIGATION: readonly NavGroup[] = [
       // 0317: journals written by hand and the month lock, on the books' own right (ADR-0317).
       { id: 'journals', labelKey: 'nav_journals', capability: 'finance.ledger', action: 'read' },
       { id: 'month_end', labelKey: 'month_end', capability: 'finance.ledger', action: 'read' },
-      { id: 'financial_statements', labelKey: 'nav_financial_statements', capability: 'finance.statements', action: 'read', planned: true },
+      // Phase F4: the statements and the VAT return, drawn from the trial balance on the books' own right.
+      { id: 'financial_statements', labelKey: 'nav_financial_statements', capability: 'finance.ledger', action: 'read' },
       { id: 'bank_reconciliation', labelKey: 'nav_bank_reconciliation', capability: 'finance.bank', action: 'read', planned: true },
       { id: 'customers', labelKey: 'nav_customers', capability: 'finance.customers', action: 'read', planned: true },
       { id: 'fixed_assets', labelKey: 'nav_fixed_assets', capability: 'finance.fixed_assets', action: 'read', planned: true },
-      { id: 'vat_return', labelKey: 'nav_vat_return', capability: 'finance.vat', action: 'read', planned: true },
+      { id: 'vat_return', labelKey: 'nav_vat_return', capability: 'finance.ledger', action: 'read' },
       { id: 'e_invoicing', labelKey: 'nav_e_invoicing', capability: 'finance.e_invoicing', action: 'read', planned: true },
       { id: 'auditor_export', labelKey: 'nav_auditor_export', capability: 'finance.ledger', action: 'read', planned: true },
     ],
