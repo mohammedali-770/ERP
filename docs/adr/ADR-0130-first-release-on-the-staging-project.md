@@ -149,8 +149,10 @@ For release 1, after the clean start, the administrator switches **on**, organis
 scope the owner chose (answer 1): facilities, items, suppliers, transfer prices, stock (lots go
 with it), stock alerts, the bell, purchase orders, purchase limits, cash purchases, ordering
 set-up, par levels, branch orders, branch order reports, production (after stock), costing, till
-sales and Lazywait. Payables, branch stock, deliveries and driver routes, messages, requests,
-teams, calendar, maintenance and payroll stay hidden. Each only after its pack is signed (answer 5).
+sales and Lazywait, and, since §8, the staff list (`hr.staff`) and staff scheduling
+(`hr.scheduling`). Payables, the books, customers, branch stock, deliveries and driver routes,
+messages, requests, teams, calendar, maintenance and payroll stay hidden. Each only after its pack
+is signed (answer 5).
 
 
 ## 7. A test reset for the packs (2026-12-17)
@@ -179,5 +181,10 @@ versions kept underneath (ADR-0312); and an item may carry a barcode, found by a
 The stock, notifications, production, lots, purchase orders and items packs, in both languages,
 are brought in line. The merge's new modules (the books, customers, staff and scheduling, and the
 payment additions) start hidden; whether any joins release 1 is the owner's to choose, and the
-books, customers and payments are finance records, which wait for Q-20 (CLAUDE.md §6). The order
-in §2 and §7 stands: `test-reset`, the packs signed, `clean-start`.
+books, customers and payments are finance records, which wait for Q-20 (CLAUDE.md §6). The owner
+chose (2026-12-17, card) core operations plus the staff list and schedules: they join release 1
+with a pack of their own (`docs/lab/uat/staff-schedules.md` and its Arabic copy, with test files in
+`docs/lab/uat/files/`), run as the administrator, who alone holds both, and are switched on from
+the Modules page with the rest once it is signed (§6). The books, customers and the payment
+additions stay hidden. The order in §2 and §7 stands: `test-reset`, the packs signed,
+`clean-start`.

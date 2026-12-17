@@ -2964,9 +2964,10 @@ requirements:
     text_en: "The system shall support shift templates, branch schedules, split shifts, rest periods, substitutions and published rosters."
     text_ar: "يجب أن يدعم النظام قوالب الورديات وجداول الفروع والورديات المجزأة وفترات الراحة والاستبدالات والجداول المنشورة."
     status: "baselined"
-    owner: null
+    owner: "Operations management"
     adr_refs: []
-    test_refs: []
+    test_refs:
+      - "UAT-staff-schedules"
     estate_refs: []
   - id: "HR-007"
     module: "HR"

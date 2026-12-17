@@ -125,7 +125,7 @@ the one printed on the supplier's carton.
 
 | # | Task | Passes when |
 |---|---|---|
-| 9.1 | Open the item the carton holds, and press Add a barcode. On the phone, press Scan and point the camera at the carton | The code read fills the box; saved, it shows as "Barcode …" on the item and in its history. No picture is kept |
+| 9.1 | Open the item the carton holds, and press Add a barcode. On the phone, press Scan and point the camera at the carton | The code read fills the box; saved, it shows as "Barcode: …" on the item page. No picture is kept |
 | 9.2 | Open another item and give it the same barcode | **Refused**: "Another item already has that barcode. Remove it from that item first." |
 | 9.3 | On that other item, type the first item's code as its barcode | **Refused**: a scan would not know which item was meant |
 | 9.4 | In an item finder (Items, or a line on a stock form), scan the carton with the handheld scanner, or type the barcode and press Enter | The first item is found at once, with no search by name |

@@ -54,6 +54,7 @@ this file before using them.
 | [`home`](./home.md) | The warehouse manager, a worker at a branch, the factory manager, the accountant | The home every signed-in person lands on: one card per thing waiting, each counted as the list it opens, shown only where that list would open, moved by the work done and read again only when asked, and a way back from every page — module 19's step 5 (ADR-0040) |
 | [`cash-purchases`](./cash-purchases.md) | The factory manager, the warehouse manager, a worker at a branch | A cash purchase recorded from an active supplier with what was paid per line, a retired supplier not offered, an item kept by expiry date bought with its label's expiry, a purchase reversed, the daily sheet's opening, moves and closing against current stock, where cash purchases are read — module 15's step 5 (ADR-0041) |
 | [`costing`](./costing.md) | The accountant, the warehouse manager | What stock is worth at each warehouse and factory and across them, items with no cost marked and counted at nothing, a cost set per pack with a reason and what is held revalued, a cost set meanwhile by someone else refused, stock going out at the average and a purchase at its order's price before VAT, and never offered to a manager — module 16's step 5 (ADR-0042) |
+| [`staff-schedules`](./staff-schedules.md) | Whoever keeps the staff list and makes the branches' schedules, as the administrator | The staff list kept by hand and from the staff file, scheduling facts and rules with the facts check, a week loaded from the plan file, a day changed and a shift handed on, the next week built as a draft and started, two administrators at once, the schedule printed for the branches — the Spicy Meal merge's staff steps, joined to release 1 (ADR-0322, ADR-0323, ADR-0325, ADR-0326, ADR-0130 §8) |
 | [`customer-app`](./customer-app.md) | Customers, or staff acting as them | Ordering, tracking, history, notifications |
 | [`reporting`](./reporting.md) | Finance, operations | Standard reports reconciling to source |
 | [`support`](./support.md) | IT, branch managers | Runbooks, alerts, incident handling |
@@ -80,7 +81,7 @@ whether they could do it.
 
 ## Before these are used
 
-> **Arabic versions exist as of 2026-09-21: [`ar/`](./ar/), all nine packs; `items` and `suppliers` added 2026-10-04, `transfer-prices` and `facilities` 2026-10-05, `stock` and `notifications` 2026-10-06, `stock-alerts` and `purchase-orders` 2026-10-07, `ordering-setup` 2026-10-08, `branch-orders` and `branch-order-reports` 2026-12-15, `production`, `opening-stock` and `till-sales` and `home` and `cash-purchases` and `costing` and `lots` 2026-12-16, `drivers` 2026-12-17.**
+> **Arabic versions exist as of 2026-09-21: [`ar/`](./ar/), all nine packs; `items` and `suppliers` added 2026-10-04, `transfer-prices` and `facilities` 2026-10-05, `stock` and `notifications` 2026-10-06, `stock-alerts` and `purchase-orders` 2026-10-07, `ordering-setup` 2026-10-08, `branch-orders` and `branch-order-reports` 2026-12-15, `production`, `opening-stock` and `till-sales` and `home` and `cash-purchases` and `costing` and `lots` 2026-12-16, `drivers` and `staff-schedules` 2026-12-17.**
 >
 > `PRG-014` requires user-facing material in both languages. The English packs
 > here remain the source of truth — they are updated first and the Arabic

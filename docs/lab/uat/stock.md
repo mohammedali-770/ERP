@@ -130,9 +130,9 @@ the rest wait for the modules that need them.
 
 | # | Task | Passes when |
 |---|---|---|
-| 5.1 | Write off more chicken breast than the warehouse holds | **Saved**. The entry's reason reads "Below zero, recorded with a warning (ADR-0311)", and the participant's bell says stock went below zero at the warehouse |
-| 5.2 | On the second computer, the factory manager writes off 5 trays of chicken strips (200 pieces, where 172 are held), stating a reason for going below zero | Saved; their own reason is on the entry, not the warning |
-| 5.3 | The participant opens the bell's line from 5.1 | It opens the chicken breast's stock card at the warehouse, standing below zero |
+| 5.1 | Write off more chicken breast than the warehouse holds | **Saved**. The entry's "Reason for going below zero" reads "Below zero, recorded with a warning (ADR-0311)", beside the participant's own reason, and the participant's bell says stock went below zero at the warehouse |
+| 5.2 | On the second computer, the factory manager writes off 5 trays of chicken strips (200 pieces, where 172 are held), stating a reason for going below zero | Saved; their own reason is the entry's "Reason for going below zero", not the warning |
+| 5.3 | The participant opens the bell's line from 5.1 | It opens the write-off saved in 5.1, at the warehouse, with its reason for going below zero |
 | 5.4 | The factory manager lists only what stands below zero | The chicken strips are listed, marked below zero. The chicken breast is too: the test data starts it there |
 | 5.5 | The factory manager counts the chicken strips | They are no longer below zero |
 

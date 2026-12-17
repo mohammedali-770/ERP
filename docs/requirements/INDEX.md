@@ -246,7 +246,7 @@ _5.15 Human resources and payroll_
 | `HR-003` | F4 | P0 | — | — | The system shall support recruitment, offer, onboarding, probation, transfer, promotion, disciplinary action, offboarding and final settlement workflows. |
 | `HR-004` | F4 | P0 | — | — | Attendance shall support multiple capture methods including biometric devices, employee mobile app, branch kiosk and authorized manager entry. |
 | `HR-005` | F4 | P0 | — | — | Attendance source, time, location, device and manual-adjustment history shall be retained. |
-| `HR-006` | F4 | P0 | — | — | The system shall support shift templates, branch schedules, split shifts, rest periods, substitutions and published rosters. |
+| `HR-006` | F4 | P0 | Operations management | UAT-staff-schedules | The system shall support shift templates, branch schedules, split shifts, rest periods, substitutions and published rosters. |
 | `HR-007` | F4 | P0 | — | — | Leave and permission requests shall use configurable balances, evidence, approval paths and payroll effects. |
 | `HR-008` | F4 | P0 | — | — | Payroll shall support salary, allowances, overtime, deductions, advances, absence, leave, incentives and end-of-service components. |
 | `HR-009` | F4 | P0 | — | — | Payroll calculations shall be versioned, reviewable and approved before posting or payment. |
