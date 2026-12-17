@@ -144,7 +144,7 @@ select is(pg_temp.after($$select pg_temp.bell('901', '401')$$,
 
 -- Choices (ADR-0102 §4)
 select is((select string_agg((x ->> 'topic') || ':' || (x ->> 'muted'), ',') from jsonb_array_elements(erp.notification_choices(pg_temp.u('901'), pg_temp.u('401'))) x),
-  'stock:false,lots:false,branch_orders:false,messages:false,requests:false', 'every topic is on until turned off');
+  'stock:false,lots:false,branch_orders:false,messages:false,requests:false,approvals:false', 'every topic is on until turned off (0094 added approvals)');
 select is(pg_temp.after($$select pg_temp.bell('901', '401') || ' ' || pg_temp.unread('901', '401')
                                  || ' ' || erp.mark_notifications_read(pg_temp.u('901'), pg_temp.u('401'), null)::text$$,
                         $$select pg_temp.send('0e9201', '904', '403')$$,

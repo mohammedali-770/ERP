@@ -59,7 +59,7 @@ const ROW: Notification = {
     item_id: '01936f00-0000-7000-8000-000000004102', code: 'SF-CHK-STRIPS', name_en: 'Chicken strips',
     name_ar: 'شرائح دجاج', base_unit_key: 'piece', on_hand: '-28',
   }],
-  branch_order: null, conversation: null, request: null,
+  branch_order: null, conversation: null, request: null, approval: null,
 };
 
 type Call = { method: string; actor: string; args: unknown[] };
@@ -132,7 +132,7 @@ const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
 });
 const homeNotUsed = notUsed<HomeDb>('home', { homeCards: true, managementFigures: true });
 const costingNotUsed = notUsed<CostingDb>('costing', {
-  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
+  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true, recipeCosts: true, productionUsageCost: true,
 });
 
 /** A notifications database that records every call, signed in as `person`. */
