@@ -64,6 +64,7 @@ import type {
   InvoiceToPayRow, PaymentChangeRow, PaymentRequestRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
+import type { LazywaitDb, PullOutcome } from '../_shared/lazywait-db.ts';
 
 export interface Connection extends Db {
   end(): Promise<void>;
@@ -1479,4 +1480,83 @@ export function connect(url: string): Connection {
     connection: { application_name: 'erp-edge' },
   });
   return { ...makeDb(sql), end: () => sql.end() };
+}
+
+/**
+ * 0120's routes (ADR-0120), over any connection or transaction. Apart from makeDb() because
+ * only the lazywait function asks them (../_shared/lazywait-db.ts). A sealed token passes as
+ * text and is never logged; the branches and items a pull read go through sql.json().
+ */
+export function makeLazywaitDb(sql: Sql): LazywaitDb {
+  return {
+    lazywaitStatus: (actor) => run(async () => (await sql`
+      select brand_id, brand_name_en, brand_name_ar, status, client_id, connected_by, connected_by_name_en,
+             connected_by_name_ar, connected_at, as_of_decision_id
+        from erp.lazywait_status(${actor}::uuid)`
+    ) as unknown as Awaited<ReturnType<LazywaitDb['lazywaitStatus']>>),
+    connectLazywait: (actor, i) => run(async () => {
+      await sql`select erp.connect_lazywait(
+        ${i.decisionId}::uuid, ${i.brandId}::uuid, ${i.clientId}::text, ${i.tokenSealed}::text,
+        ${i.accessExpiresAt}::timestamptz, ${actor}::uuid, now())`;
+    }),
+    disconnectLazywait: (actor, i) => run(async () => {
+      await sql`select erp.disconnect_lazywait(${i.decisionId}::uuid, ${i.brandId}::uuid, ${actor}::uuid, now())`;
+    }),
+    lazywaitBranches: (actor, brandId) => run(async () => (await sql`
+      select lazywait_branch_id, name_en, name_ar, facility_id, facility_code, facility_name_en, facility_name_ar,
+             as_of_decision_id, decided_at
+        from erp.lazywait_branches(${actor}::uuid, ${brandId}::uuid)`
+    ) as unknown as Awaited<ReturnType<LazywaitDb['lazywaitBranches']>>),
+    setLazywaitBranch: (actor, i) => run(async () => {
+      await sql`select erp.set_lazywait_branch(
+        ${i.decisionId}::uuid, ${i.brandId}::uuid, ${i.lazywaitBranchId}::text, ${i.nameEn}::text, ${i.nameAr}::text,
+        ${i.facilityId}::uuid, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    lazywaitPulls: (actor, q) => run(async () => (await sql`
+      select seq::text as seq, pull_id, sales_day::text as sales_day, outcome, import_decision_id, reason,
+             branch_count, left_out_count, actor_id, started_at, recorded_at
+        from erp.lazywait_pulls(${actor}::uuid, ${q.brandId}::uuid, ${q.beforeSeq}::bigint, ${q.limit}::integer)`
+    ) as unknown as Awaited<ReturnType<LazywaitDb['lazywaitPulls']>>),
+    lazywaitPullTargets: () => run(async () => (await sql`
+      select brand_id, connection_decision_id, client_id, token_sealed, access_expires_at
+        from erp.lazywait_pull_targets()`
+    ) as unknown as Awaited<ReturnType<LazywaitDb['lazywaitPullTargets']>>),
+    storeLazywaitTokens: (i) => run(async () => {
+      await sql`select erp.store_lazywait_tokens(
+        ${i.brandId}::uuid, ${i.connectionDecisionId}::uuid, ${i.tokenSealed}::text, ${i.accessExpiresAt}::timestamptz)`;
+    }),
+    pullLazywaitDay: (i) => run(async () => {
+      const [row] = await sql`select erp.pull_lazywait_day(
+        ${i.pullId}::uuid, ${i.importDecisionId}::uuid, ${i.brandId}::uuid, ${i.connectionDecisionId}::uuid,
+        ${i.salesDay}::date, ${sql.json(i.branches as unknown as postgres.JSONValue)}::jsonb,
+        ${sql.json(i.items as unknown as postgres.JSONValue)}::jsonb, now()) as answer`;
+      const answer = row?.['answer'] as { outcome?: unknown; import_decision_id?: unknown } | undefined;
+      if (answer === undefined || typeof answer.outcome !== 'string') throw new Error('pull_lazywait_day answered nothing');
+      return {
+        outcome: answer.outcome as PullOutcome,
+        import_decision_id: typeof answer.import_decision_id === 'string' ? answer.import_decision_id : null,
+      };
+    }),
+    recordLazywaitPullFailure: (i) => run(async () => {
+      await sql`select erp.record_lazywait_pull_failure(
+        ${i.pullId}::uuid, ${i.brandId}::uuid, ${i.connectionDecisionId}::uuid, ${i.salesDay}::date, ${i.reason}::text,
+        now())`;
+    }),
+  };
+}
+
+export interface LazywaitConnection extends LazywaitDb {
+  end(): Promise<void>;
+}
+
+/** The lazywait function's second connection, for 0120's routes alone. */
+export function connectLazywait(url: string): LazywaitConnection {
+  const sql = postgres(url, {
+    max: 1,
+    prepare: false,
+    idle_timeout: 20,
+    connect_timeout: 10,
+    connection: { application_name: 'erp-edge-lazywait' },
+  });
+  return { ...makeLazywaitDb(sql), end: () => sql.end() };
 }
