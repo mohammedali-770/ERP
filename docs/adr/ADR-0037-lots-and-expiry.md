@@ -412,3 +412,23 @@ A cash purchase states none: its slip seldom carries one, and the answer named r
 Tests: pgTAP `1100_supplier_lot_on_receipts_test.sql`; Node `apps/console/test/purchase-orders.test.ts`,
 `supabase/functions/_shared/test/purchase-orders.test.ts`; the Deno purchase-orders test.
 
+
+## Switch-on addendum (2026-12-17): lots go on with stock and items
+
+Preparing the switch-on found that lots have no capability of their own. Every lots route
+asks `inventory.stock` or `inventory.items` (0029, 0030), and the bell's lot alerts ask
+the same two, so lots are open wherever stock and items are open, and nowhere else. On
+2026-12-17 the owner chose to keep it that way rather than add a lots capability:
+
+- **No migration switches lots on.** Lots go on with module 5's stock switch-on (held,
+  ADR-0029's step 6 addendum) and module 1's items switch-on, wherever and whenever those
+  go on.
+- **The signed lots pack becomes a precondition of the stock switch-on.** Switching stock
+  on at a facility switches lots on there too, so stock does not go on until the lots
+  pack is signed, as well as its own.
+- **Answer F holds within that.** Lots add no stage of their own: where stock is
+  switched on, at one warehouse for a pilot or at every warehouse and factory, lots are
+  switched on with it. "Everywhere at once" means no facility gets stock without lots.
+
+A separate capability would let lots be turned off apart from stock, at the cost of a
+migration that re-gates every lots route. It was offered and not chosen.
