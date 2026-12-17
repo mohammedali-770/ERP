@@ -1088,3 +1088,8 @@ a.settings-row:hover, a.settings-row:focus-visible { box-shadow: var(--sh-md), 0
 .help-guide { margin-block-end: 0.5rem; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--sh-sm), 0 0 0 1px var(--line); }
 .help-guide > summary { padding: 0.65rem 0.85rem; font-weight: 600; cursor: pointer; }
 .help-guide > .help-body { padding-block-start: 0; }
+
+/* a recipe's earlier versions, kept underneath and folded away (Production.tsx, ADR-0312) */
+.earlier-versions { margin-block-start: 1rem; }
+.earlier-versions > summary { cursor: pointer; padding-block: 0.4rem; color: var(--muted); font-weight: 600; }
+.earlier-versions[open] > summary { margin-block-end: 0.5rem; }

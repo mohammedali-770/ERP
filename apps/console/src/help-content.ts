@@ -170,7 +170,7 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
   production: {
     what: ['Recipes, and the batches the factory makes from them.', 'الوصفات، والدفعات التي يصنعها المصنع منها.'],
     steps: [
-      ['Set a **recipe**: what goes into an item, from a day onward.', 'حدّد **الوصفة**: ما يدخل في الصنف، ابتداءً من يوم معين.'],
+      ['**Edit a recipe** on its page: change what goes into it and save. The recipe before is kept under **Earlier versions**, so past batches keep what they were made by.', '**عدّل الوصفة** من صفحتها: غيّر ما يدخل فيها ثم احفظ. تُحفظ الوصفة السابقة تحت **النسخ السابقة**، فتحتفظ الدفعات السابقة بما صُنعت به.'],
       ['Record a **batch**: it starts from the recipe in force and you enter what was really used.', 'سجّل **دفعة**: تبدأ من الوصفة السارية وتُدخل ما استُخدم فعليًا.'],
       ['Read the **plan** and the batches made.', 'اقرأ **الخطة** والدفعات المصنوعة.'],
     ],

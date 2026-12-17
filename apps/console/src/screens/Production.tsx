@@ -396,41 +396,54 @@ export function RecipeItem({ ctx, itemId }: { ctx: Ctx; itemId: string }) {
         : null}
 
       <h2>{t(lang, 'pr_versions')}</h2>
-      {versions.length === 0 ? <p className="muted">{t(lang, 'pr_no_versions')}</p> : versions.map((v) => {
-        const state = versionState(v, now);
-        return (
-          <article key={v.recipe_id} className={state === 'withdrawn' || state === 'superseded' ? 'card retired' : 'card'}>
-            <h3>
-              {formatRiyadh(lang, v.effective_from)} · {state === 'in_force' ? <strong>{t(lang, 'pr_state_in_force')}</strong>
-                : state === 'withdrawn' ? <em>{t(lang, 'pr_state_withdrawn')}</em> : label(lang, `pr_state_${state}`)}
-            </h3>
-            <p>
-              {t(lang, 'pr_yields', { quantity: formatQuantity(v.yield_quantity), pack: unit(v.unit_key) })}{' '}
-              (<bdi dir="ltr">{formatQuantity(v.yield_base)}</bdi> {unit(item.base_unit_key)})
-            </p>
-            <table className="table">
-              <thead>
-                <tr><th>#</th><th>{t(lang, 'item_code')}</th><th>{t(lang, 'quantity')}</th><th>{t(lang, 'pr_base_quantity')}</th></tr>
-              </thead>
-              <tbody>
-                {v.lines.map((l) => (
-                  <tr key={l.line_no}>
-                    <td>{l.line_no}</td>
-                    <td><bdi dir="ltr">{l.code}</bdi> — {localName(lang, l)}</td>
-                    <td><bdi dir="ltr">{formatQuantity(l.quantity)}</bdi> {unit(l.unit_key)}</td>
-                    <td><bdi dir="ltr">{formatQuantity(l.base_quantity)}</bdi> {unit(l.base_unit_key)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="muted">
-              {t(lang, 'pr_set_by', { who: personLabel(ctx, v.set_by), when: formatRiyadh(lang, v.set_at) })} · <bdi>{v.set_reason}</bdi>
-            </p>
-            {ctx.production.setsRecipes && withdrawable(v, now)
-              ? <WithdrawVersion ctx={ctx} version={v} itemId={item.item_id} facilityId={place.facilityId} page={page} onDone={onDone} />
-              : null}
-          </article>
-        );
+      {versions.length === 0 ? <p className="muted">{t(lang, 'pr_no_versions')}</p> : null}
+      {/* The Spicy Meal ERP edits a recipe in place (owner Q4): the recipe in force and any set
+          ahead are shown; the versions it replaced are kept underneath, folded away. */}
+      {[false, true].map((earlier) => {
+        const shown = versions.filter((v) => {
+          const s = versionState(v, now);
+          return (s === 'withdrawn' || s === 'superseded') === earlier;
+        });
+        if (shown.length === 0) return null;
+        const cards = shown.map((v) => {
+            const state = versionState(v, now);
+            return (
+              <article key={v.recipe_id} className={state === 'withdrawn' || state === 'superseded' ? 'card retired' : 'card'}>
+                <h3>
+                  {formatRiyadh(lang, v.effective_from)} · {state === 'in_force' ? <strong>{t(lang, 'pr_state_in_force')}</strong>
+                    : state === 'withdrawn' ? <em>{t(lang, 'pr_state_withdrawn')}</em> : label(lang, `pr_state_${state}`)}
+                </h3>
+                <p>
+                  {t(lang, 'pr_yields', { quantity: formatQuantity(v.yield_quantity), pack: unit(v.unit_key) })}{' '}
+                  (<bdi dir="ltr">{formatQuantity(v.yield_base)}</bdi> {unit(item.base_unit_key)})
+                </p>
+                <table className="table">
+                  <thead>
+                    <tr><th>#</th><th>{t(lang, 'item_code')}</th><th>{t(lang, 'quantity')}</th><th>{t(lang, 'pr_base_quantity')}</th></tr>
+                  </thead>
+                  <tbody>
+                    {v.lines.map((l) => (
+                      <tr key={l.line_no}>
+                        <td>{l.line_no}</td>
+                        <td><bdi dir="ltr">{l.code}</bdi> — {localName(lang, l)}</td>
+                        <td><bdi dir="ltr">{formatQuantity(l.quantity)}</bdi> {unit(l.unit_key)}</td>
+                        <td><bdi dir="ltr">{formatQuantity(l.base_quantity)}</bdi> {unit(l.base_unit_key)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="muted">
+                  {t(lang, 'pr_set_by', { who: personLabel(ctx, v.set_by), when: formatRiyadh(lang, v.set_at) })} · <bdi>{v.set_reason}</bdi>
+                </p>
+                {ctx.production.setsRecipes && withdrawable(v, now)
+                  ? <WithdrawVersion ctx={ctx} version={v} itemId={item.item_id} facilityId={place.facilityId} page={page} onDone={onDone} />
+                  : null}
+              </article>
+            );
+        });
+        return earlier
+          ? <details key="earlier" className="earlier-versions"><summary>{t(lang, 'pr_earlier_versions', { count: String(shown.length) })}</summary>{cards}</details>
+          : <div key="current">{cards}</div>;
       })}
     </section>
   );
