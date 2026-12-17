@@ -125,3 +125,29 @@ and record a keyed hash of the address in the sign-in log. Built as 0171:
 A shared office address counts all its staff's failures together; 20 in 15 minutes is well above
 what people mistyping make. Device recording and log retention, Q-24's other options, stay open.
 
+## 6. Switching modules on from the console (0172)
+
+Every module is registered hidden, and before this only the synthetic seed opened one. The five
+switch-on migrations written for modules 5 to 9 (PRs #48, #53, #58, #63, #68, all held and closed)
+named a pilot facility by its code, which a migration cannot do on the clean start: it runs before
+any facility or administrator exists. **The owner chose (2026-12-17) that the administrator
+switches each module on, or off, from the console, logged with their name.**
+
+0172 adds three routes over 0010's `erp.decide_capability()`, whose checks it keeps:
+`erp.list_capabilities()`, `erp.capability_history()` and `erp.set_capability_state()`, asked on
+`platform.capability_admin` (read, write), which only the administrator holds and which is
+protected, so the page can never close itself. A switch is one decision at one scope, the
+organisation or one open facility, stated against the decision read at that scope (`null` where
+there was none), so two administrators never undo each other unseen. Each refusal has a name:
+a stale form, a state already in force, a protected capability closed (CAP-P08), a capability
+closed while one needing it is open, or opened while one it needs is closed (CAP-P07, both ways).
+The `capabilities` edge function and the console's **Modules** page (Set-up menu) carry it; the
+page says before sending what a dependency would refuse.
+
+For release 1, after the clean start, the administrator switches **on**, organisation-wide, the
+scope the owner chose (answer 1): facilities, items, suppliers, transfer prices, stock (lots go
+with it), stock alerts, the bell, purchase orders, purchase limits, cash purchases, ordering
+set-up, par levels, branch orders, branch order reports, production (after stock), costing, till
+sales and Lazywait. Payables, branch stock, deliveries and driver routes, messages, requests,
+teams, calendar, maintenance and payroll stay hidden. Each only after its pack is signed (answer 5).
+

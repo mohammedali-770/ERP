@@ -888,6 +888,10 @@ try {
        ${decisionOf('record_maintenance_bill (to invoice)')}, null, 0, 0, 1000, 'db-check retry probe',
        ${id('000000000907')}, now())`,
      'supplier_invoice_decision_pkey'],
+    // 0172's route (ADR-0130 §6): the administrator opens payroll, which the seed never decided,
+    // against no stamp.
+    ['set_capability_state', (d) => `select erp.set_capability_state(${d}, 'hr.payroll', null, 'pilot', null,
+       'db-check retry probe', ${admin}, now())`, 'capability_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {

@@ -147,6 +147,11 @@ the migration of real data, which is its own approved plan and not this document
 > 3. Their PIN, as 7 below sets one, with `:'person_id'` in place of the synthetic
 >    administrator's id, both as the person and as the actor.
 >
+> 4. Sign in to the console as that administrator and open **Modules** (Set-up menu). Every
+>    module starts hidden. Switch on, organisation-wide, the release's modules (ADR-0130 §6),
+>    facilities first and stock before production; the page says what must come first. Each
+>    switch asks why, and is kept with your name.
+>
 > Everything after that (facilities, people, roles, items, suppliers) is done in the console
 > by that administrator, or by the imports and Lazywait pulls.
 

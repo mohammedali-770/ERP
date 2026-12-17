@@ -34,6 +34,7 @@ import type { TillSalesDb } from './till-sales-db.ts';
 import type { HomeDb } from './home-db.ts';
 import type { CostingDb } from './costing-db.ts';
 import type { RolesDb } from './roles-db.ts';
+import type { CapabilitiesDb } from './capabilities-db.ts';
 import type { MessagesDb } from './messages-db.ts';
 import type { DeliveriesDb } from './deliveries-db.ts';
 
@@ -82,7 +83,7 @@ export interface SessionDb {
 /** Every route the edge may call: the session routes, and each module's. */
 export type Db = SessionDb & ItemsDb & SuppliersDb & TransferPricesDb & FacilitiesDb & StockDb & NotificationsDb
   & StockAlertsDb & PurchaseOrdersDb & OrderingSetupDb & BranchOrdersDb
-  & BranchOrderReportsDb & ProductionDb & LotsDb & TillSalesDb & CashPurchasesDb & HomeDb & CostingDb & PreferencesDb & ChangeLogDb & RolesDb
+  & BranchOrderReportsDb & ProductionDb & LotsDb & TillSalesDb & CashPurchasesDb & HomeDb & CostingDb & PreferencesDb & ChangeLogDb & RolesDb & CapabilitiesDb
   & SupplierInvoicesDb & PaymentRequestsDb & BranchStockDb & MessagesDb & MaintenanceDb & DeliveriesDb;
 
 /** Raised when the database answers something this edge does not understand. */

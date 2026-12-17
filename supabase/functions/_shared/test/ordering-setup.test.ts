@@ -17,6 +17,7 @@ import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { PreferencesDb } from '../preferences-db.ts';
 import type { RolesDb } from '../roles-db.ts';
+import type { CapabilitiesDb } from '../capabilities-db.ts';
 import type { ChangeLogDb } from '../change-log-db.ts';
 import type { CashPurchasesDb } from '../cash-purchases-db.ts';
 import type { HomeDb } from '../home-db.ts';
@@ -123,6 +124,9 @@ const lotsNotUsed = notUsed<LotsDb>('lots', {
 const preferencesNotUsed = notUsed<PreferencesDb>('preferences', {
   myPreferences: true, saveMyPreference: true,
 });
+const capabilitiesNotUsed = notUsed<CapabilitiesDb>('capabilities', {
+  listCapabilities: true, capabilityHistory: true, setCapabilityState: true,
+});
 const rolesNotUsed = notUsed<RolesDb>('roles', {
   listRoles: true, roleHistory: true, createRole: true, renameRole: true, changeRolePermissions: true,
   retireRole: true, listPeople: true, grantRole: true, revokeRole: true,
@@ -184,6 +188,7 @@ function fakeDb(person: string | null, override: Partial<OrderingSetupDb> = {}):
     ...lotsNotUsed,
     ...preferencesNotUsed,
     ...rolesNotUsed,
+    ...capabilitiesNotUsed,
     ...changeLogNotUsed,
     ...branchStockNotUsed,
     ...messagesNotUsed,
