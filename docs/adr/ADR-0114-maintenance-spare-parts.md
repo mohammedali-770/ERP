@@ -72,7 +72,7 @@ None of its own: it rides on `maintenance.jobs` and the stock right, both hidden
 
 ## Verification
 
-- pgTAP `supabase/tests/1060_maintenance_job_parts_test.sql` (20 cases, fixtures `…0ea7NN`).
+- pgTAP `supabase/tests/1060_maintenance_job_parts_test.sql` (21 cases, fixtures `…0ea7NN`).
 - db:check: `maintenance-job-part-guard-triggers-exist`, `maintenance-job-parts-match-their-stock`
   (asked again after the probes), and a retry probe of `issue_maintenance_parts` on
   `stock_decision_pkey`, against the seed's open chiller job (`…ea052`).

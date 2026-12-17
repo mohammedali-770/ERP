@@ -18,7 +18,7 @@
 -- Fixture ids are …0ea7NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(20);
+select plan(21);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -138,6 +138,10 @@ select is(pg_temp.after($$select count(*)::text from erp.maintenance_job_parts(p
   '2', 'the supervisor reads every part issued');
 select is(pg_temp.refusal($$select * from erp.maintenance_job_parts(pg_temp.u('ea003'), pg_temp.u('ea052'))$$),
   'P0002 maintenance_job_exists', 'another technician''s job is missing');
+select is(pg_temp.refusal($$select pg_temp.issue('ea720')$$,
+  $$select erp.decide_capability(pg_temp.u('ea721'), 'maintenance.jobs', null, 'hidden', 'testing', pg_temp.u('900'), 'administrator', now())$$,
+  $$select * from erp.maintenance_job_parts(pg_temp.u('904'), pg_temp.u('ea052'))$$),
+  '23001 -', 'CONTROL: hidden, maintenance shows a reader of jobs no parts either (CAP-P02)');
 select is(pg_temp.after($$select reversed::text || ' ' || pg_temp.on_hand()
                             from erp.maintenance_job_parts(pg_temp.u('ea001'), pg_temp.u('ea052'))$$,
   $$select pg_temp.issue('ea716')$$,

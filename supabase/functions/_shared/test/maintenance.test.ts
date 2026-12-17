@@ -784,3 +784,13 @@ test('a part\'s retry is answered on the stock log, and an issue to a finished j
     assert.equal((await json(response))['status'], status);
   }
 });
+
+test('CONTROL: parts are read with the stock document limit, so 500 lines reach the database', async () => {
+  const many = Array.from({ length: 500 }, (_, i) => ({
+    item_unit_id: `01936f00-0000-7000-8000-${String(i).padStart(12, '0')}`, quantity: '1',
+  }));
+  const db = fakeDb(MANAGER);
+  const response = await maintenance(post(`/jobs/${JOB}/parts`, { ...PARTS, lines: many }), deps(db));
+  assert.equal(response.status, 200);
+  assert.equal((db.calls[0]!.args[0] as { lines: unknown[] }).lines.length, 500);
+});

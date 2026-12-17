@@ -87,7 +87,7 @@ import type { Session } from './handlers.ts';
 import { form, listLimit, Malformed, noSuchRoute, ok, optionalText, optionalUuid, routeOf, shaped, text, uuid, type Source } from './fields.ts';
 import { day } from './branch-order-reports.ts';
 import { base64Of } from './branch-orders.ts';
-import { lines } from './stock.ts';
+import { DOCUMENT_LIMIT, lines } from './stock.ts';
 import type { DecideMaintenanceJob } from './maintenance-db.ts';
 
 const DECISIONS: Readonly<Record<string, DecideMaintenanceJob['kind']>> = {
@@ -327,7 +327,8 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   const decided = DECISIONS[step];
   if (decided === undefined && !['assign', 'start', 'done', 'parts'].includes(step)) return noSuchRoute;
   const maintenanceJobId = uuid({ maintenance_job_id: path[1] }, 'maintenance_job_id');
-  const b = await form(request);
+  // Parts are a stock document of up to 500 lines, read with stock's own limit (found in review).
+  const b = await form(request, step === 'parts' ? DOCUMENT_LIMIT : undefined);
   const decisionId = uuid(b, 'decision_id');
   if (step === 'parts') {
     await db.issueMaintenanceParts(actor, {

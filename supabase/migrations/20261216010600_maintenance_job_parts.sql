@@ -135,11 +135,14 @@ declare
 begin
   select x.* into j from erp.maintenance_job x where x.maintenance_job_id = p_maintenance_job_id;
   v_seen := found;
+  -- As erp.get_maintenance_job() (0101) asks, line for line: erp.permission_granted() reads the
+  -- roles alone, so a reader there is asked again through erp.assert_permitted(), which also asks
+  -- whether the capability is open at the job's facility (CAP-P02; found in review).
   if v_seen and not erp.permission_granted(p_actor_id, 'maintenance.jobs', 'read', j.facility_id) then
     perform erp.assert_permitted(p_actor_id, 'maintenance.work', 'read', null);
     v_seen := coalesce(j.technician_id = p_actor_id, false);
-  elsif not v_seen then
-    perform erp.assert_permitted(p_actor_id, 'maintenance.jobs', 'read', null);
+  elsif v_seen then
+    perform erp.assert_permitted(p_actor_id, 'maintenance.jobs', 'read', j.facility_id);
   end if;
   if not v_seen then
     raise exception 'no maintenance job %', p_maintenance_job_id
