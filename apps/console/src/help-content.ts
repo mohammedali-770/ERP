@@ -438,14 +438,28 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
       '**يستحق النظر** يشير إلى النواقص فقط ولا يغيّر شيئًا. كل تغيير يرفع النسخة ويُحفظ في **السجل**؛ ويُحفظ الجدول جانبًا ولا يُحذف أبدًا.']],
   },
   financial_statements: {
-    what: ['Profit and loss for a period, and the balance sheet at a month\'s end, drawn from the books.',
-      'قائمة الدخل لفترة، والميزانية في نهاية شهر، من الدفاتر.'],
+    what: ['Profit and loss, the cash flow and results by branch for a period, and the balance sheet and supplier balances at a month\'s end, drawn from the books.',
+      'قائمة الدخل والتدفقات النقدية ونتائج الفروع لفترة، والميزانية وأرصدة الموردين في نهاية شهر، من الدفاتر.'],
     steps: [
-      ['Choose **Profit and loss** or **Balance sheet**, then the month.', 'اختر **قائمة الدخل** أو **الميزانية**، ثم الشهر.'],
-      ['For profit and loss, choose the month, its quarter or the year to date.', 'لقائمة الدخل، اختر الشهر أو ربعه أو منذ بداية السنة.'],
+      ['Choose **Profit and loss**, **Balance sheet**, **Cash flow**, **Results by branch** or **Supplier balances**, then the month.',
+        'اختر **قائمة الدخل** أو **الميزانية** أو **التدفقات النقدية** أو **نتائج الفروع** أو **أرصدة الموردين**، ثم الشهر.'],
+      ['For a period, choose the month, its quarter or the year to date.', 'للفترة، اختر الشهر أو ربعه أو منذ بداية السنة.'],
+      ['To compare profit and loss, choose the period before or the same period last year.', 'لمقارنة قائمة الدخل، اختر الفترة السابقة أو الفترة نفسها من العام الماضي.'],
+      ['Results by branch show each branch\'s sales, food cost and its share of sales, and what is left.',
+        'تُظهر نتائج الفروع مبيعات كل فرع وتكلفة الطعام ونسبتها من المبيعات وما يتبقى.'],
     ],
     tips: [['The balance sheet shows this year\'s profit on its own line until it is carried to retained earnings by a journal.',
       'تُظهر الميزانية ربح السنة في سطر مستقل حتى يُرحَّل إلى الأرباح المبقاة بقيد يومية.']],
+  },
+  profit_plan: {
+    what: ['Each income, cost and expense account\'s budget for the year, beside what the books hold, for the whole company or one branch.',
+      'موازنة كل حساب إيرادات وتكاليف ومصروفات للسنة، بجانب ما في الدفاتر، للشركة كلها أو لفرع واحد.'],
+    steps: [
+      ['Choose the year, how far into it to read, and the company or a branch.', 'اختر السنة، وإلى أي شهر تُقرأ، والشركة أو فرعاً.'],
+      ['The CFO uses **Change budget** on an account and types each month in riyals.', 'يستخدم المدير المالي **تعديل الموازنة** على حساب ويكتب كل شهر بالريال.'],
+    ],
+    tips: [['A difference in red goes against the plan: income below it, or a cost above it.',
+      'الفرق بالأحمر يخالف الخطة: إيرادات أقل منها، أو تكلفة أعلى منها.']],
   },
   vat_return: {
     what: ['The VAT a month or quarter owes ZATCA, from the books\' own VAT accounts.', 'ضريبة القيمة المضافة المستحقة لشهر أو ربع، من حسابات الضريبة في الدفاتر.'],

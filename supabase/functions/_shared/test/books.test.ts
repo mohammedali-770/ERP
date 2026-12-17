@@ -38,7 +38,8 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     if (method === 'bankLines' || method === 'bankLineMatches' || method === 'bankLineSuggestions' || method === 'bankImports') return [];
     if (method === 'bankReconciliation') return null;
     if (method === 'bankLineBookings' || method === 'bankRules') return [];
-    if (method === 'vatReturnEntries' || method === 'vatReturns' || method === 'booksCheck') return [];
+    if (method === 'vatReturnEntries' || method === 'vatReturns' || method === 'booksCheck'
+      || method === 'glBudgets' || method === 'glBranchResults' || method === 'glCashFlow' || method === 'glSupplierBalances') return [];
     if (method === 'vatReturnFigures') return null;
     if (method === 'glExportLines') return [];
     if (method === 'importBankStatement') return { imported: 1, left_out: 0, rows: [{ line: 1, outcome: 'imported' }] };
@@ -94,6 +95,11 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     vatReturnEntries: record('vatReturnEntries'),
     vatReturns: record('vatReturns'),
     booksCheck: record('booksCheck'),
+    glBudgets: record('glBudgets'),
+    setGlBudget: record('setGlBudget'),
+    glBranchResults: record('glBranchResults'),
+    glCashFlow: record('glCashFlow'),
+    glSupplierBalances: record('glSupplierBalances'),
     fileVatReturn: record('fileVatReturn'),
     payVatReturn: record('payVatReturn'),
     cancelVatReturn: record('cancelVatReturn'),
@@ -635,6 +641,47 @@ test('the books check reads a month stated by its first day as calendar text, ne
   assert.equal(await status('/check?month=2026-11'), 400);
   assert.equal(await status('/check?month=2026-02-30'), 400);
   assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [['booksCheck', ['2026-11-01']]]);
+});
+
+test('results by branch, the cash flow and suppliers\' balances read a stated period or day, never defaulted (0330)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const status = async (path: string) => (await books(get(path), deps(db))).status;
+  assert.equal(await status('/branch-results?from=2026-11-01&to=2026-12-01'), 200);
+  assert.equal(await status('/cash-flow?from=2026-11-01&to=2026-12-01'), 200);
+  assert.equal(await status('/supplier-balances?on=2026-11-30'), 200);
+  assert.equal(await status('/branch-results?from=2026-11-01'), 400);
+  assert.equal(await status('/cash-flow?to=2026-12-01'), 400);
+  assert.equal(await status('/supplier-balances'), 400);
+  assert.equal(await status('/supplier-balances?on=2026-02-30'), 400);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [
+    ['glBranchResults', [{ from: '2026-11-01', to: '2026-12-01' }]],
+    ['glCashFlow', [{ from: '2026-11-01', to: '2026-12-01' }]],
+    ['glSupplierBalances', ['2026-11-30']],
+  ]);
+});
+
+test('the profit plan reads a year from its path and sets twelve months stated whole (0331)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const status = async (r: Request) => (await books(r, deps(db))).status;
+  const months = [100000, null, 0, null, null, null, null, null, null, null, null, 5];
+  const body = { decision_id: ACCOUNT, branch_id: null, months, expected_decision_id: null, reason: null };
+  assert.equal(await status(get('/budgets/2027')), 200);
+  assert.equal(await status(get(`/budgets/2027/branches/${ACCOUNT}`)), 200);
+  assert.equal(await status(get('/budgets/27')), 400);
+  assert.equal(await status(post(`/budgets/2027/accounts/${ACCOUNT}`, body)), 200);
+  assert.equal(await status(post(`/budgets/2027/accounts/${ACCOUNT}`, { ...body, months: months.slice(1) })), 400, 'eleven months');
+  assert.equal(await status(post(`/budgets/2027/accounts/${ACCOUNT}`, { ...body, months: ['100', ...months.slice(1)] })), 400, 'text');
+  assert.equal(await status(post(`/budgets/2027/accounts/${ACCOUNT}`, { ...body, months: [1.5, ...months.slice(1)] })), 400, 'a fraction');
+  assert.equal(await status(post(`/budgets/2027/accounts/${ACCOUNT}`, { ...body, months: [-1, ...months.slice(1)] })), 400, 'less than nothing');
+  const { branch_id: _b, ...noBranch } = body;
+  assert.equal(await status(post(`/budgets/2027/accounts/${ACCOUNT}`, noBranch)), 400, 'the place is stated, never read as the company');
+  const { expected_decision_id: _e, ...noStamp } = body;
+  assert.equal(await status(post(`/budgets/2027/accounts/${ACCOUNT}`, noStamp)), 400, 'the stamp is stated');
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [
+    ['glBudgets', [2027, null]],
+    ['glBudgets', [2027, ACCOUNT]],
+    ['setGlBudget', [{ decisionId: ACCOUNT, year: 2027, glAccountId: ACCOUNT, branchId: null, months, expectedDecisionId: null, reason: null }]],
+  ]);
 });
 
 // Every line of a period, for the auditor (0320, ADR-0321).

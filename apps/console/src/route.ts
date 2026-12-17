@@ -135,6 +135,7 @@ export type Route =
   | { readonly screen: 'month_end' }
   | { readonly screen: 'books_check' }
   | { readonly screen: 'financial_statements' }
+  | { readonly screen: 'profit_plan' }
   | { readonly screen: 'vat_return' }
   | { readonly screen: 'fixed_assets' }
   | { readonly screen: 'bank_reconciliation' }
@@ -446,6 +447,7 @@ export function parseRoute(hash: string): Route {
   if (path[0] === 'month_end') return path.length === 1 ? { screen: 'month_end' } : unknown;
   if (path[0] === 'books_check') return path.length === 1 ? { screen: 'books_check' } : unknown;
   if (path[0] === 'financial_statements') return path.length === 1 ? { screen: 'financial_statements' } : unknown;
+  if (path[0] === 'profit_plan') return path.length === 1 ? { screen: 'profit_plan' } : unknown;
   if (path[0] === 'vat_return') return path.length === 1 ? { screen: 'vat_return' } : unknown;
   if (path[0] === 'fixed_assets') return path.length === 1 ? { screen: 'fixed_assets' } : unknown;
   if (path[0] === 'bank_reconciliation') return path.length === 1 ? { screen: 'bank_reconciliation' } : unknown;
@@ -667,6 +669,7 @@ export function formatRoute(route: Route): string {
     case 'month_end': return '#month_end';
     case 'books_check': return '#books_check';
     case 'financial_statements': return '#financial_statements';
+    case 'profit_plan': return '#profit_plan';
     case 'vat_return': return '#vat_return';
     case 'fixed_assets': return '#fixed_assets';
     case 'bank_reconciliation': return '#bank_reconciliation';
@@ -729,6 +732,7 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'month_end') return 'month_end';
   if (route.screen === 'books_check') return 'books_check';
   if (route.screen === 'financial_statements') return 'financial_statements';
+  if (route.screen === 'profit_plan') return 'profit_plan';
   if (route.screen === 'vat_return') return 'vat_return';
   if (route.screen === 'fixed_assets') return 'fixed_assets';
   if (route.screen === 'bank_reconciliation') return 'bank_reconciliation';

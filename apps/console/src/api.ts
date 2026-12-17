@@ -5156,6 +5156,55 @@ export interface VatEntryRow {
 }
 
 /** 0329: one check of the books before a month is closed (ADR-0330). */
+/** 0330 (ADR-0331): one branch's results in the period, in the Spicy Meal ERP's columns; no branch is `null`. */
+export interface BranchResultRow {
+  readonly branch_id: string | null;
+  readonly branch_code: string | null;
+  readonly branch_en: string | null;
+  readonly branch_ar: string | null;
+  readonly sales_minor: number;
+  readonly other_income_minor: number;
+  readonly food_minor: number;
+  readonly stock_change_minor: number;
+  readonly waste_minor: number;
+  readonly short_minor: number;
+  readonly maintenance_minor: number;
+  readonly depreciation_minor: number;
+  readonly other_minor: number;
+}
+
+/** 0330: cash at the start (`cash_opening`), opening balances, each of his classes, and cash at the end (`cash_closing`). */
+export interface CashFlowRow {
+  readonly flow_key: string;
+  readonly amount_minor: number;
+}
+
+/** 0330: a supplier's balance in the books on a day, debit positive: below nothing is what we owe. */
+export interface SupplierBalanceRow {
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_en: string;
+  readonly supplier_ar: string;
+  readonly net_minor: number;
+}
+
+/** 0331 (ADR-0332): an income, cost or expense account's year, its budget beside the books' actual. */
+export interface GlBudgetRow {
+  readonly gl_account_id: string;
+  readonly code: string;
+  readonly account_type: 'income' | 'cost' | 'expense';
+  readonly statement_group: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly active: boolean;
+  /** The stamp to set against: null where none was ever set. */
+  readonly decision_id: string | null;
+  /** January to December, halalas or null for no figure. */
+  readonly budget: readonly (number | null)[];
+  /** January to December, the books' movement, income turned round. */
+  readonly actual: readonly number[];
+}
+
 export interface BooksCheckRow {
   readonly check_key: string;
   readonly ok: boolean;
@@ -6507,6 +6556,13 @@ export interface Api {
   vatEntries(from: string, to: string): Promise<Answer<readonly VatEntryRow[]>>;
   vatReturns(): Promise<Answer<readonly VatReturnRow[]>>;
   booksCheck(month: string): Promise<Answer<readonly BooksCheckRow[]>>;
+  glBranchResults(from: string, to: string): Promise<Answer<readonly BranchResultRow[]>>;
+  glBudgets(year: number, branchId: string | null): Promise<Answer<readonly GlBudgetRow[]>>;
+  setGlBudget(year: number, glAccountId: string, body: {
+    decision_id: string; branch_id: string | null; months: readonly (number | null)[]; expected_decision_id: string | null; reason: string | null;
+  }): Promise<Answer<{ decision_id: string }>>;
+  glCashFlow(from: string, to: string): Promise<Answer<readonly CashFlowRow[]>>;
+  glSupplierBalances(on: string): Promise<Answer<readonly SupplierBalanceRow[]>>;
   fileVatReturn(vatReturnId: string, body: { decision_id: string; from: string; to: string; filed_on: string; reference: string | null }):
     Promise<Answer<{ decision_id: string }>>;
   payVatReturn(vatReturnId: string, body: { decision_id: string; paid_on: string; gl_account_id: string; reference: string | null }):
@@ -7350,6 +7406,16 @@ export function createApi(config: ApiConfig): Api {
     vatEntries: (from, to) => call('GET', `/books/vat/entries${query({ from, to })}`, undefined, (b) => b['entries'] as VatEntryRow[]),
     vatReturns: () => call('GET', '/books/vat/returns', undefined, (b) => b['returns'] as VatReturnRow[]),
     booksCheck: (month) => call('GET', `/books/check?month=${encodeURIComponent(month)}`, undefined, (b) => b['checks'] as BooksCheckRow[]),
+    glBranchResults: (from, to) =>
+      call('GET', `/books/branch-results${query({ from, to })}`, undefined, (b) => b['branches'] as BranchResultRow[]),
+    glBudgets: (year, branchId) => call('GET',
+      `/books/budgets/${year}${branchId === null ? '' : `/branches/${encodeURIComponent(branchId)}`}`, undefined,
+      (b) => b['accounts'] as GlBudgetRow[]),
+    setGlBudget: (year, glAccountId, body) =>
+      call('POST', `/books/budgets/${year}/accounts/${encodeURIComponent(glAccountId)}`, body, decision),
+    glCashFlow: (from, to) => call('GET', `/books/cash-flow${query({ from, to })}`, undefined, (b) => b['flows'] as CashFlowRow[]),
+    glSupplierBalances: (on) =>
+      call('GET', `/books/supplier-balances${query({ on })}`, undefined, (b) => b['suppliers'] as SupplierBalanceRow[]),
     fileVatReturn: (id, body) => call('POST', `/books/vat/returns/${encodeURIComponent(id)}`, body, decision),
     payVatReturn: (id, body) => call('POST', `/books/vat/returns/${encodeURIComponent(id)}/pay`, body, decision),
     cancelVatReturn: (id, body) => call('POST', `/books/vat/returns/${encodeURIComponent(id)}/cancel`, body, decision),

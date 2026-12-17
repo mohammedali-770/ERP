@@ -764,6 +764,11 @@ try {
     ['set_purchase_budget', (d) => `select erp.set_purchase_budget(${d},
        (date_trunc('month', (now() at time zone 'Asia/Riyadh')) + interval '2 years')::date, 'warehouse', 100000, null,
        'db-check retry probe', ${id('000000000950')}, now())`, 'purchase_budget_decision_pkey'],
+    // 0331's write route: the CFO sets the company's other expenses for a year ahead.
+    ['set_gl_budget', (d) => `select erp.set_gl_budget(${d}, extract(year from now())::integer + 1, null,
+       (select a.gl_account_id from erp.gl_account a where a.sys_key = 'OTHER_EXPENSE'),
+       '[100, null, null, null, null, null, null, null, null, null, null, null]'::jsonb, null,
+       'db-check retry probe', ${id('000000000950')}, now())`, 'gl_budget_decision_pkey'],
     // 0220's six write routes. The accountant proposes box PC-PROBE at BR-001 (…e2001), kept by
     // the seed's branch worker …0901, and the CFO approves it; its first top-up (…e2002) is
     // raised, approved and handed over; the keeper spends 10.00 riyals with one receipt photo,

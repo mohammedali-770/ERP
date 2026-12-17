@@ -370,6 +370,8 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'month_end', labelKey: 'month_end', capability: 'finance.ledger', action: 'read' },
       // Phase F4: the statements and the VAT return, drawn from the trial balance on the books' own right.
       { id: 'financial_statements', labelKey: 'nav_financial_statements', capability: 'finance.ledger', action: 'read' },
+      // 0331: the profit plan, each income, cost and expense account's budget beside the books (ADR-0332).
+      { id: 'profit_plan', labelKey: 'nav_profit_plan', capability: 'finance.ledger', action: 'read' },
       // 0319: the bank statement imported and matched to the payments made, on the books' own right (ADR-0320).
       { id: 'bank_reconciliation', labelKey: 'nav_bank_reconciliation', capability: 'finance.ledger', action: 'read' },
       // 0326: customers who buy on credit, their invoices, credit notes and money received (ADR-0327).
