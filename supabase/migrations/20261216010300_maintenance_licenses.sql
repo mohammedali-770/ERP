@@ -289,7 +289,13 @@ begin
       from erp.maintenance_license x
       join erp.facility f on f.facility_id = x.facility_id
      where x.status = 'active' and f.status = 'open' and x.expires_on - x.renew_lead_days <= v_today
-       and x.renewal_raised_for is distinct from x.expires_on
+       -- Once per expiry, asked of the log, not of the last one raised: an expiry moved A to B and
+       -- back to A has already had A's renewal, and raising it again would break the unique index
+       -- below for every read that sweeps (found in review).
+       and not exists (
+             select 1 from erp.maintenance_license_decision r
+              where r.maintenance_license_id = x.maintenance_license_id and r.kind = 'license_renewal_raised'
+                and r.raised_for = x.expires_on)
      order by x.expires_on, x.maintenance_license_id
        for update of x
   loop

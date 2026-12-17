@@ -36,7 +36,9 @@ expiry is within its renewal days, and whose renewal has not been raised for tha
 a job — "Renew: " and its title, saying its number, issuer and expiry, category other, high
 priority (urgent once run out), reported by whoever last set the license and given to nobody.
 The license keeps the expiry it raised for and the job. Entering the renewed license's new
-expiry counts afresh; a unique index holds one renewal per license and expiry.
+expiry counts afresh; a unique index holds one renewal per license and expiry. Whether a renewal was
+raised is asked of the log, not of the last expiry raised: an expiry moved from A to B and back
+to A has had A's renewal already, and is not raised again (found in review).
 
 ### 3. Who
 
@@ -64,7 +66,7 @@ facility (`maintenance.jobs` approve); whoever reads jobs at a facility reads it
 
 ## Verification
 
-- pgTAP `supabase/tests/1030_maintenance_licenses_test.sql` (34 cases).
+- pgTAP `supabase/tests/1030_maintenance_licenses_test.sql` (35 cases).
 - db:check: `maintenance-license-guard-triggers-exist`, `maintenance-licenses-match-their-decisions`,
   the log append-only (found by name), and a retry probe on both write routes.
 

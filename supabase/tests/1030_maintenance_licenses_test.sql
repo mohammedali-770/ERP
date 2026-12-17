@@ -16,7 +16,7 @@
 -- Fixture ids are …0ea4NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(34);
+select plan(35);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -169,6 +169,15 @@ select is(pg_temp.after($$select pg_temp.raised('ea451')::text$$,
                                            where maintenance_license_id = pg_temp.u('ea451')), p_expires => pg_temp.today(25))$$,
   $$select pg_temp.read()$$),
   '2', 'and a new expiry within its days raises its own renewal');
+select is(pg_temp.after($$select pg_temp.raised('ea451') || ' ' || (select count(*) from erp.maintenance_licenses(pg_temp.u('ea001'), null))$$,
+  $$select pg_temp.set('ea401', 'ea451', p_expires => pg_temp.today(20))$$, $$select pg_temp.read()$$,
+  $$select pg_temp.set('ea402', 'ea451', (select as_of_decision_id::text from erp.maintenance_license
+                                           where maintenance_license_id = pg_temp.u('ea451')), p_expires => pg_temp.today(25))$$,
+  $$select pg_temp.read()$$,
+  $$select pg_temp.set('ea403', 'ea451', (select as_of_decision_id::text from erp.maintenance_license
+                                           where maintenance_license_id = pg_temp.u('ea451')), p_expires => pg_temp.today(20))$$,
+  $$select pg_temp.read()$$),
+  '2 2', 'CONTROL: an expiry moved back to one already raised raises nothing again, and every read still answers');
 select is(pg_temp.after($$select pg_temp.raised('ea072')::text$$,
   $$update erp.maintenance_license set expires_on = pg_temp.today(5) where maintenance_license_id = pg_temp.u('ea072')$$,
   $$select pg_temp.retire('ea401', 'ea072', 'ea082')$$, $$select pg_temp.read()$$),
