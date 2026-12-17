@@ -8,8 +8,9 @@
  *   (dynamic client registration), PKCE, and a refresh token kept going. The server lets no
  *   program in without a person signing in once (ADR-0120, Context).
  *
- *   ONLY THREE TOOLS are ever called: `list_branches`, `get_top_items` and, for the staff sync
- *   (ADR-0121), `search_employees`. All are marked read-only by the server. Nothing here can
+ *   ONLY FOUR TOOLS are ever called: `list_branches`, `get_top_items` and, for the staff and
+ *   supplier syncs (ADR-0121, ADR-0140), `search_employees` and `list_suppliers`. All are marked
+ *   read-only by the server. Nothing here can
  *   name another tool (ONLY_TOOLS), so a write cannot be reached however Lazywait's grant reads.
  *
  *   NO FLOAT REACHES THE DATABASE. Lazywait states money in riyals as JSON numbers; one is
@@ -19,14 +20,14 @@
  * Every failure is one of 0120's words (`PullFailure`), never Lazywait's text, so nothing
  * Lazywait says reaches the database or a person unchecked.
  */
-import type { PulledBranch, PulledEmployee, PulledItem, PullFailure } from './lazywait-db.ts';
+import type { PulledBranch, PulledEmployee, PulledItem, PulledSupplier, PullFailure } from './lazywait-db.ts';
 
 export const LAZYWAIT_ORIGIN = 'https://apiv2.lazywait.com';
 export const MCP_URL = `${LAZYWAIT_ORIGIN}/mcp`;
 const PROTOCOL = '2025-06-18';
 
 /** The tools this edge may call. */
-export const ONLY_TOOLS = ['list_branches', 'get_top_items', 'search_employees'] as const;
+export const ONLY_TOOLS = ['list_branches', 'get_top_items', 'search_employees', 'list_suppliers'] as const;
 type Tool = typeof ONLY_TOOLS[number];
 
 /** get_top_items answers at most 50 items; a branch that sold more cannot be read whole. */
@@ -36,12 +37,15 @@ export const ITEM_LIMIT = 50;
 export const STAFF_LIMIT = 5000;
 const STAFF_PAGE = 100;
 
+/** The supplier sync reads at most this many active suppliers, 100 to a page (0200's bound). */
+export const SUPPLIER_LIMIT = 2000;
+
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** A failure in 0120's words. */
 export class LazywaitFailure extends Error {
-  readonly reason: PullFailure | 'too_many_staff';
-  constructor(reason: PullFailure | 'too_many_staff') {
+  readonly reason: PullFailure | 'too_many_staff' | 'too_many_suppliers';
+  constructor(reason: PullFailure | 'too_many_staff' | 'too_many_suppliers') {
     super(`lazywait: ${reason}`);
     this.name = 'LazywaitFailure';
     this.reason = reason;
@@ -287,6 +291,38 @@ export class LazywaitSession {
     }
     return [...seen.values()];
   }
+
+  /**
+   * Every ACTIVE supplier, page by page, read whole or not at all (ADR-0140 §2): a list cut short
+   * would retire whichever suppliers were on the pages not read.
+   */
+  async suppliers(): Promise<PulledSupplier[]> {
+    const all: PulledSupplier[] = [];
+    let cursor: string | null = null;
+    for (;;) {
+      const args: Record<string, unknown> = { approval_status: 'active', limit: STAFF_PAGE };
+      if (cursor !== null) args['cursor'] = cursor;
+      const s = await this.tool('list_suppliers', args);
+      const list = s['suppliers'] ?? s['items'] ?? s['results'];
+      if (!Array.isArray(list) || s['truncated'] === true) throw unreadable();
+      for (const x of list) {
+        const supplier = supplierOf(x);
+        if (supplier !== null) all.push(supplier);
+      }
+      if (all.length > SUPPLIER_LIMIT) throw new LazywaitFailure('too_many_suppliers');
+      const next = s['next_cursor'];
+      if (next === undefined || next === null || next === '') break;
+      if (typeof next !== 'string' || next.length > 512 || next === cursor || list.length === 0) throw unreadable();
+      cursor = next;
+    }
+    const seen = new Map<string, PulledSupplier>();
+    for (const x of all) {
+      const before = seen.get(x.lazywait_supplier_id);
+      if (before !== undefined && JSON.stringify(before) !== JSON.stringify(x)) throw unreadable();
+      seen.set(x.lazywait_supplier_id, x);
+    }
+    return [...seen.values()];
+  }
 }
 
 /** Text of at most `max` characters, trimmed, or null where Lazywait gives none. */
@@ -312,6 +348,38 @@ export function employeeOf(e: unknown): PulledEmployee {
     name_ar: textOrNull(x['name_ar'], 200),
     lazywait_branch_id: branch !== null && /^[A-Za-z0-9_-]{1,64}$/.test(branch) ? branch : null,
   };
+}
+
+/**
+ * One supplier as list_suppliers lists it: its id, names and terms only (ADR-0140 §3). Contacts,
+ * rating and the rest are dropped here. A row that says it is not active is not this list's,
+ * whatever the filter asked: null.
+ */
+export function supplierOf(s: unknown): PulledSupplier | null {
+  if (typeof s !== 'object' || s === null) throw unreadable();
+  const x = s as Record<string, unknown>;
+  const rawId = x['supplier_id'] ?? x['id'];
+  const id = typeof rawId === 'number' && Number.isSafeInteger(rawId) ? String(rawId) : rawId;
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw unreadable();
+  const status = x['approval_status'] ?? x['status'];
+  if (typeof status === 'string' && status.trim().toLowerCase() !== 'active') return null;
+  return {
+    lazywait_supplier_id: id,
+    name_en: textOrNull(x['name_en'] ?? x['name'], 160),
+    name_ar: textOrNull(x['name_ar'], 160),
+    payment_terms_days: termsDays(x['payment_terms_days'] ?? x['payment_terms']),
+  };
+}
+
+/** Payment terms as whole days 0 to 365, read from a whole number or text such as "Net 30"; else null. */
+export function termsDays(value: unknown): number | null {
+  let n: number | null = null;
+  if (typeof value === 'number' && Number.isSafeInteger(value)) n = value;
+  else if (typeof value === 'string') {
+    const m = /^\s*(?:net\s*)?(\d{1,3})\s*(?:days?)?\s*$/i.exec(value);
+    if (m !== null) n = Number(m[1]);
+  }
+  return n !== null && n >= 0 && n <= 365 ? n : null;
 }
 
 /** Riyals as Lazywait states them, in whole halalas, read through their decimal text. */

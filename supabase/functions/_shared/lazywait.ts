@@ -11,8 +11,11 @@
  *   GET   /lazywait/pulls?brand_id[&before][&limit] erp.lazywait_pulls()
  *   GET   /lazywait/staff-syncs?brand_id[&before][&limit] erp.lazywait_staff_syncs() (ADR-0121)
  *   GET   /lazywait/staff-syncs/{sync_id}/lines   erp.lazywait_staff_lines() (ADR-0121)
+ *   GET   /lazywait/supplier-syncs?brand_id[&before][&limit] erp.lazywait_supplier_syncs() (ADR-0140)
+ *   GET   /lazywait/supplier-syncs/{sync_id}/lines erp.lazywait_supplier_lines() (ADR-0140)
  *   POST  /lazywait/pull                         the night's pull: no session, a secret header;
- *                                                yesterday's till sales, then the staff list
+ *                                                yesterday's till sales, then the staff list, then
+ *                                                the supplier list
  *
  * The console's routes are as every module's: THE ACTOR is the token's person, through
  * withSession (ADR-0025), and no body names one; SHAPE ONLY is checked here, and every rule
@@ -36,7 +39,7 @@ import { endpoint, type Deps, type Endpoint, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
 import { form, listLimit, Malformed, noSuchRoute, ok, routeOf, shaped, text, uuid, type Source } from './fields.ts';
 import { Refusal } from './refusal.ts';
-import type { LazywaitDb, PullFailure, PullTarget, PulledItem, StaffFailure } from './lazywait-db.ts';
+import type { LazywaitDb, PullFailure, PullTarget, PulledItem, StaffFailure, SupplierFailure } from './lazywait-db.ts';
 import {
   authorizeUrl, exchangeCode, LazywaitFailure, LazywaitSession, refresh, registerClient, type Fetch, type Granted,
 } from './lazywait-mcp.ts';
@@ -260,7 +263,8 @@ export async function pullBrand(config: LazywaitConfig, target: PullTarget, sale
       return { brand_id: target.brand_id, outcome: 'already_pulled' };
     }
     let reason: PullFailure;
-    if (error instanceof LazywaitFailure) reason = error.reason === 'too_many_staff' ? 'lazywait_answer_unreadable' : error.reason;
+    if (error instanceof LazywaitFailure) reason = error.reason === 'too_many_staff' || error.reason === 'too_many_suppliers'
+      ? 'lazywait_answer_unreadable' : error.reason;
     else if (error instanceof Refusal) reason = 'refused_by_import';
     else throw error;
     console.error(`lazywait: the pull of ${salesDay} for brand ${target.brand_id} failed: ${reason}`);
@@ -300,12 +304,53 @@ export async function syncStaffBrand(config: LazywaitConfig, target: PullTarget)
   } catch (error) {
     let reason: StaffFailure;
     if (error instanceof LazywaitFailure) reason = error.reason === 'too_many_items' || error.reason === 'refused_by_import'
-      ? 'lazywait_answer_unreadable' : error.reason;
+      || error.reason === 'too_many_suppliers' ? 'lazywait_answer_unreadable' : error.reason;
     else if (error instanceof Refusal) reason = 'refused_by_identity';
     else throw error;
     console.error(`lazywait: the staff sync for brand ${target.brand_id} failed: ${reason}`);
     try {
       await config.db.recordLazywaitStaffFailure({ ...base, reason });
+    } catch (recording) {
+      if (!(recording instanceof Refusal)) throw recording;
+    }
+    return { brand_id: target.brand_id, outcome: 'failed', reason };
+  }
+}
+
+export interface BrandSuppliers {
+  readonly brand_id: string;
+  readonly outcome: 'synced' | 'failed';
+  readonly reason?: string;
+  readonly added?: number;
+  readonly linked?: number;
+  readonly retired?: number;
+  readonly reinstated?: number;
+  readonly skipped?: number;
+}
+
+/**
+ * Brings one brand's suppliers into step with Lazywait's list of active suppliers (ADR-0140).
+ * Read whole first, as the staff list is, so nothing is retired for a page not read. Every way
+ * it ends is recorded.
+ */
+export async function syncSuppliersBrand(config: LazywaitConfig, target: PullTarget): Promise<BrandSuppliers> {
+  const syncId = config.mint();
+  const base = { syncId, brandId: target.brand_id, connectionDecisionId: target.connection_decision_id };
+  try {
+    const suppliers = await (await sessionFor(config, target)).suppliers();
+    const answer = await config.db.syncLazywaitSuppliers({ ...base, suppliers });
+    return { brand_id: target.brand_id, ...answer };
+  } catch (error) {
+    let reason: SupplierFailure;
+    if (error instanceof LazywaitFailure) {
+      reason = error.reason === 'too_many_suppliers' || error.reason === 'signed_out' || error.reason === 'lazywait_unreachable'
+          || error.reason === 'lazywait_refused' || error.reason === 'lazywait_answer_unreadable'
+        ? error.reason : 'lazywait_answer_unreadable';
+    } else if (error instanceof Refusal) reason = 'refused_by_suppliers';
+    else throw error;
+    console.error(`lazywait: the supplier sync for brand ${target.brand_id} failed: ${reason}`);
+    try {
+      await config.db.recordLazywaitSupplierFailure({ ...base, reason });
     } catch (recording) {
       if (!(recording instanceof Refusal)) throw recording;
     }
@@ -323,7 +368,9 @@ async function pullNight(request: Request, config: LazywaitConfig): Promise<Repl
   // Read again: a pull may have stored a refreshed pair, which the staff sync must use.
   const staff: BrandStaff[] = [];
   for (const target of await config.db.lazywaitPullTargets()) staff.push(await syncStaffBrand(config, target));
-  return ok({ sales_day: day, pulls, staff });
+  const suppliers: BrandSuppliers[] = [];
+  for (const target of await config.db.lazywaitPullTargets()) suppliers.push(await syncSuppliersBrand(config, target));
+  return ok({ sales_day: day, pulls, staff, suppliers });
 }
 
 // ---------------------------------------------------------------------------
@@ -368,6 +415,16 @@ function dispatch(config: LazywaitConfig) {
       if (path.length === 3 && path[0] === 'staff-syncs' && path[2] === 'lines') {
         const syncId = uuid({ sync_id: path[1] }, 'sync_id');
         return ok({ lines: await db.lazywaitStaffLines(actor, syncId) });
+      }
+      if (path.length === 1 && path[0] === 'supplier-syncs') {
+        const limit = listLimit(q);
+        const syncs = await db.lazywaitSupplierSyncs(actor, { brandId: uuid(q, 'brand_id'), beforeSeq: beforeSeq(q), limit });
+        const last = syncs[syncs.length - 1];
+        return ok({ syncs, next_before: syncs.length === limit && last !== undefined ? last.seq : null });
+      }
+      if (path.length === 3 && path[0] === 'supplier-syncs' && path[2] === 'lines') {
+        const syncId = uuid({ sync_id: path[1] }, 'sync_id');
+        return ok({ lines: await db.lazywaitSupplierLines(actor, syncId) });
       }
       return noSuchRoute;
     }

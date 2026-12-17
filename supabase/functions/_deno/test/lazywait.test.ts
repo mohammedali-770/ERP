@@ -77,6 +77,14 @@ const fakeLazywait: Fetch = async (url, init) => {
       { employee_id: 'it-cook', employee_number: '8801', name: 'IT Cook', name_ar: 'طباخ', branch_id: 'lwItA' },
     ] } } });
   }
+  if (name === 'list_suppliers') {
+    // The seed's poultry supplier, by its English name, and one new farm with its contact, which must not cross.
+    return Response.json({ jsonrpc: '2.0', id: m.id, result: { structuredContent: { next_cursor: null, suppliers: [
+      { supplier_id: 'it-poultry', name: 'Al Waha Poultry (synthetic)', approval_status: 'active', payment_terms: 30 },
+      { supplier_id: 'it-farm', name: 'IT Farm', name_ar: 'مزرعة', approval_status: 'active', payment_terms: 'Net 14',
+        phone: '+966522222222' },
+    ] } } });
+  }
   const structured = name === 'list_branches'
     ? { branches: [{ branch_id: 'lwItA', name_en: 'Test Branch One' }, { branch_id: 'lwItB', name_en: 'Old Mall' }] }
     : { currency: 'SAR', items: args['branch_id'] === 'lwItA'
@@ -210,6 +218,19 @@ Deno.test('every lazywait route, as erp_edge, through the router and the drivers
           'line by line, with the person\'s number');
         const refused = await through(accountant.token, 'GET', `/staff-syncs?brand_id=${BRAND}`);
         equal(refused.http, 403, 'the accountant does not read staff syncs');
+        const suppliers = (night.body.suppliers as Row[]).find((s) => s.brand_id === BRAND);
+        equal([suppliers?.outcome, suppliers?.added, suppliers?.linked], ['synced', 1, 1],
+          'the farm added, the poultry supplier linked');
+        const supplierSyncs = await through(accountant.token, 'GET', `/supplier-syncs?brand_id=${BRAND}&limit=5`);
+        const [, supplierSync] = supplierSyncs.body.syncs as Row[];
+        const supplierLines = await through(accountant.token, 'GET', `/supplier-syncs/${supplierSync?.sync_id}/lines`);
+        equal([supplierSync?.actor_id, supplierSync?.supplier_count], [ADMIN, 2], 'as the administrator who connected');
+        equal((supplierLines.body.lines as Row[]).map((l) => [l.outcome, l.lazywait_supplier_id, l.reason, l.name_ar]),
+          [['linked', 'it-poultry', null, 'دواجن الواحة (تجريبي)'], ['added', 'it-farm', null, 'مزرعة']],
+          'the accountant reads each night, line by line');
+        const farm = (supplierLines.body.lines as Row[])[1];
+        equal([/^LW-[0-9A-F]{12}$/.test(farm?.code), Object.keys(farm ?? {}).some((k) => /phone|contact|email/.test(k))],
+          [true, false], 'an LW code, and no contact');
       });
 
       throw new Rollback();
