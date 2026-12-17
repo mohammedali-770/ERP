@@ -377,7 +377,8 @@ export class LazywaitSession {
   /**
    * As much of the menu as search_menu_items gives (ADR-0146 §2): 100 items with no filter, and
    * where that answer is full, 100 of each category those items name. `capped` says an answer
-   * was full, so an item may have been missed; a night never reads a missed item as gone.
+   * was full, the first one included, so an item may have been missed; a night never reads a
+   * missed item as gone.
    */
   async menu(): Promise<{ items: PulledMenuItem[]; capped: boolean }> {
     const seen = new Map<string, PulledMenuItem>();
@@ -398,10 +399,10 @@ export class LazywaitSession {
       if (seen.size > MENU_LIMIT) throw unreadable();
     };
     await read({});
+    // A full first answer stays capped whatever follows: a category none of its 100 named cannot
+    // be searched, so the night cannot say it read the whole menu.
     if (capped) {
-      capped = false;
       for (const category_id of categories.slice(0, MENU_CATEGORIES)) await read({ category_id });
-      if (categories.length > MENU_CATEGORIES) capped = true;
     }
     return { items: [...seen.values()], capped };
   }

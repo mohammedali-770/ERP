@@ -129,6 +129,9 @@ create table erp.lazywait_menu_item (
     references erp.lazywait_menu_sync_log (sync_id, brand_id)
 );
 
+-- One item to a menu id in any case, as the sync matches it.
+create unique index lazywait_menu_item_id_once on erp.lazywait_menu_item (brand_id, lower(menu_item_id));
+
 comment on table erp.lazywait_menu_item is
   'Lazywait''s menu items for each brand, as the latest menu sync line about each left them (ADR-0146), each the till product of its code. Kept, never deleted: a menu read cut at 100 cannot say an item is gone.';
 
@@ -263,7 +266,7 @@ begin
           jsonb_array_length(p_items), p_capped, c.connected_by, p_started_at);
 
   for r in
-    select x.n, x.v ->> 'menu_item_id' as code,
+    select x.n, coalesce(m.menu_item_id, x.v ->> 'menu_item_id') as code,
            left(erp.normalise_label(x.v ->> 'name_en'), 200) as name_en,
            left(erp.normalise_label(x.v ->> 'name_ar'), 200) as name_ar,
            left(erp.normalise_label(x.v ->> 'category_name'), 120) as category_name,
@@ -271,7 +274,10 @@ begin
            m.menu_item_id is not null as known,
            m.name_en as was_en, m.name_ar as was_ar, m.category_name as was_category, m.price_minor as was_price
       from jsonb_array_elements(p_items) with ordinality as x(v, n)
-      left join erp.lazywait_menu_item m on m.brand_id = p_brand_id and m.menu_item_id = x.v ->> 'menu_item_id'
+      -- Matched in any case, as the list was deduplicated and as a till code is: a menu id whose
+      -- case changed is the item already kept, under the key it was first kept by.
+      left join erp.lazywait_menu_item m
+        on m.brand_id = p_brand_id and lower(m.menu_item_id) = lower(x.v ->> 'menu_item_id')
      order by x.n
   loop
     if not r.known then

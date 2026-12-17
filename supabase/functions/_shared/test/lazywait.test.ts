@@ -752,7 +752,7 @@ test('CONTROL: a full answer is followed by one search per category, and a full 
   const db = fakeDb([]);
   const result = await syncMenuBrand(await config(db, lw), await target(FRESH));
   assert.equal(result.outcome, 'synced');
-  assert.equal(result.capped, true, 'category c1 answered its full 100');
+  assert.equal(result.capped, true, 'the first answer was full, so the menu may hold more than was read');
   assert.deepEqual(asked.map((a) => a['category_id'] ?? '-'), ['-', 'c1', 'c2']);
   const sent = db.calls.find((c) => c.method === 'syncLazywaitMenu')!.args[0] as Record<string, unknown>;
   assert.equal((sent['items'] as unknown[]).length, 170, 'each item once');

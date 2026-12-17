@@ -987,15 +987,26 @@ function RawMaterialForm({ ctx, brandId, row, page, onDone }: {
     setOpen(false);
   }, (seen) => holdsReview(seen, ids.decision_id), undefined, page);
 
-  // The brand's active items, read once when a link is first offered.
+  // The brand's active items, every page of them, read once when a link is first offered: an item
+  // past the first page must be linkable too, or it would be added again or skipped.
   useEffect(() => {
     if (!open || mode !== 'link' || items !== null) return undefined;
     let live = true;
-    void api.listItems({ facilityId: null, brandId, status: 'active', limit: 500 }).then((answer) => {
-      if (!live) return;
-      if (answer.ok) setItems(answer.value.items);
-      else if (!ctx.onFailure(answer)) setItems([]);
-    });
+    void (async () => {
+      const all: Item[] = [];
+      let after: string | null = null;
+      do {
+        const answer = await api.listItems({ facilityId: null, brandId, status: 'active', after, limit: 500 });
+        if (!live) return;
+        if (!answer.ok) {
+          if (!ctx.onFailure(answer)) setItems([]);
+          return;
+        }
+        all.push(...answer.value.items);
+        after = answer.value.next_after;
+      } while (after !== null);
+      setItems(all);
+    })();
     return () => {
       live = false;
     };

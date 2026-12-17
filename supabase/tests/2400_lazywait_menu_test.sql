@@ -13,7 +13,7 @@
 -- Fixture ids are …0f30NN, held for 0240, used by no seed row and no other suite.
 
 begin;
-select plan(19);
+select plan(20);
 
 create function pg_temp.u(p text) returns uuid language sql immutable as $f$
   select case when p is null then null when length(p) = 36 then p::uuid
@@ -111,6 +111,12 @@ select is(pg_temp.after($$select pg_temp.sync('f3012', jsonb_build_array(pg_temp
   $$select pg_temp.connect('f3001')$$, $$select pg_temp.first()$$),
   '{"new": 0, "changed": 1, "outcome": "synced", "products_added": 0} Double burger 2300 Burgers true',
   'CONTROL: a menu item renamed keeps its till product''s first name, as an import''s does');
+select is(pg_temp.after($$select pg_temp.sync('f3012', jsonb_build_array(pg_temp.m('burger-9', 'Double burger', 2600)))::text
+                                 || ' ' || (select string_agg(menu_item_id, ' ') from erp.lazywait_menu_item
+                                             where brand_id = pg_temp.u('201') and lower(menu_item_id) = 'burger-9')$$,
+  $$select pg_temp.connect('f3001')$$, $$select pg_temp.first()$$),
+  '{"new": 0, "changed": 1, "outcome": "synced", "products_added": 0} BURGER-9',
+  'CONTROL: a menu id whose case changed is the item already kept, under its first key, never a second');
 select is(pg_temp.after($$select count(*)::text from erp.lazywait_menu_item where brand_id = pg_temp.u('201')$$,
   $$select pg_temp.connect('f3001')$$, $$select pg_temp.first()$$,
   $$select pg_temp.sync('f3012', jsonb_build_array(pg_temp.m('BURGER-9')), true)$$),
