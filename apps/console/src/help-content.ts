@@ -442,8 +442,12 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     steps: [
       ['Choose the month, and the month or its quarter.', 'اختر الشهر، ثم الشهر أو ربعه.'],
       ['Copy the figures into your return on the ZATCA portal.', 'انقل الأرقام إلى إقرارك في بوابة الهيئة.'],
+      ['Once the period has ended and you have filed it, use **Record as filed** with the day and ZATCA\'s reference.',
+        'بعد انتهاء الفترة وتقديم الإقرار، استخدم **تسجيل كمقدَّم** مع اليوم ومرجع الهيئة.'],
+      ['When you pay it, use **Record as paid** with the day and the bank account it left.', 'عند السداد، استخدم **تسجيل كمدفوع** مع اليوم والحساب البنكي الذي خرج منه.'],
     ],
-    tips: [['Nothing is sent to ZATCA from here.', 'لا يُرسَل شيء إلى الهيئة من هنا.']],
+    tips: [['Nothing is sent to ZATCA or a bank from here. A return not yet paid can be cancelled, saying why.',
+      'لا يُرسَل شيء إلى الهيئة أو البنك من هنا. يمكن إلغاء إقرار لم يُسدَّد بعد، مع ذكر السبب.']],
   },
   chart_of_accounts: {
     what: ['The accounts the books keep, starting from the Spicy Meal ERP\'s standard chart.',

@@ -38,6 +38,8 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     if (method === 'bankLines' || method === 'bankLineMatches' || method === 'bankLineSuggestions' || method === 'bankImports') return [];
     if (method === 'bankReconciliation') return null;
     if (method === 'bankLineBookings' || method === 'bankRules') return [];
+    if (method === 'vatReturnEntries' || method === 'vatReturns') return [];
+    if (method === 'vatReturnFigures') return null;
     if (method === 'glExportLines') return [];
     if (method === 'importBankStatement') return { imported: 1, left_out: 0, rows: [{ line: 1, outcome: 'imported' }] };
     if (method === 'recordCustomerInvoice') return 'CI-2026-0001';
@@ -88,6 +90,12 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     bookBankLine: record('bookBankLine'),
     unbookBankLine: record('unbookBankLine'),
     setBankRule: record('setBankRule'),
+    vatReturnFigures: record('vatReturnFigures'),
+    vatReturnEntries: record('vatReturnEntries'),
+    vatReturns: record('vatReturns'),
+    fileVatReturn: record('fileVatReturn'),
+    payVatReturn: record('payVatReturn'),
+    cancelVatReturn: record('cancelVatReturn'),
     customers: record('customers'),
     customerHistory: record('customerHistory'),
     setCustomer: record('setCustomer'),
@@ -573,6 +581,49 @@ test('the rules and a line\'s bookings are read', async () => {
   assert.equal((await books(get('/bank/rules'), deps(db))).status, 200);
   assert.equal((await books(get(`/bank/lines/${BANK_LINE}/bookings`), deps(db))).status, 200);
   assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [['bankRules', []], ['bankLineBookings', [BANK_LINE]]]);
+});
+
+// The VAT return recorded as filed and paid (0328, ADR-0329).
+
+test('a return is filed, paid and cancelled by its path, each day calendar text and each reference stated', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const ok = async (path: string, body: unknown) => (await books(post(path, body), deps(db))).status;
+  assert.equal(await ok(`/vat/returns/${STAMP}`, { decision_id: D1, from: '2026-10-01', to: '2027-01-01', filed_on: '2027-01-20', reference: null }), 200);
+  assert.equal(await ok(`/vat/returns/${STAMP}/pay`, { decision_id: D1, paid_on: '2027-01-25', gl_account_id: ACCOUNT, reference: 'SADAD-1' }), 200);
+  assert.equal(await ok(`/vat/returns/${STAMP}/cancel`, { decision_id: D1, reason: 'Filed again' }), 200);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [
+    ['fileVatReturn', [{ decisionId: D1, vatReturnId: STAMP, from: '2026-10-01', to: '2027-01-01', filedOn: '2027-01-20', reference: null }]],
+    ['payVatReturn', [{ decisionId: D1, vatReturnId: STAMP, paidOn: '2027-01-25', glAccountId: ACCOUNT, reference: 'SADAD-1' }]],
+    ['cancelVatReturn', [{ decisionId: D1, vatReturnId: STAMP, reason: 'Filed again' }]],
+  ]);
+  const strict = fakeDb(ACCOUNTANT);
+  const bad = async (path: string, body: unknown) => (await books(post(path, body), deps(strict))).status;
+  assert.equal(await bad(`/vat/returns/${STAMP}`, { decision_id: D1, from: '2026-10-01', to: '2027-01-01', filed_on: '2027-01-20' }), 400,
+    'a reference is stated, null for none');
+  assert.equal(await bad(`/vat/returns/${STAMP}`, { decision_id: D1, from: '2026-10-01', to: '2027-01-01', reference: null }), 400,
+    'the day filed is stated, never today');
+  assert.equal(await bad(`/vat/returns/${STAMP}/pay`, { decision_id: D1, paid_on: '2027-02-30', gl_account_id: ACCOUNT, reference: null }), 400);
+  assert.equal(await bad(`/vat/returns/${STAMP}/send`, { decision_id: D1 }), 404, 'nothing is sent to ZATCA');
+  assert.deepEqual(strict.calls, []);
+  const retry = fakeDb(ACCOUNTANT, { fileVatReturn: async () => {
+    throw new Refusal('23505', 'decision is already recorded', 'vat_return_decision_pkey', null, null); } });
+  const r = await books(post(`/vat/returns/${STAMP}`, { decision_id: D1, from: '2026-10-01', to: '2027-01-01', filed_on: '2027-01-20', reference: null }),
+    deps(retry));
+  assert.equal((await json(r))['status'], 'already_recorded');
+});
+
+test('a period\'s VAT figures and entries are read for stated days, and the returns', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const status = async (path: string) => (await books(get(path), deps(db))).status;
+  assert.equal(await status('/vat/figures?from=2026-10-01&to=2027-01-01'), 200);
+  assert.equal(await status('/vat/entries?from=2026-10-01&to=2027-01-01'), 200);
+  assert.equal(await status('/vat/returns'), 200);
+  assert.equal(await status('/vat/figures?from=2026-10-01'), 400);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [
+    ['vatReturnFigures', [{ from: '2026-10-01', to: '2027-01-01' }]],
+    ['vatReturnEntries', [{ from: '2026-10-01', to: '2027-01-01' }]],
+    ['vatReturns', []],
+  ]);
 });
 
 // Every line of a period, for the auditor (0320, ADR-0321).

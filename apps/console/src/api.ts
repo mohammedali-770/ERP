@@ -5135,6 +5135,48 @@ export interface BankBookingRow {
   readonly undone_at: string | null;
 }
 
+/** 0328: a period's VAT as the books hold it, and the return standing over it, if any. */
+export interface VatFiguresRow {
+  readonly output_minor: number;
+  readonly input_minor: number;
+  readonly net_minor: number;
+  readonly entries: number;
+  readonly vat_return_id: string | null;
+}
+
+/** 0328: an entry behind a period's VAT. */
+export interface VatEntryRow {
+  readonly entry_id: string;
+  readonly entry_date: string;
+  readonly source_kind: string;
+  readonly about: string | null;
+  readonly reverses_kind: string | null;
+  readonly side: 'output' | 'input';
+  readonly vat_minor: number;
+}
+
+/** 0328: a VAT return recorded, with what became of it. */
+export interface VatReturnRow {
+  readonly vat_return_id: string;
+  readonly period_from: string;
+  readonly period_to: string;
+  readonly output_minor: number;
+  readonly input_minor: number;
+  readonly net_minor: number;
+  readonly filed_on: string;
+  readonly reference: string | null;
+  readonly filed_by_en: string;
+  readonly filed_by_ar: string;
+  readonly status: 'filed' | 'to_pay' | 'paid' | 'cancelled';
+  readonly paid_on: string | null;
+  readonly paid_account_code: string | null;
+  readonly paid_account_en: string | null;
+  readonly paid_account_ar: string | null;
+  readonly paid_reference: string | null;
+  readonly cancel_reason: string | null;
+  readonly last_decision_id: string;
+}
+
 /** 0327: a bank rule as it stands. */
 export interface BankRuleRow {
   readonly rule_id: string;
@@ -6451,6 +6493,14 @@ export interface Api {
   voidBankLine(lineId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
   bankLineBookings(lineId: string): Promise<Answer<readonly BankBookingRow[]>>;
   bankRules(): Promise<Answer<readonly BankRuleRow[]>>;
+  vatFigures(from: string, to: string): Promise<Answer<VatFiguresRow | null>>;
+  vatEntries(from: string, to: string): Promise<Answer<readonly VatEntryRow[]>>;
+  vatReturns(): Promise<Answer<readonly VatReturnRow[]>>;
+  fileVatReturn(vatReturnId: string, body: { decision_id: string; from: string; to: string; filed_on: string; reference: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  payVatReturn(vatReturnId: string, body: { decision_id: string; paid_on: string; gl_account_id: string; reference: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  cancelVatReturn(vatReturnId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
   bookBankLine(lineId: string, body: { decision_id: string; gl_account_id: string; note: string | null }):
     Promise<Answer<{ decision_id: string }>>;
   unbookBankLine(bookingId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
@@ -7284,6 +7334,13 @@ export function createApi(config: ApiConfig): Api {
     bankLineBookings: (id) =>
       call('GET', `/books/bank/lines/${encodeURIComponent(id)}/bookings`, undefined, (b) => b['bookings'] as BankBookingRow[]),
     bankRules: () => call('GET', '/books/bank/rules', undefined, (b) => b['rules'] as BankRuleRow[]),
+    vatFigures: (from, to) => call('GET', `/books/vat/figures${query({ from, to })}`, undefined,
+      (b) => (b['figures'] ?? null) as VatFiguresRow | null),
+    vatEntries: (from, to) => call('GET', `/books/vat/entries${query({ from, to })}`, undefined, (b) => b['entries'] as VatEntryRow[]),
+    vatReturns: () => call('GET', '/books/vat/returns', undefined, (b) => b['returns'] as VatReturnRow[]),
+    fileVatReturn: (id, body) => call('POST', `/books/vat/returns/${encodeURIComponent(id)}`, body, decision),
+    payVatReturn: (id, body) => call('POST', `/books/vat/returns/${encodeURIComponent(id)}/pay`, body, decision),
+    cancelVatReturn: (id, body) => call('POST', `/books/vat/returns/${encodeURIComponent(id)}/cancel`, body, decision),
     bookBankLine: (id, body) => call('POST', `/books/bank/lines/${encodeURIComponent(id)}/book`, body, decision),
     unbookBankLine: (id, body) => call('POST', `/books/bank/bookings/${encodeURIComponent(id)}/undo`, body, decision),
     setBankRule: (id, body) => call('POST', `/books/bank/rules/${encodeURIComponent(id)}`, body, decision),

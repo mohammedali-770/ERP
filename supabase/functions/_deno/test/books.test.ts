@@ -280,6 +280,29 @@ Deno.test('every books route, as erp_edge, through the router and the driver, ro
         equal((await read())['status'], 'to_match', 'a line taken back out is left for a person');
       });
 
+      await t.step('a VAT return is read, filed by the CFO, paid and listed (0328)', async () => {
+        const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+        const first = today.slice(0, 8) + '01';
+        const back = (n: number) => { const d = new Date(Date.parse(first)); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 10); };
+        const from = back(6);
+        const to = back(5);
+        const fig = await a('GET', `/vat/figures?from=${from}&to=${to}`);
+        equal([fig.http, (fig.body['figures'] as Row)['net_minor']], [200, 0], 'a quiet month owes nothing');
+        const own = await a('POST', `/vat/returns/${id()}`, { decision_id: id(), from, to, filed_on: today, reference: null });
+        equal(own.http, 403, 'the accountant files nothing');
+        const ret = id();
+        const c = (method: string, path: string, body?: unknown) => through(cfo.token, method, path, body);
+        const filed = await c('POST', `/vat/returns/${ret}`, { decision_id: id(), from, to, filed_on: today, reference: 'Z-1' });
+        equal(filed.http, 200, 'the CFO records it as filed');
+        const list = (await a('GET', '/vat/returns')).body['returns'] as Row[];
+        equal([list.length, list[0]?.['status']], [1, 'filed'], 'listed, nothing to pay');
+        const pay = await c('POST', `/vat/returns/${ret}/pay`, { decision_id: id(), paid_on: today,
+          gl_account_id: (((await a('GET', '/accounts')).body['accounts'] as Row[]).find((r) => r['sys_key'] === 'CASH_HQ')!)['gl_account_id'],
+          reference: null });
+        equal([pay.http, pay.body['constraint']], [422, 'vat_return_has_vat_to_pay'], 'nothing to pay is not paid');
+        equal((await c('POST', `/vat/returns/${ret}/cancel`, { decision_id: id(), reason: 'Test' })).http, 200, 'cancelled');
+      });
+
       await t.step('every line of a period is read for the auditor, and balances (0320)', async () => {
         const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
         const from = new Date(Date.parse(today) - 300 * 86400_000).toISOString().slice(0, 10);

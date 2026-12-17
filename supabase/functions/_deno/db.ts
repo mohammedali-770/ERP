@@ -1709,6 +1709,37 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.ruleId}::uuid, ${i.contains}::text, ${i.direction}::text, ${i.glAccountId}::uuid,
         ${i.active}::boolean, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
     }),
+    // 0328 (ADR-0329). The VAT return recorded as filed and paid.
+    vatReturnFigures: (actor, p) => run(async () => {
+      const [row] = await sql`
+        select output_minor, input_minor, net_minor, entries, vat_return_id
+          from erp.vat_return_figures(${actor}::uuid, ${p.from}::date, ${p.to}::date)`;
+      return row === undefined ? null : withMinor<Record<string, unknown>>('erp.vat_return_figures', row,
+        ['output_minor', 'input_minor', 'net_minor']);
+    }),
+    vatReturnEntries: (actor, p) => run(async () => (await sql`
+      select entry_id, entry_date::text as entry_date, source_kind, about, reverses_kind, side, vat_minor
+        from erp.vat_return_entries(${actor}::uuid, ${p.from}::date, ${p.to}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.vat_return_entries', row, ['vat_minor']))),
+    vatReturns: (actor) => run(async () => (await sql`
+      select vat_return_id, period_from::text as period_from, period_to::text as period_to, output_minor, input_minor, net_minor,
+             filed_on::text as filed_on, reference, filed_by_en, filed_by_ar, status, paid_on::text as paid_on, paid_account_code,
+             paid_account_en, paid_account_ar, paid_reference, cancel_reason, last_decision_id
+        from erp.vat_returns(${actor}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.vat_returns', row, ['output_minor', 'input_minor', 'net_minor']))),
+    fileVatReturn: (actor, i) => run(async () => {
+      await sql`select erp.file_vat_return(
+        ${i.decisionId}::uuid, ${i.vatReturnId}::uuid, ${i.from}::date, ${i.to}::date, ${i.filedOn}::date, ${i.reference}::text,
+        ${actor}::uuid, now())`;
+    }),
+    payVatReturn: (actor, i) => run(async () => {
+      await sql`select erp.pay_vat_return(
+        ${i.decisionId}::uuid, ${i.vatReturnId}::uuid, ${i.paidOn}::date, ${i.glAccountId}::uuid, ${i.reference}::text,
+        ${actor}::uuid, now())`;
+    }),
+    cancelVatReturn: (actor, i) => run(async () => {
+      await sql`select erp.cancel_vat_return(${i.decisionId}::uuid, ${i.vatReturnId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
     // 0326 (ADR-0327). Customers who buy on credit: invoices, credit notes, money received.
     customers: (actor, d) => run(async () => (await sql`
       select customer_id, name, vat_number, cr_number, address, credit_days, credit_limit_minor, active, owed_minor,

@@ -19,7 +19,7 @@ export const BOOKED_KINDS = [
   'branch_shelf', 'till_day',
   'journal', 'journal_reversal',
   'fixed_asset', 'fixed_asset_depreciation', 'fixed_asset_disposed',
-  'bank_match', 'bank_booking',
+  'bank_match', 'bank_booking', 'vat_return_filed', 'vat_return_paid',
   'customer_invoice', 'customer_receipt',
 ] as const;
 

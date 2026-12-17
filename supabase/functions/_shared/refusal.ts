@@ -183,6 +183,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'bank_import_log_pkey', 'bank_line_decision_pkey',
   // 0327: a bank line booked and a bank rule set (ADR-0328).
   'bank_booking_decision_pkey', 'bank_rule_decision_pkey',
+  // 0328: a VAT return filed, paid or cancelled (ADR-0329).
+  'vat_return_decision_pkey',
   'staff_profile_decision_pkey', 'staff_import_log_pkey',
   // 0322: scheduling facts (ADR-0323).
   'staff_facts_decision_pkey', 'workplace_facts_decision_pkey', 'scheduling_rules_decision_pkey', 'staff_schedule_decision_pkey',
