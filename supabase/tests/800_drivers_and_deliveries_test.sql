@@ -240,7 +240,7 @@ select is(pg_temp.refusal($$select pg_temp.approve()$$, $$select pg_temp.assign(
 select is(pg_temp.refusal($$select pg_temp.approve()$$, $$select pg_temp.assign('e8111')$$, $$select pg_temp.dispatch()$$,
                           $$select pg_temp.mark('e8112', 'delivery_loaded')$$,
                           $$select erp.unassign_delivery(pg_temp.u('e8113'), null, pg_temp.u('6402'), null, pg_temp.u('904'), now())$$),
-  '23001 delivery_not_assigned', 'once loaded, an order is not taken back');
+  '23514 delivery_unload_reason_is_stated', 'W5 (0081): a loaded order is taken back only with a reason');
 select is(pg_temp.refusal($$select pg_temp.approve()$$, $$select pg_temp.assign('e8111')$$, $$select pg_temp.dispatch()$$,
                           $$select pg_temp.mark('e8112', 'delivery_loaded')$$, $$select pg_temp.mark('e8113', 'delivery_delivered')$$),
   '23514 position_required', 'W1: Delivered asks where the phone is');

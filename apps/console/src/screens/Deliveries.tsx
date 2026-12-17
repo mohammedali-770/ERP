@@ -16,7 +16,7 @@ import type { Ctx } from '../context.ts';
 import {
   addStop, assignBody, boardActions, boardFacility, boardHoldsDecision, boardOrder, boardPlace, branchesToAdd, deliveredBody,
   deliveredShare, loadedBody, MAX_NOTE, MAX_ROUTE_STOPS, moveStop, removeStop, routeBody, routeHoldsDecision, sameRoute, setsRoutes,
-  stopOf, stopOrder, stopSteps, stopsHoldStep, unassignBody, type BoardPlace, type StopStep,
+  stopOf, stopOrder, stopSteps, stopsHoldStep, unassignBody, unloadReasonOf, type BoardPlace, type StopStep,
 } from '../deliveries.ts';
 import { formIds } from '../ids.ts';
 import { label, localName, t, type Key, type Lang } from '../i18n.ts';
@@ -199,6 +199,7 @@ function BoardRow({ ctx, row, place, day, drivers, onDone, page }: {
       <td>
         {actions.assign ? <AssignDelivery ctx={ctx} row={row} place={place} day={day} drivers={drivers} onDone={onDone} page={page} /> : null}
         {actions.unassign ? <UnassignDelivery ctx={ctx} row={row} place={place} day={day} onDone={onDone} page={page} /> : null}
+        {actions.unload ? <UnloadDelivery ctx={ctx} row={row} place={place} day={day} onDone={onDone} page={page} /> : null}
       </td>
     </tr>
   );
@@ -289,6 +290,52 @@ function UnassignDelivery({ ctx, row, place, day, onDone, page }: {
       {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
       <button type="button" disabled={w.locked} onClick={press}>{w.busy ? t(lang, 'saving') : t(lang, 'dlv_unassign')}</button>
     </>
+  );
+}
+
+/** A loaded order taken back from its driver, saying why (0081's erp.unassign_delivery(), W5). */
+function UnloadDelivery({ ctx, row, place, day, onDone, page }: {
+  ctx: Ctx; row: DeliveryBoardRow; place: BoardPlace; day: string; onDone: Done; page: PageHooks;
+}) {
+  const { api, lang } = ctx;
+  const [open, setOpen] = useState(false);
+  const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const facility = boardFacility(place);
+  const w = useWrite(ctx, () => api.deliveryBoard(facility, day), onDone, () => {
+    setIds(formIds(['decision_id'] as const));
+    setOpen(false);
+    setReason('');
+  }, (seen) => boardHoldsDecision(seen, row.branch_order_id, ids.decision_id), undefined, page);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    page.started?.();
+    const r = unloadReasonOf(reason);
+    if (!r.ok) return setProblem(t(lang, 'dlv_unload_reason_needed'));
+    setProblem(null);
+    const id = row.branch_order_id;
+    const body = unassignBody(ids, { place, note: r.value });
+    void w.run(() => api.unassignDelivery(id, body));
+  }
+
+  if (!open) {
+    return <button type="button" disabled={page.held === true} onClick={() => setOpen(true)}>{t(lang, 'dlv_unload')}</button>;
+  }
+  return (
+    <form className="inline-form compact" onSubmit={submit}>
+      {problem ? <Notice tone="error" text={problem} /> : null}
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        <Field label={t(lang, 'dlv_unload_reason')} hint={t(lang, 'dlv_unload_reason_hint')}>
+          <input type="text" required maxLength={MAX_NOTE} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <button type="submit" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'dlv_unload')}</button>
+        <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
   );
 }
 

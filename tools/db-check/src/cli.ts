@@ -490,7 +490,7 @@ try {
        'db-check retry probe', null, null, null, ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
     ['approve_branch_order', (d) => `select erp.approve_branch_order(${d}, ${id('000000000403')}, ${id('0000000d1001')},
        ${decisionOf('change_branch_order')}, null, 'db-check retry probe', ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
-    // 0080's four write routes. The warehouse manager gives the seed's second driver (…e8002) a
+    // 0080's four write routes (and 0081's unloading, below). The warehouse manager gives the seed's second driver (…e8002) a
     // route of BR-002 alone, gives them the order just approved — its stop read from that route —
     // takes it back and gives it again; once sent, the driver marks it loaded. Delivered asks
     // BR-002's area, which it has none of, so the probe stops at loaded.
@@ -508,6 +508,15 @@ try {
     ['dispatch_branch_order', (d) => `select erp.dispatch_branch_order(${d}, ${id('000000000403')}, ${id('0000000d1001')},
        'db-check retry probe', null, ${id('000000000904')}, now())`, 'branch_order_decision_pkey'],
     ['mark_delivery (loaded)', (d) => `select erp.mark_delivery(${d}, ${id('0000000d1001')}, 'delivery_loaded',
+       null, null, null, ${id('0000000e8002')}, now())`, 'delivery_decision_pkey'],
+    // 0081 (W5): the van breaks down. The warehouse manager takes the loaded order back, saying
+    // why, gives it to the same driver again, and the driver loads it once more.
+    ['unassign_delivery (unload)', (d) => `select erp.unassign_delivery(${d}, ${id('000000000403')}, ${id('0000000d1001')},
+       'db-check retry probe: the van broke down', ${id('000000000904')}, now())`, 'delivery_decision_pkey'],
+    ['assign_delivery (after unload)', (d) => `select erp.assign_delivery(${d}, null, ${id('0000000d1001')},
+       ${id('0000000e8002')}, (now() at time zone 'Asia/Riyadh')::date, 4, null, ${id('000000000904')}, now())`,
+     'delivery_decision_pkey'],
+    ['mark_delivery (loaded again)', (d) => `select erp.mark_delivery(${d}, ${id('0000000d1001')}, 'delivery_loaded',
        null, null, null, ${id('0000000e8002')}, now())`, 'delivery_decision_pkey'],
     ['receive_branch_order', (d) => `select erp.receive_branch_order(${d}, null, ${id('0000000d1001')},
        '[{"line_no": 1, "short_quantity": "1", "damaged_quantity": "0"},

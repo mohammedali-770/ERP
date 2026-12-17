@@ -363,6 +363,8 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   delivery_exists: 'rule_dlv_exists',
   delivery_is_on_its_way: 'rule_dlv_on_its_way',
   delivery_not_assigned: 'rule_dlv_not_assigned',
+  delivery_unload_reason_is_stated: 'rule_dlv_unload_reason',
+  delivery_order_not_on_its_way: 'rule_dlv_not_on_its_way',
   delivery_not_loaded: 'rule_dlv_not_loaded',
   delivery_note_is_canonical: 'rule_dlv_note',
   delivery_order_is_going_out: 'rule_dlv_going_out',

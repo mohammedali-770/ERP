@@ -6,7 +6,7 @@ import { failureMessage } from '../src/messages.ts';
 import { NAVIGATION, itemIsVisible, type Viewer } from '../src/navigation.ts';
 import { formatRoute, navIdOf, parseRoute, type Route } from '../src/route.ts';
 import {
-  addStop, assignBody, boardActions, boardHoldsDecision, boardOrder, boardPlace, branchesToAdd, deliveredBody, deliveredShare,
+  addStop, assignBody, boardActions, boardHoldsDecision, boardOrder, boardPlace, branchesToAdd, deliveredBody, deliveredShare, unloadReasonOf,
   DELIVERIES, DELIVERY_STATES, deliveryRights, DRIVER_ROUTES, loadedBody, MAX_NOTE, MAX_ROUTE_STOPS, MAX_STOP_NO, moveStop,
   NO_DELIVERY_RIGHTS, removeStop, routeBody, routeHoldsDecision, sameRoute, setsRoutes, stopOf, stopOrder, stopSteps,
   stopsHoldStep, unassignBody, type DeliveryRights,
@@ -16,6 +16,7 @@ import { pickingSheetDoc } from '../src/print.ts';
 const root = new URL('../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
 const MIGRATION = read('supabase/migrations/20261216008000_drivers_and_deliveries.sql');
+const UNLOADING = read('supabase/migrations/20261216008100_take_back_a_loaded_delivery.sql');
 const EDGE = read('supabase/functions/_shared/deliveries.ts');
 const SCREEN = read('apps/console/src/screens/Deliveries.tsx');
 const LOGIC = read('apps/console/src/deliveries.ts');
@@ -148,14 +149,17 @@ test('the board is read at a warehouse or factory, or organisation-wide; never a
 
 test('an order is given out while approved or sent and not yet loaded; taken back only while given out', () => {
   const org = { kind: 'organisation' } as const;
-  assert.deepEqual(boardActions(row(), DISPATCHER, org), { assign: true, unassign: false });
-  assert.deepEqual(boardActions(row({ order_state: 'dispatched', delivery_state: 'assigned' }), DISPATCHER, org), { assign: true, unassign: true });
-  assert.deepEqual(boardActions(row({ order_state: 'dispatched', delivery_state: 'unassigned' }), DISPATCHER, org), { assign: true, unassign: false });
-  assert.deepEqual(boardActions(row({ order_state: 'dispatched', delivery_state: 'loaded' }), DISPATCHER, org), { assign: false, unassign: false });
-  assert.deepEqual(boardActions(row({ order_state: 'received', delivery_state: 'delivered' }), DISPATCHER, org), { assign: false, unassign: false });
-  assert.deepEqual(boardActions(row({ order_state: 'pending' }), DISPATCHER, org), { assign: false, unassign: false });
-  assert.deepEqual(boardActions(row(), DISPATCHER, { kind: 'none' }), { assign: false, unassign: false });
-  assert.deepEqual(boardActions(row(), { ...DISPATCHER, dispatches: false }, org), { assign: false, unassign: false });
+  assert.deepEqual(boardActions(row(), DISPATCHER, org), { assign: true, unassign: false, unload: false });
+  assert.deepEqual(boardActions(row({ order_state: 'dispatched', delivery_state: 'assigned' }), DISPATCHER, org), { assign: true, unassign: true, unload: false });
+  assert.deepEqual(boardActions(row({ order_state: 'dispatched', delivery_state: 'unassigned' }), DISPATCHER, org), { assign: true, unassign: false, unload: false });
+  assert.deepEqual(boardActions(row({ order_state: 'dispatched', delivery_state: 'loaded' }), DISPATCHER, org), { assign: false, unassign: false, unload: true });
+  // 0081 (W5): a loaded order is taken back only while it is still on its way.
+  assert.deepEqual(boardActions(row({ order_state: 'received', delivery_state: 'loaded' }), DISPATCHER, org), { assign: false, unassign: false, unload: false });
+  assert.deepEqual(boardActions(row({ order_state: 'dispatched', delivery_state: 'loaded' }), { ...DISPATCHER, dispatches: false }, org), { assign: false, unassign: false, unload: false });
+  assert.deepEqual(boardActions(row({ order_state: 'received', delivery_state: 'delivered' }), DISPATCHER, org), { assign: false, unassign: false, unload: false });
+  assert.deepEqual(boardActions(row({ order_state: 'pending' }), DISPATCHER, org), { assign: false, unassign: false, unload: false });
+  assert.deepEqual(boardActions(row(), DISPATCHER, { kind: 'none' }), { assign: false, unassign: false, unload: false });
+  assert.deepEqual(boardActions(row(), { ...DISPATCHER, dispatches: false }, org), { assign: false, unassign: false, unload: false });
 });
 
 test('a stop is empty for the usual route, or a whole number from 1 to 999; never a float', () => {
@@ -247,14 +251,14 @@ test('a picking sheet prints the driver, the day and each pack as 0080 totals it
 
 test('every word the screens use, and every 0080 refusal a person can act on, is in both languages', () => {
   for (const k of [...DELIVERY_STATES.map((s) => `dlv_state_${s}`), 'deliveries', 'my_deliveries', 'dlv_mark_loaded', 'dlv_mark_delivered',
-    'dlv_assign', 'dlv_reassign', 'dlv_board', 'dlv_routes', 'dlv_picking', 'dlv_performance', 'print_picking_sheet', 'print_driver',
+    'dlv_assign', 'dlv_reassign', 'dlv_unload', 'dlv_unload_reason', 'dlv_unload_reason_needed', 'dlv_board', 'dlv_routes', 'dlv_picking', 'dlv_performance', 'print_picking_sheet', 'print_driver',
     'print_run_date', 'print_picking_note', ...[...SCREEN.matchAll(/t\(lang, '(\w+)'/g)].map((m) => m[1]!)]) {
     assert.equal([...I18N.matchAll(new RegExp(`^  ${k}: `, 'gm'))].length, 2, k);
   }
   const owners = new Set(['delivery_fixed', 'delivery_never_deleted', 'delivery_state_moves_forward', 'delivery_run_fixed',
     'delivery_decision_kind_is_known', 'delivery_decision_pkey', 'driver_route_fixed', 'driver_route_never_deleted',
     'driver_route_stop_is_fixed', 'driver_route_decision_pkey', 'branch_order_exists']);
-  const raised = [...new Set([...MIGRATION.matchAll(/constraint = '(\w+)'/g)].map((m) => m[1]!))].filter((c) => !owners.has(c));
+  const raised = [...new Set([...(MIGRATION + UNLOADING).matchAll(/constraint = '(\w+)'/g)].map((m) => m[1]!))].filter((c) => !owners.has(c));
   assert.ok(raised.length >= 18, raised.join(', '));
   for (const lang of ['en', 'ar'] as const) {
     const generic = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: null, detail: null, field: null }).text;
@@ -278,4 +282,16 @@ test('the routes round-trip and belong to their entries, and the shell refuses e
   assert.match(APP, /if \(!ctx\.deliveries\.holdsRoutes\) return <Notice tone="info" text=\{t\(lang, 'refusal_forbidden'\)\} \/>;/);
   assert.match(APP, /return ctx\.deliveries\.holdsDeliveries \? <MyDeliveries ctx=\{ctx\} \/> : <Notice tone="info" text=\{t\(lang, 'refusal_forbidden'\)\} \/>;/);
   assert.deepEqual([ENTRIES.routes.capability, ENTRIES.mine.capability], [DRIVER_ROUTES, DELIVERIES]);
+});
+
+test('a loaded order is taken back only with a reason, sent as typed and trimmed (0081, W5)', () => {
+  assert.deepEqual(unloadReasonOf('  the van broke down '), { ok: true, value: 'the van broke down' });
+  assert.deepEqual(unloadReasonOf('   '), { ok: false });
+  assert.deepEqual(unloadReasonOf('x'.repeat(MAX_NOTE)), { ok: true, value: 'x'.repeat(MAX_NOTE) });
+  assert.deepEqual(unloadReasonOf('x'.repeat(MAX_NOTE + 1)), { ok: false });
+  assert.match(UNLOADING, /constraint = 'delivery_unload_reason_is_stated'/);
+  assert.match(UNLOADING, /'delivery_unloaded'/);
+  assert.deepEqual(unassignBody({ decision_id: 'd' }, { place: { kind: 'organisation' }, note: 'the van broke down' }),
+    { decision_id: 'd', facility_id: null, note: 'the van broke down' });
+  assert.match(SCREEN, /function UnloadDelivery[\s\S]*?unloadReasonOf\(reason\)[\s\S]*?api\.unassignDelivery\(id, body\)/);
 });
