@@ -457,6 +457,8 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
       ['To compare profit and loss, choose the period before or the same period last year.', 'لمقارنة قائمة الدخل، اختر الفترة السابقة أو الفترة نفسها من العام الماضي.'],
       ['Results by branch show each branch\'s sales, food cost and its share of sales, and what is left.',
         'تُظهر نتائج الفروع مبيعات كل فرع وتكلفة الطعام ونسبتها من المبيعات وما يتبقى.'],
+      ['**General journal** lists every entry of the period in the order booked, its debits and credits side by side.',
+        '**دفتر اليومية العامة** يعرض كل قيود الفترة بترتيب تسجيلها، المدين والدائن جنبًا إلى جنب.'],
     ],
     tips: [['The balance sheet shows this year\'s profit on its own line until it is carried to retained earnings by a journal.',
       'تُظهر الميزانية ربح السنة في سطر مستقل حتى يُرحَّل إلى الأرباح المبقاة بقيد يومية.']],

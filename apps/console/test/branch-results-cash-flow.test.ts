@@ -81,7 +81,7 @@ test('the statements read on the person\'s doing, never on a timer, and the supp
   assert.doesNotMatch(SCREEN, /setInterval|setTimeout/);
   assert.match(SCREEN, /glSupplierBalances\(on\)/);
   assert.match(SCREEN, /<Suppliers ctx=\{ctx\} on=\{shiftDay\(period\.to\)\} \/>/);
-  assert.match(SCREEN, /const VIEWS: readonly StatementView\[\] = \['pl', 'bs', 'cf', 'br', 'sb'\]/);
+  assert.match(SCREEN, /const VIEWS: readonly StatementView\[\] = \['pl', 'bs', 'cf', 'br', 'sb', 'gj'\]/);
 });
 
 // Profit and loss set beside an earlier period, his profitLoss() compare.
@@ -106,4 +106,18 @@ test('an account in either period is shown once with both amounts, and a change 
   assert.equal(changePercent(30n, 40n), -25n);
   assert.equal(changePercent(1n, 3n), -67n, 'rounded half away from nothing');
   assert.equal(changePercent(10n, 0n), null);
+});
+
+test('the general journal groups the period\'s lines by entry, in the order booked, a debit and a credit side by side', async () => {
+  const { generalJournal } = await import('../src/statements.ts');
+  const line = (seq: number, no: number, amount: number) => ({
+    entry_seq: seq, entry_id: `e${seq}`, entry_date: '2026-12-01', source_kind: 'gl_journal', source_id: 's', about: 'journal',
+    reverses_kind: null, reference: null, line_no: no, account_code: '1110', account_en: 'Cash', account_ar: 'Cash', account_type: 'asset' as const,
+    amount_minor: amount, facility_code: null, branch_code: null, supplier_code: null, cost_centre_code: null,
+  });
+  const j = generalJournal([line(2, 1, 700), line(1, 2, -500), line(2, 2, -700), line(1, 1, 500)]);
+  assert.deepEqual(j.entries.map((e) => [e.first.entry_seq, e.lines.map((l) => [l.debit, l.credit])]),
+    [[1, [[500n, 0n], [0n, 500n]]], [2, [[700n, 0n], [0n, 700n]]]]);
+  assert.deepEqual([j.debit, j.credit], [1200n, 1200n]);
+  assert.match(SCREEN, /view === 'gj' \? <Journal/);
 });

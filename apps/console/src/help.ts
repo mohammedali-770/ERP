@@ -69,3 +69,23 @@ export function helpChapters(
     }))
     .filter((c) => c.guides.length > 0);
 }
+
+/** A name as a step writes it and as a control shows it: spaces squeezed, case and closing marks ignored. */
+export function plainName(text: string): string {
+  return text.replace(/\s+/g, ' ').trim().replace(/[.:…]+$/u, '').toLocaleLowerCase();
+}
+
+/**
+ * "Show me" (his help's): which of a step's bold names a control on the screen carries. `shown` is
+ * each control's visible text, in the screen's order; the first control matching the first name
+ * that any matches is the one to point at. Null when the step names nothing on the screen now.
+ */
+export function showMeIndex(step: string, shown: readonly string[]): number | null {
+  const names = runs(step).filter((r) => r.bold).map((r) => plainName(r.text));
+  const plain = shown.map(plainName);
+  for (const name of names) {
+    const i = plain.indexOf(name);
+    if (name !== '' && i !== -1) return i;
+  }
+  return null;
+}

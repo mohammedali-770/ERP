@@ -1,20 +1,21 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import type { Answer, BranchResultRow, CashFlowRow, Failure, SupplierBalanceRow, TrialBalanceRow } from '../api.ts';
+import type { Answer, BranchResultRow, CashFlowRow, Failure, GlExportLineRow, SupplierBalanceRow, TrialBalanceRow } from '../api.ts';
+import { aboutKeys } from '../general-ledger.ts';
 import { monthOf, monthPeriod, shiftMonth } from '../branch-order-reports.ts';
 import { ledgerRights } from '../chart-of-accounts.ts';
 import type { Ctx } from '../context.ts';
 import { localName, t, type Key } from '../i18n.ts';
 import {
   balanceSheet, branchResults, cashFlowStatement, changePercent, compareGroup, comparePeriod, profitAndLoss, statementPeriod, supplierBalances,
-  type BranchResult, type Compare, type StatementGroup,
+  generalJournal, type BranchResult, type Compare, type StatementGroup,
 } from '../statements.ts';
 import { formatMinor } from '../transfer-prices.ts';
 import { FailureNotice, Loading, Notice } from './ui.tsx';
 
 const money = (lang: Ctx['lang'], v: bigint) => <bdi dir="ltr">{formatMinor(lang, Number(v))}</bdi>;
 
-export type StatementView = 'pl' | 'bs' | 'cf' | 'br' | 'sb';
-const VIEWS: readonly StatementView[] = ['pl', 'bs', 'cf', 'br', 'sb'];
+export type StatementView = 'pl' | 'bs' | 'cf' | 'br' | 'sb' | 'gj';
+const VIEWS: readonly StatementView[] = ['pl', 'bs', 'cf', 'br', 'sb', 'gj'];
 /** Read at the month's end rather than over a span. */
 const asAt = (v: StatementView) => v === 'bs' || v === 'sb';
 type Span = 'month' | 'year' | 'quarter';
@@ -134,6 +135,7 @@ export function FinancialStatements({ ctx, view: first }: { ctx: Ctx; view: Stat
       {view === 'cf' ? <CashFlow ctx={ctx} from={period.from} to={period.to} />
         : view === 'br' ? <Branches ctx={ctx} from={period.from} to={period.to} />
         : view === 'sb' ? <Suppliers ctx={ctx} on={shiftDay(period.to)} />
+        : view === 'gj' ? <Journal ctx={ctx} from={period.from} to={period.to} />
         : rows === null ? (failure ? null : <Loading lang={lang} />)
         : view === 'pl' && earlier !== null ? (before === null ? (failure ? null : <Loading lang={lang} />)
           : <PLCompare lang={lang} rows={rows} before={before} earlier={{ from: earlier.from, to: shiftDay(earlier.to) }} />)
@@ -334,6 +336,61 @@ function Suppliers({ ctx, on }: { ctx: Ctx; on: string }) {
       {list('sbal_we_owe', s.weOwe, s.totalWeOwe)}
       {list('sbal_they_owe', s.theyOwe, s.totalTheyOwe)}
     </>
+  );
+}
+
+/** The general journal, his generalJournal(): every entry of the period, debits and credits side by side. */
+function Journal({ ctx, from, to }: { ctx: Ctx; from: string; to: string }) {
+  const { lang } = ctx;
+  const { value, failure } = useRead<readonly GlExportLineRow[]>(ctx, () => ctx.api.glExportLines(from, to), `${from}/${to}`);
+  if (failure) return <FailureNotice lang={lang} failure={failure} />;
+  if (value === null) return <Loading lang={lang} />;
+  const j = generalJournal(value);
+  if (j.entries.length === 0) return <Notice tone="info" text={t(lang, 'gj_nothing')} />;
+  return (
+    <table className="table statement">
+      <thead>
+        <tr>
+          <th scope="col">{t(lang, 'gl_date')}</th><th scope="col">{t(lang, 'coa_code')}</th><th scope="col">{t(lang, 'bd_account')}</th>
+          <th scope="col">{t(lang, 'gj_debit')}</th><th scope="col">{t(lang, 'gj_credit')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {j.entries.map((e) => {
+          const about = aboutKeys(e.first);
+          const what = about.key === null ? e.first.about
+            : about.key === 'gl_about_reversal'
+              ? t(lang, 'gl_about_reversal', { what: about.reverses === null ? (e.first.reverses_kind ?? '') : t(lang, about.reverses as Key) })
+              : t(lang, about.key as Key);
+          return (
+            <Fragment key={e.first.entry_id}>
+              <tr className="group-row">
+                <th scope="rowgroup"><bdi dir="ltr">{e.first.entry_date}</bdi></th>
+                <th colSpan={4}>
+                  <bdi dir="ltr">#{e.first.entry_seq}</bdi> · {what}
+                  {e.first.reference ? <> · <bdi dir="ltr">{e.first.reference}</bdi></> : null}
+                </th>
+              </tr>
+              {e.lines.map((l) => (
+                <tr key={l.row.line_no}>
+                  <td />
+                  <td><bdi dir="ltr">{l.row.account_code}</bdi></td>
+                  <td><bdi>{lang === 'ar' ? l.row.account_ar : l.row.account_en}</bdi>
+                    {l.row.branch_code ?? l.row.supplier_code ?? l.row.facility_code
+                      ? <span className="muted"> · <bdi dir="ltr">{l.row.branch_code ?? l.row.supplier_code ?? l.row.facility_code}</bdi></span> : null}</td>
+                  <td>{l.debit === 0n ? null : money(lang, l.debit)}</td>
+                  <td>{l.credit === 0n ? null : money(lang, l.credit)}</td>
+                </tr>
+              ))}
+            </Fragment>
+          );
+        })}
+        <tr className="total-row">
+          <th colSpan={3}>{t(lang, 'gj_total', { count: String(j.entries.length) })}</th>
+          <td><strong>{money(lang, j.debit)}</strong></td><td><strong>{money(lang, j.credit)}</strong></td>
+        </tr>
+      </tbody>
+    </table>
   );
 }
 

@@ -1102,3 +1102,15 @@ a.settings-row:hover, a.settings-row:focus-visible { box-shadow: var(--sh-md), 0
 
 /* The profit plan's twelve months (0331): as many to a row as fit. */
 .grid-12 { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: 0.5rem; }
+
+/* Help "Show me" (his help's): the control a step names glows once, then the class removes itself. */
+.help-show { font-size: var(--text-min); }
+.show-me { animation: show-me 1.6s var(--ease-out) 1; border-radius: 6px; }
+@keyframes show-me {
+  0%, 60% { box-shadow: 0 0 0 3px var(--gold), 0 0 18px 4px color-mix(in srgb, var(--gold) 55%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .show-me { animation: show-me-still 1.6s steps(1, end) 1; }
+  @keyframes show-me-still { 0% { outline: 3px solid var(--gold-ink, var(--gold)); outline-offset: 2px; } 100% { outline: none; } }
+}

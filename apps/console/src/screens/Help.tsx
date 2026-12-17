@@ -1,21 +1,58 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { label, t, type Lang } from '../i18n.ts';
-import { inLang, runs, type HelpChapter, type HelpTopic } from '../help.ts';
+import { inLang, runs, showMeIndex, type HelpChapter, type HelpTopic } from '../help.ts';
 import { Icon } from './Icon.tsx';
 
 function Sentence({ text }: { text: string }) {
   return <>{runs(text).map((r, i) => (r.bold ? <b key={i}>{r.text}</b> : <span key={i}>{r.text}</span>))}</>;
 }
 
-/** A guide's words: what the screen is for, its steps and its tips. */
-export function HelpBody({ lang, topic }: { lang: Lang; topic: HelpTopic }) {
+/** The controls a step may name: the screen's buttons, links, tabs and field labels, never the guide's own. */
+const SHOWN = 'main button, main a, main summary, main label, main [role="tab"], .rail button, .rail a';
+
+/**
+ * "Show me": scrolls to the control a step names and makes it glow once. The glow is a CSS
+ * animation that removes itself when it ends, so no timer runs; with motion switched off it is
+ * a still ring that fades.
+ */
+function showMe(step: string): boolean {
+  const controls = [...document.querySelectorAll<HTMLElement>(SHOWN)]
+    .filter((el) => el.closest('.help-panel') === null && el.getClientRects().length > 0);
+  const i = showMeIndex(step, controls.map((el) => el.innerText || el.textContent || el.getAttribute('aria-label') || ''));
+  if (i === null) return false;
+  const el = controls[i]!;
+  el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  el.classList.remove('show-me');
+  void el.offsetWidth;
+  el.classList.add('show-me');
+  el.addEventListener('animationend', () => el.classList.remove('show-me'), { once: true });
+  return true;
+}
+
+/** A guide's words: what the screen is for, its steps and its tips. In the panel, a step naming a control offers "Show me". */
+export function HelpBody({ lang, topic, pointing = false }: { lang: Lang; topic: HelpTopic; pointing?: boolean }) {
+  const [missed, setMissed] = useState<number | null>(null);
   return (
     <>
       <p className="help-what"><Sentence text={inLang(topic.what, lang)} /></p>
       <h3>{t(lang, 'help_steps')}</h3>
       <ol className="help-steps">
         {topic.steps.map((s, i) => (
-          <li key={i}><span className="help-n" aria-hidden="true">{i + 1}</span><span><Sentence text={inLang(s, lang)} /></span></li>
+          <li key={i}>
+            <span className="help-n" aria-hidden="true">{i + 1}</span>
+            <span>
+              <Sentence text={inLang(s, lang)} />
+              {pointing && runs(inLang(s, lang)).some((r) => r.bold) ? (
+                <>
+                  {' '}
+                  <button type="button" className="link help-show" onClick={() => setMissed(showMe(inLang(s, lang)) ? null : i)}>
+                    {t(lang, 'help_show_me')}
+                  </button>
+                  {missed === i ? <span className="muted" role="status"> {t(lang, 'help_not_here')}</span> : null}
+                </>
+              ) : null}
+            </span>
+          </li>
         ))}
       </ol>
       {topic.tips !== undefined && topic.tips.length > 0 ? (
@@ -61,7 +98,7 @@ export function HelpPanel({ lang, title, topic, onClose }: { lang: Lang; title: 
           <Icon name="x" />
         </button>
       </header>
-      <div className="help-body"><HelpBody lang={lang} topic={topic} /></div>
+      <div className="help-body"><HelpBody lang={lang} topic={topic} pointing /></div>
     </aside>
   );
 }

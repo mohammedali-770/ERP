@@ -9,7 +9,7 @@
  * and adds them up in BigInt. Amounts are as the trial balance gives them, a debit more than
  * nothing; a statement turns income, liabilities and equity round so each reads as it is.
  */
-import type { BranchResultRow, CashFlowRow, GlAccountRow, SupplierBalanceRow, TrialBalanceRow } from './api.ts';
+import type { BranchResultRow, CashFlowRow, GlAccountRow, GlExportLineRow, SupplierBalanceRow, TrialBalanceRow } from './api.ts';
 import { shiftMonth, type Period } from './branch-order-reports.ts';
 
 /** One account on a statement, its amount as the statement reads it. */
@@ -277,4 +277,35 @@ export function changePercent(now: bigint, before: bigint): bigint | null {
   const ab = before < 0n ? -before : before;
   const q = ((d < 0n ? -d : d) * 2n + ab) / (ab * 2n);
   return d < 0n ? -q : q;
+}
+
+// ---------------------------------------------------------------------------
+// The general journal (his generalJournal()): every entry of the period, in the order booked,
+// each line's debit and credit side by side. Read from the auditor export's lines (ADR-0321).
+
+export interface JournalEntry {
+  readonly first: GlExportLineRow;
+  readonly lines: readonly { readonly row: GlExportLineRow; readonly debit: bigint; readonly credit: bigint }[];
+  readonly debit: bigint;
+  readonly credit: bigint;
+}
+
+/** The lines grouped by entry, entries by their number in the books, lines by their own; totals in BigInt. */
+export function generalJournal(rows: readonly GlExportLineRow[]): { readonly entries: readonly JournalEntry[]; readonly debit: bigint; readonly credit: bigint } {
+  const by = new Map<string, GlExportLineRow[]>();
+  for (const r of [...rows].sort((a, b) => a.entry_seq - b.entry_seq || a.line_no - b.line_no)) {
+    const list = by.get(r.entry_id);
+    if (list) list.push(r); else by.set(r.entry_id, [r]);
+  }
+  const entries = [...by.values()].map((list) => {
+    const lines = list.map((row) => {
+      const v = BigInt(row.amount_minor);
+      return { row, debit: v > 0n ? v : 0n, credit: v < 0n ? -v : 0n };
+    });
+    return {
+      first: list[0]!, lines,
+      debit: lines.reduce((n, l) => n + l.debit, 0n), credit: lines.reduce((n, l) => n + l.credit, 0n),
+    };
+  });
+  return { entries, debit: entries.reduce((n, e) => n + e.debit, 0n), credit: entries.reduce((n, e) => n + e.credit, 0n) };
 }
