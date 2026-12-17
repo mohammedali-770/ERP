@@ -99,13 +99,26 @@ export function setsRoutes(rights: DeliveryRights, facilityId: string | null): b
 
 // --- the board -------------------------------------------------------------------
 
-/** What a board row offers: give out (or move) before loading, and take back while only given out. */
+/**
+ * What a board row offers: give out (or move) before loading; take back while given out; and
+ * unload — take back a loaded order, saying why — while the order is still on its way (0081, W5).
+ */
 export function boardActions(row: Pick<DeliveryBoardRow, 'delivery_state' | 'order_state'>, rights: DeliveryRights,
-                             place: BoardPlace): { assign: boolean; unassign: boolean } {
+                             place: BoardPlace): { assign: boolean; unassign: boolean; unload: boolean } {
   const open = rights.dispatches && place.kind !== 'none'
     && (row.order_state === 'approved' || row.order_state === 'dispatched');
   const notLoaded = row.delivery_state === null || row.delivery_state === 'assigned' || row.delivery_state === 'unassigned';
-  return { assign: open && notLoaded, unassign: open && row.delivery_state === 'assigned' };
+  return {
+    assign: open && notLoaded,
+    unassign: open && row.delivery_state === 'assigned',
+    unload: open && row.delivery_state === 'loaded' && row.order_state === 'dispatched',
+  };
+}
+
+/** An unloading's reason as typed: stated, trimmed, at most 0080's 500 characters (W5). */
+export function unloadReasonOf(raw: string): { ok: true; value: string } | { ok: false } {
+  const v = raw.trim();
+  return v === '' || [...v].length > MAX_NOTE ? { ok: false } : { ok: true, value: v };
 }
 
 /** A stop as typed: empty takes the branch's place on the driver's usual route; else 1 to 999. */
