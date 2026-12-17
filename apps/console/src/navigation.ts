@@ -193,6 +193,11 @@ export const NAVIGATION: readonly NavGroup[] = [
       // Its own right, read only (ADR-0035 R3): 0027's reports ask for nothing besides, so the
       // accountant reads them without holding a single order.
       { id: 'branch_order_reports', labelKey: 'branch_order_reports', capability: 'ordering.branch_order_reports', action: 'read' },
+      // 0080 (ADR-0090, W2): the dispatcher's own right, apart from dispatch. Its reads ask for nothing
+      // besides; the board is read at a warehouse or factory, or organisation-wide.
+      { id: 'deliveries', labelKey: 'deliveries', capability: 'ordering.driver_routes', action: 'read' },
+      // A driver's own stops, read with no facility: the token is the driver (W3).
+      { id: 'my_deliveries', labelKey: 'my_deliveries', capability: 'ordering.deliveries', action: 'read' },
     ],
   },
   {

@@ -60,14 +60,13 @@ function usePlaceOpen(ctx: Ctx, place: OrderPlace): boolean {
   return status !== 'closed';
 }
 
-type Located = { ok: true; value: Position | null } | { ok: false; reason: 'denied' | 'unavailable' };
+export type Located = { ok: true; value: Position | null } | { ok: false; reason: 'denied' | 'unavailable' };
 
 /**
- * The phone's position, asked only when acting at the branch (B5); null otherwise, which the
- * edge requires stated. Read when the person presses the button, never watched, never kept.
+ * The phone's position, read once when the person presses the button, never watched, never kept.
+ * Shared with the driver's Delivered (screens/Deliveries.tsx, ADR-0090 W1).
  */
-function locate(place: OrderPlace): Promise<Located> {
-  if (!asksPosition(place)) return Promise.resolve({ ok: true, value: null });
+export function readPosition(): Promise<Located> {
   return new Promise((resolve) => {
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
       resolve({ ok: false, reason: 'unavailable' });
@@ -84,11 +83,20 @@ function locate(place: OrderPlace): Promise<Located> {
   });
 }
 
-const locateProblem = (lang: Lang, reason: 'denied' | 'unavailable') =>
+/**
+ * The phone's position, asked only when acting at the branch (B5); null otherwise, which the
+ * edge requires stated.
+ */
+function locate(place: OrderPlace): Promise<Located> {
+  if (!asksPosition(place)) return Promise.resolve({ ok: true, value: null });
+  return readPosition();
+}
+
+export const locateProblem = (lang: Lang, reason: 'denied' | 'unavailable') =>
   t(lang, reason === 'denied' ? 'bo_position_denied' : 'bo_position_unavailable');
 
 /** A position refusal, said as what to do about it, under the route's own words. */
-function PositionHint({ lang, failure }: { lang: Lang; failure: Failure | null }) {
+export function PositionHint({ lang, failure }: { lang: Lang; failure: Failure | null }) {
   return failure !== null && failure.constraint !== null && POSITION_REFUSALS.has(failure.constraint)
     ? <Notice tone="info" text={t(lang, 'bo_position_hint')} /> : null;
 }

@@ -107,3 +107,22 @@ Only shape is checked at the edge:
 - The order, the driver whose route is set and the step are the path, so no body names a kind.
 - A retry is 409 `already_recorded` on `driver_route_decision_pkey` or `delivery_decision_pkey`;
   a route set against a stamp no longer in force is 409 `stale` on `driver_route_stale`.
+
+## Step 3 addendum (2026-12-17): the console
+
+`apps/console/src/deliveries.ts` holds the logic, `src/screens/Deliveries.tsx` the pages.
+
+- **Deliveries** (under Ordering, `ordering.driver_routes` read) has four pages: the day's board
+  (orders sent or approved, assign a driver and a stop, take one back before it is loaded), usual
+  routes (a driver's branches in visiting order, moved up and down and sent whole against the
+  stamp the list read), the picking sheet (one driver's day, printable) and driver performance (a
+  stated period of calendar days, never defaulted; "last 30 days" is Riyadh's).
+- Assigning and routes are offered organisation-wide or at the supplier the order leaves from;
+  routes only organisation-wide, as 0080 keeps them. A stop left empty is sent as `null`, so the
+  usual route places it.
+- **My deliveries** (`ordering.deliveries` read) is the driver's phone page for Riyadh's today:
+  stops in order, Loaded on an assigned stop, Delivered on a loaded one. Delivered reads the
+  phone's position as branch orders' receipt does, sends it as decimal text, and neither shows nor
+  keeps it (W1). Loaded sends none.
+- Every write goes through the shared lifecycle (`useWrite`); a lost one is known by its own
+  decision id. No page holds a timer. Every 0080 refusal is worded in both languages.

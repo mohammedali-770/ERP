@@ -30,6 +30,7 @@
  * Requirements: PRC-001 · PRC-006 · PRG-014
  */
 import type {
+  PickingLine,
   BranchOrder, BranchOrderSummaryRow, BranchReceipt, PurchaseOrder, ReceiptRow, ViewerFacility, ViewerUnit,
 } from './api.ts';
 import { currencyOf, formatTotal, lastDay, totalMinor, type Period } from './branch-order-reports.ts';
@@ -47,7 +48,7 @@ export interface Run {
 }
 export type Cell = readonly Run[];
 
-export const PRINT_KINDS = ['purchase_order', 'goods_received', 'branch_order', 'delivery_note', 'branch_statement'] as const;
+export const PRINT_KINDS = ['purchase_order', 'goods_received', 'branch_order', 'delivery_note', 'branch_statement', 'picking_sheet'] as const;
 export type PrintKind = (typeof PRINT_KINDS)[number];
 
 export interface PrintDoc {
@@ -322,6 +323,43 @@ export function branchStatementDoc(c: PrintContext, branch: { code: string; name
     totals: [{ label: t(lang, 'po_total'), value: formatTotal(lang, totalMinor(rows), currency), strong: true }],
     notes: [t(lang, 'print_statement_note'), ...(unpricedLines > 0 ? [t(lang, 'bor_unpriced_warning', { n: unpricedLines })] : [])],
     signatures: [t(lang, 'print_sign_prepared'), t(lang, 'print_sign_branch')],
+    printedAt: formatRiyadh(lang, c.now),
+  };
+}
+
+/**
+ * A driver's picking sheet (ADR-0090): every pack their day's orders hold, totalled as 0080's
+ * erp.picking_sheet() answers it, quantities as text. `from` is where it was read from, or null
+ * organisation-wide.
+ */
+export function pickingSheetDoc(c: PrintContext, driver: { employee_number: string; name: string }, runDate: string,
+  rows: readonly PickingLine[], from: ViewerFacility | null): PrintDoc {
+  const { lang } = c;
+  return {
+    kind: 'picking_sheet',
+    ...titles(lang, 'print_picking_sheet'),
+    number: `${driver.employee_number}-${runDate}`,
+    stamp: null,
+    facts: [
+      { label: t(lang, 'print_driver'), value: codeAndName(driver.employee_number, driver.name) },
+      { label: t(lang, 'print_run_date'), value: [ltr(runDate)] },
+      ...(from === null ? [] : [{ label: t(lang, 'supplier'), value: codeAndName(from.code, localName(lang, from)) }]),
+    ],
+    columns: [
+      { label: t(lang, 'item_code'), numeric: false },
+      { label: t(lang, 'pack'), numeric: false },
+      { label: t(lang, 'quantity'), numeric: true },
+      { label: t(lang, 'print_orders'), numeric: true },
+    ],
+    rows: rows.map((r) => [
+      codeAndName(r.item_code, localName(lang, { name_en: r.item_name_en, name_ar: r.item_name_ar })),
+      [plain(unitName(lang, c.units, r.unit_key))],
+      qty(r.quantity),
+      [ltr(r.orders)],
+    ]),
+    totals: [],
+    notes: [t(lang, 'print_picking_note')],
+    signatures: [t(lang, 'print_sign_prepared'), t(lang, 'print_sign_driver')],
     printedAt: formatRiyadh(lang, c.now),
   };
 }
