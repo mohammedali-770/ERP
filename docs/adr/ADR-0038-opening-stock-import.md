@@ -181,3 +181,33 @@ The owner answered §6's four questions and the pack's three, one at a time, the
 - **G.** In a real database the warehouse manager imports at the warehouse, the factory
   manager at the factory, and the administrator anywhere, as the test data assigns. Nothing
   changes in the capability; it is who holds stock `write` where.
+
+## Addendum — answer C built: an expiry per lot (2026-12-17)
+
+Migration `20261217006300_opening_stock_lots.sql` (0173) builds answer C for the first release,
+whose clean start (ADR-0130) holds no stock until opening files are loaded. Module 14 is
+complete, so its seam was used as agreed: `erp.post_stock()` is untouched, and
+`erp.allocate_stock_lots()` gains one branch.
+
+- **The column.** A file may have `expiry_date`, the expiry on the label, `YYYY-MM-DD`. An item
+  with a lot rule states it on every line, one line per lot: the same item and pack may appear
+  once per expiry. An item without one leaves it blank, as a receipt's line (ADR-0037 §2).
+  The console sends it as typed, only where filled; the edge carries it on as text.
+- **Only where none is held.** An item that expires is loaded only at a facility that holds
+  none of it. Its count then puts in exactly what the file found, and each stated lot begins at
+  its own expiry. Where some is held, the stated lots could not be told from the stock there,
+  so the line is refused by name and the item is counted on the count form, as before (B).
+  The route reads this to name the line; the lot allocation asks again under the stock lock
+  (`opening_lots_item_holds_stock`).
+- **Refused by name, every failing line at once:** no expiry for an item that expires, an
+  expiry for one that does not, a day off the calendar, a lot twice, a lot of nothing, and a
+  lot already expired before the day counted (in date through its expiry day, answer D of
+  ADR-0037). Expired stock is thrown away, not loaded.
+- **Posting.** Still one count: an item's lots in one pack share a count line, since the seam
+  refuses a pack twice. The lots reach the allocation in a transaction-local setting naming the
+  decision, and are kept line by line in the append-only `erp.opening_stock_lot_log`. 0029's
+  one-lot-per-entry index becomes one lot per entry and expiry (still one of unknown expiry).
+- **Checks.** `db:check`'s `opening-stock-imports-are-counts` now counts the rows as the count's
+  lines plus the lots that shared one; the new `opening-stock-lots-match-their-lots` holds every
+  stated lot to the lot it began, and no count to a dated lot no file stated. pgTAP 1730.
+  O1's refusal of every item that expires is replaced by these rules.

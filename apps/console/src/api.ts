@@ -868,6 +868,8 @@ export interface OpeningStockSummary {
   readonly decision_id: string;
   readonly lines: number;
   readonly items: number;
+  /** The lots stated for items that expire, one per row (0173). */
+  readonly lots: number;
 }
 
 /** An import made at a facility (erp.opening_stock_imports()). */
@@ -5355,6 +5357,7 @@ export function createApi(config: ApiConfig): Api {
       call('POST', `/stock/decisions/${encodeURIComponent(targetDecisionId)}/reverse`, input, decision),
     importOpeningStock: (input) => call('POST', '/stock/openings', input, (b) => ({
       decision_id: String(b['decision_id']), lines: Number(b['lines']), items: Number(b['items']),
+      lots: Number(b['lots'] ?? 0),
     })),
     openingStockImports: (facilityId) =>
       call('GET', `/stock/openings${query({ facility_id: facilityId })}`, undefined, (b) => b['imports'] as OpeningImport[]),

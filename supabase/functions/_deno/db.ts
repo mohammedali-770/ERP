@@ -318,7 +318,7 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.targetDecisionId}::uuid, ${i.reason}::text,
         ${i.overrideReason}::text, ${actor}::uuid, now())`;
     }),
-    // 0030: one count from a file. Its answer is jsonb, whose two counts are small integers.
+    // 0030: one count from a file. Its answer is jsonb, whose three counts (0173's lots) are small integers.
     importOpeningStock: (actor, i) => run(async () => {
       const [row] = await sql`select erp.import_opening_stock(
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.countedAt}::timestamptz, ${i.fileName}::text,

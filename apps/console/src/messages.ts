@@ -35,13 +35,19 @@ export const OPENING_LINE_REASONS: ReadonlyArray<{ readonly re: RegExp; readonly
   { re: /^the item code is missing$/, key: 'opening_line_no_code', vars: [] },
   { re: /^no item (\S+) in (.+)'s brand$/, key: 'opening_line_no_item', vars: ['code', 'facility'] },
   { re: /^item (\S+) is retired and admits no new work$/, key: 'opening_line_retired', vars: ['code'] },
-  { re: /^(\S+) expires, and opening stock cannot yet state its expiry \(ADR-0038, O1\)$/, key: 'opening_line_expires', vars: ['code'] },
+  { re: /^(\S+) expires: state the expiry on its label, as YYYY-MM-DD$/, key: 'opening_line_no_expiry', vars: ['code'] },
+  { re: /^(\S+) has no lot rule, and states no expiry$/, key: 'opening_line_no_rule', vars: ['code'] },
+  { re: /^an expiry is a calendar day written YYYY-MM-DD$/, key: 'opening_line_bad_expiry', vars: [] },
   { re: /^the pack is missing: write (\S+) for the base unit$/, key: 'opening_line_no_pack', vars: ['base'] },
   { re: /^(\S+) has no pack (\S+) in use\. In use: (.*)$/, key: 'opening_line_pack_unknown', vars: ['code', 'pack', 'packs'] },
   { re: /^(\S+) in (\S+) is already on line (.+): add the quantities together$/, key: 'opening_line_repeated', vars: ['code', 'pack', 'first'] },
+  { re: /^(\S+) in (\S+) expiring (\S+) is already on line (.+): add the quantities together$/, key: 'opening_line_lot_repeated', vars: ['code', 'pack', 'expiry', 'first'] },
   { re: /^a quantity is a number with up to twelve digits and six decimal places, written with a point$/, key: 'opening_line_quantity', vars: [] },
   { re: /^(\S+) (\S+) is past six decimal places in (\S+): enter it in a larger pack, or in the base unit$/, key: 'opening_line_inexact', vars: ['quantity', 'pack', 'base'] },
   { re: /^(\S+) (\S+) is more than any store holds$/, key: 'opening_line_too_much', vars: ['quantity', 'pack'] },
+  { re: /^(\S+) expires, so each line is a lot found, more than nothing$/, key: 'opening_line_lot_nothing', vars: ['code'] },
+  { re: /^(\S+) expired on (\S+): expired stock is thrown away, not loaded$/, key: 'opening_line_expired', vars: ['code', 'expiry'] },
+  { re: /^(\S+) is already held at (.+): count it on the count form instead$/, key: 'opening_line_held', vars: ['code', 'facility'] },
 ];
 
 /** One of 0030's failing lines in the reader's language, or as written when unknown. */
@@ -181,6 +187,7 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   stock_count_moment_taken: 'rule_stock_count_moment',
   // 0030's: an opening file whose lines failed. Its detail names each line.
   opening_stock_import_refused: 'rule_opening_refused',
+  opening_lots_item_holds_stock: 'rule_opening_lots_held',
   stock_reversal_counted_since: 'rule_stock_counted_since',
   stock_decision_is_not_reversible: 'rule_stock_not_reversible',
   stock_already_reversed: 'rule_stock_already_reversed',
