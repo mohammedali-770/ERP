@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ruleEdgeDependencyMap, ruleEdgeLockfile, ruleEdgeImports, ruleEdgeHasOneConfig, specifiers,
+  ruleEdgeDependencyMap, ruleEdgeLockfile, ruleEdgeImports, ruleEdgeHasOneConfig, ruleEdgeFunctionsAreConfigured, specifiers,
   type DenoConfig, type DenoLock,
 } from '../src/deno.ts';
 
@@ -165,4 +165,18 @@ test('a second manifest under supabase/ is a finding', () => {
     'supabase/functions/session/deno.jsonc', 'supabase/package.json', 'supabase/functions/sign-out/deno.lock']) {
     assert.equal(ruleEdgeHasOneConfig([file]).length, 1, file);
   }
+});
+
+test('every function has its config.toml section with verify_jwt off and the one import map', () => {
+  const section = (name: string) => `[functions.${name}]\nverify_jwt = false\nimport_map = "./functions/deno.json"\n\n`;
+  const good = `[api]\nport = 54321\n\n${section('lots')}${section('home')}[storage]\nenabled = false\n`;
+  assert.deepEqual(ruleEdgeFunctionsAreConfigured(['home', 'lots'], good), []);
+  // CONTROL: the section a merge emptied on 2026-12-17, which the staging deploy could not bundle.
+  const emptied = `[functions.lots]\n${section('home')}`;
+  assert.deepEqual(messages(ruleEdgeFunctionsAreConfigured(['home', 'lots'], emptied)), [
+    '[functions.lots] in supabase/config.toml lacks verify_jwt = false',
+    '[functions.lots] in supabase/config.toml lacks import_map = "./functions/deno.json"',
+  ]);
+  assert.equal(ruleEdgeFunctionsAreConfigured(['home', 'lots', 'new'], good).length, 1, 'a function with no section');
+  assert.equal(ruleEdgeFunctionsAreConfigured(['home'], good).length, 1, 'a section with no function');
 });

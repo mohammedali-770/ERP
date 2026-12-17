@@ -301,7 +301,7 @@ npm run db:test       # pgTAP suites against the local stack
 | The seed is synthetic, and two builds are identical | `db:check` |
 | No credential-shaped string is committed | `secret:scan` |
 | **Dependencies outside `apps/*`, and no build step** | `dep:policy` |
-| **The edge functions' one dependency is pinned exactly, locked, and imported only by `_deno/`** | `dep:policy` (`tools/dep-policy/src/deno.ts`) + `deno check --frozen` in CI |
+| **The edge functions' one dependency is pinned exactly, locked, and imported only by `_deno/`; every function has its `config.toml` section with `verify_jwt = false` and the one import map** | `dep:policy` (`tools/dep-policy/src/deno.ts`) + `deno check --frozen` in CI — a merge emptied `[functions.lots]`, and the staging deploy could not bundle it (2026-12-17) |
 | **No emitted artifact is committed** | `dep:policy` |
 | The ruleset, the workflow and the controls document name the same checks | `ci-contract` tests |
 | **A test directory that is run is also typechecked** | `ci-contract` tests |
