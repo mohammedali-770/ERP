@@ -60,7 +60,9 @@ import { HOME_CARDS, MANAGEMENT_FIGURES, type HomeCard, type ManagementFigure } 
 import type { RolesAnswer } from '../_shared/roles-db.ts';
 import type { CostEntryRow, LossRow, RecipeCostRow, UsageCostRow, ValuationRow, ValueOnRow } from '../_shared/costing-db.ts';
 import type { OrderToInvoiceRow, SupplierInvoiceRow } from '../_shared/supplier-invoices-db.ts';
-import type { InvoiceToPayRow, PaymentChangeRow, PaymentRequestRow } from '../_shared/payment-requests-db.ts';
+import type {
+  InvoiceToPayRow, PaymentChangeRow, PaymentRequestRow, SupplierStatementRow,
+} from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 
 export interface Connection extends Db {
@@ -1248,6 +1250,31 @@ export function makeDb(sql: Sql): Db {
     decidePaymentChange: (actor, i) => run(async () => {
       await sql`select erp.decide_payment_change(
         ${i.decisionId}::uuid, ${i.paymentChangeId}::uuid, ${i.kind}::text, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0054 (ADR-0064). A statement as typed, and its check, read whenever asked. The lines'
+    // amounts are numbers inside jsonb, each at most 0054's 2e15, so within a safe integer.
+    supplierStatements: (actor, q) => run(async () => (await sql`
+      select supplier_statement_id, seq::text as seq, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
+             statement_date::text as statement_date, period_from::text as period_from, period_to::text as period_to,
+             currency, closing_balance_minor, line_count, statement_total_minor, recorded_by, recorded_at
+        from erp.supplier_statements(${actor}::uuid, ${q.supplierId}::uuid, ${q.beforeSeq}::bigint, ${q.limit}::integer)`
+    ).map((r) => withMinor<SupplierStatementRow>('erp.supplier_statements', r,
+      ['closing_balance_minor', 'statement_total_minor']))),
+    getSupplierStatement: (actor, supplierStatementId) => run(async () => {
+      const [row] = await sql`
+        select supplier_statement_id, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
+               statement_date::text as statement_date, period_from::text as period_from, period_to::text as period_to,
+               currency, closing_balance_minor, statement_total_minor, erp_balance_minor, reason, recorded_by,
+               recorded_at, decision_id, lines
+          from erp.get_supplier_statement(${actor}::uuid, ${supplierStatementId}::uuid)`;
+      return withMinor<Record<string, unknown>>('erp.get_supplier_statement', row ?? {},
+        ['closing_balance_minor', 'statement_total_minor', 'erp_balance_minor']);
+    }),
+    recordSupplierStatement: (actor, i) => run(async () => {
+      await sql`select erp.record_supplier_statement(
+        ${i.decisionId}::uuid, ${i.supplierStatementId}::uuid, ${i.supplierId}::uuid, ${i.statementDate}::date,
+        ${i.periodFrom}::date, ${i.periodTo}::date, ${i.closingBalanceMinor}::bigint,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
     // 0100 (ADR-0110). The job number and a technician's open jobs go out as text, as every
     // seq; days as text, as every date this edge answers.

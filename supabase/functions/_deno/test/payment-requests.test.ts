@@ -18,7 +18,8 @@
  *      asks for 3,000.00 of it — retried, then too much refused; the accountant may not approve,
  *      the CFO does; the accountant marks it paid by hand; the list and the request read whole,
  *      in halalas; the rest is asked for and cancelled; a discount and the payment taken back are
- *      asked and approved by the CFO (0052). The rollback is checked afterwards.
+ *      asked and approved by the CFO (0052); a supplier's statement is typed in and checked line
+ *      by line (0054). The rollback is checked afterwards.
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
@@ -237,6 +238,36 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         const listed = await byCfo('GET', `/changes?invoice=${invoice}`);
         equal((listed.body.changes as Row[]).map((c) => c.change_kind), ['payment_reversal', 'invoice_adjustment'],
           'the invoice\'s changes, newest first');
+      });
+
+      await t.step('a supplier\'s statement is typed in by the accountant and checked line by line (0054)', async () => {
+        const statement = id();
+        const from = new Date(Date.now() + 3 * 3600 * 1000 - 30 * 86400 * 1000).toISOString().slice(0, 10);
+        const typed = {
+          decision_id: id(), supplier_statement_id: statement, supplier_id: '01936f00-0000-7000-8000-000000005102',
+          statement_date: riyadhDay(), period_from: from, period_to: riyadhDay(), closing_balance_minor: 461000,
+          lines: [{ number: ` ${number.toLowerCase()} `, amount_minor: 460000 }, { number: 'NOT-HERE-1', amount_minor: 1000 }],
+          reason: 'Emailed by the supplier.',
+        };
+        const cfoTyped = await byCfo('POST', '/statements', typed);
+        equal(cfoTyped.http, 403, 'the CFO, who holds no write on invoices, types none');
+        const text = await byAccountant('POST', '/statements', { ...typed, lines: [{ number: 'A', amount_minor: '1' }] });
+        equal([text.http, text.body.field], [400, 'lines[0].amount_minor'], 'an amount as text never reaches the database');
+        const done = await byAccountant('POST', '/statements', typed);
+        equal([done.http, done.body.supplier_statement_id], [200, statement], 'recorded');
+        const again = await byAccountant('POST', '/statements', typed);
+        equal([again.http, again.body.constraint], [409, 'supplier_statement_decision_pkey'], 'retry');
+        const twice = await byAccountant('POST', '/statements', { ...typed, decision_id: id(), supplier_statement_id: id(),
+          lines: [{ number: 'A-1', amount_minor: 1 }, { number: 'a 1', amount_minor: 2 }] });
+        equal([twice.http, twice.body.constraint], [422, 'supplier_statement_line_repeated'], 'one number twice is named');
+        const read = (await byCfo('GET', `/statements/${statement}`)).body.statement as Row;
+        equal([read.statement_total_minor, read.closing_balance_minor, typeof read.erp_balance_minor],
+          [461000, 461000, 'number'], 'its totals, in halalas');
+        equal((read.lines as Row[]).filter((l) => l.line_no !== null).map((l) => [l.line_no, l.result, l.invoice_number, l.payable_minor]),
+          [[1, 'agrees', number, 450000], [2, 'not_recorded', null, null]], 'each line checked');
+        const listed = await byCfo('GET', '/statements?supplier=01936f00-0000-7000-8000-000000005102');
+        equal((listed.body.statements as Row[]).filter((x) => x.supplier_statement_id === statement).map((x) => x.line_count),
+          [2], 'listed');
       });
 
       throw new Rollback();

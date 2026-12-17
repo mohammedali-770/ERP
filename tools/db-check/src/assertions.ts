@@ -820,6 +820,27 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'supplier-statement-guard-triggers-exist',
+    title: 'erp.supplier_statement_line refuses any change and any delete, TRUNCATE included',
+    because:
+      'ADR-0064: a supplier statement is fixed once recorded, and one typed wrongly is recorded again — ' +
+      'only because 0054\'s triggers say so, binding the owner too. The log is covered by ' +
+      'every-decision-log-is-append-only; the lines are not a log by name, so they are named here. A ' +
+      'consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.supplier_statement_line'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.supplier_statement_line_is_fixed()'::regprocedure),
+                  ('erp.supplier_statement_line'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.supplier_statement_line_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'maintenance-job-guard-triggers-exist',
     title: 'erp.maintenance_job refuses every change but its state moving on, TRUNCATE included',
     because:
@@ -3160,6 +3181,20 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
             and not exists (select 1 from erp.payment_request_decision u
                              where u.decision_id = c.as_of_decision_id and u.kind = 'request_unpaid'
                                and u.payment_request_id = c.payment_request_id)`,
+  },
+  {
+    id: 'supplier-statements-hold-together',
+    title: 'every supplier statement has the lines it counts, numbered from 1, each its number\'s one line',
+    because:
+      'ADR-0064: the check reads a statement\'s lines and its list shows its line count, so a statement ' +
+      'whose lines drifted from its record would be checked against what nobody typed. Asked of the seed ' +
+      'and again after the probes, which record a statement through the route.',
+    sql: `select 'supplier statement ' || d.supplier_statement_id || ' counts ' || d.line_count || ' lines and has '
+                 || count(l.line_no) as violation
+          from erp.supplier_statement_decision d
+          left join erp.supplier_statement_line l on l.supplier_statement_id = d.supplier_statement_id
+          group by d.supplier_statement_id, d.line_count
+          having count(l.line_no) <> d.line_count or coalesce(max(l.line_no), 0) <> d.line_count`,
   },
 ];
 
