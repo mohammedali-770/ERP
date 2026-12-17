@@ -30,6 +30,14 @@
 --    now carried into the next return filed after it was booked, as ZATCA takes a correction in
 --    the next return; it is left out of the filed period's own figures. Which came first is read
 --    from the clock, so an entry's and a filing's recorded_at now take clock_timestamp().
+--
+-- 5. Fixed assets (0318). A disposal dated back into months already depreciated kept that
+--    depreciation and put its gain or loss on the depreciated value; it now takes back, in the
+--    disposal's own entry, the depreciation booked for the month it left and after, so the gain
+--    or loss is on what it was worth that day. An asset whose life was shortened below the
+--    months already booked was never depreciated to its end; the rest is now booked in the next
+--    month. And the books are swept one session at a time: the fixed assets, bank, customers and
+--    VAT parts took no sweep lock, so two reads at once collided on the same entry.
 
 -- (1) The cash flow, an entry with no opening line counted as a flow.
 create or replace function erp.gl_cash_flow(p_actor_id uuid, p_from date, p_to date)
@@ -341,6 +349,148 @@ begin
      and e.entry_id in (select v.entry_id from erp.vat_entries_of(p_from, p_to) v)
    group by e.entry_id, e.entry_date, e.seq, e.source_kind, e.about, e.reverses_kind, a.sys_key
    order by e.entry_date, e.seq;
+end;
+$$;
+
+-- (5) Fixed assets: a disposal dated back, a life shortened; and one sweep at a time.
+create or replace function erp.book_fixed_assets()
+returns integer
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  a        erp.fixed_asset;
+  v_n      integer := 0;
+  v_today  date := (now() at time zone 'Asia/Riyadh')::date;
+  -- The last month that has ended: this month on its last day, else the month before.
+  v_last   date;
+  v_fa     text;
+  v_fad    text;
+  v_place  jsonb;
+  v_month  date;
+  v_k      integer;
+  v_base   bigint;
+  v_done   bigint;
+  v_amt    bigint;
+  v_gain   bigint;
+  v_after  bigint;
+  v_ids    uuid[];
+  v_kinds  text[];
+begin
+  v_last := case when (date_trunc('month', v_today) + interval '1 month - 1 day')::date <= v_today
+                 then date_trunc('month', v_today)::date
+                 else (date_trunc('month', v_today) - interval '1 month')::date end;
+  for a in select x.* from erp.fixed_asset x order by x.code loop
+    v_fa := 'FA:' || upper(a.category);
+    v_fad := 'FAD:' || upper(a.category);
+    select case when f.facility_type = 'branch' then jsonb_build_object('branch_id', f.facility_id)
+                else jsonb_build_object('facility_id', f.facility_id) end
+      into v_place from erp.facility f where f.facility_id = a.facility_id;
+    v_place := coalesce(v_place, '{}'::jsonb);
+
+    -- Cancelled: mirror whatever it booked, once.
+    if a.status = 'cancelled' then
+      if exists (select 1 from erp.gl_entry_ledger e where e.source_kind = 'fixed_asset' and e.source_id = a.fixed_asset_id)
+         and not exists (select 1 from erp.gl_entry_ledger e where e.source_kind = 'fixed_asset_cancelled' and e.source_id = a.fixed_asset_id) then
+        select array_agg(e.source_kind), array_agg(e.source_id) into v_kinds, v_ids
+          from erp.gl_entry_ledger e
+         where (e.source_kind = 'fixed_asset' and e.source_id = a.fixed_asset_id)
+            or (e.source_kind = 'fixed_asset_depreciation' and e.about = a.fixed_asset_id::text);
+        perform erp.gl_book_mirror('fixed_asset_cancelled', a.fixed_asset_id, 'reversal', 'fixed_asset', a.facility_id,
+                                   erp.gl_riyadh_day((select d.decided_at from erp.fixed_asset_decision d where d.decision_id = a.as_of_decision_id)),
+                                   v_kinds, v_ids);
+        v_n := v_n + 1;
+      end if;
+      continue;
+    end if;
+
+    -- Bought, or owned when the books started.
+    if not exists (select 1 from erp.gl_entry_ledger e where e.source_kind = 'fixed_asset' and e.source_id = a.fixed_asset_id) then
+      perform erp.gl_book('fixed_asset', a.fixed_asset_id, 'fixed_asset', null, a.facility_id, a.acquired_on,
+        jsonb_build_array(
+          jsonb_build_object('key', v_fa, 'amount', a.cost_minor) || v_place,
+          jsonb_build_object('key', v_fad, 'amount', -a.opening_accum_minor) || v_place,
+          jsonb_build_object('key', 'VAT_INPUT', 'amount', a.vat_minor),
+          case a.funding
+            when 'opening' then jsonb_build_object('key', 'OPENING', 'amount', -(a.cost_minor - a.opening_accum_minor))
+            when 'supplier' then jsonb_build_object('key', 'AP', 'amount', -(a.cost_minor + a.vat_minor), 'supplier_id', a.supplier_id)
+            else jsonb_build_object('account_id', a.paid_account_id, 'amount', -(a.cost_minor + a.vat_minor))
+          end));
+      v_n := v_n + 1;
+    end if;
+
+    -- Depreciation, month by month: what is left over the months left; the last month the rest.
+    v_base := a.cost_minor - a.salvage_minor - a.opening_accum_minor;
+    v_done := erp.fixed_asset_depreciated(a.fixed_asset_id);
+    v_month := date_trunc('month', a.acquired_on)::date;
+    v_k := 0;
+    -- Past its life only while something is left, as when its life was shortened below the
+    -- months already booked: the rest is booked in the next month (0333).
+    while v_month <= v_last and (v_k < a.life_months or v_done < v_base)
+          and (a.status <> 'disposed' or v_month < date_trunc('month', a.disposed_on)::date) loop
+      if not exists (select 1 from erp.gl_entry_ledger e
+                      where e.source_kind = 'fixed_asset_depreciation' and e.source_id = erp.fixed_asset_month_id(a.fixed_asset_id, v_month)) then
+        v_amt := case when v_k >= a.life_months - 1 then v_base - v_done
+                      else (v_base - v_done) / (a.life_months - v_k) end;
+        if v_amt > 0 then
+          -- about holds the asset, so its months are found together.
+          perform erp.gl_book('fixed_asset_depreciation', erp.fixed_asset_month_id(a.fixed_asset_id, v_month), a.fixed_asset_id::text,
+            null, a.facility_id, (v_month + interval '1 month - 1 day')::date,
+            jsonb_build_array(
+              jsonb_build_object('key', 'DEPRECIATION', 'amount', v_amt) || v_place,
+              jsonb_build_object('key', v_fad, 'amount', -v_amt) || v_place));
+          v_done := v_done + v_amt;
+          v_n := v_n + 1;
+        end if;
+      end if;
+      v_month := (v_month + interval '1 month')::date;
+      v_k := v_k + 1;
+    end loop;
+
+    -- Sold or written off: off the books at cost and its depreciation, the money in, a gain or a loss.
+    if a.status = 'disposed'
+       and not exists (select 1 from erp.gl_entry_ledger e where e.source_kind = 'fixed_asset_disposed' and e.source_id = a.fixed_asset_id) then
+      v_done := a.opening_accum_minor + erp.fixed_asset_depreciated(a.fixed_asset_id);
+      -- Depreciation already booked for the month it left or after (a disposal dated back) is
+      -- taken back in the same entry, so its gain or loss is on what it was worth that day (0333).
+      select coalesce(sum(l.amount_minor), 0)::bigint into v_after
+        from erp.gl_entry_ledger e
+        join erp.gl_line_ledger l on l.entry_id = e.entry_id
+        join erp.gl_account g on g.gl_account_id = l.gl_account_id
+       where e.source_kind = 'fixed_asset_depreciation' and e.about = a.fixed_asset_id::text and g.sys_key = 'DEPRECIATION'
+         and coalesce(e.booked_for, e.entry_date) >= date_trunc('month', a.disposed_on)::date;
+      v_gain := a.proceeds_minor - (a.cost_minor - (v_done - v_after));
+      perform erp.gl_book('fixed_asset_disposed', a.fixed_asset_id, 'fixed_asset_disposed', null, a.facility_id, a.disposed_on,
+        jsonb_build_array(
+          jsonb_build_object('key', v_fad, 'amount', v_done) || v_place,
+          jsonb_build_object('key', v_fa, 'amount', -a.cost_minor) || v_place,
+          jsonb_build_object('account_id', a.proceeds_account_id, 'amount', a.proceeds_minor),
+          jsonb_build_object('key', 'DEPRECIATION', 'amount', -v_after) || v_place,
+          case when v_gain > 0 then jsonb_build_object('key', 'ASSET_GAIN', 'amount', -v_gain) || v_place
+               else jsonb_build_object('key', 'ASSET_LOSS', 'amount', -v_gain) || v_place end));
+      v_n := v_n + 1;
+    end if;
+  end loop;
+  return v_n;
+end;
+$$;
+
+create or replace function erp.book_books()
+returns integer
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  -- One sweep at a time: every part books what is not yet booked, and two at once collided on
+  -- gl_entry_books_its_source_once; a read that finds a sweep in flight reads without one (0333).
+  if not pg_try_advisory_xact_lock(hashtextextended('erp.gl_book_sweep', 0)) then
+    return 0;
+  end if;
+  perform erp.apply_bank_rules();
+  return erp.book_stock() + erp.book_payables() + erp.book_branches() + erp.book_fixed_assets() + erp.book_bank()
+       + erp.book_customers() + erp.book_bank_bookings() + erp.book_vat_returns();
 end;
 $$;
 

@@ -50,3 +50,18 @@ Our books are append-only (ADR-0314): nothing booked is changed.
   since its `about` carries the asset.
 - Revaluation, impairment and a depreciation run for one asset on demand are not built: his
   system's manual re-run is replaced by the books booking each ended month once.
+
+## Addendum, 2026-12-17: a disposal dated back, a life shortened, one sweep at a time (0333)
+
+- **A disposal dated back** into months already depreciated kept that depreciation and put the
+  gain or loss on the depreciated value. The disposal's own entry now takes back the depreciation
+  booked for the month it left and after, so the gain or loss is on what the asset was worth that
+  day.
+- **A life shortened below the months already booked** left the asset never depreciated to its
+  end, since the sweep stopped at the new life. What is left is now booked in the next month that
+  ends.
+- **One sweep at a time.** `erp.book_books()` takes the sweep lock for the whole sweep: the fixed
+  assets, bank, customers and VAT parts took none, so two reads at once collided on the same entry.
+  A read that finds a sweep in flight reads without one, as the stock parts always did.
+
+pgTAP 3320 holds the first two with CONTROLs seen failing without the change.

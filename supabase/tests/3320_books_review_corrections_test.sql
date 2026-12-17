@@ -6,7 +6,7 @@
 -- Fixture ids are …f332NN.
 
 begin;
-select plan(7);
+select plan(10);
 
 create function pg_temp.u(p text) returns uuid language sql immutable as $f$
   select ('01936f00-0000-7000-8000-' || lpad(p, 12, '0'))::uuid
@@ -119,6 +119,58 @@ select is(pg_temp.after(pg_temp.carried(date_trunc('month', (now() at time zone 
             pg_temp.vat_journal('f33230', 1500), pg_temp.file('f33240', pg_temp.m0()), pg_temp.vat_journal('f33231', 500),
             pg_temp.file('f33241', (pg_temp.m0() + interval '1 month')::date)),
   'none', 'once the next return is filed, carrying it, no later return carries it again');
+
+-- Fixed assets: a disposal dated back, a life shortened, one sweep at a time ----------------------
+
+-- An oven at the factory, bought p_back months ago for 1200 riyals over 12 months (100 a month),
+-- paid from head office's cash.
+create function pg_temp.oven(p_id text, p_back integer) returns text language sql stable as $f$
+  select format('select erp.add_fixed_asset(pg_temp.u(%L), pg_temp.u(%L), ''Oven'', ''kitchen'', pg_temp.u(''404''), %L::date, 120000, 0, 0, 12, ''paid'', %L::uuid, null, 0, null, null, null, pg_temp.u(''907''), now())',
+                p_id || '0', p_id, (date_trunc('month', (now() at time zone 'Asia/Riyadh')::date) - make_interval(months => p_back))::date,
+                erp.gl_account_for('CASH_HQ'))
+$f$;
+
+-- Every line the asset ever booked, summed by account; 'nothing' when it all nets out.
+create function pg_temp.net(p_id text) returns text language sql volatile as $f$
+  select coalesce((select string_agg(k || ':' || s, ' ' order by k) from (
+     select a.sys_key k, sum(l.amount_minor) s
+       from erp.gl_entry_ledger e join erp.gl_line_ledger l on l.entry_id = e.entry_id
+       join erp.gl_account a on a.gl_account_id = l.gl_account_id
+      where (e.source_id = pg_temp.u(p_id) and e.source_kind like 'fixed_asset%')
+         or (e.source_kind = 'fixed_asset_depreciation' and e.about = pg_temp.u(p_id)::text)
+      group by a.sys_key having sum(l.amount_minor) <> 0) t), 'nothing')
+$f$;
+
+select is(pg_temp.after($$select pg_temp.net('f3325')$$,
+            pg_temp.oven('f3325', 4), 'select erp.book_books()',
+            format($s$select erp.dispose_fixed_asset(pg_temp.u('f33251'), pg_temp.u('f3325'), %L::date, 0, null, 'Scrapped',
+                     (select as_of_decision_id from erp.fixed_asset where fixed_asset_id = pg_temp.u('f3325')), pg_temp.u('907'), now())$s$,
+                   (date_trunc('month', (now() at time zone 'Asia/Riyadh')::date) - interval '2 months')::date + 4),
+            'select erp.book_books()'),
+  'ASSET_LOSS:100000 CASH_HQ:-120000 DEPRECIATION:20000',
+  'CONTROL: a disposal dated back takes back the depreciation booked from its month, its loss on what it was worth that day');
+
+-- Three months booked as an earlier sweep would have, then its life shortened to two.
+create function pg_temp.booked(p_id text, p_back integer) returns text language sql stable as $f$
+  select format($s$select erp.gl_book('fixed_asset_depreciation', erp.fixed_asset_month_id(pg_temp.u(%L), %L::date), pg_temp.u(%L)::text,
+                     null, pg_temp.u('404'), (%L::date + interval '1 month - 1 day')::date, jsonb_build_array(
+                       jsonb_build_object('key', 'DEPRECIATION', 'amount', 10000, 'facility_id', pg_temp.u('404')),
+                       jsonb_build_object('key', 'FAD:KITCHEN', 'amount', -10000, 'facility_id', pg_temp.u('404'))))$s$,
+    p_id, (date_trunc('month', (now() at time zone 'Asia/Riyadh')::date) - make_interval(months => p_back))::date, p_id,
+    (date_trunc('month', (now() at time zone 'Asia/Riyadh')::date) - make_interval(months => p_back))::date)
+$f$;
+
+select is(pg_temp.after($$select pg_temp.net('f3326')$$,
+            pg_temp.oven('f3326', 4), pg_temp.booked('f3326', 4), pg_temp.booked('f3326', 3), pg_temp.booked('f3326', 2),
+            $$select erp.change_fixed_asset(pg_temp.u('f33261'), pg_temp.u('f3326'), 'Oven', pg_temp.u('404'), 0, 2, null, null, null,
+                (select as_of_decision_id from erp.fixed_asset where fixed_asset_id = pg_temp.u('f3326')), pg_temp.u('907'), now())$$,
+            'select erp.book_books()'),
+  'CASH_HQ:-120000 DEPRECIATION:120000 FA:KITCHEN:120000 FAD:KITCHEN:-120000',
+  'CONTROL: a life shortened below the months booked is depreciated to its end in the next month');
+
+select ok(pg_get_functiondef('erp.book_books()'::regprocedure)
+            ~ 'if not pg_try_advisory_xact_lock\(hashtextextended\(''erp\.gl_book_sweep'', 0\)\) then\s+return 0;',
+  'the books are swept one session at a time, a read finding a sweep in flight reading without one');
 
 select * from finish();
 rollback;
