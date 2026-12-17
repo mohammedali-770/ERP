@@ -1,0 +1,10 @@
+/**
+ * The books routes (0313; ADR-0313), for every other module's test: none may reach them.
+ * Kept in a file of its own so a fake Db gains them with one import and one spread.
+ */
+import type { BooksDb } from '../books-db.ts';
+import { notUsed } from './not-used.ts';
+
+export const booksNotUsed = notUsed<BooksDb>('books', {
+  glAccounts: true, glAccountHistory: true, setGlAccount: true, switchGlAccount: true, glTrialBalance: true, glAccountLines: true,
+});

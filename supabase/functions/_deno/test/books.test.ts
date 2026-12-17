@@ -1,0 +1,176 @@
+/**
+ * The books function end to end: the real router, the real driver, 0313's routes, as the
+ * signed-in accountant adds an account to the chart, is told a stale form and a retry apart,
+ * switches it off, and reads its history back; the CFO recodes a system account and is refused
+ * switching it off; a cashier is refused every route (ADR-0313).
+ *
+ * AS ERP_EDGE, in one transaction on its own login that is ROLLED BACK. The rollback is checked.
+ *
+ * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
+ */
+import { testSource } from './source.ts';
+import postgres from 'postgres';
+import { makeDb } from '../db.ts';
+import { books } from '../../_shared/books.ts';
+
+const ADMIN = '01936f00-0000-7000-8000-000000000900';
+const AP = '01936f31-3001-7000-8000-000000002110';
+const AP_STAMP = '01936f31-3000-7000-8000-000000002110';
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function equal(actual: unknown, expected: unknown, message: string): void {
+  assert(JSON.stringify(actual) === JSON.stringify(expected),
+    `${message}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+
+const adminUrl = Deno.env.get('ERP_TEST_ADMIN_URL');
+if (adminUrl === undefined) throw new Error('ERP_TEST_ADMIN_URL is not set: point it at a local stack');
+if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(adminUrl).hostname)) {
+  throw new Error('refusing a database that is not on this machine');
+}
+
+const call = (token: string, method: string, path: string, body?: unknown) =>
+  new Request(`http://edge.test/functions/v1/books${path}`, {
+    method,
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+/** erp_edge's connection string, with a password set for the run and cleared after it. */
+async function asErpEdge<T>(run: (url: string) => Promise<T>): Promise<T> {
+  const owner = postgres(adminUrl!, { max: 1, onnotice: () => {} });
+  const password = crypto.randomUUID();
+  await owner.unsafe(`alter role erp_edge password '${password}'`);
+  const edgeUrl = new URL(adminUrl!);
+  edgeUrl.username = 'erp_edge';
+  edgeUrl.password = password;
+  try {
+    return await run(edgeUrl.toString());
+  } finally {
+    await owner.unsafe('alter role erp_edge password null');
+    await owner.end();
+  }
+}
+
+// deno-lint-ignore no-explicit-any
+type Row = Record<string, any>;
+
+class Rollback extends Error {}
+
+Deno.test('every books route, as erp_edge, through the router and the driver, rolled back', (t) => asErpEdge(async (url) => {
+  const edge = postgres(url, { max: 1, prepare: false, onnotice: () => {} });
+  const id = () => crypto.randomUUID();
+  const account = id();
+  try {
+    await edge.begin(async (tx) => {
+      const db = makeDb(tx);
+      const deps = { db, allowedOrigins: new Set<string>() };
+      for (const [person, pin] of [['01936f00-0000-7000-8000-000000000907', '100907'], ['01936f00-0000-7000-8000-000000000950', '100950']]) {
+        await tx`select erp.set_pin(${id()}::uuid, ${person}::uuid, ${pin}, 'Integration test.', ${ADMIN}::uuid, now())`;
+      }
+      const accountant = await db.signIn('1007', '100907', testSource());
+      assert(accountant.status === 'ok', 'the seeded accountant signs in');
+      const cfo = await db.signIn('1050', '100950', testSource());
+      assert(cfo.status === 'ok', 'the seeded CFO signs in');
+      const cashier = await db.signIn('1001', '100001', testSource());
+      assert(cashier.status === 'ok', 'the seeded cashier signs in');
+      const through = async (token: string, method: string, path: string, body?: unknown) => {
+        try {
+          return await tx.savepoint(async (sp) => {
+            const response = await books(call(token, method, path, body), { ...deps, db: makeDb(sp) });
+            const answer = { http: response.status, body: await response.json() as Row };
+            if (answer.http >= 400) throw Object.assign(new Error('refused'), { answer });
+            return answer;
+          });
+        } catch (error) {
+          const answer = (error as { answer?: { http: number; body: Row } }).answer;
+          if (answer !== undefined) return answer;
+          throw error;
+        }
+      };
+      const a = (method: string, path: string, body?: unknown) => through(accountant.token, method, path, body);
+      const added = id();
+
+      await t.step('the chart is his standard chart, by code', async () => {
+        const list = await a('GET', '/accounts');
+        const rows = list.body['accounts'] as Row[];
+        // A stock account per warehouse or factory is made the first time the books are read (0314).
+        const standard = rows.filter((r) => !String(r['sys_key'] ?? '').startsWith('INV:'));
+        equal([list.http, standard.length, rows[0]?.['code'], rows.find((r) => r['sys_key'] === 'AP')?.['code']],
+          [200, 52, '1110', '2110'], 'listed');
+      });
+
+      await t.step('an account is added against no stamp, and a retry is a retry', async () => {
+        const body = { decision_id: added, code: '6995', account_type: 'expense', statement_group: 'operating',
+          name_en: 'Staff meals', name_ar: 'وجبات الموظفين', expected_decision_id: null, reason: null };
+        equal((await a('POST', `/accounts/${account}`, body)).http, 200, 'added');
+        const again = await a('POST', `/accounts/${account}`, body);
+        equal([again.http, again.body['status']], [409, 'already_recorded'], 'the same request again');
+        const late = await a('POST', `/accounts/${account}`, { ...body, decision_id: id(), name_en: 'Meals' });
+        equal([late.http, late.body['status']], [409, 'stale'], 'a form that read nothing is stale');
+      });
+
+      await t.step('it is switched off, saying why, and its history names the accountant', async () => {
+        const off = await a('POST', `/accounts/${account}/switch`,
+          { decision_id: id(), active: false, expected_decision_id: added, reason: 'Booked to other expenses.' });
+        equal(off.http, 200, 'switched off');
+        const history = await a('GET', `/accounts/${account}/history`);
+        const kinds = (history.body['decisions'] as Row[]).map((d) => d['kind']);
+        equal(kinds, ['account_switched_off', 'account_set'], 'history');
+      });
+
+      await t.step('the CFO recodes a system account and may not switch it off', async () => {
+        const recoded = await through(cfo.token, 'POST', `/accounts/${AP}`, { decision_id: id(), code: '2111', account_type: 'liability',
+          statement_group: 'payable', name_en: 'Suppliers', name_ar: 'الموردون', expected_decision_id: AP_STAMP, reason: null });
+        equal(recoded.http, 200, 'recoded');
+        const list = await a('GET', '/accounts');
+        const ap = (list.body['accounts'] as Row[]).find((r) => r['sys_key'] === 'AP');
+        equal(ap?.['code'], '2111', 'keeping its key');
+        const off = await through(cfo.token, 'POST', `/accounts/${AP}/switch`,
+          { decision_id: id(), active: false, expected_decision_id: ap?.['as_of_decision_id'], reason: 'Not used.' });
+        equal([off.http, off.body['constraint']], [422, 'gl_account_is_the_books_own'], 'never off');
+      });
+
+      await t.step('the trial balance balances, and an account\'s lines are read for a period (0314)', async () => {
+        const tb = await a('GET', '/trial-balance?from=2026-01-01&to=2027-01-01');
+        equal(tb.http, 200, 'read');
+        const rows = tb.body['accounts'] as Row[];
+        const debit = rows.reduce((n, r) => n + Number(r['debit_minor']), 0);
+        const credit = rows.reduce((n, r) => n + Number(r['credit_minor']), 0);
+        equal(debit, credit, 'debits equal credits');
+        equal(typeof rows[0]?.['closing_minor'], 'number', 'halalas as JSON numbers');
+        const lines = await a('GET', `/accounts/${AP}/lines?from=2026-01-01&to=2027-01-01`);
+        equal(lines.http, 200, 'lines read');
+        const long = await a('GET', '/trial-balance?from=2026-01-01&to=2027-06-01');
+        equal([long.http, long.body['constraint']], [422, 'gl_period_is_bounded'], 'too long');
+      });
+
+      await t.step('the cashier is refused every route', async () => {
+        for (const answer of [
+          await through(cashier.token, 'GET', '/accounts'),
+          await through(cashier.token, 'GET', `/accounts/${account}/history`),
+          await through(cashier.token, 'POST', `/accounts/${id()}`, { decision_id: id(), code: '6996', account_type: 'expense',
+            statement_group: 'operating', name_en: 'x', name_ar: 'x', expected_decision_id: null, reason: null }),
+        ]) {
+          equal([answer.http, answer.body.status], [403, 'forbidden'], 'forbidden');
+        }
+      });
+
+      throw new Rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof Rollback)) throw error;
+  } finally {
+    await edge.end();
+  }
+  const owner = postgres(adminUrl!, { max: 1, onnotice: () => {} });
+  try {
+    const [left] = await owner`select count(*)::int as n from erp.gl_account_decision where gl_account_id = ${account}::uuid`;
+    equal(left?.['n'], 0, 'after the rollback');
+  } finally {
+    await owner.end();
+  }
+}));

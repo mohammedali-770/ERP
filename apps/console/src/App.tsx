@@ -74,6 +74,8 @@ import { StatementNew, StatementPage, StatementsList } from './screens/SupplierS
 import { RecurringList, RecurringNew, RecurringPage } from './screens/RecurringPayments.tsx';
 import { ExpenseAlerts, PaymentReminders, PaymentsDashboard } from './screens/PaymentsDashboard.tsx';
 import { SecondApprovalPage } from './screens/SecondApproval.tsx';
+import { ChartOfAccounts } from './screens/ChartOfAccounts.tsx';
+import { GeneralLedger } from './screens/GeneralLedger.tsx';
 import { PurchaseBudgets } from './screens/PurchaseBudgets.tsx';
 import { PayablesCalendar } from './screens/PayablesCalendar.tsx';
 import { SpendLists } from './screens/SpendLists.tsx';
@@ -971,6 +973,11 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
           chapters={helpChapters(visibleNavigation(NAVIGATION, ctx.viewer).map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'help') })), HELP)} />
       : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
   }
+  if (navIdOf(route) === 'chart_of_accounts') {
+    // The books are the organisation's: the page reads and asks nothing at a facility.
+    return <ChartOfAccounts ctx={ctx} />;
+  }
+  if (navIdOf(route) === 'general_ledger') return <GeneralLedger ctx={ctx} />;
   if (navIdOf(route) === 'lazywait') {
     // Refused without the right; with it, at a facility the page says the connection is the organisation's.
     if (!ctx.lazywait.holds) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;

@@ -199,7 +199,11 @@ insert into erp.role_permission (role_key, capability_key, action) values
   ('branch_worker',     'finance.petty_cash', 'write'),
   ('accountant',        'finance.petty_cash', 'read'),
   ('accountant',        'finance.petty_cash', 'write'),
-  ('general_manager',   'finance.petty_cash', 'read');
+  ('general_manager',   'finance.petty_cash', 'read'),
+  -- finance.ledger (0313). The accountant keeps the chart of accounts and, later, writes the
+  -- journals; 0313 grants the CFO and the administrator, as a real database needs them.
+  ('accountant',        'finance.ledger', 'read'),
+  ('accountant',        'finance.ledger', 'write');
 
 -- ---------------------------------------------------------------------------
 -- The CFO (0051), organisation-wide. Seeded here rather than in 0015 because 0051 makes the

@@ -73,6 +73,7 @@ import type {
 } from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 import type { LazywaitDb, PullOutcome } from '../_shared/lazywait-db.ts';
+import type { GlAccountRow, TrialBalanceRow } from '../_shared/books-db.ts';
 
 export interface Connection extends Db {
   end(): Promise<void>;
@@ -1513,6 +1514,39 @@ export function makeDb(sql: Sql): Db {
     decideSecondApproval: (actor, i) => run(async () => {
       await sql`select erp.decide_payment_second_approval(
         ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.kind}::text, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0313 (ADR-0313). The chart of accounts: the books' own accounts and those accounts add.
+    glAccounts: (actor) => run(async () => (await sql`
+      select gl_account_id, code, sys_key, account_type, statement_group, name_en, name_ar, active, as_of_decision_id
+        from erp.gl_accounts(${actor}::uuid)`
+    ) as unknown as GlAccountRow[]),
+    // 0314 (ADR-0314). The trial balance and one account's lines; each read books what is costed first.
+    glTrialBalance: (actor, q) => run(async () => (await sql`
+      select gl_account_id, code, account_type, statement_group, name_en, name_ar, active,
+             opening_minor, debit_minor, credit_minor, closing_minor
+        from erp.gl_trial_balance(${actor}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((row) => withMinor<TrialBalanceRow>('erp.gl_trial_balance', row,
+      ['opening_minor', 'debit_minor', 'credit_minor', 'closing_minor']))),
+    glAccountLines: (actor, glAccountId, q) => run(async () => (await sql`
+      select entry_id, seq::text as seq, entry_date::text as entry_date, source_kind, source_id, about, reverses_kind, line_no,
+             amount_minor, facility_id, facility_code, facility_en, facility_ar, branch_id, branch_code, branch_en, branch_ar,
+             supplier_id, supplier_code, supplier_en, supplier_ar
+        from erp.gl_account_lines(${actor}::uuid, ${glAccountId}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_account_lines', row, ['amount_minor']))),
+    glAccountHistory: (actor, glAccountId) => run(async () => (await sql`
+      select decision_id, kind, code, statement_group, name_en, name_ar, active, reason, actor_id, actor_en, actor_ar,
+             decided_at::text as decided_at
+        from erp.gl_account_history(${actor}::uuid, ${glAccountId}::uuid)`
+    ) as unknown as Record<string, unknown>[]),
+    setGlAccount: (actor, i) => run(async () => {
+      await sql`select erp.set_gl_account(
+        ${i.decisionId}::uuid, ${i.glAccountId}::uuid, ${i.code}::text, ${i.accountType}::text, ${i.statementGroup}::text,
+        ${i.nameEn}::text, ${i.nameAr}::text, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    switchGlAccount: (actor, i) => run(async () => {
+      await sql`select erp.switch_gl_account(
+        ${i.decisionId}::uuid, ${i.glAccountId}::uuid, ${i.active}::boolean, ${i.expectedDecisionId}::uuid,
+        ${i.reason}::text, ${actor}::uuid, now())`;
     }),
     // 0056 (ADR-0066). The two lists every payment names, kept by the accountant.
     expenseCategories: (actor) => run(async () => (await sql`
