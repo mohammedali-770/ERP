@@ -113,8 +113,10 @@ export function whatOf(e: CalendarDetail): WhatForm {
 
 /** The body an entry is made with: where it is written from, never an owner. */
 export function makeBody(ids: { decision_id: string; entry_id: string }, facilityId: string | null, what: CalendarWhatInput,
-  teamId: string | null, people: readonly string[]): MakeCalendarEntryInput {
-  return { facility_id: facilityId, decision_id: ids.decision_id, entry_id: ids.entry_id, ...what, team_id: teamId, people: [...people] };
+  teamId: string | null, company: boolean, people: readonly string[]): MakeCalendarEntryInput {
+  // A company-wide entry shares with no team (0231): the company holds every one.
+  return { facility_id: facilityId, decision_id: ids.decision_id, entry_id: ids.entry_id, ...what,
+           team_id: company ? null : teamId, company, people: [...people] };
 }
 
 export type CalendarStepName = 'change' | 'invite' | 'uninvite' | 'answer' | 'cancel';

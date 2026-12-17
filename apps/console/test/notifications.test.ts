@@ -22,7 +22,8 @@ const MINIMUMS = read('supabase/migrations/20261007000200_stock_minimums.sql');
 const MIGRATIONS = readdirSync(new URL('supabase/migrations/', root)).filter((f) => f.endsWith('.sql')).sort()
   .map((f) => read(`supabase/migrations/${f}`)).join('\n');
 const ALERTS = read('supabase/migrations/20261216001000_branch_order_alerts.sql');
-const BELL_LATEST = read('supabase/migrations/20261217009000_delivery_loaded_on_the_bell.sql');
+const BELL_LATEST = read('supabase/migrations/20261218003000_payment_paid_on_the_bell.sql');
+const BELL_LOADED = read('supabase/migrations/20261217009000_delivery_loaded_on_the_bell.sql');
 const EDGE = read('supabase/functions/_shared/notifications.ts');
 const APP = read('apps/console/src/App.tsx');
 const SCREEN = read('apps/console/src/screens/Notifications.tsx');
@@ -205,8 +206,8 @@ test('a branch order notification names the order by number and both sides by co
 
 test('W6: an order loaded is told at its branch, opens its order as a branch order line does, and names no driver', () => {
   assert.deepEqual([...DELIVERY_NOTIFICATION_KINDS], ['delivery_loaded']);
-  assert.match(BELL_LATEST, /'calendar_answered',\s+'delivery_loaded'\)\)/, '0190 widens 0096\'s kinds by the load alone');
-  assert.match(BELL_LATEST, /left join erp\.recurring_payment rp/, '0150\'s outer joins are kept');
+  assert.match(BELL_LOADED, /'calendar_answered',\s+'delivery_loaded'\)\)/, '0190 widens 0096\'s kinds by the load alone');
+  assert.match(BELL_LOADED, /left join erp\.recurring_payment rp/, '0150\'s outer joins are kept');
   const loaded = orderNote({ kind: 'delivery_loaded' });
   const branch = facility(BRANCH, 'BR-1', 'branch');
   const route = { screen: 'branch_order', branchOrderId: ORDER };
@@ -286,7 +287,7 @@ test('every kind the database knows has words, and the bell\'s route parses and 
   const kindsOf = (check: RegExpMatchArray) => [...check[1]!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!);
   const latest = [...MIGRATIONS.matchAll(/constraint notification_kind_is_known\s+check \(kind in \(([^)]*)\)\)/g)].at(-1)!;
   assert.deepEqual(kindsOf(latest), kindsOf([...BELL_LATEST.matchAll(/constraint notification_kind_is_known\s+check \(kind in \(([^)]*)\)\)/g)][0]!),
-    'the latest check is 0190\'s, until a later module widens it');
+    'the latest check is 0230\'s, until a later module widens it');
   assert.ok(ALERTS.includes('notification_kind_is_known'), '0032 widened it before');
   assert.deepEqual([...kindsOf(latest)].sort(), [...NOTIFICATION_KINDS].sort(), 'every kind, the lot kinds (0030) included, has words');
   for (const k of NOTIFICATION_KINDS) assert.notEqual(asKey(`notif_${k}`), null, k);

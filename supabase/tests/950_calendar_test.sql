@@ -37,14 +37,14 @@ create function pg_temp.make(p_id text, p_entry text, p_actor text default '904'
                              p_title text default 'Supplier visit')
 returns void language sql as $f$
   select erp.make_calendar_entry(pg_temp.u(p_id), pg_temp.u(p_entry), p_title, 'Synthetic: testing.', 'Office',
-                                 false, p_start, p_end, null, null, pg_temp.f(p_team), pg_temp.people(p_invitees),
+                                 false, p_start, p_end, null, null, pg_temp.f(p_team), false, pg_temp.people(p_invitees),
                                  pg_temp.u(p_actor), pg_temp.f(p_facility), now())
 $f$;
 
 create function pg_temp.make_days(p_id text, p_entry text, p_first date, p_last date, p_actor text default '904')
 returns void language sql as $f$
   select erp.make_calendar_entry(pg_temp.u(p_id), pg_temp.u(p_entry), 'Inspection', null, null,
-                                 true, null, null, p_first, p_last, null, '{}', pg_temp.u(p_actor), null, now())
+                                 true, null, null, p_first, p_last, null, false, '{}', pg_temp.u(p_actor), null, now())
 $f$;
 
 create function pg_temp.title(p_entry text, p_actor text, p_facility text default null) returns text language sql as $f$
@@ -118,7 +118,7 @@ select is(pg_temp.refusal($$select pg_temp.make('0e9502', '0e9501', p_end => tim
 select is(pg_temp.refusal($$select pg_temp.make_days('0e9502', '0e9501', date '2026-10-01', date '2026-11-01')$$),
   '23514 calendar_entry_is_not_too_long', 'an all-day entry is at most 31 days');
 select is(pg_temp.refusal($$select erp.make_calendar_entry(pg_temp.u('0e9502'), pg_temp.u('0e9501'), 'Mixed', null, null, true,
-                                    now(), now() + interval '1 hour', date '2026-10-20', date '2026-10-20', null, '{}',
+                                    now(), now() + interval '1 hour', date '2026-10-20', date '2026-10-20', null, false, '{}',
                                     pg_temp.u('904'), null, now())$$),
   '23514 calendar_entry_when_is_whole', 'an all-day entry states no time');
 select is(pg_temp.refusal($$select pg_temp.make('0e9502', '0e9501', p_invitees => array['904'])$$),

@@ -103,7 +103,7 @@ export function CalendarList({ ctx }: { ctx: Ctx }) {
                 <td><bdi dir="ltr">{dayOfEntry(e)}</bdi></td>
                 <td><a href={`#calendar/${e.entry_id}`}>{e.title}</a>{e.place !== null ? <span className="muted"> · {e.place}</span> : null}</td>
                 <td>{whenText(lang, e)}</td>
-                <td>{e.mine ? t(lang, 'cal_you') : ownerName(lang, e)}{e.team_id !== null ? <span className="muted"> · {teamName(lang, e)}</span> : null}</td>
+                <td>{e.mine ? t(lang, 'cal_you') : ownerName(lang, e)}{e.company ? <span className="muted"> · {t(lang, 'cal_company')}</span> : e.team_id !== null ? <span className="muted"> · {teamName(lang, e)}</span> : null}</td>
                 <td>{e.my_answer === null ? null : e.my_answer === 'waiting' ? <strong>{answerWord(lang, e.my_answer)}</strong> : answerWord(lang, e.my_answer)}</td>
               </tr>
             ))}
@@ -198,6 +198,7 @@ export function CalendarNew({ ctx }: { ctx: Ctx }) {
   const [ids, setIds] = useState(() => formIds(['decision_id', 'entry_id'] as const));
   const [what, setWhat] = useState<WhatForm>(EMPTY_WHAT);
   const [teamId, setTeamId] = useState('');
+  const [company, setCompany] = useState(false);
   const [people, setPeople] = useState<Set<string>>(() => new Set());
   const [problem, setProblem] = useState<string | null>(null);
   const sent = useRef<CalendarWhatInput | null>(null);
@@ -237,7 +238,7 @@ export function CalendarNew({ ctx }: { ctx: Ctx }) {
     if (people.size > PEOPLE_MAX) return setProblem(t(lang, 'cal_too_many', { n: PEOPLE_MAX }));
     setProblem(null);
     sent.current = input.value;
-    const body = makeBody(ids, facilityId, input.value, teamId === '' ? null : teamId, [...people]);
+    const body = makeBody(ids, facilityId, input.value, teamId === '' ? null : teamId, choices?.company === true && company, [...people]);
     void w.run(() => api.makeCalendarEntry(body));
   }
 
@@ -251,7 +252,12 @@ export function CalendarNew({ ctx }: { ctx: Ctx }) {
         {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
         <fieldset className="plain" disabled={w.locked}>
           <WhatFields lang={lang} what={what} onChange={setWhat} />
-          {choices.teams.length > 0 ? (
+          {choices.company ? (
+            <Field label={t(lang, 'cal_shared')} hint={t(lang, 'cal_company_hint')}>
+              <label><input type="checkbox" checked={company} onChange={(e) => setCompany(e.target.checked)} /> {t(lang, 'cal_company')}</label>
+            </Field>
+          ) : null}
+          {choices.teams.length > 0 && !(choices.company && company) ? (
             <Field label={t(lang, 'cal_team')} hint={t(lang, 'cal_team_hint')}>
               <select value={teamId} onChange={(e) => setTeamId(e.target.value)}>
                 <option value="">{t(lang, 'cal_team_none')}</option>
@@ -340,7 +346,7 @@ export function CalendarEntryPage({ ctx, entryId }: { ctx: Ctx; entryId: string 
         <dt>{t(lang, 'cal_owner')}</dt>
         <dd>{entry.mine ? t(lang, 'cal_you') : ownerName(lang, entry)}</dd>
         <dt>{t(lang, 'cal_shared')}</dt>
-        <dd>{entry.team_id !== null ? teamName(lang, entry) : entry.invitations.length === 0 ? t(lang, 'cal_private') : t(lang, 'cal_invited')}</dd>
+        <dd>{entry.company ? t(lang, 'cal_company') : entry.team_id !== null ? teamName(lang, entry) : entry.invitations.length === 0 ? t(lang, 'cal_private') : t(lang, 'cal_invited')}</dd>
         {entry.my_answer !== null ? <><dt>{t(lang, 'cal_my_answer')}</dt><dd>{answerWord(lang, entry.my_answer)}</dd></> : null}
       </dl>
       {entry.notes !== null ? <p className="message-body">{entry.notes}</p> : null}
