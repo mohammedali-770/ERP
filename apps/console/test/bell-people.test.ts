@@ -25,7 +25,7 @@ const WAREHOUSE = '01936f00-0000-7000-8000-000000000403';
 
 const note = (over: Partial<Notification>): Notification => ({
   notification_id: N, seq: '1', kind: 'message_received', facility_id: null, facility_code: null, stock_decision_id: null,
-  created_at: '2026-12-16T10:00:00.000Z', read_at: null, items: [], branch_order: null, conversation: null, request: null, ...over,
+  created_at: '2026-12-16T10:00:00.000Z', read_at: null, items: [], branch_order: null, conversation: null, request: null, approval: null, ...over,
 });
 
 test('a message or request notification opens where the person is, with no switch', () => {
@@ -54,7 +54,8 @@ test('every kind 0092 adds has words in both languages, filled with what was rea
 });
 
 test('the topics are 0092\'s, and a choice turns its topic the other way against the stamp it read', () => {
-  assert.match(MIGRATION, new RegExp(`topic in \\(${NOTIFICATION_TOPICS.map((t) => `'${t}'`).join(', ')}\\)`));
+  // 0092's five come first, in its order; 0094 adds approvals after them (bell-approvals.test.ts).
+  assert.match(MIGRATION, new RegExp(`topic in \\(${NOTIFICATION_TOPICS.slice(0, 5).map((t) => `'${t}'`).join(', ')}\\)`));
   for (const topic of NOTIFICATION_TOPICS) assert.ok(`notif_topic_${topic}` in STRINGS.en, topic);
   assert.deepEqual(choiceBody({ decision_id: D }, null, { topic: 'messages', muted: false, as_of_decision_id: null }),
     { facility_id: null, decision_id: D, topic: 'messages', muted: true, expected_decision_id: null });

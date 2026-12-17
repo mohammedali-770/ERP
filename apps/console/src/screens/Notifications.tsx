@@ -92,6 +92,7 @@ export function Notifications({ ctx }: { ctx: Ctx }) {
     if (target.kind === 'none') return;
     let went = true;
     if (target.kind === 'here') ctx.navigate(target.route);
+    else if (target.kind === 'organisation') went = ctx.workAt(null, target.route);
     else went = ctx.workAt(target.facility.facility_id, target.route);
     // Marked read once it has opened, as the person has now seen it; the page it opens does not wait.
     if (went && n.read_at === null) void mark([n.notification_id]);
@@ -159,6 +160,8 @@ export function Notifications({ ctx }: { ctx: Ctx }) {
                     <button type="button" className="primary" onClick={() => open(n)}>
                       {t(lang, 'notif_open_at', { code: target.facility.code })}
                     </button>
+                  ) : target.kind === 'organisation' ? (
+                    <button type="button" className="primary" onClick={() => open(n)}>{t(lang, 'notif_open_org')}</button>
                   ) : target.reason === 'elsewhere' ? (
                     <span className="muted">{t(lang, 'notif_cannot_open', { code: n.facility_code ?? '—' })}</span>
                   ) : null}

@@ -101,7 +101,7 @@ export interface Ctx {
    * facility worked at. Asks first when a form holds unsaved lines, as the picker does;
    * false when the person chose to stay.
    */
-  readonly workAt: (facilityId: string, route: Route) => boolean;
+  readonly workAt: (facilityId: string | null, route: Route) => boolean;
   /** A form with unsaved work registers what makes it dirty; every way out then asks first (leave.ts). Null clears it. */
   readonly setLeaveGuard: (dirty: (() => boolean) | null) => void;
   /**
