@@ -48,7 +48,13 @@ export interface LazywaitConfig {
   readonly pullSecret: string | null;
   readonly now: () => Date;
   readonly mint: () => string;
+  /** Waits before a credential is read again after a refresh was refused; a test waits not at all. */
+  readonly wait?: (ms: number) => Promise<void>;
 }
+
+/** How often, and how far apart, a credential is read again after its refresh was refused. */
+const REREAD_TRIES = 3;
+const REREAD_MS = 2000;
 
 /** An access token this close to running out is refreshed first. */
 const REFRESH_MARGIN_MS = 5 * 60 * 1000;
@@ -173,12 +179,44 @@ async function accessFor(config: LazywaitConfig, target: PullTarget): Promise<st
   }
   const now = config.now();
   if (Date.parse(tokens.access_expires_at) - now.getTime() > REFRESH_MARGIN_MS) return tokens.access_token;
-  const granted = await refresh(config.fetch, target.client_id, tokens.refresh_token, now);
+  let granted;
+  try {
+    granted = await refresh(config.fetch, target.client_id, tokens.refresh_token, now);
+  } catch (error) {
+    if (!(error instanceof LazywaitFailure) || error.reason !== 'signed_out') throw error;
+    // Lazywait replaces the refresh token on every refresh, so when two requests refresh one
+    // expired credential at once — the night's pull and an accountant opening the branches —
+    // the one that loses is refused. The winner stores the new pair; read it again before
+    // giving up, so the night is not recorded signed_out with good tokens kept.
+    const fresh = await storedSince(config, target);
+    if (fresh === null) throw error;
+    return fresh;
+  }
   await config.db.storeLazywaitTokens({
     brandId: target.brand_id, connectionDecisionId: target.connection_decision_id,
     tokenSealed: await seal(config.key, target.brand_id, granted), accessExpiresAt: granted.access_expires_at,
   });
   return granted.access_token;
+}
+
+/** The access token another request stored after this one read its credential, or null. */
+async function storedSince(config: LazywaitConfig, target: PullTarget): Promise<string | null> {
+  const wait = config.wait ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+  for (let i = 0; i < REREAD_TRIES; i++) {
+    await wait(REREAD_MS);
+    const again = (await config.db.lazywaitPullTargets()).find((t) => t.brand_id === target.brand_id);
+    if (again === undefined || again.connection_decision_id !== target.connection_decision_id) return null;
+    if (again.token_sealed === target.token_sealed) continue;
+    let tokens;
+    try {
+      tokens = await open(config.key, again.brand_id, again.token_sealed);
+    } catch (error) {
+      if (error instanceof SealBroken) return null;
+      throw error;
+    }
+    return Date.parse(tokens.access_expires_at) - config.now().getTime() > REFRESH_MARGIN_MS ? tokens.access_token : null;
+  }
+  return null;
 }
 
 async function sessionFor(config: LazywaitConfig, target: PullTarget): Promise<LazywaitSession> {

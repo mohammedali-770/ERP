@@ -109,6 +109,7 @@ async function config(db: LazywaitDb, lw: Lazywait, pullSecret: string | null = 
   return {
     db, fetch: lw.fetch, key: await sealKey(KEY_TEXT), pullSecret, now: () => NOW,
     mint: () => `01936f00-0000-7000-8000-0000000fc1${String(++n).padStart(2, '0')}`,
+    wait: async () => {},
   };
 }
 
@@ -227,6 +228,27 @@ test('a refresh refused is signed_out, recorded, and no MCP call is made', async
   assert.equal(failed['reason'], 'signed_out');
   assert.equal(failed['salesDay'], '2026-12-16');
   assert.equal(lw.bearer.length, 0);
+});
+
+test('a refresh lost to another request reads the pair that request stored, and the night goes on', async () => {
+  const lw = fakeLazywait({ lwA: [ITEM] }, { tokenStatus: 400 });
+  const key = await sealKey(KEY_TEXT);
+  const theirs = {
+    ...(await target(STALE)), access_expires_at: FRESH,
+    token_sealed: await seal(key, BRAND, { access_token: 'their-access', refresh_token: 'their-refresh', access_expires_at: FRESH }),
+  };
+  const mine = await target(STALE);
+  let reads = 0;
+  const db = fakeDb([], { lazywaitPullTargets: async () => (++reads === 1 ? [mine] : [theirs]) });
+  const result = await pullBrand(await config(db, lw), mine, '2026-12-16');
+  assert.equal(result.outcome, 'imported');
+  assert.equal(db.calls.some((c) => c.method === 'storeLazywaitTokens'), false, 'the loser stores nothing');
+  assert.ok(lw.bearer.length > 0 && lw.bearer.every((b) => b === 'Bearer their-access'));
+
+  // CONTROL: nothing newer was stored, so the refusal stands.
+  const alone = fakeDb([], { lazywaitPullTargets: async () => [mine] });
+  const failed = await pullBrand(await config(alone, fakeLazywait({}, { tokenStatus: 400 })), mine, '2026-12-16');
+  assert.equal(failed.reason, 'signed_out');
 });
 
 test('fifty items may be fifty of more: the day is refused as too_many_items, never imported short', async () => {
