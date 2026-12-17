@@ -78,7 +78,7 @@ $f$;
 -- What the trial balance says of the whole chart: whether debits equal credits.
 create function pg_temp.balanced() returns text language sql as $f$
   select (sum(debit_minor) = sum(credit_minor) and sum(opening_minor) = 0)::text
-    from erp.gl_trial_balance(pg_temp.u('907'), current_date - 300, current_date + 1)
+    from erp.gl_trial_balance(pg_temp.u('907'), (now() at time zone 'Asia/Riyadh')::date - 300, (now() at time zone 'Asia/Riyadh')::date + 1)
 $f$;
 
 -- ---------------------------------------------------------------------------
@@ -102,22 +102,22 @@ select is(pg_temp.after($$select pg_temp.entry('f31401')
                                          where e.source_id = pg_temp.u('f31401') and l.supplier_id is not null)
                                       = (select o.supplier_id from erp.purchase_order o where o.purchase_order_id = pg_temp.u('5902')))::text$$,
                        $$select pg_temp.receive('f31401', '2')$$,
-                       $$select erp.gl_trial_balance(pg_temp.u('907'), current_date - 300, current_date + 1)$$),
+                       $$select erp.gl_trial_balance(pg_temp.u('907'), (now() at time zone 'Asia/Riyadh')::date - 300, (now() at time zone 'Asia/Riyadh')::date + 1)$$),
   'INV:' || pg_temp.u('403')::text || ':99000 AP:-9000 REVAL:-90000 / true / true',
   'a receipt on an order puts its price into the warehouse''s stock, made the first time, and owes the order''s supplier; the first price it gives the 100 kg held with none is a revaluation');
 
 select is(pg_temp.after($$select pg_temp.entry('f31402')$$,
                         $$select pg_temp.receive('f31401', '2')$$,
                         $$select pg_temp.waste('f31402', '1')$$,
-                        $$select erp.gl_trial_balance(pg_temp.u('907'), current_date - 300, current_date + 1)$$),
+                        $$select erp.gl_trial_balance(pg_temp.u('907'), (now() at time zone 'Asia/Riyadh')::date - 300, (now() at time zone 'Asia/Riyadh')::date + 1)$$),
   'INV:' || pg_temp.u('403')::text || ':-4500 WASTE:4500',
   'a waste takes its value out of stock into waste');
 
 select is(pg_temp.after($$select (select count(*) from erp.gl_entry_ledger e where e.source_id = pg_temp.u('f31401'))::text$$,
                         $$select pg_temp.receive('f31401', '2')$$,
-                        $$select erp.gl_trial_balance(pg_temp.u('907'), current_date - 300, current_date + 1)$$,
+                        $$select erp.gl_trial_balance(pg_temp.u('907'), (now() at time zone 'Asia/Riyadh')::date - 300, (now() at time zone 'Asia/Riyadh')::date + 1)$$,
                         $$select erp.gl_account_lines(pg_temp.u('907'), (select a.gl_account_id from erp.gl_account a where a.sys_key = 'AP'),
-                                                      current_date - 300, current_date + 1)$$),
+                                                      (now() at time zone 'Asia/Riyadh')::date - 300, (now() at time zone 'Asia/Riyadh')::date + 1)$$),
   '1', 'CONTROL: a decision is booked once, however often the books are read');
 
 select is(pg_temp.after($$select pg_temp.balanced()$$,
@@ -126,7 +126,7 @@ select is(pg_temp.after($$select pg_temp.balanced()$$,
   'true', 'the trial balance balances: debits equal credits');
 
 select is(pg_temp.after($$select (select debit_minor || ' ' || credit_minor || ' ' || closing_minor
-                                    from erp.gl_trial_balance(pg_temp.u('907'), current_date, current_date + 1) where code = '2110')$$,
+                                    from erp.gl_trial_balance(pg_temp.u('907'), (now() at time zone 'Asia/Riyadh')::date, (now() at time zone 'Asia/Riyadh')::date + 1) where code = '2110')$$,
                         $$select pg_temp.receive('f31401', '2')$$),
   '0 9000 -9000', 'suppliers are credited in the period of the receipt''s day');
 
@@ -135,13 +135,13 @@ select is(pg_temp.after($$select (select debit_minor || ' ' || credit_minor || '
 -- ---------------------------------------------------------------------------
 
 select is(pg_temp.refusal($$select pg_temp.receive('f31401', '2')$$,
-                          $$select erp.gl_trial_balance(pg_temp.u('907'), current_date - 300, current_date + 1)$$,
+                          $$select erp.gl_trial_balance(pg_temp.u('907'), (now() at time zone 'Asia/Riyadh')::date - 300, (now() at time zone 'Asia/Riyadh')::date + 1)$$,
                           $$update erp.gl_line_ledger set amount_minor = 1$$),
   '23001 -', 'CONTROL: a line is never changed, even by the owner');
 select is(pg_temp.refusal($$delete from erp.gl_entry_ledger$$), '23001 -', 'CONTROL: an entry is never deleted');
 select is(pg_temp.refusal(
   $$insert into erp.gl_entry_ledger (entry_id, source_kind, source_id, about, facility_id, entry_date)
-    values (pg_temp.u('f31409'), 'stock', pg_temp.u('f31409'), 'count', pg_temp.u('403'), current_date)$$,
+    values (pg_temp.u('f31409'), 'stock', pg_temp.u('f31409'), 'count', pg_temp.u('403'), (now() at time zone 'Asia/Riyadh')::date)$$,
   $$set constraints erp.gl_entry_balances immediate$$,
   $$insert into erp.gl_line_ledger (entry_id, line_no, gl_account_id, amount_minor)
     values (pg_temp.u('f31409'), 1, (select gl_account_id from erp.gl_account where sys_key = 'WASTE'), 100)$$),
@@ -151,15 +151,15 @@ select is(pg_temp.refusal(
 -- Who reads
 -- ---------------------------------------------------------------------------
 
-select is(pg_temp.refusal($$select erp.gl_trial_balance(pg_temp.u('904'), current_date, current_date + 1)$$),
+select is(pg_temp.refusal($$select erp.gl_trial_balance(pg_temp.u('904'), (now() at time zone 'Asia/Riyadh')::date, (now() at time zone 'Asia/Riyadh')::date + 1)$$),
   '23001 -', 'the warehouse manager reads no books');
-select is(pg_temp.refusal($$select erp.gl_trial_balance(pg_temp.u('950'), current_date, current_date + 1)$$),
+select is(pg_temp.refusal($$select erp.gl_trial_balance(pg_temp.u('950'), (now() at time zone 'Asia/Riyadh')::date, (now() at time zone 'Asia/Riyadh')::date + 1)$$),
   'none', 'the CFO reads the trial balance');
-select is(pg_temp.refusal($$select erp.gl_trial_balance(pg_temp.u('907'), current_date, current_date + 400)$$),
+select is(pg_temp.refusal($$select erp.gl_trial_balance(pg_temp.u('907'), (now() at time zone 'Asia/Riyadh')::date, (now() at time zone 'Asia/Riyadh')::date + 400)$$),
   '23514 gl_period_is_bounded', 'a period is 1 to 366 days');
-select is(pg_temp.refusal($$select erp.gl_trial_balance(pg_temp.u('907'), current_date, current_date)$$),
+select is(pg_temp.refusal($$select erp.gl_trial_balance(pg_temp.u('907'), (now() at time zone 'Asia/Riyadh')::date, (now() at time zone 'Asia/Riyadh')::date)$$),
   '23514 gl_period_is_bounded', 'a period of no days is refused');
-select is(pg_temp.refusal($$select erp.gl_account_lines(pg_temp.u('907'), pg_temp.u('f31408'), current_date, current_date + 1)$$),
+select is(pg_temp.refusal($$select erp.gl_account_lines(pg_temp.u('907'), pg_temp.u('f31408'), (now() at time zone 'Asia/Riyadh')::date, (now() at time zone 'Asia/Riyadh')::date + 1)$$),
   'P0002 gl_account_missing', 'an account that is not there is missing');
 
 select * from finish();
