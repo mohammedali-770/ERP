@@ -50,11 +50,13 @@ import { InvoiceNew, InvoicePage, InvoicesList } from './screens/SupplierInvoice
 import { BillsToInvoice, InvoiceOnBill } from './screens/InvoiceOnBill.tsx';
 import { paymentRequestRights } from './payment-requests.ts';
 import { maintenanceRights } from './maintenance.ts';
+import { deliveryRights } from './deliveries.ts';
 import { JobNew, JobPage, JobsList, MyJobs } from './screens/Maintenance.tsx';
 import { ScheduleNew, SchedulePage, SchedulesList } from './screens/MaintenanceSchedules.tsx';
 import { LicenseNew, LicensePage, LicensesList } from './screens/MaintenanceLicenses.tsx';
 import { AssetNew, AssetPage, AssetsList } from './screens/MaintenanceAssets.tsx';
 import { MaintenanceCosts } from './screens/MaintenanceCosts.tsx';
+import { DeliveryBoard, DriverPerformance, DriverRoutes, MyDeliveries, PickingSheet } from './screens/Deliveries.tsx';
 import { ChangeNew, ChangePage, ChangesList } from './screens/PaymentChanges.tsx';
 import { StatementNew, StatementPage, StatementsList } from './screens/SupplierStatements.tsx';
 import { RequestNew, RequestPage, RequestsList } from './screens/PaymentRequests.tsx';
@@ -127,6 +129,10 @@ const PAYMENT_REQUESTS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) =>
 const MAINTENANCE = {
   jobs: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'maintenance')!,
   work: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'my_jobs')!,
+};
+const DELIVERY_ENTRIES = {
+  routes: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'deliveries')!,
+  mine: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'my_deliveries')!,
 };
 const CHANGE_LOG: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'change_log')!;
 
@@ -494,6 +500,8 @@ export function App() {
     paymentRequests: paymentRequestRights(facilityId, viewer, PAYMENT_REQUESTS, itemIsVisible),
     // A problem is reported AT a facility; given out, closed and worked organisation-wide too (0100).
     maintenance: maintenanceRights(facilityId, viewer, MAINTENANCE, itemIsVisible),
+    // The board at a warehouse or factory, or organisation-wide; a driver's own stops anywhere (0080).
+    deliveries: deliveryRights(viewer, DELIVERY_ENTRIES, itemIsVisible),
     navigate: (r, notice) => {
       setArrival(notice === undefined ? null : { hash: formatRoute(r), text: notice });
       // A form's own way out after a save asks nothing; only a real change of hash uses the pass.
@@ -888,6 +896,18 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'my_jobs': return <MyJobs ctx={ctx} />;
       case 'my_job': return <JobPage ctx={ctx} maintenanceJobId={route.maintenanceJobId} from="mine" />;
     }
+  }
+  if (navIdOf(route) === 'deliveries') {
+    if (!ctx.deliveries.holdsRoutes) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'delivery_board': return <DeliveryBoard ctx={ctx} />;
+      case 'delivery_routes': return <DriverRoutes ctx={ctx} />;
+      case 'picking_sheet': return <PickingSheet ctx={ctx} />;
+      case 'driver_performance': return <DriverPerformance ctx={ctx} />;
+    }
+  }
+  if (navIdOf(route) === 'my_deliveries') {
+    return ctx.deliveries.holdsDeliveries ? <MyDeliveries ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
   }
   if (navIdOf(route) === 'cash_purchases') {
     // Refused without the right; with it, organisation-wide, at a branch or an office the page says where purchases are.

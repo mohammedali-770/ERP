@@ -35,6 +35,7 @@ import type { HomeDb } from './home-db.ts';
 import type { CostingDb } from './costing-db.ts';
 import type { RolesDb } from './roles-db.ts';
 import type { MessagesDb } from './messages-db.ts';
+import type { DeliveriesDb } from './deliveries-db.ts';
 
 /** `erp.sign_in()`: `erp.verify_pin()`'s answer, plus a token on `ok` (0014). */
 export type SignInAnswer =
@@ -80,7 +81,7 @@ export interface SessionDb {
 export type Db = SessionDb & ItemsDb & SuppliersDb & TransferPricesDb & FacilitiesDb & StockDb & NotificationsDb
   & StockAlertsDb & PurchaseOrdersDb & OrderingSetupDb & BranchOrdersDb
   & BranchOrderReportsDb & ProductionDb & LotsDb & TillSalesDb & CashPurchasesDb & HomeDb & CostingDb & PreferencesDb & ChangeLogDb & RolesDb
-  & SupplierInvoicesDb & PaymentRequestsDb & BranchStockDb & MessagesDb & MaintenanceDb;
+  & SupplierInvoicesDb & PaymentRequestsDb & BranchStockDb & MessagesDb & MaintenanceDb & DeliveriesDb;
 
 /** Raised when the database answers something this edge does not understand. */
 export class UnexpectedAnswer extends Error {
