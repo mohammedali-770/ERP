@@ -190,6 +190,14 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   branch_closing_stale: 'rule_branch_closing_stale',
   branch_closing_unchanged: 'rule_branch_closing_unchanged',
   branch_closing_moves_the_day: 'rule_branch_closing_moves_day',
+  // 0076's till sales switch (W3-F). Not till_deduction_decision_pkey, as above.
+  till_deduction_facility_required: 'rule_till_deduction_facility',
+  till_deduction_is_a_branchs: 'rule_till_deduction_branch',
+  till_deduction_reason_is_stated: 'rule_reason_required',
+  till_deduction_stale: 'rule_till_deduction_stale',
+  till_deduction_unchanged: 'rule_till_deduction_unchanged',
+  till_deduction_starts_ahead: 'rule_till_deduction_starts_ahead',
+  till_sale_through_its_import: 'rule_till_sale_through_its_import',
   // 0071's closing count (W3-A).
   branch_closing_count_too_late: 'rule_closing_count_too_late',
   branch_closing_count_taken: 'rule_closing_count_taken',

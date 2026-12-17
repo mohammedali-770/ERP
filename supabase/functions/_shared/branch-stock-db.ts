@@ -11,7 +11,8 @@
  * stock function at a branch as at a warehouse. The stock routes here are 0071's closing
  * count, which posts a count at the moment the branch last closed, and 0072's waste and
  * damage, which a branch records only with one to three photos (W3-B), and 0073's transfers
- * between branches, confirmed by the receiver (W3-C).
+ * between branches, confirmed by the receiver (W3-C). 0076's switch says from which business
+ * day a branch's till sales come off its stock (W3-F); the import posts them, never this function.
  */
 import type { PhotoType } from './branch-orders-db.ts';
 import type { StockLine } from './stock-db.ts';
@@ -198,6 +199,32 @@ export interface BranchUsageRow {
   readonly closing: string;
   /** opening + received - sent - written_off + adjusted - closing; below zero where more was found. */
   readonly used: string;
+  /** What the tills sold on the row's business days, net of a day imported again (0076); "0" with no till sale. */
+  readonly sold: string;
+  /** used - sold: what neither the records nor the tills explain. */
+  readonly unaccounted: string;
+}
+
+/** One branch's till sales switch, as erp.till_deductions() answers it (0076, W3-F). */
+export interface TillDeduction {
+  readonly facility_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  /** 'YYYY-MM-DD', the business day till sales come off from; null while it is off. */
+  readonly starts_on: string | null;
+  /** The decision in force, or null for a branch whose switch was never set. */
+  readonly as_of_decision_id: string | null;
+}
+
+export interface SetTillDeduction {
+  readonly decisionId: string;
+  readonly facilityId: string;
+  /** 'YYYY-MM-DD' to switch on from that business day, or null to stop: stated, never assumed. */
+  readonly startsOn: string | null;
+  /** The decision read, or null for a branch whose switch was never set. */
+  readonly expectedDecisionId: string | null;
+  readonly reason: string;
 }
 
 export interface BranchUsagePeriod {
@@ -223,4 +250,6 @@ export interface BranchStockDb {
   receiveBranchTransfer(actor: string, input: ReceiveBranchTransfer): Promise<void>;
   cancelBranchTransfer(actor: string, input: CancelBranchTransfer): Promise<void>;
   branchUsage(actor: string, period: BranchUsagePeriod): Promise<readonly BranchUsageRow[]>;
+  tillDeductions(actor: string, facilityId: string | null): Promise<readonly TillDeduction[]>;
+  setTillDeduction(actor: string, input: SetTillDeduction): Promise<void>;
 }
