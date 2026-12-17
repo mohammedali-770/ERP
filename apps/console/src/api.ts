@@ -4654,6 +4654,20 @@ export interface PurchaseBudgetRow {
   readonly left_minor: number | null;
 }
 
+/** 0313: one account of the chart. */
+export interface GlAccountRow {
+  readonly gl_account_id: string;
+  readonly code: string;
+  /** The key the books post to; null for an account added by hand. */
+  readonly sys_key: string | null;
+  readonly account_type: 'asset' | 'liability' | 'equity' | 'income' | 'cost' | 'expense';
+  readonly statement_group: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly active: boolean;
+  readonly as_of_decision_id: string;
+}
+
 /** 0308: the limit above which an approved payment needs a second approval; null when none was ever set. */
 export interface SecondApprovalLimit {
   readonly decision_id: string;
@@ -5672,6 +5686,12 @@ export interface Api {
     expected_decision_id: string | null; reason: string | null }): Promise<Answer<{ decision_id: string }>>;
   /** 0308: a second approval for large payments. */
   secondApprovalLimit(): Promise<Answer<SecondApprovalLimit | null>>;
+  glAccounts(): Promise<Answer<readonly GlAccountRow[]>>;
+  setGlAccount(glAccountId: string, body: { decision_id: string; code: string; account_type: GlAccountRow['account_type'];
+    statement_group: string; name_en: string; name_ar: string; expected_decision_id: string | null; reason: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  switchGlAccount(glAccountId: string, body: { decision_id: string; active: boolean; expected_decision_id: string; reason: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
   setSecondApprovalLimit(body: { decision_id: string; limit_minor: number | null; expected_decision_id: string | null;
     reason: string | null }): Promise<Answer<{ decision_id: string }>>;
   secondApprovals(): Promise<Answer<readonly SecondApprovalRow[]>>;
@@ -6400,6 +6420,10 @@ export function createApi(config: ApiConfig): Api {
     setPurchaseBudget: (body) => call('POST', '/payment-requests/purchase-budgets', body, decision),
     secondApprovalLimit: () =>
       call('GET', '/payment-requests/second-approval-limit', undefined, (b) => (b['limit'] ?? null) as SecondApprovalLimit | null),
+    glAccounts: () => call('GET', '/books/accounts', undefined, (b) => b['accounts'] as GlAccountRow[]),
+    setGlAccount: (glAccountId, body) => call('POST', `/books/accounts/${encodeURIComponent(glAccountId)}`, body, decision),
+    switchGlAccount: (glAccountId, body) =>
+      call('POST', `/books/accounts/${encodeURIComponent(glAccountId)}/switch`, body, decision),
     setSecondApprovalLimit: (body) => call('POST', '/payment-requests/second-approval-limit', body, decision),
     secondApprovals: () => call('GET', '/payment-requests/second-approvals', undefined, (b) => b['requests'] as SecondApprovalRow[]),
     secondApprovalOf: (paymentRequestId) =>

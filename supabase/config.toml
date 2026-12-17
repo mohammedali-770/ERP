@@ -180,6 +180,10 @@ import_map = "./functions/deno.json"
 verify_jwt = false
 import_map = "./functions/deno.json"
 
+[functions.books]
+verify_jwt = false
+import_map = "./functions/deno.json"
+
 [functions.people]
 verify_jwt = false
 import_map = "./functions/deno.json"

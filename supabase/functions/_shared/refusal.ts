@@ -170,6 +170,11 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   // 0220: a petty cash box's and a top-up's decisions, a spend and its voiding (ADR-0068).
   'petty_cash_box_decision_pkey', 'petty_cash_top_up_decision_pkey', 'petty_cash_spend_pkey',
   'petty_cash_spend_void_pkey',
+  // 0308, 0309: a second approval, its limit and a purchase budget (ADR-0308, ADR-0309), found
+  // missing when 0313 was added: their retries were answered as a bare conflict.
+  'payment_second_approval_decision_pkey', 'payment_second_approval_limit_decision_pkey', 'purchase_budget_decision_pkey',
+  // 0313: an account of the chart (ADR-0313).
+  'gl_account_decision_pkey',
   // 0045: a photo is its own record, named by its id, so a retry collides on its key (ADR-0054).
   'delivery_photo_pkey',
   // 0070: a branch's closing time (ADR-0080).
@@ -217,6 +222,8 @@ const STALE: ReadonlySet<string> = new Set([
   'lazywait_branch_stale', 'lazywait_connection_stale',
   'capability_stale',
   'item_barcode_stale',
+  'payment_split_stale', 'payment_second_approval_limit_stale', 'purchase_budget_stale',
+  'gl_account_stale',
 ]);
 
 export function refusalReply(r: Refusal): Reply {

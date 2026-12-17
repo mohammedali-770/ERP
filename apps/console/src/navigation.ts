@@ -359,6 +359,8 @@ export const NAVIGATION: readonly NavGroup[] = [
         ],
       },
       // Wave 6, the books (gaps 60, 61, 63, 69 to 72, 75, 76), and Wave 10's e-invoicing (78).
+      // 0313, the books' first step: the Spicy Meal ERP's standard chart, organisation-wide (ADR-0313).
+      { id: 'chart_of_accounts', labelKey: 'nav_chart_of_accounts', capability: 'finance.ledger', action: 'read' },
       { id: 'general_ledger', labelKey: 'nav_general_ledger', capability: 'finance.ledger', action: 'read', planned: true },
       { id: 'journals', labelKey: 'nav_journals', capability: 'finance.journals', action: 'read', planned: true },
       { id: 'month_end', labelKey: 'month_end', capability: 'finance.month_close', action: 'read', planned: true },

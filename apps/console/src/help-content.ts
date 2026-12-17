@@ -305,6 +305,17 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
       ['Use **Open this screen** to go straight to it.', 'استخدم **افتح هذه الشاشة** للانتقال إليها مباشرة.'],
     ],
   },
+  chart_of_accounts: {
+    what: ['The accounts the books keep, starting from the Spicy Meal ERP\'s standard chart.',
+      'الحسابات التي تمسكها الدفاتر، بدءًا من الدليل القياسي لنظام سبايسي ميل.'],
+    steps: [
+      ['Find an account by its code or name; accounts are grouped by type.', 'ابحث عن الحساب برمزه أو اسمه؛ الحسابات مجمّعة حسب النوع.'],
+      ['Use **Add account** for a new one: its first digit follows its type.', 'استخدم **أضف حسابًا** لحساب جديد: رقمه الأول يتبع نوعه.'],
+      ['**Switch off** an account you no longer use, saying why. **System** accounts stay on.', '**أوقف** حسابًا لم تعد تستخدمه، مع ذكر السبب. حسابات **النظام** تبقى مفعّلة.'],
+    ],
+    tips: [['An account keeps its type. A system account also keeps its group, because the books post to it.',
+      'يبقى الحساب على نوعه. ويبقى حساب النظام أيضًا في مجموعته، لأن الدفاتر تقيّد عليه.']],
+  },
   lazywait: {
     what: ['The connection to Lazywait, and what each night\'s pull brought in.', 'الربط مع ليزي ويت، وما جلبه السحب الليلي.'],
     steps: [

@@ -30,6 +30,7 @@ import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
 import { maintenanceNotUsed } from './maintenance-not-used.ts';
+import { booksNotUsed } from './books-not-used.ts';
 import { deliveriesNotUsed } from './deliveries-not-used.ts';
 import type { MaintenanceDb } from '../maintenance-db.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
@@ -179,6 +180,7 @@ function fakeDb(person: string | null, override: Partial<SupplierInvoicesDb> = {
     resolveSession: async () => session,
     viewer: async () => { throw new Error('not used'); },
     ...maintenanceNotUsed,
+    ...booksNotUsed,
     ...deliveriesNotUsed,
     ...costingNotUsed,
     ...rolesNotUsed,
