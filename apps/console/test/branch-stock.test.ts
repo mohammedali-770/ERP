@@ -7,7 +7,7 @@ import { adjustmentBody } from '../src/stock.ts';
 import {
   branchWasteBody, readyPhotos, wasteNeedsPhoto, WASTE_PHOTO_KINDS, WASTE_PHOTOS_MAX,
   cancelTransferBody, receiveBody, receivedInput, seesTransfers, sendTransferBody, transferEnded, transferOffers, transferSent,
-  transfersWritable,
+  transfersWritable, openingUsagePeriod, seesUsage, USAGE_MAX_DAYS, usagePeriod,
   closingCountBody, closingCountOffer, CLOSING_PATTERN, closesAfterMidnight, closingEditable, closingInput, closingRecorded, seesClosings, setClosingBody, setsClosings,
 } from '../src/branch-stock.ts';
 import { asKey, STRINGS } from '../src/i18n.ts';
@@ -33,6 +33,8 @@ const WASTE = read('supabase/migrations/20261216007200_branch_waste_photos.sql')
 const DECISION = read('apps/console/src/screens/StockDecision.tsx');
 const TRANSFERS = read('supabase/migrations/20261216007300_branch_transfers.sql');
 const TRANSFER_SCREEN = read('apps/console/src/screens/BranchTransfers.tsx');
+const USAGE = read('supabase/migrations/20261216007500_branch_usage.sql');
+const USAGE_SCREEN = read('apps/console/src/screens/BranchUsage.tsx');
 
 const BRANCH = '01936f00-0000-7000-8000-000000000401';
 const D = '01936f00-0000-7000-8000-0000000f7001';
@@ -419,4 +421,77 @@ test('cancelling a transfer being written asks the leave guard first, since clos
   const cancels = TRANSFER_SCREEN.split('\n').filter((l) => l.includes("{t(lang, 'cancel')}</button>"));
   assert.ok(cancels.length > 0);
   for (const c of cancels) assert.match(c, /if \(ctx\.mayLeave\(\)\) onCancel\(\)/, c);
+});
+
+// --- usage between closing counts (0075, W3-E) ----------------------------------------------
+
+test('a usage period is the days typed, both counted, within 0075\'s 92, read from the migration', () => {
+  assert.match(USAGE, /p_to - p_from >= 92/);
+  assert.equal(USAGE_MAX_DAYS, 92);
+  assert.deepEqual(usagePeriod('2026-12-01', '2026-12-16'), { ok: true, period: { from: '2026-12-01', to: '2026-12-16' } });
+  assert.deepEqual(usagePeriod('2026-12-16', '2026-12-16'), { ok: true, period: { from: '2026-12-16', to: '2026-12-16' } });
+  assert.deepEqual(usagePeriod('٢٠٢٦-١٢-٠١', '2026-12-02'), { ok: true, period: { from: '2026-12-01', to: '2026-12-02' } });
+  assert.deepEqual(usagePeriod('2026-09-17', '2026-12-17'), { ok: true, period: { from: '2026-09-17', to: '2026-12-17' } });
+  assert.deepEqual(usagePeriod('2026-09-16', '2026-12-17'), { ok: false, problem: 'too_long' });
+  assert.deepEqual(usagePeriod('', '2026-12-16'), { ok: false, problem: 'first' });
+  assert.deepEqual(usagePeriod('2026-12-01', '2026-12-3'), { ok: false, problem: 'last' });
+  assert.deepEqual(usagePeriod('2026-02-30', '2026-03-01'), { ok: false, problem: 'first' });
+  assert.deepEqual(usagePeriod('2026-12-16', '2026-12-15'), { ok: false, problem: 'order' });
+});
+
+test('the page opens on the last seven days to Riyadh\'s today, never UTC\'s', () => {
+  // 22:30 UTC on 16 December is 01:30 on the 17th in Riyadh.
+  assert.deepEqual(openingUsagePeriod(new Date('2026-12-16T22:30:00Z')), { from: '2026-12-11', to: '2026-12-17' });
+  assert.doesNotMatch(USAGE_SCREEN, /toISOString|getUTC|setInterval|setTimeout/);
+});
+
+test('usage is read at the branch worked at, as its path, for the days stated, and shown as the edge answers it', async () => {
+  const f = fake();
+  const api = createApi({ base: 'https://edge.test/functions/v1', fetch: f.fetch, token: () => 'ab'.repeat(32) });
+  await api.branchUsage(BRANCH, '2026-12-01', '2026-12-16');
+  assert.deepEqual(f.sent, [{ url: `https://edge.test/functions/v1/branch-stock/usage/${BRANCH}?from=2026-12-01&to=2026-12-16`, method: 'GET', body: undefined }]);
+  assert.match(USAGE_SCREEN, /workingBranch\(workingFacility\(ctx\.data\.facilities, ctx\.facilityId\)\)/);
+  assert.match(USAGE_SCREEN, /api\.branchUsage\(branchId, period\.from, period\.to\)/);
+  // Quantities as text, never a cost or a sum: no arithmetic on a quantity, no currency.
+  assert.doesNotMatch(USAGE_SCREEN, /Number\(|Math\.|parseFloat|toFixed|formatMinor|value_minor|\.reduce\(/);
+});
+
+test('the page is shown with read on branch stock and items, and its route is its own', () => {
+  const viewerWith = (permissions: string[], preview = false, state = 'pilot') => ({
+    ...toViewer({
+      person: { person_id: 'p', employee_number: '1', full_name_en: null, full_name_ar: null, primary_facility_id: null, status: 'active' },
+      facility_id: null, org_wide: true, facilities: [], brands: [], units: [], permissions,
+      states: { 'inventory.branch_stock': state, 'inventory.items': 'enabled' },
+    }),
+    preview,
+  });
+  const items = ['inventory.items:read'];
+  assert.equal(seesUsage(viewerWith(['inventory.branch_stock:read', ...items])), true);
+  assert.equal(seesUsage(viewerWith(['inventory.branch_stock:read'])), false);
+  assert.equal(seesUsage(viewerWith(['inventory.branch_stock:read', ...items], false, 'hidden')), false);
+  assert.match(USAGE, /assert_permitted\(p_actor_id, erp\.stock_right_at\(p_facility_id\), 'read', p_facility_id\)/);
+  assert.match(USAGE, /assert_permitted\(p_actor_id, 'inventory\.items', 'read', p_facility_id\)/);
+  assert.deepEqual(parseRoute(formatRoute({ screen: 'branch_usage' })), { screen: 'branch_usage' });
+  assert.equal(navIdOf({ screen: 'branch_usage' }), 'branch_usage');
+  assert.deepEqual(parseRoute('#branch_usage/x'), { screen: 'unknown', id: 'branch_usage/x' });
+  assert.match(APP, /navIdOf\(route\) === 'branch_usage'\) \{[^}]*seesUsage\(ctx\.viewer\) \? <BranchUsage/);
+});
+
+test('every refusal 0075 raises is worded in both languages, and every word the usage screen uses exists', () => {
+  const raised = [...new Set([...USAGE.matchAll(/constraint = '(\w+)'/g)].map((m) => m[1]!))];
+  assert.deepEqual(raised.sort(), ['branch_usage_at_a_branch', 'branch_usage_period']);
+  const none = (lang: 'en' | 'ar') =>
+    failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: null, detail: null, field: null }).text;
+  for (const c of raised) {
+    for (const lang of ['en', 'ar'] as const) {
+      assert.notEqual(failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: c, detail: null, field: null }).text,
+        none(lang), `${c} (${lang})`);
+    }
+  }
+  for (const key of [...USAGE_SCREEN.matchAll(/t\(lang, '(\w+)'/g)].map((m) => m[1]!)) {
+    for (const lang of ['en', 'ar'] as const) assert.ok((STRINGS[lang] as Record<string, string>)[key], `${key} (${lang})`);
+  }
+  for (const key of ['usage_problem_first', 'usage_problem_last', 'usage_problem_order', 'usage_problem_too_long', 'branch_usage']) {
+    for (const lang of ['en', 'ar'] as const) assert.ok((STRINGS[lang] as Record<string, string>)[key], `${key} (${lang})`);
+  }
 });

@@ -30,7 +30,7 @@ import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
 import { maintenanceNotUsed } from './maintenance-not-used.ts';
 import type {
-  BranchClosing, BranchStockDb, BranchTransfer, BranchTransferLine, ClosingCountDue, WastePhotoRow,
+  BranchClosing, BranchStockDb, BranchTransfer, BranchTransferLine, BranchUsageRow, ClosingCountDue, WastePhotoRow,
 } from '../branch-stock-db.ts';
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
@@ -49,6 +49,12 @@ const MANAGER = '01936f00-0000-7000-8000-000000000904';
 const BRANCH = '01936f00-0000-7000-8000-000000000401';
 const WORKER = '01936f00-0000-7000-8000-000000000901';
 type Call = { method: string; actor: string; args: unknown[] };
+
+const USAGE: BranchUsageRow = {
+  from_day: '2026-12-16', to_day: '2026-12-16', closing_count_id: '01936f00-0000-7000-8000-0000000f7501',
+  item_id: '01936f00-0000-7000-8000-000000004101', code: 'RM-CHK-BREAST', name_en: 'Chicken breast', name_ar: 'صدر دجاج',
+  base_unit_key: 'kg', opening: '10', received: '20', sent: '1', written_off: '2', adjusted: '5', closing: '25', used: '7',
+};
 
 const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
   importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
@@ -205,6 +211,11 @@ function fakeDb(person: string | null, fail: Error | null = null): Db & { calls:
     cancelBranchTransfer: async (actor, input) => {
       calls.push({ method: 'cancelBranchTransfer', actor, args: [input] });
       if (fail !== null) throw fail;
+    },
+    branchUsage: async (actor, period) => {
+      calls.push({ method: 'branchUsage', actor, args: [period] });
+      if (fail !== null) throw fail;
+      return [USAGE];
     },
   };
   return {
@@ -596,4 +607,37 @@ test('a transfer refused is answered in 0073\'s words, and a retried receipt is 
   const r2 = await branchStock(post(`/transfers/${OTHER}/${T1}/receive`, { decision_id: D1, lines: [{ line_no: 1, received: '4' }] }), deps(retry));
   assert.equal(r2.status, 409);
   assert.equal((await json(r2))['status'], 'already_recorded');
+});
+
+test('usage between closing counts is read at the branch the path names, for two stated days, passed as 0075 answers it', async () => {
+  const db = fakeDb(WORKER);
+  const read = await branchStock(get(`/usage/${BRANCH}`, `from=2026-12-01&to=2026-12-16&facility_id=${ADMIN}`), deps(db));
+  assert.equal(read.status, 200);
+  assert.deepEqual(await json(read), { status: 'ok', usage: [USAGE] });
+  assert.deepEqual(db.calls, [{ method: 'branchUsage', actor: WORKER, args: [{ facilityId: BRANCH, from: '2026-12-01', to: '2026-12-16' }] }]);
+});
+
+test('a usage period is never defaulted: a missing, moment-shaped or unreal day is a 400 naming it, before the database', async () => {
+  const db = fakeDb(WORKER);
+  for (const [query, field] of [
+    ['to=2026-12-16', 'from'], ['from=2026-12-01', 'to'], ['from=&to=2026-12-16', 'from'],
+    ['from=2026-12-01T00:00:00Z&to=2026-12-16', 'from'], ['from=2026-02-30&to=2026-03-02', 'from'],
+  ] as const) {
+    const r = await branchStock(get(`/usage/${BRANCH}`, query), deps(db));
+    assert.equal(r.status, 400, query);
+    assert.equal((await json(r))['field'], field, query);
+  }
+  assert.equal((await branchStock(get('/usage/not-a-uuid', 'from=2026-12-01&to=2026-12-16'), deps(db))).status, 400);
+  assert.deepEqual(db.calls, []);
+});
+
+test('a usage period too long, or a warehouse, is answered in 0075\'s words', async () => {
+  const long = fakeDb(WORKER, new Refusal('23514', 'a usage period is 1 to 92 business days', 'branch_usage_period', null, null));
+  const r1 = await branchStock(get(`/usage/${BRANCH}`, 'from=2026-01-01&to=2026-12-16'), deps(long));
+  assert.equal(r1.status, 422);
+  assert.equal((await json(r1))['constraint'], 'branch_usage_period');
+  const warehouse = fakeDb(WORKER, new Refusal('23001', 'usage between closing counts is a branch\'s', 'branch_usage_at_a_branch', null, null));
+  const r2 = await branchStock(get(`/usage/${BRANCH}`, 'from=2026-12-01&to=2026-12-16'), deps(warehouse));
+  assert.equal(r2.status, 422);
+  assert.equal((await json(r2))['constraint'], 'branch_usage_at_a_branch');
 });

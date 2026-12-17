@@ -734,6 +734,28 @@ export interface BranchTransferLineRow {
   readonly returned: string | null;
 }
 
+/**
+ * One item's usage between two closing counts (erp.branch_usage(), 0075, W3-E): quantities in the
+ * item's base unit as decimal text, never a cost. `used` is below zero where more was found.
+ */
+export interface BranchUsageRow {
+  readonly from_day: string;
+  readonly to_day: string;
+  readonly closing_count_id: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly opening: string;
+  readonly received: string;
+  readonly sent: string;
+  readonly written_off: string;
+  readonly adjusted: string;
+  readonly closing: string;
+  readonly used: string;
+}
+
 /** A branch a transfer may go to (erp.branch_transfer_branches()). */
 export interface TransferBranchRow {
   readonly facility_id: string;
@@ -3762,6 +3784,8 @@ export interface Api {
   branchTransfers(branchId: string): Promise<Answer<readonly BranchTransferRow[]>>;
   branchTransferLines(branchId: string, transferId: string): Promise<Answer<readonly BranchTransferLineRow[]>>;
   transferBranches(branchId: string): Promise<Answer<readonly TransferBranchRow[]>>;
+  /** Usage between closing counts at a branch, for the closing counts of `from` to `to`, both counted (0075). */
+  branchUsage(branchId: string, from: string, to: string): Promise<Answer<readonly BranchUsageRow[]>>;
   sendBranchTransfer(branchId: string, input: SendTransferInput): Promise<Answer<{ decision_id: string }>>;
   receiveBranchTransfer(at: TransferAt, input: ReceiveTransferInput): Promise<Answer<{ decision_id: string }>>;
   cancelBranchTransfer(at: TransferAt, input: CancelTransferInput): Promise<Answer<{ decision_id: string }>>;
@@ -4177,6 +4201,9 @@ export function createApi(config: ApiConfig): Api {
     branchTransferLines: (branchId, transferId) =>
       call('GET', `/branch-stock/transfers/${encodeURIComponent(branchId)}/${encodeURIComponent(transferId)}`, undefined,
         (b) => b['lines'] as BranchTransferLineRow[]),
+    branchUsage: (branchId, from, to) =>
+      call('GET', `/branch-stock/usage/${encodeURIComponent(branchId)}?${new URLSearchParams({ from, to }).toString()}`, undefined,
+        (b) => b['usage'] as BranchUsageRow[]),
     transferBranches: (branchId) =>
       call('GET', `/branch-stock/transfer-branches/${encodeURIComponent(branchId)}`, undefined,
         (b) => b['branches'] as TransferBranchRow[]),
