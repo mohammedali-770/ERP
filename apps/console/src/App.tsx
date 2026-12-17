@@ -18,6 +18,7 @@ import { ItemImport } from './screens/ItemImport.tsx';
 import { ItemPrices } from './screens/ItemPrices.tsx';
 import { ItemsList } from './screens/ItemsList.tsx';
 import { SignIn } from './screens/SignIn.tsx';
+import { useRefreshTick } from './screens/useRefresh.tsx';
 import { AppSwitcher, AppTabs } from './screens/AppBar.tsx';
 import { Icon } from './screens/Icon.tsx';
 import { Launcher } from './screens/Launcher.tsx';
@@ -194,6 +195,8 @@ export function App() {
   const [unread, setUnread] = useState(0);
   const [bellAsk, setBellAsk] = useState(0);
   const [bellPage, setBellPage] = useState(0);
+  /** Who locked the console, so the sign-in asks only their PIN (lock()). */
+  const [lockedNumber, setLockedNumber] = useState<string | null>(null);
   /** The screen search (Ctrl K) and the person's recent screens in this browser (screen-search.ts). */
   const [searchOpen, setSearchOpen] = useState(false);
   const [recent, setRecent] = useState<readonly string[]>([]);
@@ -306,12 +309,15 @@ export function App() {
     };
   }, [api, token, facilityId, onFailure, sessionAsk]);
 
-  // The bell's count, read only on the person's own doing: the shell opening, another
-  // facility, another screen, a mark, coming back to the tab. Never on a timer: every
-  // request moves the session's idle clock, so polling would keep an unattended console
-  // signed in past its 30 minutes (notifications.ts).
+  // The bell's count, read on the person's doing (the shell opening, another facility,
+  // another screen, a mark, coming back to the tab) and on the refresh tick. Every request
+  // moves the session's idle clock, so a console open in front stays signed in to the 12-hour
+  // limit, as the owner chose (decision 5); Lock ends it at once.
   const ready = session !== null && facilityId !== undefined && session.viewer.facility_id === facilityId;
   const seesBell = ready && bellVisible(toViewer(session.viewer));
+  // The one timer (screens/useRefresh.tsx): the bell, the home and the waiting lists read again
+  // on it, every 20 seconds, while the tab is in front and nobody is typing (owner decision 5).
+  const refreshTick = useRefreshTick(ready);
   useEffect(() => {
     if (!seesBell) {
       setUnread(0);
@@ -326,7 +332,7 @@ export function App() {
     return () => {
       live = false;
     };
-  }, [api, seesBell, facilityId, route, bellAsk, onFailure]);
+  }, [api, seesBell, facilityId, route, bellAsk, refreshTick, onFailure]);
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
@@ -436,15 +442,31 @@ export function App() {
     if (token !== null) void api.signOut(token);
   }
 
+  /**
+   * Lock (owner decision 5, paired with the screens that refresh themselves): ends the session
+   * at once, as Sign out does, but keeps the page and the employee number, so whoever locked
+   * comes back to where they were with their PIN alone. Nothing is kept but the number.
+   */
+  function lock(number: string) {
+    if (!guard.allows()) return;
+    const token = tokens.get();
+    signedOut(t(lang, 'locked_notice'));
+    setLockedNumber(number);
+    if (token !== null) void api.signOut(token);
+  }
+
   if (token === null) {
     return (
       <SignIn
+        key={lockedNumber ?? ''}
+        lockedNumber={lockedNumber}
         api={api}
         lang={lang}
         notice={notice}
         offlineNotice={offlineNotice}
         onToggleLang={toggleLang}
         onSignedIn={(tk) => {
+          setLockedNumber(null);
           tokens.set(tk);
           setNotice(null);
           setToken(tk);
@@ -544,6 +566,7 @@ export function App() {
     seesBell,
     refreshBell: () => setBellAsk((n) => n + 1),
     bellPage,
+    refreshTick,
     workAt: (id, r) => {
       if (!guard.allows()) return false;
       if (formatRoute(r) !== (window.location.hash || '#')) guard.bypassOnce();
@@ -645,6 +668,10 @@ export function App() {
             <Icon name="globe" /><span>{t(lang, 'language')}</span>
           </button>
           <span className="hud-me" title={person}><Icon name="user" /><span className="hud-me-n">{person}</span></span>
+          <button type="button" className="hud-btn hud-lock" onClick={() => lock(data.person.employee_number)}
+                  title={t(lang, 'lock_hint')} aria-label={t(lang, 'lock')}>
+            <Icon name="lock" /><span>{t(lang, 'lock')}</span>
+          </button>
           <button type="button" className="hud-btn hud-out" onClick={() => signOut()} title={t(lang, 'sign_out')}>
             <Icon name="out" /><span>{t(lang, 'sign_out')}</span>
           </button>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { quietRead } from '../refresh.ts';
 import type { Failure, Notification, NotificationChoice } from '../api.ts';
 import type { Ctx } from '../context.ts';
 import { formIds } from '../ids.ts';
@@ -33,12 +34,22 @@ export function Notifications({ ctx }: { ctx: Ctx }) {
   const [reload, setReload] = useState(0);
   // Only the newest load may draw, as on the other lists.
   const seq = useRef(0);
+  // The tick last read on, and whether more than the first page is shown: a quiet read then
+  // waits, so the pages the person opened do not fold away under them.
+  const lastTick = useRef(ctx.refreshTick);
+  const paged = useRef(false);
 
   useEffect(() => {
+    const quiet = quietRead(lastTick.current, ctx.refreshTick);
+    lastTick.current = ctx.refreshTick;
+    if (quiet && paged.current) return;
+    paged.current = false;
     const mine = ++seq.current;
-    setRows(null);
-    setNext(null);
-    setFailure(null);
+    if (!quiet) {
+      setRows(null);
+      setNext(null);
+      setFailure(null);
+    }
     void api.listNotifications(facilityId).then((answer) => {
       if (mine !== seq.current) return;
       if (answer.ok) {
@@ -51,7 +62,7 @@ export function Notifications({ ctx }: { ctx: Ctx }) {
     return () => {
       seq.current++;
     };
-  }, [api, facilityId, ctx.bellPage, reload]);
+  }, [api, facilityId, ctx.bellPage, reload, ctx.refreshTick]);
 
   async function more() {
     if (next === null) return;
@@ -61,6 +72,7 @@ export function Notifications({ ctx }: { ctx: Ctx }) {
     if (mine !== seq.current) return;
     setBusy(false);
     if (answer.ok) {
+      paged.current = true;
       setRows((current) => [...(current ?? []), ...answer.value.notifications]);
       setNext(answer.value.next_before);
     } else if (!ctx.onFailure(answer)) {

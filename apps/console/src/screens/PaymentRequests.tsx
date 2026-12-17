@@ -21,6 +21,7 @@ import { spendChosen } from '../spend-lists.ts';
 import { SpendPicker } from './SpendLists.tsx';
 import { PaymentProofs } from './PayablesDocuments.tsx';
 import { useWrite } from './useWrite.tsx';
+import { quietRead } from '../refresh.ts';
 
 type Banner = { tone: 'ok' | 'info'; text: string } | null;
 
@@ -58,12 +59,23 @@ export function RequestsList({ ctx }: { ctx: Ctx }) {
   // Only the newest load may draw, as on the other lists.
   const seq = useRef(0);
 
+  // The refresh tick (refresh.ts): read again quietly on it, keeping the rows shown, and never
+  // while older pages the person opened are shown, which a first page would fold away.
+  const lastTick = useRef(ctx.refreshTick);
+  const paged = useRef(false);
+
   useEffect(() => {
+    const quiet = quietRead(lastTick.current, ctx.refreshTick);
+    lastTick.current = ctx.refreshTick;
+    if (quiet && paged.current) return;
+    paged.current = false;
     const mine = ++seq.current;
-    setRows(null);
-    setNext(null);
-    setFailure(null);
-    setLoadingMore(false);
+    if (!quiet) {
+      setRows(null);
+      setNext(null);
+      setFailure(null);
+      setLoadingMore(false);
+    }
     void api.paymentRequests({ state: state === '' ? null : state, before: null, limit: REQUEST_PAGE }).then((answer) => {
       if (mine !== seq.current) return;
       if (answer.ok) {
@@ -76,7 +88,7 @@ export function RequestsList({ ctx }: { ctx: Ctx }) {
     return () => {
       seq.current++;
     };
-  }, [api, onFailure, state]);
+  }, [api, onFailure, state, ctx.refreshTick]);
 
   async function older() {
     if (next === null) return;
@@ -86,6 +98,7 @@ export function RequestsList({ ctx }: { ctx: Ctx }) {
     if (mine !== seq.current) return;
     setLoadingMore(false);
     if (answer.ok) {
+      paged.current = true;
       setRows((current) => [...(current ?? []), ...answer.value.requests]);
       setNext(answer.value.next_before);
     } else if (!onFailure(answer)) {

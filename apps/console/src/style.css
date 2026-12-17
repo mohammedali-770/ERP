@@ -297,7 +297,7 @@ input, select, textarea {
 /* a narrower window: the search a round button, the words beside the tools gone */
 @media (max-width: 1240px) {
   .hud-search { inline-size: 2.25rem; min-inline-size: 0; padding: 0; justify-content: center; border-radius: 50%; }
-  .hud-search span, .hud-search kbd, .hud-lang span, .hud-out span, .hud-me-n { display: none; }
+  .hud-search span, .hud-search kbd, .hud-lang span, .hud-out span, .hud-lock span, .hud-me-n { display: none; }
 }
 @media (max-width: 1060px) { .hud-word { display: none; } }
 

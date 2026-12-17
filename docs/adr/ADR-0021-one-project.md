@@ -223,3 +223,10 @@ The menu's sections became eleven applications: My Day, Orders & Delivery, Inven
 Production, Finance & Accounting, Payments, Maintenance, Reports, Staff Scheduling, Administration.
 No id, capability or right changed, and the menu is still NOT A CONTROL (CAP-P04). Held by
 `apps/console/test/launcher.test.ts`.
+
+## Addendum, 2026-12-17: the console's one timer
+
+`apps/console/src/screens/useRefresh.tsx` is the console's one timer (owner decision 5; ADR-0025's
+addendum of 2026-12-17). The bell, the notifications page, the home, branch orders, payment
+requests, maintenance jobs and requests read again on its tick, quietly. Any other screen that
+waits on someone else joins by adding `ctx.refreshTick` to its read; none adds a timer of its own.
