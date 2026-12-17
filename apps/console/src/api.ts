@@ -3329,6 +3329,11 @@ export interface MaintenanceScheduleRow {
 export interface MaintenanceScheduleDecision {
   readonly decision_id: string;
   readonly kind: 'schedule_set' | 'schedule_raised' | 'schedule_retired';
+  /** The work as it stood after this decision. */
+  readonly title: string;
+  readonly description: string;
+  readonly category: string;
+  readonly priority: string;
   readonly next_due: string;
   readonly every_days: number;
   readonly lead_days: number;

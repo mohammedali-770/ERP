@@ -83,7 +83,7 @@ ahead than it repeats, and when set it next falls due today or later.
 
 ## Verification
 
-- pgTAP `supabase/tests/1020_maintenance_schedules_test.sql` (47 cases); its controls fail when
+- pgTAP `supabase/tests/1020_maintenance_schedules_test.sql` (48 cases); its controls fail when
   the sweep moves a late schedule only past today.
 - db:check: `maintenance-schedule-guard-triggers-exist`, `maintenance-schedules-match-their-decisions`,
   the log append-only (found by name), and a retry probe on both write routes.

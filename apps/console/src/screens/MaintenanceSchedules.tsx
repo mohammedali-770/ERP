@@ -321,6 +321,12 @@ export function SchedulePage({ ctx, maintenanceScheduleId }: { ctx: Ctx; mainten
               <td>{formatRiyadh(lang, h.decided_at)}</td>
               <td>
                 {label(lang, `mnt_kind_${h.kind}`)}
+                {h.kind === 'schedule_set' ? (
+                  <div className="muted">
+                    <bdi>{h.title}</bdi> · {label(lang, `mnt_category_${h.category}`)} · {label(lang, `mnt_priority_${h.priority}`)}
+                    {' · '}{t(lang, 'mnt_sched_every_n', { days: String(h.every_days), lead: String(h.lead_days) })}
+                  </div>
+                ) : null}
                 <div className="muted">
                   {h.maintenance_job_id !== null ? <><a href={`#maintenance/${h.maintenance_job_id}`}>{t(lang, 'mnt_sched_job')}</a> · </> : null}
                   {h.raised_for !== null ? <><bdi dir="ltr">{h.raised_for}</bdi> → </> : null}

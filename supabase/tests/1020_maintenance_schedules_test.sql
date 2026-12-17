@@ -20,7 +20,7 @@
 -- Fixture ids are …0ea3NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(47);
+select plan(48);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -248,6 +248,12 @@ select is(pg_temp.refusal($$select * from erp.maintenance_schedules(pg_temp.u('9
 select is((select jsonb_array_length(history) || ' ' || (history -> 0 ->> 'kind')
              from erp.get_maintenance_schedule(pg_temp.u('ea001'), pg_temp.u('ea071'))),
   '1 schedule_set', 'one schedule is read with its history');
+select is(pg_temp.after($$select (history -> 0 ->> 'title') || ' / ' || (history -> 1 ->> 'title') || ' ' || (history -> 1 ->> 'priority')
+                            from erp.get_maintenance_schedule(pg_temp.u('ea001'), pg_temp.u('ea071'))$$,
+  $$select erp.set_maintenance_schedule(pg_temp.u('ea301'), pg_temp.u('ea071'), pg_temp.u('403'), 'Service both chillers',
+      'Coils and seals, both chillers.', 'refrigeration', 'high', 90, 7, pg_temp.today(30), pg_temp.u('ea081'), 'Second chiller added.',
+      pg_temp.u('ea001'), now())$$),
+  'Service chiller one / Service both chillers high', 'each decision in the history says the work as it then stood, so a change shows before and after');
 select is(pg_temp.refusal($$select * from erp.get_maintenance_schedule(pg_temp.u('901'), pg_temp.u('ea071'))$$),
   '23001 -', 'CONTROL: a cashier cannot open the warehouse''s schedule');
 select is(pg_temp.refusal($$select * from erp.get_maintenance_schedule(pg_temp.u('ea001'), pg_temp.u('ea399'))$$),

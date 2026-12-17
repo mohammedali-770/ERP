@@ -498,8 +498,9 @@ begin
 end;
 $$;
 
--- One schedule whole, with every decision about it, for someone who reads jobs at its
--- facility. Anyone else is answered as if it did not exist.
+-- One schedule whole, with every decision about it — each stating the work as it then stood,
+-- so a change's before and after are read here (erp_app reads no log) — for someone who reads
+-- jobs at its facility. Anyone else is answered as if it did not exist.
 create or replace function erp.get_maintenance_schedule(p_actor_id uuid, p_maintenance_schedule_id uuid)
 returns table (
   maintenance_schedule_id uuid, facility_id uuid, facility_code text, facility_name_en text, facility_name_ar text,
@@ -527,7 +528,8 @@ begin
   select s.maintenance_schedule_id, f.facility_id, f.code, f.name_en, f.name_ar, s.title, s.description, s.category,
          s.priority, s.every_days, s.lead_days, s.next_due, s.status, s.set_by, s.as_of_decision_id,
          (select jsonb_agg(jsonb_build_object(
-                   'decision_id', h.decision_id, 'kind', h.kind, 'next_due', h.next_due, 'every_days', h.every_days,
+                   'decision_id', h.decision_id, 'kind', h.kind, 'title', h.title, 'description', h.description,
+                   'category', h.category, 'priority', h.priority, 'next_due', h.next_due, 'every_days', h.every_days,
                    'lead_days', h.lead_days, 'maintenance_job_id', h.maintenance_job_id, 'raised_for', h.raised_for,
                    'reason', h.reason, 'actor_id', h.actor_id, 'decided_at', h.decided_at)
                  order by h.seq)
