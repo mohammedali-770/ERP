@@ -12,7 +12,7 @@
 
 
 begin;
-select plan(12);
+select plan(17);
 
 create function pg_temp.u(p text) returns uuid language sql immutable as $f$
   select case when p is null then null else ('01936f00-0000-7000-8000-' || lpad(p, 12, '0'))::uuid end
@@ -169,6 +169,25 @@ select is(pg_temp.refusal($$insert into erp.delivery_decision (decision_id, kind
 select is(pg_temp.refusal($$select pg_temp.loaded()$$,
                           $$update erp.delivery set state = 'assigned' where branch_order_id = pg_temp.u('6402')$$),
   '23001 delivery_state_moves_forward', 'loaded goes back only to unassigned, by an unloading');
+
+-- ---------------------------------------------------------------------------
+-- Review fixes to 0080's reads
+-- ---------------------------------------------------------------------------
+
+select is(pg_temp.after($$select count(*)::text from erp.delivery_board(pg_temp.u('904'), pg_temp.u('403'), pg_temp.today(1))
+                           where branch_order_id = pg_temp.u('6402') and delivery_state = 'assigned'$$,
+                        $$select pg_temp.approve()$$, $$select pg_temp.assign('e8201')$$),
+  '1', 'CONTROL: an assignment left from an earlier day stays on the board, to be moved');
+select is(pg_temp.after($$select count(*)::text from erp.delivery_board(pg_temp.u('904'), pg_temp.u('403'), pg_temp.today(1))
+                           where branch_order_id = pg_temp.u('6402')$$,
+                        $$select pg_temp.loaded()$$, $$select pg_temp.mark('e8203', 'delivery_delivered', 'here')$$),
+  '0', 'a delivery made on an earlier day drops off the board');
+select ok((select count(*) from erp.driver_routes(pg_temp.u('908'), pg_temp.u('404'))) >= 2,
+  'CONTROL: a dispatcher scoped to the factory reads the drivers there, to choose one');
+select is(pg_temp.refusal($$select * from erp.driver_routes(pg_temp.u('908'), null)$$),
+  '23001 -', 'organisation-wide, they read none: their right is the factory''s');
+select is(pg_temp.refusal($$select * from erp.driver_routes(pg_temp.u('901'), pg_temp.u('403'))$$),
+  '23001 -', 'a cashier reads no drivers anywhere');
 
 select * from finish();
 rollback;

@@ -147,3 +147,17 @@ Migration 0081 (`20261216008100_take_back_a_loaded_delivery.sql`) widens
   it; its probes now unload, give again and load again. pgTAP: `810_take_back_a_loaded_delivery_test.sql`.
 - The console's board offers **Take back the load** on a loaded row of a dispatched order, with a
   required reason (`apps/console/test/deliveries.test.ts`).
+
+## Review fixes (2026-12-17, in 0081)
+
+- **An overdue assignment stays on the board.** 0080's board dropped an order given for an
+  earlier day that was still going out, so a run missed at midnight vanished from sight. The
+  board now keeps every approved or dispatched order whatever day it was given for; only a
+  delivery already delivered on an earlier day drops off.
+- **A dispatcher scoped to a supplier reads the drivers there.** `erp.driver_routes(actor,
+  facility)` asks `ordering.driver_routes` read where the board and the picking sheet ask it, so
+  a factory's or a warehouse's dispatcher can choose a driver. 0080's one-argument read stands,
+  organisation-wide. The edge's `GET /deliveries/routes` takes an optional `facility_id`; the
+  console's board and picking sheet send the facility they read at, and the routes page none.
+- **My deliveries' Refresh reads Riyadh's today again**, so a phone left open past midnight shows
+  the new day's stops.
