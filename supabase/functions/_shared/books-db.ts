@@ -1,6 +1,6 @@
 /**
- * What the books function asks the database: 0313's chart of accounts (ADR-0313). Later steps of
- * the books (entries, journals, statements) add their routes here.
+ * What the books function asks the database: 0313's chart of accounts (ADR-0313), 0314's reads and
+ * 0317's journals and month close (ADR-0317). Later steps of the books add their routes here.
  *
  * As every module's: the actor is the FIRST argument and its own, never inside an input object,
  * and the only caller is ./books.ts, which passes `session.personId` there and nothing else
@@ -64,7 +64,59 @@ export interface BooksPeriod {
   readonly to: string;
 }
 
+/** One line of a journal as written: a debit or a credit in whole halalas, and what it is about. */
+export interface JournalLineInput {
+  readonly gl_account_id: string;
+  readonly debit_minor: number;
+  readonly credit_minor: number;
+  readonly branch_id: string | null;
+  readonly supplier_id: string | null;
+  readonly cost_centre_id: string | null;
+  readonly memo: string | null;
+}
+
+/** A journal written (0317; ADR-0317): posted at once when its writer may post. */
+export interface WriteJournalInput {
+  readonly decisionId: string;
+  readonly journalId: string;
+  readonly entryDate: string;
+  readonly memo: string;
+  readonly lines: readonly JournalLineInput[];
+}
+
+/** A journal posted, returned or withdrawn, saying why where it must. */
+export interface DecideJournalInput {
+  readonly decisionId: string;
+  readonly journalId: string;
+  readonly kind: 'journal_posted' | 'journal_returned' | 'journal_withdrawn';
+  readonly reason: string | null;
+}
+
+/** A posted journal reversed by a new journal of its own, on a stated day. */
+export interface ReverseJournalInput {
+  readonly decisionId: string;
+  readonly journalId: string;
+  readonly reversalId: string;
+  readonly entryDate: string;
+  readonly reason: string;
+}
+
+/** A month closed or opened again. */
+export interface DecidePeriodInput {
+  readonly decisionId: string;
+  readonly month: string;
+  readonly close: boolean;
+  readonly reason: string | null;
+}
+
 export interface BooksDb {
+  glJournals(actor: string, state: string | null): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  glJournalLines(actor: string, journalId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  writeGlJournal(actor: string, input: WriteJournalInput): Promise<string>;
+  decideGlJournal(actor: string, input: DecideJournalInput): Promise<void>;
+  reverseGlJournal(actor: string, input: ReverseJournalInput): Promise<string>;
+  glPeriods(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  decideGlPeriod(actor: string, input: DecidePeriodInput): Promise<void>;
   glTrialBalance(actor: string, period: BooksPeriod): Promise<readonly TrialBalanceRow[]>;
   glAccountLines(actor: string, glAccountId: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
   glAccounts(actor: string): Promise<readonly GlAccountRow[]>;

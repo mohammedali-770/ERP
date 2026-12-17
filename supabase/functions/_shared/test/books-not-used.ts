@@ -7,4 +7,6 @@ import { notUsed } from './not-used.ts';
 
 export const booksNotUsed = notUsed<BooksDb>('books', {
   glAccounts: true, glAccountHistory: true, setGlAccount: true, switchGlAccount: true, glTrialBalance: true, glAccountLines: true,
+  glJournals: true, glJournalLines: true, writeGlJournal: true, decideGlJournal: true, reverseGlJournal: true,
+  glPeriods: true, decideGlPeriod: true,
 });

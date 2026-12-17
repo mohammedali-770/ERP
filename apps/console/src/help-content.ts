@@ -314,6 +314,26 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     tips: [['Stock movements at the warehouse and the factory are booked on their own once they are costed: receipts, branch orders, counts, waste, returns and production.',
       'تُقيّد حركات المخزون في المستودع والمصنع تلقائيًا بعد احتساب تكلفتها: الاستلام وطلبات الفروع والجرد والهدر والمرتجعات والإنتاج.']],
   },
+  journals: {
+    what: ['Entries written by hand: accruals, corrections and opening balances, as journal vouchers.',
+      'قيود تُكتب يدويًا: المستحقات والتصحيحات والأرصدة الافتتاحية، كقيود يومية.'],
+    steps: [
+      ['Use **Write a journal**, choose the day, say what it is for and fill each line\'s debit or credit.', 'استخدم **اكتب قيدًا**، واختر اليوم، واكتب البيان، واملأ مدين كل سطر أو دائنه.'],
+      ['The totals must agree before it is saved.', 'يجب أن يتساوى المجموعان قبل الحفظ.'],
+      ['A journal waiting is **posted** or **returned** by someone other than whoever wrote it.', 'القيد المنتظر **يُرحَّل** أو **يُعاد** بيد شخص غير من كتبه.'],
+    ],
+    tips: [['A posted journal is never changed. **Reverse** it: a new journal turns every line round.',
+      'القيد المرحّل لا يُعدَّل أبدًا. **اعكسه**: قيد جديد يعكس كل سطر.']],
+  },
+  month_end: {
+    what: ['Close a month when its books are done, or open it again saying why.', 'أقفل الشهر عند اكتمال دفاتره، أو افتحه مجددًا مع ذكر السبب.'],
+    steps: [
+      ['Check that no journal is still waiting in the month.', 'تأكد أنه لا يوجد قيد بانتظار الترحيل في الشهر.'],
+      ['Use **Close month**. Everything costed so far is booked first.', 'استخدم **أقفل الشهر**. يُقيّد كل ما احتُسبت تكلفته أولًا.'],
+    ],
+    tips: [['A closed month takes no journal. Anything the books book into it on their own moves to the first open day after it.',
+      'الشهر المقفل لا يقبل قيدًا. وما تقيّده الدفاتر فيه تلقائيًا يُنقل إلى أول يوم مفتوح بعده.']],
+  },
   chart_of_accounts: {
     what: ['The accounts the books keep, starting from the Spicy Meal ERP\'s standard chart.',
       'الحسابات التي تمسكها الدفاتر، بدءًا من الدليل القياسي لنظام سبايسي ميل.'],

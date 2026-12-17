@@ -1548,6 +1548,45 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.glAccountId}::uuid, ${i.active}::boolean, ${i.expectedDecisionId}::uuid,
         ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    // 0317 (ADR-0317). Journals written by hand and the months closed.
+    glJournals: (actor, state) => run(async () => (await sql`
+      select journal_id, number, entry_date::text as entry_date, memo, state, total_minor,
+             written_by, written_by_en, written_by_ar, written_at::text as written_at,
+             reverses_journal_id, reverses_number, reversed_by_journal_id, reversed_by_number,
+             as_of_decision_id, decided_by, decided_by_en, decided_by_ar, decided_at::text as decided_at, reason
+        from erp.gl_journals(${actor}::uuid, ${state}::text)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_journals', row, ['total_minor']))),
+    glJournalLines: (actor, journalId) => run(async () => (await sql`
+      select line_no, gl_account_id, code, name_en, name_ar, amount_minor, branch_id, branch_code, branch_en, branch_ar,
+             supplier_id, supplier_code, supplier_en, supplier_ar, cost_centre_id, cost_centre_code, cost_centre_en,
+             cost_centre_ar, memo
+        from erp.gl_journal_lines(${actor}::uuid, ${journalId}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_journal_lines', row, ['amount_minor']))),
+    writeGlJournal: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.write_gl_journal(
+        ${i.decisionId}::uuid, ${i.journalId}::uuid, ${i.entryDate}::date, ${i.memo}::text,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${actor}::uuid, now()) as number`;
+      return row!.number as string;
+    }),
+    decideGlJournal: (actor, i) => run(async () => {
+      await sql`select erp.decide_gl_journal(
+        ${i.decisionId}::uuid, ${i.journalId}::uuid, ${i.kind}::text, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    reverseGlJournal: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.reverse_gl_journal(
+        ${i.decisionId}::uuid, ${i.journalId}::uuid, ${i.reversalId}::uuid, ${i.entryDate}::date, ${i.reason}::text,
+        ${actor}::uuid, now()) as number`;
+      return row!.number as string;
+    }),
+    glPeriods: (actor) => run(async () => (await sql`
+      select month::text as month, closed, current, as_of_decision_id, decided_by, decided_by_en, decided_by_ar,
+             decided_at::text as decided_at, reason, journals_waiting
+        from erp.gl_periods(${actor}::uuid)`
+    ) as unknown as Record<string, unknown>[]),
+    decideGlPeriod: (actor, i) => run(async () => {
+      await sql`select erp.close_gl_month(
+        ${i.decisionId}::uuid, ${i.month}::date, ${i.close}::boolean, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
     // 0056 (ADR-0066). The two lists every payment names, kept by the accountant.
     expenseCategories: (actor) => run(async () => (await sql`
       select expense_category_id, code, name_en, name_ar, status, as_of_decision_id

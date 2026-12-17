@@ -363,8 +363,9 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'chart_of_accounts', labelKey: 'nav_chart_of_accounts', capability: 'finance.ledger', action: 'read' },
       // 0314: the trial balance and each account's lines; the books book stock movements on their own.
       { id: 'general_ledger', labelKey: 'nav_general_ledger', capability: 'finance.ledger', action: 'read' },
-      { id: 'journals', labelKey: 'nav_journals', capability: 'finance.journals', action: 'read', planned: true },
-      { id: 'month_end', labelKey: 'month_end', capability: 'finance.month_close', action: 'read', planned: true },
+      // 0317: journals written by hand and the month lock, on the books' own right (ADR-0317).
+      { id: 'journals', labelKey: 'nav_journals', capability: 'finance.ledger', action: 'read' },
+      { id: 'month_end', labelKey: 'month_end', capability: 'finance.ledger', action: 'read' },
       { id: 'financial_statements', labelKey: 'nav_financial_statements', capability: 'finance.statements', action: 'read', planned: true },
       { id: 'bank_reconciliation', labelKey: 'nav_bank_reconciliation', capability: 'finance.bank', action: 'read', planned: true },
       { id: 'customers', labelKey: 'nav_customers', capability: 'finance.customers', action: 'read', planned: true },

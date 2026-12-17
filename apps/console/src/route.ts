@@ -131,6 +131,8 @@ export type Route =
   | { readonly screen: 'lazywait' }
   | { readonly screen: 'chart_of_accounts' }
   | { readonly screen: 'general_ledger' }
+  | { readonly screen: 'journals' }
+  | { readonly screen: 'month_end' }
   | { readonly screen: 'settings' }
   | { readonly screen: 'help' }
   | { readonly screen: 'cash_purchases' }
@@ -430,6 +432,8 @@ export function parseRoute(hash: string): Route {
   if (path[0] === 'lazywait') return path.length === 1 ? { screen: 'lazywait' } : unknown;
   if (path[0] === 'chart_of_accounts') return path.length === 1 ? { screen: 'chart_of_accounts' } : unknown;
   if (path[0] === 'general_ledger') return path.length === 1 ? { screen: 'general_ledger' } : unknown;
+  if (path[0] === 'journals') return path.length === 1 ? { screen: 'journals' } : unknown;
+  if (path[0] === 'month_end') return path.length === 1 ? { screen: 'month_end' } : unknown;
   if (path[0] === 'settings') return path.length === 1 ? { screen: 'settings' } : unknown;
   if (path[0] === 'help') return path.length === 1 ? { screen: 'help' } : unknown;
   // Roles and the people holding them are the organisation's (0060, ADR-0070): a role's page
@@ -634,6 +638,8 @@ export function formatRoute(route: Route): string {
     case 'lazywait': return '#lazywait';
     case 'chart_of_accounts': return '#chart_of_accounts';
     case 'general_ledger': return '#general_ledger';
+    case 'journals': return '#journals';
+    case 'month_end': return '#month_end';
     case 'settings': return '#settings';
     case 'help': return '#help';
     case 'cash_purchases': return '#cash_purchases';
@@ -684,6 +690,8 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'lazywait') return 'lazywait';
   if (route.screen === 'chart_of_accounts') return 'chart_of_accounts';
   if (route.screen === 'general_ledger') return 'general_ledger';
+  if (route.screen === 'journals') return 'journals';
+  if (route.screen === 'month_end') return 'month_end';
   if (route.screen === 'settings') return 'settings';
   if (route.screen === 'help') return 'help';
   if (route.screen === 'purchase_limits') return 'purchase_limits';

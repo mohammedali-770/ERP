@@ -31,6 +31,8 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     if (method in override) return (override as Record<string, (...a: unknown[]) => unknown>)[method]!(p, ...args);
     if (method === 'glAccounts') return [ROW];
     if (method === 'glAccountHistory' || method === 'glTrialBalance' || method === 'glAccountLines') return [];
+    if (method === 'glJournals' || method === 'glJournalLines' || method === 'glPeriods') return [];
+    if (method === 'writeGlJournal' || method === 'reverseGlJournal') return 'JV-2026-0001';
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -45,6 +47,13 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     switchGlAccount: record('switchGlAccount'),
     glTrialBalance: record('glTrialBalance'),
     glAccountLines: record('glAccountLines'),
+    glJournals: record('glJournals'),
+    glJournalLines: record('glJournalLines'),
+    writeGlJournal: record('writeGlJournal'),
+    decideGlJournal: record('decideGlJournal'),
+    reverseGlJournal: record('reverseGlJournal'),
+    glPeriods: record('glPeriods'),
+    decideGlPeriod: record('decideGlPeriod'),
   } as unknown as Db & { calls: Call[] };
 }
 
@@ -134,7 +143,7 @@ test('an account that is not a uuid is 400, an unknown path 404', async () => {
   assert.equal((await books(post('/accounts/6995', SET), deps(db))).status, 400);
   assert.equal((await books(get('/accounts/6995/history'), deps(db))).status, 400);
   assert.deepEqual(db.calls, []);
-  assert.equal((await books(get('/journals'), deps(fakeDb(ACCOUNTANT)))).status, 404);
+  assert.equal((await books(get('/ledgers'), deps(fakeDb(ACCOUNTANT)))).status, 404);
   assert.equal((await books(post(`/accounts/${ACCOUNT}/delete`, SET), deps(fakeDb(ACCOUNTANT)))).status, 404);
 });
 
@@ -182,4 +191,126 @@ test('a period too long is 0314\'s refusal, answered in its words', async () => 
   const r = await books(get('/trial-balance?from=2026-01-01&to=2027-06-01'), deps(db));
   assert.equal(r.status, 422);
   assert.equal((await json(r))['constraint'], 'gl_period_is_bounded');
+});
+
+// Journals and month close (0317, ADR-0317).
+
+const JOURNAL = '01936f00-0000-7000-8000-0000000fe134';
+const REVERSAL = '01936f00-0000-7000-8000-0000000fe135';
+const BR = '01936f00-0000-7000-8000-000000000401';
+const LINE = { gl_account_id: ACCOUNT, debit_minor: 500, credit_minor: 0, branch_id: BR, supplier_id: null, cost_centre_id: null, memo: null };
+const WRITE = {
+  decision_id: D1, entry_date: '2026-12-10', memo: 'Accrued rent',
+  lines: [LINE, { ...LINE, debit_minor: 0, credit_minor: 500, branch_id: null, memo: 'Rent' }],
+};
+
+test('CONTROL: a journal is written by the signed-in person, its lines carrying on only their own fields', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const forged = { ...WRITE, actor_id: CASHIER, state: 'posted', facility_id: WH,
+    lines: WRITE.lines.map((l) => ({ ...l, amount_minor: 1, line_no: 9, actor_id: CASHIER })) };
+  const response = await books(post(`/journals/${JOURNAL}`, forged, { ...auth, 'x-person-id': CASHIER }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(db.calls, [{
+    method: 'writeGlJournal', person: ACCOUNTANT,
+    args: [{ decisionId: D1, journalId: JOURNAL, entryDate: '2026-12-10', memo: 'Accrued rent', lines: WRITE.lines }],
+  }]);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1, number: 'JV-2026-0001' });
+});
+
+test('a journal line states its halalas as whole JSON numbers and its uuids or null, never left out', async () => {
+  const bad: ReadonlyArray<readonly [string, unknown]> = [
+    ['debit_minor', '500'], ['debit_minor', 5.5], ['debit_minor', -1], ['credit_minor', undefined],
+    ['branch_id', undefined], ['supplier_id', 'x'], ['cost_centre_id', undefined], ['memo', undefined], ['memo', 7],
+    ['gl_account_id', null],
+  ];
+  for (const [field, value] of bad) {
+    const db = fakeDb(ACCOUNTANT);
+    const line: Record<string, unknown> = { ...LINE, [field]: value };
+    if (value === undefined) delete line[field];
+    const r = await books(post(`/journals/${JOURNAL}`, { ...WRITE, lines: [line, WRITE.lines[1]] }), deps(db));
+    assert.equal(r.status, 400, `${field} ${String(value)}`);
+    assert.equal((await json(r))['field'] ?? `lines[0].${field}`, `lines[0].${field}`);
+    assert.deepEqual(db.calls, []);
+  }
+  for (const body of [{ ...WRITE, lines: [] }, { ...WRITE, lines: 'x' }, { ...WRITE, entry_date: '2026-02-30' }, { ...WRITE, memo: 5 }]) {
+    const db = fakeDb(ACCOUNTANT);
+    assert.equal((await books(post(`/journals/${JOURNAL}`, body), deps(db))).status, 400);
+    assert.deepEqual(db.calls, []);
+  }
+});
+
+test('a journal\'s step is its path, its reason stated, null for none', async () => {
+  for (const [step, kind] of [['post', 'journal_posted'], ['return', 'journal_returned'], ['withdraw', 'journal_withdrawn']] as const) {
+    const db = fakeDb(ACCOUNTANT);
+    const r = await books(post(`/journals/${JOURNAL}/${step}`, { decision_id: D1, reason: null, kind: 'posted' }), deps(db));
+    assert.equal(r.status, 200, step);
+    assert.deepEqual(db.calls[0]?.args, [{ decisionId: D1, journalId: JOURNAL, kind, reason: null }]);
+    const missing = fakeDb(ACCOUNTANT);
+    assert.equal((await books(post(`/journals/${JOURNAL}/${step}`, { decision_id: D1 }), deps(missing))).status, 400, `${step} no reason`);
+    assert.deepEqual(missing.calls, []);
+  }
+  assert.equal((await books(post(`/journals/${JOURNAL}/approve`, { decision_id: D1, reason: null }), deps(fakeDb(ACCOUNTANT)))).status, 404);
+});
+
+test('a journal is reversed by a new one, named, dated and saying why', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const body = { decision_id: D1, reversal_id: REVERSAL, entry_date: '2026-12-11', reason: 'Booked twice.' };
+  const r = await books(post(`/journals/${JOURNAL}/reverse`, body), deps(db));
+  assert.equal(r.status, 200);
+  assert.deepEqual(db.calls[0]?.args, [{ decisionId: D1, journalId: JOURNAL, reversalId: REVERSAL, entryDate: '2026-12-11', reason: 'Booked twice.' }]);
+  for (const field of ['reversal_id', 'entry_date', 'reason']) {
+    const bad = fakeDb(ACCOUNTANT);
+    const b: Record<string, unknown> = { ...body };
+    delete b[field];
+    assert.equal((await books(post(`/journals/${JOURNAL}/reverse`, b), deps(bad))).status, 400, field);
+    assert.deepEqual(bad.calls, []);
+  }
+});
+
+test('journals are listed by a known state or all, and their lines by the journal in the path', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  assert.equal((await books(get('/journals?state=written'), deps(db))).status, 200);
+  assert.equal((await books(get('/journals'), deps(db))).status, 200);
+  assert.equal((await books(get(`/journals/${JOURNAL}/lines`), deps(db))).status, 200);
+  assert.equal((await books(get('/journals?state=paid'), deps(db))).status, 400);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [
+    ['glJournals', ['written']], ['glJournals', [null]], ['glJournalLines', [JOURNAL]],
+  ]);
+});
+
+test('a month is closed or reopened by its first day in the path, its reason stated', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  assert.equal((await books(post('/periods/2026-11-01/close', { decision_id: D1, reason: null }), deps(db))).status, 200);
+  assert.equal((await books(post('/periods/2026-11-01/reopen', { decision_id: D1, reason: 'Invoice found.' }), deps(db))).status, 200);
+  assert.equal((await books(get('/periods'), deps(db))).status, 200);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [
+    ['decideGlPeriod', [{ decisionId: D1, month: '2026-11-01', close: true, reason: null }]],
+    ['decideGlPeriod', [{ decisionId: D1, month: '2026-11-01', close: false, reason: 'Invoice found.' }]],
+    ['glPeriods', []],
+  ]);
+  for (const path of ['/periods/2026-11-15/close', '/periods/2026-11/close', '/periods/2026-13-01/close']) {
+    const bad = fakeDb(ACCOUNTANT);
+    assert.equal((await books(post(path, { decision_id: D1, reason: null }), deps(bad))).status, 400, path);
+    assert.deepEqual(bad.calls, []);
+  }
+  const noReason = fakeDb(ACCOUNTANT);
+  assert.equal((await books(post('/periods/2026-11-01/close', { decision_id: D1 }), deps(noReason))).status, 400);
+  assert.equal((await books(post('/periods/2026-11-01/lock', { decision_id: D1, reason: null }), deps(fakeDb(ACCOUNTANT)))).status, 404);
+});
+
+test('a journal retry is already_recorded and a closed month is refused in 0317\'s words', async () => {
+  const cases: ReadonlyArray<readonly [Refusal, number, string]> = [
+    [new Refusal('23505', 'decision is already recorded', 'gl_journal_decision_pkey', null, null), 409, 'already_recorded'],
+    [new Refusal('23001', 'the month of 2026-11-15 is closed', 'gl_month_closed', null, null), 422, 'refused'],
+    [new Refusal('23514', 'debits and credits differ by 10 halalas', 'gl_journal_balances', null, null), 422, 'invalid'],
+  ];
+  for (const [refusal, http, status] of cases) {
+    const db = fakeDb(ACCOUNTANT, { writeGlJournal: async () => { throw refusal; } });
+    const r = await books(post(`/journals/${JOURNAL}`, WRITE), deps(db));
+    assert.equal(r.status, http, status);
+    assert.equal((await json(r))['status'], status);
+  }
+  const period = fakeDb(ACCOUNTANT, { decideGlPeriod: async () => {
+    throw new Refusal('23505', 'decision is already recorded', 'gl_period_decision_pkey', null, null); } });
+  assert.equal((await books(post('/periods/2026-11-01/close', { decision_id: D1, reason: null }), deps(period))).status, 409);
 });

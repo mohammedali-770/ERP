@@ -4713,6 +4713,67 @@ export interface GlLineRow {
   readonly cost_centre_ar: string | null;
 }
 
+/** 0317: a journal written by hand, as erp.gl_journals() lists it. */
+export interface GlJournalRow {
+  readonly journal_id: string;
+  readonly number: string;
+  readonly entry_date: string;
+  readonly memo: string;
+  readonly state: 'written' | 'posted' | 'returned' | 'withdrawn';
+  readonly total_minor: number;
+  readonly written_by: string;
+  readonly written_by_en: string;
+  readonly written_by_ar: string;
+  readonly written_at: string;
+  readonly reverses_journal_id: string | null;
+  readonly reverses_number: string | null;
+  readonly reversed_by_journal_id: string | null;
+  readonly reversed_by_number: string | null;
+  readonly as_of_decision_id: string;
+  readonly decided_by: string;
+  readonly decided_by_en: string;
+  readonly decided_by_ar: string;
+  readonly decided_at: string;
+  readonly reason: string | null;
+}
+
+/** 0317: one line of a journal; a debit is more than nothing, a credit less. */
+export interface GlJournalLineRow {
+  readonly line_no: number;
+  readonly gl_account_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly amount_minor: number;
+  readonly branch_id: string | null;
+  readonly branch_code: string | null;
+  readonly branch_en: string | null;
+  readonly branch_ar: string | null;
+  readonly supplier_id: string | null;
+  readonly supplier_code: string | null;
+  readonly supplier_en: string | null;
+  readonly supplier_ar: string | null;
+  readonly cost_centre_id: string | null;
+  readonly cost_centre_code: string | null;
+  readonly cost_centre_en: string | null;
+  readonly cost_centre_ar: string | null;
+  readonly memo: string | null;
+}
+
+/** 0317: a month of the books, closed or open, and what still waits in it. */
+export interface GlPeriodRow {
+  readonly month: string;
+  readonly closed: boolean;
+  readonly current: boolean;
+  readonly as_of_decision_id: string | null;
+  readonly decided_by: string | null;
+  readonly decided_by_en: string | null;
+  readonly decided_by_ar: string | null;
+  readonly decided_at: string | null;
+  readonly reason: string | null;
+  readonly journals_waiting: number;
+}
+
 /** 0308: the limit above which an approved payment needs a second approval; null when none was ever set. */
 export interface SecondApprovalLimit {
   readonly decision_id: string;
@@ -5737,6 +5798,18 @@ export interface Api {
   setGlAccount(glAccountId: string, body: { decision_id: string; code: string; account_type: GlAccountRow['account_type'];
     statement_group: string; name_en: string; name_ar: string; expected_decision_id: string | null; reason: string | null }):
     Promise<Answer<{ decision_id: string }>>;
+  glJournals(state: GlJournalRow['state'] | null): Promise<Answer<readonly GlJournalRow[]>>;
+  glJournalLines(journalId: string): Promise<Answer<readonly GlJournalLineRow[]>>;
+  writeGlJournal(journalId: string, body: { decision_id: string; entry_date: string; memo: string;
+    lines: ReadonlyArray<{ gl_account_id: string; debit_minor: number; credit_minor: number; branch_id: string | null;
+      supplier_id: string | null; cost_centre_id: string | null; memo: string | null }> }): Promise<Answer<{ decision_id: string }>>;
+  decideGlJournal(journalId: string, step: 'post' | 'return' | 'withdraw', body: { decision_id: string; reason: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  reverseGlJournal(journalId: string, body: { decision_id: string; reversal_id: string; entry_date: string; reason: string }):
+    Promise<Answer<{ decision_id: string }>>;
+  glPeriods(): Promise<Answer<readonly GlPeriodRow[]>>;
+  decideGlPeriod(month: string, step: 'close' | 'reopen', body: { decision_id: string; reason: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
   switchGlAccount(glAccountId: string, body: { decision_id: string; active: boolean; expected_decision_id: string; reason: string | null }):
     Promise<Answer<{ decision_id: string }>>;
   setSecondApprovalLimit(body: { decision_id: string; limit_minor: number | null; expected_decision_id: string | null;
@@ -6476,6 +6549,18 @@ export function createApi(config: ApiConfig): Api {
     setGlAccount: (glAccountId, body) => call('POST', `/books/accounts/${encodeURIComponent(glAccountId)}`, body, decision),
     switchGlAccount: (glAccountId, body) =>
       call('POST', `/books/accounts/${encodeURIComponent(glAccountId)}/switch`, body, decision),
+    glJournals: (state) =>
+      call('GET', `/books/journals${state === null ? '' : query({ state })}`, undefined, (b) => b['journals'] as GlJournalRow[]),
+    glJournalLines: (journalId) =>
+      call('GET', `/books/journals/${encodeURIComponent(journalId)}/lines`, undefined, (b) => b['lines'] as GlJournalLineRow[]),
+    writeGlJournal: (journalId, body) => call('POST', `/books/journals/${encodeURIComponent(journalId)}`, body, decision),
+    decideGlJournal: (journalId, step, body) =>
+      call('POST', `/books/journals/${encodeURIComponent(journalId)}/${step}`, body, decision),
+    reverseGlJournal: (journalId, body) =>
+      call('POST', `/books/journals/${encodeURIComponent(journalId)}/reverse`, body, decision),
+    glPeriods: () => call('GET', '/books/periods', undefined, (b) => b['periods'] as GlPeriodRow[]),
+    decideGlPeriod: (month, step, body) =>
+      call('POST', `/books/periods/${encodeURIComponent(month)}/${step}`, body, decision),
     setSecondApprovalLimit: (body) => call('POST', '/payment-requests/second-approval-limit', body, decision),
     secondApprovals: () => call('GET', '/payment-requests/second-approvals', undefined, (b) => b['requests'] as SecondApprovalRow[]),
     secondApprovalOf: (paymentRequestId) =>
