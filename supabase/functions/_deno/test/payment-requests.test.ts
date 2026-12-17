@@ -80,6 +80,10 @@ function riyadhDay(): string {
   return new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
+/** 0094_payables_lists' RENT category and the organisation's CC-HQ (0056). */
+const RENT_CATEGORY = '01936f00-0000-7000-8000-0000000c5621';
+const HQ_CENTRE = '01936f00-0000-7000-8000-0000000c5641';
+
 Deno.test('as erp_edge, a branch cashier reads no payment request and raises none', () => asErpEdge(async (url) => {
   const db = connect(url);
   try {
@@ -90,7 +94,8 @@ Deno.test('as erp_edge, a branch cashier reads no payment request and raises non
     equal([read.status, (await read.json()).status], [403, 'forbidden'], 'a cashier reads no request');
     const raise = await paymentRequests(call(signedIn.token, 'POST', '', {
       decision_id: crypto.randomUUID(), payment_request_id: crypto.randomUUID(), supplier_invoice_id: crypto.randomUUID(),
-      amount_minor: 100, pay_by: null, reason: 'Integration test.',
+      amount_minor: 100, pay_by: null, reason: 'Integration test.', expense_category_id: crypto.randomUUID(),
+      cost_centre_id: crypto.randomUUID(),
     }), deps);
     equal([raise.status, (await raise.json()).status], [403, 'forbidden'], 'and raises none');
   } finally {
@@ -141,7 +146,7 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
       const first = id();
       const raise = {
         decision_id: id(), payment_request_id: first, supplier_invoice_id: invoice, amount_minor: 300000, pay_by: null,
-        reason: 'First part, as agreed.',
+        reason: 'First part, as agreed.', expense_category_id: RENT_CATEGORY, cost_centre_id: HQ_CENTRE,
       };
       const rest = id();
 
@@ -275,7 +280,7 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         const set = {
           decision_id: id(), recurring_payment_id: rent, supplier_id: '01936f00-0000-7000-8000-000000005102',
           title: 'Shop rent', amount_minor: 500000, every_months: 1, next_due: riyadhDay(), ends_on: null,
-          expected_decision_id: null, reason: null,
+          expected_decision_id: null, reason: null, expense_category_id: RENT_CATEGORY, cost_centre_id: HQ_CENTRE,
         };
         const cfoSet = await byCfo('POST', '/recurring', set);
         equal(cfoSet.http, 403, 'the CFO, holding approve without write, sets none up');
@@ -300,6 +305,42 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         const retire = await byAccountant('POST', `/recurring/${rent}/retire`,
           { decision_id: id(), expected_decision_id: listed?.as_of_decision_id, reason: 'Lease ended.' });
         equal(retire.http, 200, 'retired against the stamp read');
+      });
+
+      await t.step('the accountant keeps the categories and cost centres every payment names (0056)', async () => {
+        const cfoSet = await byCfo('POST', '/categories', {
+          decision_id: id(), expense_category_id: id(), code: 'TRAVEL', name_en: 'Travel', name_ar: 'سفر',
+          expected_decision_id: null, reason: null,
+        });
+        equal(cfoSet.http, 403, 'the CFO, holding approve without write, keeps no list');
+        const travel = id();
+        const set = {
+          decision_id: id(), expense_category_id: travel, code: ' travel ', name_en: 'Travel', name_ar: 'سفر',
+          expected_decision_id: null, reason: null,
+        };
+        const done = await byAccountant('POST', '/categories', set);
+        equal(done.http, 200, 'added');
+        equal((await byAccountant('POST', '/categories', set)).body.constraint, 'expense_category_decision_pkey', 'retry');
+        const listed = ((await byCfo('GET', '/categories')).body.categories as Row[]).find((c) => c.expense_category_id === travel);
+        equal([listed?.code, listed?.status], ['TRAVEL', 'active'], 'its code canonical, read by the CFO');
+        const branch = ((await byAccountant('GET', '/cost-centres/departments')).body.departments as Row[])[0];
+        const centre = id();
+        const placed = await byAccountant('POST', '/cost-centres', {
+          decision_id: id(), cost_centre_id: centre, cost_centre_facility_id: branch?.facility_id,
+          department_id: branch?.department_id, code: 'CC-TEST', name_en: 'Test', name_ar: 'اختبار',
+          expected_decision_id: null, reason: null,
+        });
+        equal(placed.http, 200, 'a cost centre at a facility, in its department');
+        const centres = (await byCfo('GET', '/cost-centres')).body.cost_centres as Row[];
+        equal(centres.find((c) => c.cost_centre_id === centre)?.facility_id, branch?.facility_id, 'listed where it sits');
+        const retired = await byAccountant('POST', `/categories/${travel}/retire`,
+          { decision_id: id(), expected_decision_id: listed?.as_of_decision_id, reason: 'No longer used.' });
+        equal(retired.http, 200, 'retired against the stamp read');
+        const spent = await byAccountant('POST', '', {
+          decision_id: id(), payment_request_id: id(), supplier_invoice_id: invoice, amount_minor: 1, pay_by: null,
+          reason: 'On a retired category.', expense_category_id: travel, cost_centre_id: HQ_CENTRE,
+        });
+        equal([spent.http, spent.body.constraint], [422, 'expense_category_is_active'], 'a retired category names no payment');
       });
 
       throw new Rollback();

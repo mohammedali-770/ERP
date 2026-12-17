@@ -42,6 +42,8 @@ const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   supplierStatements: true, getSupplierStatement: true, recordSupplierStatement: true,
   recurringPayments: true, getRecurringPayment: true, setRecurringPayment: true, retireRecurringPayment: true,
   payablesCalendar: true,
+  expenseCategories: true, setExpenseCategory: true, retireExpenseCategory: true, costCentres: true,
+  costCentreDepartments: true, setCostCentre: true, retireCostCentre: true,
 });
 import type { FacilitiesDb } from '../facilities-db.ts';
 import type { TillSalesDb } from '../till-sales-db.ts';

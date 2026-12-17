@@ -120,7 +120,7 @@ export function riyalsOf(minor: number): string {
 
 /** A request: its ids minted when the form opened. A day left empty asks for the invoice's due day. */
 export function raiseRequestBody(ids: { decision_id: string; payment_request_id: string }, f: {
-  supplierInvoiceId: string; amountMinor: number; payBy: string; reason: string;
+  supplierInvoiceId: string; amountMinor: number; payBy: string; reason: string; expenseCategoryId: string; costCentreId: string;
 }): RaisePaymentRequestInput {
   return {
     decision_id: ids.decision_id,
@@ -130,6 +130,8 @@ export function raiseRequestBody(ids: { decision_id: string; payment_request_id:
     // Stated, null included: the edge refuses a request that leaves it out (ADR-0061's step 2 addendum).
     pay_by: f.payBy.trim() === '' ? null : f.payBy.trim(),
     reason: f.reason.trim(),
+    expense_category_id: f.expenseCategoryId,
+    cost_centre_id: f.costCentreId,
   };
 }
 

@@ -89,7 +89,7 @@ $f$;
 
 create function pg_temp.pay() returns text language sql immutable as $f$
   select $s$select erp.raise_payment_request(pg_temp.u('e5411'), pg_temp.u('e5461'), pg_temp.u('e5491'), 322000, null,
-                                            'testing', pg_temp.u('907'), now());
+                                            'testing', pg_temp.u('c5621'), pg_temp.u('c5641'), pg_temp.u('907'), now());
            select erp.decide_payment_request(pg_temp.u('e5412'), pg_temp.u('e5461'), 'request_approved', true, 'testing',
                                              pg_temp.u('950'), now());
            select erp.mark_payment_request_paid(pg_temp.u('e5413'), pg_temp.u('e5461'), pg_temp.today(), 'bank_transfer',

@@ -67,9 +67,12 @@ export interface RecurringDraft {
   /** Empty for no last day. */
   readonly endsOn: string;
   readonly reason: string;
+  /** 0056: what each request it raises is spent on; '' until chosen. */
+  readonly expenseCategoryId: string;
+  readonly costCentreId: string;
 }
 
-export type RecurringProblem = 'title' | 'amount' | 'every' | 'next_due' | 'ends_on';
+export type RecurringProblem = 'title' | 'amount' | 'every' | 'next_due' | 'ends_on' | 'spend';
 
 /** What cannot be sent, each named; none when the draft is whole. */
 export function recurringProblems(d: RecurringDraft, today: string): RecurringProblem[] {
@@ -80,6 +83,7 @@ export function recurringProblems(d: RecurringDraft, today: string): RecurringPr
   if (!everyInput(d.every).ok) out.push('every');
   if (!isDay(d.nextDue) || d.nextDue < today) out.push('next_due');
   if (d.endsOn.trim() !== '' && (!isDay(d.endsOn) || (isDay(d.nextDue) && d.endsOn < d.nextDue))) out.push('ends_on');
+  if (d.expenseCategoryId === '' || d.costCentreId === '') out.push('spend');
   return out;
 }
 
@@ -105,6 +109,8 @@ export function recurringBody(ids: { decision_id: string; recurring_payment_id: 
     ends_on: d.endsOn.trim() === '' ? null : d.endsOn,
     expected_decision_id: expected,
     reason: reason === '' ? null : reason,
+    expense_category_id: d.expenseCategoryId,
+    cost_centre_id: d.costCentreId,
   };
 }
 

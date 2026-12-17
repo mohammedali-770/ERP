@@ -24,6 +24,13 @@
  *   POST  /payment-requests/recurring                   erp.set_recurring_payment()
  *   POST  /payment-requests/recurring/{id}/retire       erp.retire_recurring_payment()
  *   GET   /payment-requests/calendar?from=&to=          erp.payables_calendar()
+ *   GET   /payment-requests/categories                  erp.expense_categories()
+ *   POST  /payment-requests/categories                  erp.set_expense_category()
+ *   POST  /payment-requests/categories/{id}/retire      erp.retire_expense_category()
+ *   GET   /payment-requests/cost-centres                erp.cost_centres()
+ *   GET   /payment-requests/cost-centres/departments    erp.cost_centre_departments()
+ *   POST  /payment-requests/cost-centres                erp.set_cost_centre()
+ *   POST  /payment-requests/cost-centres/{id}/retire    erp.retire_cost_centre()
  *
  * The changes are 0052's (ADR-0062): an adjustment to what an invoice costs, or a payment
  * taken back, asked by the accountant and decided by the CFO, under the same capability.
@@ -70,6 +77,16 @@
  *   payables are read; no route raises one. A retry is 409 on recurring_payment_decision_pkey.
  *   The calendar's period is two calendar days, from and up to, never defaulted.
  *
+ *   EVERY PAYMENT NAMES WHAT IT IS SPENT ON (0056, ADR-0066, the owner 2026-12-17): a raise and a
+ *   recurring payment's set state expense_category_id and cost_centre_id, both uuids; missing is
+ *   a 400. Whether each is one, and active, is 0056's to say. The accountant keeps both lists:
+ *   a category is set whole (code, name_en, name_ar, and expected_decision_id and reason stated,
+ *   null for none); a cost centre too, with where it sits as cost_centre_facility_id (a facility,
+ *   or null for the organisation) and department_id (null for none), both stated. The cost
+ *   centre's place is a field of its own name, never facility_id, which is still never passed on.
+ *   A retirement states its stamp and why. A retry is 409 on expense_category_decision_pkey or
+ *   cost_centre_decision_pkey.
+ *
  *   NOTHING IS PAID (F3, CLAUDE.md §6). /paid records a payment made by hand: its day, its way
  *   and its reference, stated, null where there is none. No route talks to a bank or a
  *   provider, and none ever will from here.
@@ -81,8 +98,8 @@ import {
 } from './fields.ts';
 import { day } from './branch-order-reports.ts';
 import type {
-  DecidePaymentChange, DecidePaymentRequest, RecordSupplierStatement, RequestPaymentChange, SetRecurringPayment,
-  SupplierStatementLine,
+  DecidePaymentChange, DecidePaymentRequest, RecordSupplierStatement, RequestPaymentChange, RetireListEntry,
+  SetCostCentre, SetExpenseCategory, SetRecurringPayment, SupplierStatementLine,
 } from './payment-requests-db.ts';
 
 /** 500 lines of a 64-character number, an amount and a day, with room: 128 KiB. */
@@ -218,6 +235,42 @@ function recurringSet(b: Source): SetRecurringPayment {
     endsOn: stated(b, 'ends_on', () => day(b, 'ends_on')),
     expectedDecisionId: stated(b, 'expected_decision_id', () => uuid(b, 'expected_decision_id')),
     reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+    ...spend(b),
+  };
+}
+
+/** What a payment is spent on (0056): both named, as uuids. */
+function spend(b: Source): { expenseCategoryId: string; costCentreId: string } {
+  return { expenseCategoryId: uuid(b, 'expense_category_id'), costCentreId: uuid(b, 'cost_centre_id') };
+}
+
+function categorySet(b: Source): SetExpenseCategory {
+  return {
+    decisionId: uuid(b, 'decision_id'), expenseCategoryId: uuid(b, 'expense_category_id'), code: text(b, 'code', 20),
+    nameEn: text(b, 'name_en', 120), nameAr: text(b, 'name_ar', 120),
+    expectedDecisionId: stated(b, 'expected_decision_id', () => uuid(b, 'expected_decision_id')),
+    reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+  };
+}
+
+function costCentreSet(b: Source): SetCostCentre {
+  return {
+    decisionId: uuid(b, 'decision_id'), costCentreId: uuid(b, 'cost_centre_id'),
+    facilityId: stated(b, 'cost_centre_facility_id', () => uuid(b, 'cost_centre_facility_id')),
+    departmentId: stated(b, 'department_id', () => uuid(b, 'department_id')),
+    code: text(b, 'code', 20), nameEn: text(b, 'name_en', 120), nameAr: text(b, 'name_ar', 120),
+    expectedDecisionId: stated(b, 'expected_decision_id', () => uuid(b, 'expected_decision_id')),
+    reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+  };
+}
+
+/** A retirement under {id}/retire: its stamp and why. */
+async function retirement(request: Request, idField: string, id: string | undefined): Promise<RetireListEntry> {
+  const named = uuid({ [idField]: id }, idField);
+  const b = await form(request);
+  return {
+    decisionId: uuid(b, 'decision_id'), id: named, expectedDecisionId: uuid(b, 'expected_decision_id'),
+    reason: text(b, 'reason', 500),
   };
 }
 
@@ -279,6 +332,17 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   if (path[0] === 'changes') return readChanges(q, path.slice(1), actor, deps);
   if (path[0] === 'statements') return readStatements(q, path.slice(1), actor, deps);
   if (path[0] === 'recurring') return readRecurring(path.slice(1), actor, deps);
+  if (path[0] === 'categories') {
+    if (path.length !== 1) return noSuchRoute;
+    return ok({ categories: await db.expenseCategories(actor) });
+  }
+  if (path[0] === 'cost-centres') {
+    if (path.length === 1) return ok({ cost_centres: await db.costCentres(actor) });
+    if (path.length === 2 && path[1] === 'departments') {
+      return ok({ departments: await db.costCentreDepartments(actor) });
+    }
+    return noSuchRoute;
+  }
   if (path[0] === 'calendar') {
     if (path.length !== 1) return noSuchRoute;
     return ok({ lines: await db.payablesCalendar(actor, day(q, 'from'), day(q, 'to')) });
@@ -315,6 +379,28 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     return ok({ decision_id: recorded.decisionId, supplier_statement_id: recorded.supplierStatementId });
   }
   if (path[0] === 'calendar') return noSuchRoute;
+  if (path[0] === 'categories') {
+    if (path.length === 1) {
+      const set = categorySet(await form(request));
+      await db.setExpenseCategory(actor, set);
+      return ok({ decision_id: set.decisionId, expense_category_id: set.expenseCategoryId });
+    }
+    if (path.length !== 3 || path[2] !== 'retire') return noSuchRoute;
+    const retired = await retirement(request, 'expense_category_id', path[1]);
+    await db.retireExpenseCategory(actor, retired);
+    return ok({ decision_id: retired.decisionId });
+  }
+  if (path[0] === 'cost-centres') {
+    if (path.length === 1) {
+      const set = costCentreSet(await form(request));
+      await db.setCostCentre(actor, set);
+      return ok({ decision_id: set.decisionId, cost_centre_id: set.costCentreId });
+    }
+    if (path.length !== 3 || path[2] !== 'retire') return noSuchRoute;
+    const retired = await retirement(request, 'cost_centre_id', path[1]);
+    await db.retireCostCentre(actor, retired);
+    return ok({ decision_id: retired.decisionId });
+  }
   if (path[0] === 'recurring') {
     if (path.length === 1) {
       const set = recurringSet(await form(request));
@@ -351,11 +437,11 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     const paymentRequestId = uuid(b, 'payment_request_id');
     await db.raisePaymentRequest(actor, {
       decisionId, paymentRequestId, supplierInvoiceId: uuid(b, 'supplier_invoice_id'),
-      amountMinor: amount(b, 'amount_minor'), payBy: payBy(b), reason: text(b, 'reason', 500),
+      amountMinor: amount(b, 'amount_minor'), payBy: payBy(b), reason: text(b, 'reason', 500), ...spend(b),
     });
     return ok({ decision_id: decisionId, payment_request_id: paymentRequestId });
   }
-  if (path.length !== 2 || path[0] === 'invoices' || path[0] === 'statements') return noSuchRoute;
+  if (path.length !== 2 || ['invoices', 'statements', 'categories', 'cost-centres'].includes(path[0]!)) return noSuchRoute;
   const kind = DECISIONS[path[1]!];
   if (kind === undefined && path[1] !== 'paid') return noSuchRoute;
   const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
