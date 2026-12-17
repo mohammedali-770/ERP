@@ -49,8 +49,11 @@ import type {
   BranchClosing, BranchTransfer, BranchTransferLine, BranchUsageRow, ClosingCountDue, TillDeduction, TransferBranch, WastePhotoRow,
 } from '../_shared/branch-stock-db.ts';
 import type {
-  MaintenanceAssetRow, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
+  MaintenanceAssetRow, MaintenanceBillCopy, MaintenanceBillRow, MaintenanceBillToInvoiceRow, MaintenanceContractor, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
 } from '../_shared/maintenance-db.ts';
+import type {
+  DeliveryBoardRow, DriverPerformanceRow, DriverRouteRow, MyDeliveryRow, PickingLine,
+} from '../_shared/deliveries-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
 import type {
   TillBranchRow, TillMappingRow, TillProductRow, TillProductSalesRow, TillSalesImportRow, TillSalesImportSummary,
@@ -1150,7 +1153,7 @@ export function makeDb(sql: Sql): Db {
       select supplier_invoice_id, seq::text as seq, number, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
              purchase_order_id, purchase_order_number, facility_id, invoice_date::text as invoice_date,
              due_date::text as due_date, currency, subtotal_minor, vat_minor, total_minor, differs, state, recorded_by,
-             recorded_at
+             recorded_at, maintenance_contractor_bill_id, maintenance_job_id, maintenance_job_title
         from erp.supplier_invoices(${actor}::uuid, ${q.state}::text, ${q.supplierId}::uuid, ${q.beforeSeq}::bigint,
                                    ${q.limit}::integer)`
     ).map((r) => withMinor<SupplierInvoiceRow>('erp.supplier_invoices', r, ['subtotal_minor', 'vat_minor', 'total_minor']))),
@@ -1160,10 +1163,11 @@ export function makeDb(sql: Sql): Db {
                purchase_order_id, purchase_order_number, facility_id, invoice_date::text as invoice_date,
                due_date::text as due_date, currency, vat_rate_bp, subtotal_minor, vat_minor, total_minor,
                expected_vat_minor, vat_differs, total_differs, state, recorded_by, recorded_at, as_of_decision_id,
-               lines, history
+               lines, history, maintenance_contractor_bill_id, maintenance_job_id, maintenance_job_title,
+               bill_amount_minor, bill_differs
           from erp.get_supplier_invoice(${actor}::uuid, ${supplierInvoiceId}::uuid)`;
       return withMinor<Record<string, unknown>>('erp.get_supplier_invoice', row ?? {},
-        ['subtotal_minor', 'vat_minor', 'total_minor', 'expected_vat_minor']);
+        ['subtotal_minor', 'vat_minor', 'total_minor', 'expected_vat_minor', 'bill_amount_minor']);
     }),
     purchaseOrdersToInvoice: (actor, supplierId) => run(async () => (await sql`
       select purchase_order_id, number, facility_id, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
@@ -1443,6 +1447,94 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.issue_maintenance_parts(
         ${i.decisionId}::uuid, ${i.maintenanceJobId}::uuid, ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.overrideReason}::text,
         ${actor}::uuid, now())`;
+    }),
+    // 0080 (ADR-0090). A day and a moment as text with its offset; a quantity and a count as text.
+    driverRoutes: (actor) => run(async () => (await sql`
+      select driver_id, employee_number, full_name_en, full_name_ar, route_decision_id, stops
+        from erp.driver_routes(${actor}::uuid)`
+    ) as unknown as DriverRouteRow[]),
+    deliveryBoard: (actor, facilityId, runDate) => run(async () => (await sql`
+      select branch_order_id, number, order_state, for_date::text as for_date, supplier_id, supplier_code, branch_id,
+             branch_code, branch_name_en, branch_name_ar, driver_id, driver_name_en, driver_name_ar,
+             run_date::text as run_date, stop_no, delivery_state, loaded_at::text as loaded_at,
+             delivered_at::text as delivered_at, as_of_decision_id
+        from erp.delivery_board(${actor}::uuid, ${facilityId}::uuid, ${runDate}::date)`
+    ) as unknown as DeliveryBoardRow[]),
+    pickingSheet: (actor, facilityId, driverId, runDate) => run(async () => (await sql`
+      select item_id, item_code, item_name_en, item_name_ar, item_unit_id, unit_key, quantity::text as quantity,
+             orders::text as orders
+        from erp.picking_sheet(${actor}::uuid, ${facilityId}::uuid, ${driverId}::uuid, ${runDate}::date)`
+    ) as unknown as PickingLine[]),
+    myDeliveries: (actor, runDate) => run(async () => (await sql`
+      select branch_order_id, number, order_state, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
+             branch_id, branch_code, branch_name_en, branch_name_ar, address_en, address_ar, stop_no, delivery_state,
+             loaded_at::text as loaded_at, delivered_at::text as delivered_at, lines
+        from erp.my_deliveries(${actor}::uuid, ${runDate}::date)`
+    ) as unknown as MyDeliveryRow[]),
+    driverPerformance: (actor, from, to) => run(async () => (await sql`
+      select driver_id, full_name_en, full_name_ar, stops::text as stops, loaded::text as loaded,
+             delivered::text as delivered, with_differences::text as with_differences, average_minutes
+        from erp.driver_performance(${actor}::uuid, ${from}::date, ${to}::date)`
+    ) as unknown as DriverPerformanceRow[]),
+    setDriverRoute: (actor, i) => run(async () => {
+      await sql`select erp.set_driver_route(
+        ${i.decisionId}::uuid, ${i.driverId}::uuid, ${i.expectedDecisionId}::uuid,
+        ${sql.json(i.branchIds as unknown as postgres.JSONValue)}::jsonb, ${i.note}::text, ${actor}::uuid, now())`;
+    }),
+    assignDelivery: (actor, i) => run(async () => {
+      await sql`select erp.assign_delivery(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.branchOrderId}::uuid, ${i.driverId}::uuid, ${i.runDate}::date,
+        ${i.stopNo}::integer, ${i.note}::text, ${actor}::uuid, now())`;
+    }),
+    unassignDelivery: (actor, i) => run(async () => {
+      await sql`select erp.unassign_delivery(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.branchOrderId}::uuid, ${i.note}::text, ${actor}::uuid, now())`;
+    }),
+    markDelivery: (actor, i) => run(async () => {
+      await sql`select erp.mark_delivery(
+        ${i.decisionId}::uuid, ${i.branchOrderId}::uuid, ${i.kind}::text,
+        ${i.position?.latitude ?? null}::numeric, ${i.position?.longitude ?? null}::numeric,
+        ${i.position?.accuracy_m ?? null}::numeric, ${actor}::uuid, now())`;
+    }),
+    // 0107 (ADR-0115). Days and moments as text; an amount through withMinor(), a safe integer or refused.
+    maintenanceJobBills: (actor, maintenanceJobId) => run(async () => (await sql`
+      select bill_id, supplier_id, supplier_code, supplier_name_en, supplier_name_ar, bill_number,
+             billed_on::text as billed_on, amount_minor, currency, work_done, copy_type, copy_bytes,
+             recorded_by, recorded_at::text as recorded_at, voided, void_reason, voided_by, voided_at::text as voided_at
+        from erp.maintenance_job_bills(${actor}::uuid, ${maintenanceJobId}::uuid)`
+    ).map((r) => withMinor<MaintenanceBillRow>('erp.maintenance_job_bills', r, ['amount_minor']))),
+    maintenanceBillCopy: (actor, billId) => run(async () => {
+      const [row] = await sql`
+        select bill_id, maintenance_job_id, copy_type, encode(copy_content, 'hex') as content_hex, copy_sha256
+          from erp.maintenance_bill_copy(${actor}::uuid, ${billId}::uuid)`;
+      return {
+        bill_id: row!['bill_id'], maintenance_job_id: row!['maintenance_job_id'], copy_type: row!['copy_type'],
+        copy_content: fromHex(row!['content_hex'] as string), copy_sha256: row!['copy_sha256'],
+      } as MaintenanceBillCopy;
+    }),
+    maintenanceContractors: (actor) => run(async () => (await sql`
+      select supplier_id, code, name_en, name_ar from erp.maintenance_contractors(${actor}::uuid)`
+    ) as unknown as MaintenanceContractor[]),
+    recordMaintenanceBill: (actor, i) => run(async () => {
+      await sql`select erp.record_maintenance_bill(
+        ${i.billId}::uuid, ${i.maintenanceJobId}::uuid, ${i.supplierId}::uuid, ${i.billNumber}::text, ${i.billedOn}::date,
+        ${i.amountMinor}::bigint, ${i.workDone}::text, ${i.copyType}::text,
+        decode(${i.copyContent === null ? null : toHex(i.copyContent)}::text, 'hex'), ${actor}::uuid, now())`;
+    }),
+    voidMaintenanceBill: (actor, i) => run(async () => {
+      await sql`select erp.void_maintenance_bill(${i.billId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0108 (ADR-0116). Finance's side of a bill: organisation-wide, amounts through withMinor().
+    maintenanceBillsToInvoice: (actor) => run(async () => (await sql`
+      select bill_id, maintenance_job_id, job_title, facility_id, facility_code, supplier_id, supplier_code,
+             supplier_name_en, supplier_name_ar, bill_number, billed_on::text as billed_on, amount_minor, currency,
+             work_done, copy_type, recorded_at::text as recorded_at
+        from erp.maintenance_bills_to_invoice(${actor}::uuid)`
+    ).map((r) => withMinor<MaintenanceBillToInvoiceRow>('erp.maintenance_bills_to_invoice', r, ['amount_minor']))),
+    recordSupplierInvoiceForBill: (actor, i) => run(async () => {
+      await sql`select erp.record_supplier_invoice_for_bill(
+        ${i.decisionId}::uuid, ${i.supplierInvoiceId}::uuid, ${i.billId}::uuid, ${i.dueDate}::date, ${i.vatRateBp}::integer,
+        ${i.vatMinor}::bigint, ${i.totalMinor}::bigint, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
   };
 }

@@ -32,8 +32,9 @@ export interface SupplierInvoiceRow {
   readonly supplier_code: string;
   readonly supplier_name_en: string;
   readonly supplier_name_ar: string;
-  readonly purchase_order_id: string;
-  readonly purchase_order_number: string;
+  /** Null for an invoice that stands on a contractor's bill (0108, ADR-0116). */
+  readonly purchase_order_id: string | null;
+  readonly purchase_order_number: string | null;
   readonly facility_id: string;
   /** 'YYYY-MM-DD'. */
   readonly invoice_date: string;
@@ -47,6 +48,10 @@ export interface SupplierInvoiceRow {
   readonly state: 'matched' | 'pending' | 'approved' | 'rejected' | 'voided';
   readonly recorded_by: string;
   readonly recorded_at: string;
+  /** The contractor's bill, and its job, where it stands on one instead of an order (0108). */
+  readonly maintenance_contractor_bill_id: string | null;
+  readonly maintenance_job_id: string | null;
+  readonly maintenance_job_title: string | null;
 }
 
 /** An order with something received that standing invoices have not billed. */

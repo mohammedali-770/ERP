@@ -28,6 +28,7 @@
 import postgres from 'postgres';
 import { connect, makeDb } from '../db.ts';
 import { maintenance } from '../../_shared/maintenance.ts';
+import { supplierInvoices } from '../../_shared/supplier-invoices.ts';
 
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
 const BRANCH_ONE = '01936f00-0000-7000-8000-000000000401';
@@ -108,7 +109,7 @@ Deno.test('a job reported, given out, done and closed, as erp_edge, through the 
   const id = () => crypto.randomUUID();
   try {
     await edge.begin(async (tx) => {
-      for (const [person, pin] of [[SUPERVISOR, '101100'], [TECH_ONE, '101101'], [TECH_TWO, '101102'], ['01936f00-0000-7000-8000-000000000904', '100904']] as const) {
+      for (const [person, pin] of [[SUPERVISOR, '101100'], [TECH_ONE, '101101'], [TECH_TWO, '101102'], ['01936f00-0000-7000-8000-000000000904', '100904'], ['01936f00-0000-7000-8000-000000000907', '100907']] as const) {
         await tx`select erp.set_pin(${id()}::uuid, ${person}::uuid, ${pin}, 'Integration test.', ${ADMIN}::uuid, now())`;
       }
       const db = makeDb(tx);
@@ -276,6 +277,79 @@ Deno.test('a job reported, given out, done and closed, as erp_edge, through the 
         equal((read.body.parts as Row[]).map((p) => [p.quantity, p.reversed]), [['0.5', false]], 'its technician reads it');
         const refused = await through(supervisor, 'POST', `/jobs/${chiller}/parts`, { ...parts, decision_id: id() });
         equal([refused.http, refused.body.status], [403, 'forbidden'], 'the supervisor keeps no stock');
+      });
+
+      await t.step('the supervisor records a contractor\'s bill on the fryer job with its copy, and voids it', async () => {
+        const fryer = '01936f00-0000-7000-8000-0000000ea051';
+        const contractors = await through(supervisor, 'GET', '/contractors');
+        const local = (contractors.body.contractors as Row[]).find((c) => c.code === 'SUP-LOCAL')!;
+        const bill = id();
+        const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+        const body = { bill_id: bill, supplier_id: local.supplier_id, bill_number: `T-${bill.slice(-6)}`, billed_on: today,
+          amount_minor: 57500, work_done: note, copy_type: 'application/pdf', copy_base64: btoa('%PDF-1.7 bill') };
+        equal((await through(supervisor, 'POST', `/jobs/${fryer}/bills`, body)).http, 200, 'recorded');
+        const again = await through(supervisor, 'POST', `/jobs/${fryer}/bills`, body);
+        equal([again.http, again.body.status], [409, 'already_recorded'], 'the retry');
+        const twice = await through(supervisor, 'POST', `/jobs/${fryer}/bills`, { ...body, bill_id: id() });
+        equal([twice.http, twice.body.status], [409, 'conflict'], 'the same number again');
+        const read = await through(cashier, 'GET', `/jobs/${fryer}/bills`);
+        equal((read.body.bills as Row[]).map((b) => [b.amount_minor, b.copy_bytes, b.voided]), [[57500, 13, false]], 'the cashier reads it');
+        const copy = await through(cashier, 'GET', `/bills/${bill}/copy`);
+        equal(atob(copy.body.copy.content_base64), '%PDF-1.7 bill', 'and opens its copy');
+        equal((await through(supervisor, 'POST', `/bills/${bill}/void`, { reason: 'Entered on the wrong job.' })).http, 200, 'voided');
+        const refused = await through(one, 'POST', `/jobs/${fryer}/bills`, { ...body, bill_id: id() });
+        equal([refused.http, refused.body.status], [403, 'forbidden'], 'a technician records no bill');
+      });
+
+      await t.step('the accountant records a supplier invoice on a contractor\'s bill, and the bill waits no more (0108)', async () => {
+        const fryer = '01936f00-0000-7000-8000-0000000ea051';
+        const accountant = await token('1007', '100907');
+        const finance = async (method: string, path: string, body?: unknown) => {
+          try {
+            return await tx.savepoint(async (sp) => {
+              const response = await supplierInvoices(
+                new Request(`https://edge.example.test/functions/v1/supplier-invoices${path}`, {
+                  method, headers: { authorization: `Bearer ${accountant}`, 'content-type': 'application/json' },
+                  body: body === undefined ? undefined : JSON.stringify(body),
+                }), { ...deps, db: makeDb(sp) });
+              const answer = { http: response.status, body: await response.json() as Row };
+              if (answer.http >= 400) throw Object.assign(new Error('refused'), { answer });
+              return answer;
+            });
+          } catch (error) {
+            const answer = (error as { answer?: { http: number; body: Row } }).answer;
+            if (answer !== undefined) return answer;
+            throw error;
+          }
+        };
+        const contractors = await through(supervisor, 'GET', '/contractors');
+        const local = (contractors.body.contractors as Row[]).find((c) => c.code === 'SUP-LOCAL')!;
+        const bill = id();
+        const number = `T-${bill.slice(-6)}`;
+        const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+        equal((await through(supervisor, 'POST', `/jobs/${fryer}/bills`, { bill_id: bill, supplier_id: local.supplier_id,
+          bill_number: number, billed_on: today, amount_minor: 57500, work_done: note, copy_type: 'application/pdf',
+          copy_base64: btoa('%PDF-1.7 bill') })).http, 200, 'the bill');
+        const waiting = await finance('GET', '/bills');
+        const row = (waiting.body.bills as Row[]).find((b) => b.bill_id === bill)!;
+        equal([row.bill_number, row.amount_minor, row.facility_code, row.copy_type], [number, 57500, 'BR-001', 'application/pdf'],
+          'the bill waits for an invoice, its amount a number');
+        const copy = await through(accountant, 'GET', `/bills/${bill}/copy`);
+        equal(atob(copy.body.copy.content_base64), '%PDF-1.7 bill', 'the accountant opens its copy');
+        const invoice = id();
+        const body = { decision_id: id(), supplier_invoice_id: invoice, due_date: null, vat_rate_bp: 1500, vat_minor: 7500,
+          total_minor: 57500, reason: 'The contractor\'s bill, as printed.' };
+        equal((await finance('POST', `/bills/${bill}`, body)).http, 200, 'recorded');
+        const again = await finance('POST', `/bills/${bill}`, body);
+        equal([again.http, again.body.status], [409, 'already_recorded'], 'the retry');
+        const read = await finance('GET', `/${invoice}`);
+        const i = read.body.invoice as Row;
+        equal([i.state, i.number, i.purchase_order_id, i.maintenance_contractor_bill_id, i.bill_amount_minor, i.bill_differs,
+               i.lines], ['matched', number, null, bill, 57500, false, []], 'matched, on its bill, with no order and no lines');
+        const after = await finance('GET', '/bills');
+        equal((after.body.bills as Row[]).some((b) => b.bill_id === bill), false, 'the bill waits no more');
+        const refused = await through(supervisor, 'POST', `/bills/${bill}/void`, { reason: 'Entered on the wrong job.' });
+        equal([refused.http, refused.body.constraint], [422, 'maintenance_bill_is_invoiced'], 'and is not voided under its invoice');
       });
 
       throw new Rollback();

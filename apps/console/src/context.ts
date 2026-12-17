@@ -14,6 +14,7 @@ import type { TillSalesRights } from './till-sales.ts';
 import type { SupplierInvoiceRights } from './supplier-invoices.ts';
 import type { PaymentRequestRights } from './payment-requests.ts';
 import type { MaintenanceRights } from './maintenance.ts';
+import type { DeliveryRights } from './deliveries.ts';
 import type { CashPurchaseRights } from './cash-purchases.ts';
 import type { PurchaseRights } from './purchase-orders.ts';
 import type { Route } from './route.ts';
@@ -89,6 +90,8 @@ export interface Ctx {
   readonly paymentRequests: PaymentRequestRights;
   /** What the person may do with maintenance jobs where they work, and with their own jobs, by 0100's gates (maintenance.ts). */
   readonly maintenance: MaintenanceRights;
+  /** What the person may do with drivers' deliveries, and with their own stops, by 0080's gates (deliveries.ts). */
+  readonly deliveries: DeliveryRights;
   /** Whether the person has a bell here (notifications.ts, bellVisible). */
   readonly seesBell: boolean;
   /** Reads the bell's unread count again, after the person has marked something read. */

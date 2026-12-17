@@ -106,6 +106,8 @@ In all, about 36 modules and 20 small steps. The modules built so far took one t
 3. Phone screens: today's load with totals per item, stops in order, Loaded and Delivered times (55).
 4. Driver performance: stops, deliveries, differences on arrival (54). Driver tasks come with requests in Wave 7.
 
+**Database layer built 2026-12-17** under [ADR-0090](../adr/ADR-0090-drivers-and-deliveries.md) (0080): usual routes, assigning in stop order, the picking sheet, the driver's day, Loaded and Delivered, and performance, under two hidden capabilities. The owner's answers W1 to W4 (2026-12-16): the position is checked at the branch only and never kept; a separate dispatcher right assigns; the driver marks Loaded and Delivered while the branch still receives; one saved stop order per driver.
+
 ### Wave 5: payables
 
 1. The freeze pull request and one ADR for the whole of finance: money as whole halalas, every posting a recorded decision, nothing connected to a bank or provider.

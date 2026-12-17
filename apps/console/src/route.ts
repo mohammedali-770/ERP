@@ -41,6 +41,8 @@ export type Route =
   | { readonly screen: 'invoices' }
   | { readonly screen: 'invoice_new' }
   | { readonly screen: 'invoice'; readonly supplierInvoiceId: string }
+  | { readonly screen: 'invoice_bills' }
+  | { readonly screen: 'invoice_on_bill'; readonly billId: string }
   | { readonly screen: 'payment_requests' }
   | { readonly screen: 'payment_request_new' }
   | { readonly screen: 'payment_request'; readonly paymentRequestId: string }
@@ -64,6 +66,11 @@ export type Route =
   | { readonly screen: 'maintenance_asset'; readonly maintenanceAssetId: string }
   | { readonly screen: 'my_jobs' }
   | { readonly screen: 'my_job'; readonly maintenanceJobId: string }
+  | { readonly screen: 'delivery_board' }
+  | { readonly screen: 'delivery_routes' }
+  | { readonly screen: 'picking_sheet' }
+  | { readonly screen: 'driver_performance' }
+  | { readonly screen: 'my_deliveries' }
   | { readonly screen: 'costing_item'; readonly itemId: string }
   | { readonly screen: 'purchase_orders' }
   | { readonly screen: 'purchase_order_new' }
@@ -194,6 +201,12 @@ export function parseRoute(hash: string): Route {
   if (path[0] === 'supplier_invoices') {
     if (path.length === 1) return { screen: 'invoices' };
     if (path.length === 2 && path[1] === 'new') return { screen: 'invoice_new' };
+    // 0108 (ADR-0116): a contractor's bill waiting for its invoice.
+    if (path.length === 2 && path[1] === 'bills') return { screen: 'invoice_bills' };
+    const bill = path[2];
+    if (path.length === 3 && path[1] === 'bills' && bill !== undefined && UUID.test(bill)) {
+      return { screen: 'invoice_on_bill', billId: bill.toLowerCase() };
+    }
     const id = path[1];
     if (path.length === 2 && id !== undefined && UUID.test(id)) return { screen: 'invoice', supplierInvoiceId: id.toLowerCase() };
     return unknown;
@@ -266,6 +279,17 @@ export function parseRoute(hash: string): Route {
     if (path.length === 2 && id !== undefined && UUID.test(id)) return { screen: 'my_job', maintenanceJobId: id.toLowerCase() };
     return unknown;
   }
+  // The dispatcher's board, usual routes, picking sheets and performance (ADR-0090): the day is
+  // chosen on the page, never in the path.
+  if (path[0] === 'deliveries') {
+    if (path.length === 1) return { screen: 'delivery_board' };
+    if (path.length === 2 && path[1] === 'routes') return { screen: 'delivery_routes' };
+    if (path.length === 2 && path[1] === 'picking') return { screen: 'picking_sheet' };
+    if (path.length === 2 && path[1] === 'performance') return { screen: 'driver_performance' };
+    return unknown;
+  }
+  // A driver's own stops: the token is the driver, never the path.
+  if (path[0] === 'my_deliveries') return path.length === 1 ? { screen: 'my_deliveries' } : unknown;
   // An order goes to the facility worked at (ADR-0032 P1): no route names a facility.
   if (path[0] === 'purchase_orders') {
     if (path.length === 1) return { screen: 'purchase_orders' };
@@ -449,6 +473,8 @@ export function formatRoute(route: Route): string {
     case 'invoices': return '#supplier_invoices';
     case 'invoice_new': return '#supplier_invoices/new';
     case 'invoice': return `#supplier_invoices/${route.supplierInvoiceId}`;
+    case 'invoice_bills': return '#supplier_invoices/bills';
+    case 'invoice_on_bill': return `#supplier_invoices/bills/${route.billId}`;
     case 'payment_requests': return '#payment_requests';
     case 'payment_request_new': return '#payment_requests/new';
     case 'payment_request': return `#payment_requests/${route.paymentRequestId}`;
@@ -473,6 +499,11 @@ export function formatRoute(route: Route): string {
     case 'maintenance_asset': return `#maintenance/assets/${route.maintenanceAssetId}`;
     case 'my_jobs': return '#my_jobs';
     case 'my_job': return `#my_jobs/${route.maintenanceJobId}`;
+    case 'delivery_board': return '#deliveries';
+    case 'delivery_routes': return '#deliveries/routes';
+    case 'picking_sheet': return '#deliveries/picking';
+    case 'driver_performance': return '#deliveries/performance';
+    case 'my_deliveries': return '#my_deliveries';
     case 'purchase_orders': return '#purchase_orders';
     case 'purchase_order_new': return '#purchase_orders/new';
     case 'purchase_limits': return '#purchase_limits';
@@ -532,7 +563,8 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'roles' || route.screen === 'role_new' || route.screen === 'role') return 'roles';
   if (route.screen === 'users' || route.screen === 'user') return 'users';
   if (route.screen === 'costing' || route.screen === 'costing_item') return 'costing';
-  if (route.screen === 'invoices' || route.screen === 'invoice_new' || route.screen === 'invoice') return 'supplier_invoices';
+  if (route.screen === 'invoices' || route.screen === 'invoice_new' || route.screen === 'invoice'
+      || route.screen === 'invoice_bills' || route.screen === 'invoice_on_bill') return 'supplier_invoices';
   if (route.screen === 'payment_requests' || route.screen === 'payment_request_new' || route.screen === 'payment_request'
       || route.screen === 'payment_changes' || route.screen === 'payment_change_new' || route.screen === 'payment_change'
       || route.screen === 'supplier_statements' || route.screen === 'supplier_statement_new'
@@ -542,6 +574,9 @@ export function navIdOf(route: Route): string | null {
       || route.screen === 'maintenance_licenses' || route.screen === 'maintenance_license_new' || route.screen === 'maintenance_license'
       || route.screen === 'maintenance_assets' || route.screen === 'maintenance_asset_new' || route.screen === 'maintenance_asset') return 'maintenance';
   if (route.screen === 'my_jobs' || route.screen === 'my_job') return 'my_jobs';
+  if (route.screen === 'delivery_board' || route.screen === 'delivery_routes' || route.screen === 'picking_sheet'
+      || route.screen === 'driver_performance') return 'deliveries';
+  if (route.screen === 'my_deliveries') return 'my_deliveries';
   if (route.screen === 'change_log') return 'change_log';
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';
   if (route.screen === 'till_sales' || route.screen.startsWith('till_sales_')) return 'till_sales';
