@@ -46,7 +46,7 @@ import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
 import type { ChangeLogRow } from '../_shared/change-log-db.ts';
 import type {
-  BranchClosing, BranchTransfer, BranchTransferLine, BranchUsageRow, ClosingCountDue, TransferBranch, WastePhotoRow,
+  BranchClosing, BranchTransfer, BranchTransferLine, BranchUsageRow, ClosingCountDue, TillDeduction, TransferBranch, WastePhotoRow,
 } from '../_shared/branch-stock-db.ts';
 import type {
   MaintenanceAssetRow, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
@@ -556,9 +556,19 @@ export function makeDb(sql: Sql): Db {
     }),
     branchUsage: (actor, p) => run(async () => (await sql`
       select to_char(from_day, 'YYYY-MM-DD') as from_day, to_char(to_day, 'YYYY-MM-DD') as to_day, closing_count_id,
-             item_id, code, name_en, name_ar, base_unit_key, opening, received, sent, written_off, adjusted, closing, used
+             item_id, code, name_en, name_ar, base_unit_key, opening, received, sent, written_off, adjusted, closing, used,
+             sold, unaccounted
         from erp.branch_usage(${actor}::uuid, ${p.facilityId}::uuid, ${p.from}::date, ${p.to}::date)`
     ) as unknown as BranchUsageRow[]),
+    tillDeductions: (actor, facilityId) => run(async () => (await sql`
+      select facility_id, code, name_en, name_ar, to_char(starts_on, 'YYYY-MM-DD') as starts_on, as_of_decision_id
+        from erp.till_deductions(${actor}::uuid, ${facilityId}::uuid)`
+    ) as unknown as TillDeduction[]),
+    setTillDeduction: (actor, i) => run(async () => {
+      await sql`select erp.set_till_deduction(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.startsOn}::date, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
     setOrderCutoff: (actor, i) => run(async () => {
       await sql`select erp.set_order_cutoff(
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.cutoff}::text, ${i.expectedDecisionId}::uuid, ${i.reason}::text,

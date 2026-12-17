@@ -19,8 +19,8 @@
  */
 import type {
   BranchClosingRow, BranchTransferLineRow, BranchTransferRow, BranchWasteInput, CancelTransferInput, ClosingCountDue,
-  ClosingCountInput, ReceiveTransferInput, SendTransferInput, SetBranchClosingInput, StockAdjustmentInput, StockLineInput,
-  ViewerFacility,
+  ClosingCountInput, ReceiveTransferInput, SendTransferInput, SetBranchClosingInput, SetTillDeductionInput, StockAdjustmentInput,
+  StockLineInput, TillDeductionRow, ViewerFacility,
 } from './api.ts';
 import { compareQuantity } from './purchase-orders.ts';
 import { quantityInput } from './stock.ts';
@@ -72,6 +72,35 @@ export function closingEditable(sets: boolean, row: BranchClosingRow): boolean {
 
 /** Whether a lost write is known to have landed: the branch's stamp is the decision it carried. */
 export function closingRecorded(rows: readonly BranchClosingRow[], facilityId: string, decisionId: string): boolean {
+  return rows.some((r) => r.facility_id === facilityId && r.as_of_decision_id === decisionId);
+}
+
+/**
+ * TILL SALES OFF BRANCH STOCK (0076, W3-F). A switch per branch, set on this page by whoever
+ * sets closing times, as 0076 asks the same right organisation-wide. On, it names the business
+ * day till sales start coming off from: never before the branch's own day, which the closings
+ * list reads, so no past day moves. Off is a stop, sent as `starts_on: null`. Only an open branch
+ * with a closing time offers it: 0076 refuses one without by name.
+ */
+export function tillDeductionEditable(sets: boolean, row: BranchClosingRow): boolean {
+  return closingEditable(sets, row) && row.closing !== null && row.business_day !== null;
+}
+
+/** The day typed to start from: a calendar day, Arabic-Indic digits read, not before the branch's business day. */
+export function tillStartInput(raw: string, businessDay: string): { ok: true; value: string } | { ok: false } {
+  const day = latinDigits(raw).trim();
+  return isDay(day) && daysBetween(businessDay, day) >= 0 ? { ok: true, value: day } : { ok: false };
+}
+
+/** The body a switch sends: the decision, the day or null to stop, the stamp read, the reason. No branch: it is the path. */
+export function setTillDeductionBody(ids: { decision_id: string }, f: {
+  startsOn: string | null; expectedDecisionId: string | null; reason: string;
+}): SetTillDeductionInput {
+  return { decision_id: ids.decision_id, starts_on: f.startsOn, expected_decision_id: f.expectedDecisionId, reason: f.reason.trim() };
+}
+
+/** Whether a lost switch is known to have landed: the branch's stamp is the decision it carried. */
+export function tillDeductionRecorded(rows: readonly TillDeductionRow[], facilityId: string, decisionId: string): boolean {
   return rows.some((r) => r.facility_id === facilityId && r.as_of_decision_id === decisionId);
 }
 
