@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import type { Db, SessionAnswer } from '../db.ts';
 import type { Deps } from '../http.ts';
 import type { LazywaitDb, LazywaitStatusRow, PullDay, PullTarget } from '../lazywait-db.ts';
-import { lazywait, pullBrand, riyadhYesterday, sameSecret, uuidv7, type LazywaitConfig } from '../lazywait.ts';
-import { halalas, ONLY_TOOLS, type Fetch } from '../lazywait-mcp.ts';
+import { lazywait, pullBrand, riyadhYesterday, sameSecret, syncStaffBrand, uuidv7, type LazywaitConfig } from '../lazywait.ts';
+import { employeeOf, halalas, ONLY_TOOLS, type Fetch } from '../lazywait-mcp.ts';
 import { open, seal, sealKey } from '../lazywait-seal.ts';
 import { Refusal } from '../refusal.ts';
 
@@ -42,6 +42,8 @@ function fakeDb(targets: PullTarget[], override: Partial<LazywaitDb> = {}): Lazy
   const answer: Record<string, unknown> = {
     lazywaitStatus: [], lazywaitBranches: [], lazywaitPulls: [], lazywaitPullTargets: targets,
     pullLazywaitDay: { outcome: 'imported', import_decision_id: D1 },
+    syncLazywaitStaff: { outcome: 'synced', added: 0, linked: 0, switched_off: 0, switched_on: 0, skipped: 0 },
+    lazywaitStaffSyncs: [], lazywaitStaffLines: [],
   };
   return new Proxy({ calls } as LazywaitDb & { calls: Call[] }, {
     get: (t, name) => {
@@ -65,7 +67,8 @@ interface Lazywait {
 }
 
 /** Lazywait's MCP and OAuth, as the evaluation saw them answer (ADR-0120). */
-function fakeLazywait(items: Record<string, unknown[]>, opts: { tokenStatus?: number; mcpStatus?: number } = {}): Lazywait {
+function fakeLazywait(items: Record<string, unknown[]>,
+                      opts: { tokenStatus?: number; mcpStatus?: number; staff?: unknown[] } = {}): Lazywait {
   const tools: string[] = [];
   const tokenForms: URLSearchParams[] = [];
   const bearer: string[] = [];
@@ -91,6 +94,13 @@ function fakeLazywait(items: Record<string, unknown[]>, opts: { tokenStatus?: nu
       const name = m.params!['name'] as string;
       tools.push(name);
       const args = m.params!['arguments'] as Record<string, string>;
+      // search_employees: pages of opts.staff, the cursor naming the page; the default is one page of none.
+      if (name === 'search_employees') {
+        const pages = (opts.staff ?? [{ employees: [], next_cursor: null }]) as unknown[];
+        const page = (m.params!['arguments'] as Record<string, unknown>)['cursor'];
+        const structured = pages[page === undefined ? 0 : Number(page)];
+        return Response.json({ jsonrpc: '2.0', id: m.id, result: { structuredContent: structured } });
+      }
       const structured = name === 'list_branches'
         ? { branches: [{ branch_id: 'lwA', name: 'Al Jesh', name_en: 'Al Jesh', name_ar: 'الجش' },
                        { branch_id: 'lwB', name: 'Nasserah', name_en: 'Nasserah', name_ar: 'الناصرة' }], truncated: false }
@@ -410,4 +420,74 @@ test('a seal opened for another brand, or with another key, is refused', async (
 
 test('ids minted for a pull are UUIDv7', () => {
   assert.match(uuidv7(NOW.getTime()), /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+// --- the staff sync (ADR-0121) --------------------------------------------------------
+
+const EMPLOYEE = { employee_id: 'emp_7', employee_number: '2001', name: 'Ali Cook', name_ar: 'علي',
+                   branch_id: 'lwA', position: 'Cook', phone: '+966500000000', salary: 4000 };
+
+test('the night syncs the staff list after the pulls, page by page, sending ids and names only', async () => {
+  const lw = fakeLazywait({}, { staff: [
+    { employees: [EMPLOYEE], next_cursor: '1' },
+    { employees: [{ id: 8, employee_number: 2002, name_en: 'Sara', name_ar: null, branch_id: null }], next_cursor: null },
+  ] });
+  const db = fakeDb([await target(FRESH)]);
+  const r = await lazywait(await config(db, lw))(post('/pull', {}, { 'x-lazywait-pull-secret': SECRET }), deps(null));
+  assert.equal(r.status, 200);
+  const body = await json(r);
+  assert.equal(body['staff'][0]['outcome'], 'synced');
+  const methods = db.calls.map((c) => c.method);
+  assert.ok(methods.lastIndexOf('pullLazywaitDay') < methods.indexOf('syncLazywaitStaff'), 'sales first, then staff');
+  const sent = db.calls.find((c) => c.method === 'syncLazywaitStaff')!.args[0] as Record<string, unknown>;
+  assert.equal(sent['connectionDecisionId'], CONNECTION);
+  assert.deepEqual(sent['staff'], [
+    { lazywait_employee_id: 'emp_7', employee_number: '2001', name_en: 'Ali Cook', name_ar: 'علي', lazywait_branch_id: 'lwA' },
+    { lazywait_employee_id: '8', employee_number: '2002', name_en: 'Sara', name_ar: null, lazywait_branch_id: null },
+  ]);
+  assert.doesNotMatch(JSON.stringify(sent), /966|4000/, 'no phone or salary crosses');
+  assert.equal(lw.tools.filter((t) => t === 'search_employees').length, 2);
+});
+
+test('CONTROL: a page that cannot be read sends nothing, so nobody is switched off for it', async () => {
+  const lw = fakeLazywait({}, { staff: [{ employees: [EMPLOYEE], next_cursor: '1' }, { nothing: true }] });
+  const db = fakeDb([]);
+  const result = await syncStaffBrand(await config(db, lw), await target(FRESH));
+  assert.deepEqual(result, { brand_id: BRAND, outcome: 'failed', reason: 'lazywait_answer_unreadable' });
+  assert.ok(!db.calls.some((c) => c.method === 'syncLazywaitStaff'));
+  const failed = db.calls.find((c) => c.method === 'recordLazywaitStaffFailure')!.args[0] as Record<string, string>;
+  assert.equal(failed['reason'], 'lazywait_answer_unreadable');
+});
+
+test('a list that never ends is too_many_staff, and a refusal by 0160 is recorded in its words', async () => {
+  const many = Array.from({ length: 100 }, (_, i) => ({ employee_id: `e${i}`, employee_number: String(i), name: 'x' }));
+  const pages = Array.from({ length: 51 }, (_, p) => ({ employees: many.map((e) => ({ ...e, employee_id: `${e.employee_id}p${p}` })),
+                                                       next_cursor: String(p + 1) }));
+  let db = fakeDb([]);
+  let result = await syncStaffBrand(await config(db, fakeLazywait({}, { staff: pages })), await target(FRESH));
+  assert.equal(result.reason, 'too_many_staff');
+  db = fakeDb([], { syncLazywaitStaff: async () => { throw new Refusal('23001', 'no', null, null, null); } });
+  result = await syncStaffBrand(await config(db, fakeLazywait({})), await target(FRESH));
+  assert.equal(result.reason, 'refused_by_identity');
+});
+
+test('an employee is read by its id, and one with no readable id is an answer this edge cannot read', () => {
+  assert.equal(employeeOf({ employee_id: 'a-1', employee_number: ' 0042 ' }).employee_number, '0042');
+  assert.equal(employeeOf({ employee_id: 'a-1', branch_id: 'not ok!' }).lazywait_branch_id, null);
+  assert.throws(() => employeeOf({ name: 'no id' }));
+  assert.throws(() => employeeOf({ employee_id: 'has space' }));
+});
+
+test('the staff syncs and their lines are read as the token\'s person', async () => {
+  const db = fakeDb([]);
+  const lw = fakeLazywait({});
+  let r = await lazywait(await config(db, lw))(get(`/staff-syncs?brand_id=${BRAND}&actor_id=${ADMIN}`), deps(ACCOUNTANT));
+  assert.equal(r.status, 200);
+  r = await lazywait(await config(db, lw))(get(`/staff-syncs/${D1}/lines`), deps(ACCOUNTANT));
+  assert.equal(r.status, 200);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]),
+    [['lazywaitStaffSyncs', ACCOUNTANT], ['lazywaitStaffLines', ACCOUNTANT]]);
+  assert.equal((db.calls[1]!.args[1]), D1);
+  r = await lazywait(await config(db, lw))(get('/staff-syncs/not-a-uuid/lines'), deps(ACCOUNTANT));
+  assert.equal(r.status, 400);
 });
