@@ -367,3 +367,20 @@ three the session's staff meet: whether "in date through the expiry day" suits a
 date, who the bell tells, and where lots are switched on.
 
 The module is switched on only once the pack is signed.
+
+## Answers addendum (2026-12-16 and 2026-12-17): the pack's questions
+
+The owner answered the staff testing pack's questions A to F, one at a time:
+
+| | Question | Answer |
+|---|---|---|
+| A | Who sets lot rules (question 1)? | **As built:** whoever writes the item master, alone, with no second approval. MFG-007's "approved" is met by the recorded decision and its reason |
+| B | Stock that appears without a label (question 2)? | **As built:** a lot of unknown expiry, dispatched last. No expiry on an adjustment in, and no count by lot |
+| C | A supplier's own lot number (question 3)? | **Yes, optional.** A receipt line may keep the supplier's batch number from the label, shown on its lot, for a recall. Not built: a step of its own, database, edge and console |
+| D | When is a lot expired? | **As built:** in date through its expiry day, expired the day after, for every item, use-by or best-before |
+| E | Whom does the bell tell? | **As built:** whoever reads that facility's stock and items, the person who received the goods included |
+| F | Where is the module switched on? | **Everywhere at once,** at every warehouse and factory, for every role that already reads stock, once the pack is signed |
+
+Questions 1 to 3 above are answered by A to C. The module is switched on, as F says, once the
+pack is signed; C's batch number follows as its own step and does not hold the switch-on.
+
