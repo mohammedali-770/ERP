@@ -698,6 +698,15 @@ try {
        'db-check retry probe', ${id('0000000ea002')}, now())`, 'maintenance_job_decision_pkey'],
     ['decide_maintenance_job', (d) => `select erp.decide_maintenance_job(${d}, ${id('0000000da001')}, 'job_closed', null,
        'db-check retry probe', ${id('0000000ea001')}, now())`, 'maintenance_job_decision_pkey'],
+    // 0102's two write routes. The supervisor sets a schedule at BR-001 (…da002), due in a year so
+    // no read raises it, then retires it against the decision that set it.
+    ['set_maintenance_schedule', (d) => `select erp.set_maintenance_schedule(${d}, ${id('0000000da002')},
+       ${id('000000000401')}, 'Descale the dishwasher', 'db-check retry probe', 'equipment', 'normal', 30, 3,
+       (now() at time zone 'Asia/Riyadh')::date + 365, null, null, ${id('0000000ea001')}, now())`,
+     'maintenance_schedule_decision_pkey'],
+    ['retire_maintenance_schedule', (d) => `select erp.retire_maintenance_schedule(${d}, ${id('0000000da002')},
+       ${decisionOf('set_maintenance_schedule')}, 'db-check retry probe', ${id('0000000ea001')}, now())`,
+     'maintenance_schedule_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {

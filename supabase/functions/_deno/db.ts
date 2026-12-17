@@ -46,7 +46,7 @@ import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
 import type { ChangeLogRow } from '../_shared/change-log-db.ts';
 import type { BranchClosing, ClosingCountDue, WastePhotoRow } from '../_shared/branch-stock-db.ts';
-import type { MaintenanceJobRow, MaintenanceTechnician } from '../_shared/maintenance-db.ts';
+import type { MaintenanceJobRow, MaintenanceScheduleRow, MaintenanceTechnician } from '../_shared/maintenance-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
 import type {
   TillBranchRow, TillMappingRow, TillProductRow, TillProductSalesRow, TillSalesImportRow, TillSalesImportSummary,
@@ -1235,6 +1235,32 @@ export function makeDb(sql: Sql): Db {
     decideMaintenanceJob: (actor, i) => run(async () => {
       await sql`select erp.decide_maintenance_job(
         ${i.decisionId}::uuid, ${i.maintenanceJobId}::uuid, ${i.kind}::text, ${i.dueOn}::date, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
+    // 0102 (ADR-0111). Days as text; a schedule's history as 0102 builds it.
+    maintenanceSchedules: (actor, facilityId) => run(async () => (await sql`
+      select maintenance_schedule_id, facility_id, facility_code, facility_name_en, facility_name_ar, title, category,
+             priority, every_days, lead_days, next_due::text as next_due, status, last_job_id, last_job_state,
+             last_raised_for::text as last_raised_for, as_of_decision_id
+        from erp.maintenance_schedules(${actor}::uuid, ${facilityId}::uuid)`
+    ) as unknown as MaintenanceScheduleRow[]),
+    getMaintenanceSchedule: (actor, maintenanceScheduleId) => run(async () => {
+      const [row] = await sql`
+        select maintenance_schedule_id, facility_id, facility_code, facility_name_en, facility_name_ar, title, description,
+               category, priority, every_days, lead_days, next_due::text as next_due, status, set_by, as_of_decision_id,
+               history
+          from erp.get_maintenance_schedule(${actor}::uuid, ${maintenanceScheduleId}::uuid)`;
+      return (row ?? {}) as Record<string, unknown>;
+    }),
+    setMaintenanceSchedule: (actor, i) => run(async () => {
+      await sql`select erp.set_maintenance_schedule(
+        ${i.decisionId}::uuid, ${i.maintenanceScheduleId}::uuid, ${i.facilityId}::uuid, ${i.title}::text,
+        ${i.description}::text, ${i.category}::text, ${i.priority}::text, ${i.everyDays}::integer, ${i.leadDays}::integer,
+        ${i.nextDue}::date, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    retireMaintenanceSchedule: (actor, i) => run(async () => {
+      await sql`select erp.retire_maintenance_schedule(
+        ${i.decisionId}::uuid, ${i.maintenanceScheduleId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
         ${actor}::uuid, now())`;
     }),
   };

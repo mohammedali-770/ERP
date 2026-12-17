@@ -82,7 +82,7 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         payment_change_decision_pkey,
  *                         delivery_photo_pkey, branch_closing_decision_pkey,
  *                         team_decision_pkey, conversation_pkey, message_pkey, request_decision_pkey,
- *                         maintenance_job_decision_pkey — RAISED by that log's
+ *                         maintenance_job_decision_pkey, maintenance_schedule_decision_pkey — RAISED by that log's
  *                         assert_*_decision_is_new(), or re-raised whole by its import:
  *                         a retry of a write that already succeeded. The console reads the
  *                         record's history to confirm. The same constraint raised natively
@@ -153,15 +153,15 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'team_decision_pkey', 'conversation_pkey', 'message_pkey',
   // 0091: a request's log (ADR-0101).
   'request_decision_pkey', 'notification_choice_decision_pkey',
-  // 0100: a maintenance job (ADR-0110).
-  'maintenance_job_decision_pkey',
+  // 0100: a maintenance job (ADR-0110); 0102: a maintenance schedule (ADR-0111).
+  'maintenance_job_decision_pkey', 'maintenance_schedule_decision_pkey',
 ]);
 
 /** The stamps an edit form sends back, whose 23001 means someone changed the record since. */
 const STALE: ReadonlySet<string> = new Set([
   'item_stale', 'supplier_stale', 'supplier_item_stale', 'facility_stale', 'stock_minimum_stale', 'purchase_limit_stale',
   'replenishment_source_stale', 'order_cutoff_stale', 'par_level_stale', 'branch_order_stale', 'lot_rule_stale',
-  'stock_cost_stale', 'branch_closing_stale', 'notification_choice_is_current',
+  'stock_cost_stale', 'branch_closing_stale', 'notification_choice_is_current', 'maintenance_schedule_stale',
 ]);
 
 export function refusalReply(r: Refusal): Reply {

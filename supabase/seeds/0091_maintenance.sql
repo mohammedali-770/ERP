@@ -130,3 +130,29 @@ insert into erp.maintenance_job (
    timestamptz '2026-10-02 09:00:00+00', '01936f00-0000-7000-8000-0000000ea062', 'high',
    '01936f00-0000-7000-8000-0000000ea002', date '2026-10-05', 'assigned',
    '01936f00-0000-7000-8000-0000000ea063', timestamptz '2026-10-02 10:00:00+00');
+
+-- ---------------------------------------------------------------------------
+-- A preventive schedule (0102, ADR-0111)
+-- ---------------------------------------------------------------------------
+--
+-- …ea071: the WH-001 chiller serviced every 90 days, raised 7 days ahead, set by the supervisor.
+-- Next due on 2099-01-01, so no read raises its job and every suite's job counts stay as they
+-- are; pgTAP 1020 moves it to make a sweep raise one.
+
+insert into erp.maintenance_schedule_decision (
+  decision_id, kind, maintenance_schedule_id, facility_id, title, description, category, priority, every_days,
+  lead_days, next_due, status, set_by, reason, actor_id, decided_at, recorded_at
+) values
+  ('01936f00-0000-7000-8000-0000000ea081', 'schedule_set', '01936f00-0000-7000-8000-0000000ea071',
+   '01936f00-0000-7000-8000-000000000403', 'Service chiller one', 'Clean the coils and check the door seals.',
+   'refrigeration', 'normal', 90, 7, date '2099-01-01', 'active', '01936f00-0000-7000-8000-0000000ea001',
+   null, '01936f00-0000-7000-8000-0000000ea001',
+   timestamptz '2026-10-02 11:00:00+00', timestamptz '2026-10-02 11:00:00+00');
+
+insert into erp.maintenance_schedule (
+  maintenance_schedule_id, facility_id, title, description, category, priority, every_days, lead_days, next_due,
+  status, set_by, as_of_decision_id, updated_at
+) values
+  ('01936f00-0000-7000-8000-0000000ea071', '01936f00-0000-7000-8000-000000000403', 'Service chiller one',
+   'Clean the coils and check the door seals.', 'refrigeration', 'normal', 90, 7, date '2099-01-01', 'active',
+   '01936f00-0000-7000-8000-0000000ea001', '01936f00-0000-7000-8000-0000000ea081', timestamptz '2026-10-02 11:00:00+00');

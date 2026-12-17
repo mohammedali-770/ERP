@@ -151,6 +151,7 @@ export function JobsList({ ctx }: { ctx: Ctx }) {
       <header className="page-header">
         <h1>{t(lang, 'maintenance_jobs')}</h1>
         <span className="actions">
+          <a className="button" href="#maintenance/schedules">{t(lang, 'mnt_schedules')}</a>
           {ctx.maintenance.reports ? <a className="button primary" href="#maintenance/new">{t(lang, 'mnt_report')}</a> : null}
         </span>
       </header>
