@@ -140,6 +140,7 @@ const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   payablesCalendar: true,
   expenseCategories: true, setExpenseCategory: true, retireExpenseCategory: true, costCentres: true,
   costCentreDepartments: true, setCostCentre: true, retireCostCentre: true,
+  budgets: true, getBudget: true, paymentRequestBudget: true, proposeBudget: true, decideBudget: true,
 });
 
 /** A supplier invoices database that records every call, signed in as `person`. */

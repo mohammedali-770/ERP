@@ -50,6 +50,7 @@ const RECURRING = '01936f00-0000-7000-8000-0000000f5591';
 const CATEGORY = '01936f00-0000-7000-8000-0000000f5621';
 const CENTRE = '01936f00-0000-7000-8000-0000000f5641';
 const DEPARTMENT = '01936f00-0000-7000-8000-000000000501';
+const BUDGET = '01936f00-0000-7000-8000-0000000f5951';
 
 const ROW: PaymentRequestRow = {
   payment_request_id: REQUEST, seq: '42', supplier_invoice_id: INVOICE, invoice_number: 'INV-001', supplier_id: SUPPLIER,
@@ -214,6 +215,11 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     costCentreDepartments: record('costCentreDepartments') as PaymentRequestsDb['costCentreDepartments'],
     setCostCentre: record('setCostCentre') as PaymentRequestsDb['setCostCentre'],
     retireCostCentre: record('retireCostCentre') as PaymentRequestsDb['retireCostCentre'],
+    budgets: record('budgets') as PaymentRequestsDb['budgets'],
+    getBudget: record('getBudget') as PaymentRequestsDb['getBudget'],
+    paymentRequestBudget: record('paymentRequestBudget') as PaymentRequestsDb['paymentRequestBudget'],
+    proposeBudget: record('proposeBudget') as PaymentRequestsDb['proposeBudget'],
+    decideBudget: record('decideBudget') as PaymentRequestsDb['decideBudget'],
   };
 }
 
@@ -271,6 +277,12 @@ const CENTRE_SET = {
   name_en: 'Warehouse', name_ar: 'المستودع', expected_decision_id: null, reason: null,
 };
 
+const BUDGET_SET = {
+  decision_id: D1, budget_id: BUDGET, month: '2027-01-01', expense_category_id: CATEGORY, cost_centre_id: CENTRE,
+  amount_minor: 1500000, expected_decision_id: null, reason: null,
+};
+const BUDGET_DECIDE = { decision_id: D2, expected_decision_id: D1, reason: null };
+
 const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ['raisePaymentRequest', '', RAISE],
   ['decidePaymentRequest', `/${REQUEST}/approve`, DECIDE],
@@ -289,6 +301,10 @@ const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> 
   ['retireExpenseCategory', `/categories/${CATEGORY}/retire`, RETIRE],
   ['setCostCentre', '/cost-centres', CENTRE_SET],
   ['retireCostCentre', `/cost-centres/${CENTRE}/retire`, RETIRE],
+  ['proposeBudget', '/budgets', BUDGET_SET],
+  ['decideBudget', `/budgets/${BUDGET}/approve`, BUDGET_DECIDE],
+  ['decideBudget', `/budgets/${BUDGET}/reject`, { ...BUDGET_DECIDE, reason: 'Too high for January.' }],
+  ['decideBudget', `/budgets/${BUDGET}/withdraw`, BUDGET_DECIDE],
 ];
 
 const without = (body: Record<string, unknown>, field: string) =>
@@ -316,7 +332,9 @@ test('every payment requests read asks as the signed-in person, and never at a f
                  ['recurringPayments', '/recurring?'], ['getRecurringPayment', `/recurring/${RECURRING}?`],
                  ['payablesCalendar', '/calendar?from=2026-12-01&to=2027-01-01'],
                  ['expenseCategories', '/categories?'], ['costCentres', '/cost-centres?'],
-                 ['costCentreDepartments', '/cost-centres/departments?']] as const;
+                 ['costCentreDepartments', '/cost-centres/departments?'],
+                 ['budgets', '/budgets?month=2027-01-01'], ['getBudget', `/budgets/${BUDGET}?`],
+                 ['paymentRequestBudget', `/${REQUEST}/budget?`]] as const;
   for (const [method, path] of reads) {
     const db = fakeDb(CFO);
     const response = await paymentRequests(get(`${path}&facility_id=${WAREHOUSE}&actor_id=${ADMIN}`), deps(db));
@@ -515,6 +533,31 @@ test('the two lists pass every field in their place, and a cost centre\'s place 
   assert.deepEqual(category.calls[0]!.args, [{ decisionId: D2, id: CATEGORY, expectedDecisionId: D1, reason: 'The lease ended.' }]);
 });
 
+test('a budget passes every field in its place; its decision is the path, and over budget is only read (0059)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const response = await paymentRequests(post('/budgets', { ...BUDGET_SET, amount_minor: 0, approved_minor: 9,
+    state: 'approved', facility_id: WAREHOUSE }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1, budget_id: BUDGET });
+  assert.deepEqual(db.calls[0]!.args, [{
+    decisionId: D1, budgetId: BUDGET, month: '2027-01-01', amountMinor: 0, expenseCategoryId: CATEGORY,
+    costCentreId: CENTRE, expectedDecisionId: null, reason: null,
+  }], 'a budget of nothing is a figure, and nothing else passes');
+  for (const [path, kind] of [['approve', 'budget_approved'], ['reject', 'budget_rejected'], ['withdraw', 'budget_withdrawn']]) {
+    const decided = fakeDb(CFO);
+    assert.equal((await paymentRequests(post(`/budgets/${BUDGET}/${path}`, { ...BUDGET_DECIDE, budget_id: CATEGORY,
+      kind: 'budget_approved', reason: 'Fine.' }), deps(decided))).status, 200);
+    assert.deepEqual(decided.calls[0]!.args, [{ decisionId: D2, budgetId: BUDGET, kind, expectedDecisionId: D1, reason: 'Fine.' }],
+      `${path}: the budget and the kind are the path's`);
+  }
+  const read = fakeDb(CFO);
+  assert.equal((await paymentRequests(get('/budgets?month=2027-01-01'), deps(read))).status, 200);
+  assert.deepEqual(read.calls[0]!.args, ['2027-01-01']);
+  const against = fakeDb(CFO);
+  assert.equal((await paymentRequests(get(`/${REQUEST}/budget`), deps(against))).status, 200);
+  assert.deepEqual(against.calls[0]!.args, [REQUEST]);
+});
+
 test('a path that is no route is 404 before any field is read', async () => {
   for (const request of [
     post(`/${REQUEST}/send`, DECIDE), post(`/${REQUEST}/refund`, DECIDE), post(`/${REQUEST}`, DECIDE), post('/invoices', RAISE),
@@ -525,7 +568,9 @@ test('a path that is no route is 404 before any field is read', async () => {
     post(`/categories/${CATEGORY}`, CATEGORY_SET), post(`/categories/${CATEGORY}/approve`, DECIDE), get(`/categories/${CATEGORY}`),
     post(`/cost-centres/${CENTRE}`, CENTRE_SET), post('/cost-centres/departments', CENTRE_SET), get(`/cost-centres/${CENTRE}`),
     post(`/recurring/${RECURRING}`, RENT), post(`/recurring/${RECURRING}/raise`, DECIDE), post(`/recurring/${RECURRING}/approve`, DECIDE),
-    get(`/recurring/${RECURRING}/requests`), post('/calendar', {}), get('/calendar/x?from=2026-12-01&to=2027-01-01'),
+    get(`/recurring/${RECURRING}/requests`), post('/calendar', {}),
+    post(`/budgets/${BUDGET}`, BUDGET_SET), post(`/budgets/${BUDGET}/paid`, BUDGET_DECIDE), get(`/budgets/${BUDGET}/history`),
+    post(`/${REQUEST}/budget`, BUDGET_DECIDE), get(`/${REQUEST}/budgets`), get('/calendar/x?from=2026-12-01&to=2027-01-01'),
     new Request(`${base}/${REQUEST}`, { method: 'DELETE', headers: auth }),
   ]) {
     const db = fakeDb(ADMIN);
@@ -649,6 +694,25 @@ test('a malformed payment requests field is a 400 naming it, and nothing reaches
     [get('/calendar'), 'from'],
     [get('/calendar?from=2026-12-01'), 'to'],
     [get('/calendar?from=2026-12-01T00:00:00Z&to=2027-01-01'), 'from'],
+    // 0059: a budget's figure is whole halalas as a JSON number, nothing or more; its month is
+    // calendar text and never defaulted; its stamp and reason are stated.
+    [post('/budgets', without(BUDGET_SET, 'amount_minor')), 'amount_minor'],
+    [post('/budgets', { ...BUDGET_SET, amount_minor: '1500000' }), 'amount_minor'],
+    [post('/budgets', { ...BUDGET_SET, amount_minor: -1 }), 'amount_minor'],
+    [post('/budgets', { ...BUDGET_SET, amount_minor: 15000.5 }), 'amount_minor'],
+    [post('/budgets', without(BUDGET_SET, 'month')), 'month'],
+    [post('/budgets', { ...BUDGET_SET, month: '2027-01' }), 'month'],
+    [post('/budgets', without(BUDGET_SET, 'expense_category_id')), 'expense_category_id'],
+    [post('/budgets', without(BUDGET_SET, 'cost_centre_id')), 'cost_centre_id'],
+    [post('/budgets', without(BUDGET_SET, 'expected_decision_id')), 'expected_decision_id'],
+    [post('/budgets', without(BUDGET_SET, 'reason')), 'reason'],
+    [post(`/budgets/${BUDGET}/approve`, without(BUDGET_DECIDE, 'expected_decision_id')), 'expected_decision_id'],
+    [post(`/budgets/${BUDGET}/approve`, { ...BUDGET_DECIDE, expected_decision_id: null }), 'expected_decision_id'],
+    [post(`/budgets/${BUDGET}/reject`, without(BUDGET_DECIDE, 'reason')), 'reason'],
+    [post('/budgets/not-a-uuid/approve', BUDGET_DECIDE), 'budget_id'],
+    [get('/budgets'), 'month'],
+    [get('/budgets/not-a-uuid'), 'budget_id'],
+    [get('/not-a-uuid/budget'), 'payment_request_id'],
   ];
   for (const [request, field] of cases) {
     const db = fakeDb(ADMIN);
@@ -688,6 +752,12 @@ test('each kind of payment requests refusal is answered as the person can act on
     ['setRecurringPayment', new Refusal('23514', 'a recurring payment falls due every 1 to 12 months', 'recurring_payment_every_months_in_range', null, null), 422, 'invalid'],
     ['retireRecurringPayment', new Refusal('23505', 'decision is already recorded', 'recurring_payment_decision_pkey', null, null), 409, 'already_recorded'],
     ['retireRecurringPayment', new Refusal('P0002', `no recurring payment ${RECURRING}`, 'recurring_payment_exists', null, null), 404, 'not_found'],
+    ['proposeBudget', new Refusal('23505', 'decision is already recorded', 'budget_decision_pkey', null, null), 409, 'already_recorded'],
+    ['proposeBudget', new Refusal('23001', 'this budget has changed since it was read: read it again', 'budget_stale', null, null), 422, 'refused'],
+    ['proposeBudget', new Refusal('23514', 'a budget is for a month, named by its first day', 'budget_month_is_a_first', null, null), 422, 'invalid'],
+    ['decideBudget', new Refusal('23505', 'decision is already recorded', 'budget_decision_pkey', null, null), 409, 'already_recorded'],
+    ['decideBudget', new Refusal('23001', 'you proposed this budget: someone else approves or rejects it', 'budget_self_approval', null, null), 422, 'refused'],
+    ['decideBudget', new Refusal('P0002', `no budget ${BUDGET}`, 'budget_exists', null, null), 404, 'not_found'],
   ];
   for (const [method, refusal, http, status] of cases) {
     const db = fakeDb(ADMIN, { [method]: async () => { throw refusal; } });
