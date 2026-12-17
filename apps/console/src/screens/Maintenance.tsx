@@ -163,6 +163,7 @@ export function JobsList({ ctx }: { ctx: Ctx }) {
           <a className="button" href="#maintenance/schedules">{t(lang, 'mnt_schedules')}</a>
           <a className="button" href="#maintenance/licenses">{t(lang, 'mnt_licenses')}</a>
           <a className="button" href="#maintenance/assets">{t(lang, 'mnt_assets')}</a>
+          {ctx.maintenance.readsCosts ? <a className="button" href="#maintenance/costs">{t(lang, 'mnt_costs')}</a> : null}
           {ctx.maintenance.reports ? <a className="button primary" href="#maintenance/new">{t(lang, 'mnt_report')}</a> : null}
         </span>
       </header>

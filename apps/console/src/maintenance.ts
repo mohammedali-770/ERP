@@ -16,6 +16,7 @@
  * Requirements: AST-004 · AST-005 · EMP-009 · PRG-014
  */
 import type {
+  MaintenanceCost,
   AssignMaintenanceJobInput, DecideMaintenanceJobInput, MaintenanceAsset, MaintenanceJob, MaintenanceLicense,
   MaintenanceSchedule, ReportMaintenanceJobInput, RetireMaintenanceAssetInput, RetireMaintenanceLicenseInput,
   SetMaintenanceAssetInput, RetireMaintenanceScheduleInput, SetMaintenanceLicenseInput,
@@ -64,11 +65,16 @@ export interface MaintenanceRights {
   readonly holdsWork: boolean;
   /** Starts and marks done the jobs given to them: write on maintenance.work, where it admits new work. */
   readonly works: boolean;
+  /** Reads what maintenance cost (0109): read on the jobs and on stock costs, as 0109 asks both. */
+  readonly readsCosts: boolean;
 }
 
 export const NO_MAINTENANCE_RIGHTS: MaintenanceRights = {
-  holdsJobs: false, reports: false, supervises: false, holdsWork: false, works: false,
+  holdsJobs: false, reports: false, supervises: false, holdsWork: false, works: false, readsCosts: false,
 };
+
+/** 0033's right, which 0109 asks beside the jobs' own. */
+export const STOCK_COSTING = 'inventory.costing';
 
 function admits(viewer: Viewer, capability: string, action: 'write' | 'approve'): boolean {
   const state = stateOf(viewer, capability);
@@ -86,6 +92,7 @@ export function maintenanceRights(facilityId: string | null, viewer: Viewer, ent
     supervises: holdsJobs && admits(viewer, MAINTENANCE_JOBS, 'approve'),
     holdsWork,
     works: holdsWork && admits(viewer, MAINTENANCE_WORK, 'write'),
+    readsCosts: holdsJobs && stateOf(viewer, STOCK_COSTING) !== 'hidden' && holds(viewer, STOCK_COSTING, 'read'),
   };
 }
 
@@ -522,4 +529,51 @@ export function holdsBill(seen: unknown, billId: string): boolean {
 /** Whether a lost void was recorded: the bill reads as voided. */
 export function holdsVoid(seen: unknown, billId: string): boolean {
   return ((seen as readonly MaintenanceBill[] | null) ?? []).some((b) => b.bill_id === billId && b.voided);
+}
+
+// --- what maintenance cost (0109, ADR-0117) ----------------------------------------
+
+/** One line of a grouping on the costs page: what it is, how many jobs, and its sums in BigInt. */
+export interface CostGroup {
+  readonly key: string;
+  readonly code: string;
+  readonly name: string | null;
+  readonly jobs: number;
+  readonly parts: bigint;
+  readonly bills: bigint;
+  readonly total: bigint;
+  readonly unpriced: boolean;
+}
+
+/**
+ * The jobs' costs added up by facility or by asset, in BigInt, costliest first. A job about no
+ * asset goes under "no asset" (key ''), so the asset view still adds up to the whole.
+ */
+export function costGroups(rows: readonly MaintenanceCost[], by: 'facility' | 'asset'): CostGroup[] {
+  const groups = new Map<string, { code: string; name: string | null; jobs: number; parts: bigint; bills: bigint; unpriced: boolean }>();
+  for (const r of rows) {
+    const key = by === 'facility' ? r.facility_id : r.maintenance_asset_id ?? '';
+    const code = by === 'facility' ? r.facility_code : r.asset_code ?? '';
+    const name = by === 'facility' ? null : r.asset_name;
+    const g = groups.get(key) ?? { code, name, jobs: 0, parts: 0n, bills: 0n, unpriced: false };
+    g.jobs += 1;
+    g.parts += BigInt(r.parts_minor);
+    g.bills += BigInt(r.bills_minor);
+    g.unpriced = g.unpriced || r.parts_unpriced;
+    groups.set(key, g);
+  }
+  return [...groups.entries()]
+    .map(([key, g]) => ({ key, ...g, total: g.parts + g.bills }))
+    .sort((a, b) => (a.total === b.total ? (a.code < b.code ? -1 : a.code > b.code ? 1 : 0) : a.total > b.total ? -1 : 1));
+}
+
+/** The whole period's sums, in BigInt. */
+export function costTotals(rows: readonly MaintenanceCost[]): { parts: bigint; bills: bigint; total: bigint } {
+  let parts = 0n;
+  let bills = 0n;
+  for (const r of rows) {
+    parts += BigInt(r.parts_minor);
+    bills += BigInt(r.bills_minor);
+  }
+  return { parts, bills, total: parts + bills };
 }

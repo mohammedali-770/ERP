@@ -3896,6 +3896,31 @@ export interface MaintenanceJobPart {
 }
 
 /** A contractor's bill on a job, without its copy's bytes (erp.maintenance_job_bills(), 0107, ADR-0115). */
+/** 0109's line (ADR-0117): one job's cost in a period, in whole halalas; its number as text. */
+export interface MaintenanceCost {
+  readonly maintenance_job_id: string;
+  readonly job_no: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly title: string;
+  readonly state: string;
+  readonly maintenance_asset_id: string | null;
+  readonly asset_code: string | null;
+  readonly asset_name: string | null;
+  readonly parts_minor: number;
+  readonly parts_unpriced: boolean;
+  readonly bills_minor: number;
+  readonly bill_count: number;
+  readonly total_minor: number;
+}
+
+/** GET /maintenance/costs: a stated period, `to` the day after the last; null facility is organisation-wide. */
+export interface MaintenanceCostsQuery {
+  readonly facilityId: string | null;
+  readonly from: string;
+  readonly to: string;
+}
+
 export interface MaintenanceBill {
   readonly bill_id: string;
   readonly supplier_id: string;
@@ -4427,6 +4452,7 @@ export interface Api {
   maintenanceJobBills(maintenanceJobId: string): Promise<Answer<readonly MaintenanceBill[]>>;
   maintenanceBillCopy(billId: string): Promise<Answer<MaintenanceBillCopy>>;
   maintenanceContractors(): Promise<Answer<readonly MaintenanceContractor[]>>;
+  maintenanceCosts(query: MaintenanceCostsQuery): Promise<Answer<readonly MaintenanceCost[]>>;
   recordMaintenanceBill(maintenanceJobId: string, input: RecordMaintenanceBillInput): Promise<Answer<{ bill_id: string }>>;
   voidMaintenanceBill(billId: string, input: { readonly reason: string }): Promise<Answer<{ bill_id: string }>>;
 }
@@ -5040,6 +5066,9 @@ export function createApi(config: ApiConfig): Api {
       call('GET', `/maintenance/bills/${encodeURIComponent(id)}/copy`, undefined, (b) => b['copy'] as MaintenanceBillCopy),
     maintenanceContractors: () =>
       call('GET', '/maintenance/contractors', undefined, (b) => b['contractors'] as MaintenanceContractor[]),
+    maintenanceCosts: (q) =>
+      call('GET', `/maintenance/costs${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`,
+        undefined, (b) => b['costs'] as MaintenanceCost[]),
     recordMaintenanceBill: (id, input) =>
       call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/bills`, input, (b) => ({ bill_id: b['bill_id'] as string })),
     voidMaintenanceBill: (id, input) =>

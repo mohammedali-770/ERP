@@ -54,6 +54,7 @@ import { JobNew, JobPage, JobsList, MyJobs } from './screens/Maintenance.tsx';
 import { ScheduleNew, SchedulePage, SchedulesList } from './screens/MaintenanceSchedules.tsx';
 import { LicenseNew, LicensePage, LicensesList } from './screens/MaintenanceLicenses.tsx';
 import { AssetNew, AssetPage, AssetsList } from './screens/MaintenanceAssets.tsx';
+import { MaintenanceCosts } from './screens/MaintenanceCosts.tsx';
 import { ChangeNew, ChangePage, ChangesList } from './screens/PaymentChanges.tsx';
 import { StatementNew, StatementPage, StatementsList } from './screens/SupplierStatements.tsx';
 import { RequestNew, RequestPage, RequestsList } from './screens/PaymentRequests.tsx';
@@ -876,6 +877,7 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'maintenance_license_new': return <LicenseNew ctx={ctx} />;
       case 'maintenance_license': return <LicensePage ctx={ctx} maintenanceLicenseId={route.maintenanceLicenseId} />;
       case 'maintenance_assets': return <AssetsList ctx={ctx} />;
+      case 'maintenance_costs': return <MaintenanceCosts ctx={ctx} />;
       case 'maintenance_asset_new': return <AssetNew ctx={ctx} />;
       case 'maintenance_asset': return <AssetPage ctx={ctx} maintenanceAssetId={route.maintenanceAssetId} />;
     }
