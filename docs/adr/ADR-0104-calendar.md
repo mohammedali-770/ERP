@@ -1,8 +1,8 @@
 # ADR-0104 — Calendar: private and shared entries, and invitations a person answers
 
 - **Status:** Proposed. Built 2026-12-17 as recommended below. The owner answered C1 on
-  2026-12-17 the other way: a company-wide calendar, built as 0231 (addendum below). C2 and C3
-  are pending
+  2026-12-17 the other way: a company-wide calendar, built as 0231 (addendum below); C2 and C3 as
+  built
 - **Date:** 2026-12-17
 - **Requirements:** SUP-007 · IAM-006 · PRG-014
 - **Related:** ADR-0100 (teams and messages) · ADR-0101 (requests) · ADR-0102 (people on the bell) ·
@@ -78,8 +78,11 @@ entry, and offers each step only to whom 0095 takes it from.
   invited. The alternative is a company-wide shared calendar that everyone reads. **Answered
   2026-12-17: add a company-wide calendar** — built as 0231, below; the three ways stay.
 - **C2.** Whether a team an entry is shared with is told on the bell. As built, it is not.
+  **Answered 2026-12-17: no, only people invited by name are told, as built; a company-wide entry
+  (C1) tells nobody either.**
 - **C3.** Whether a change of time should reset everyone's answer to "not answered". As built,
   answers stand and the bell tells everyone invited of the change.
+  **Answered 2026-12-17: keep answers and tell them, as built.**
 
 ## Consequences
 
@@ -105,7 +108,7 @@ The owner answered C1: add a company-wide calendar. `supabase/migrations/2026121
   signature is dropped, so no caller makes an entry without saying.
 - **The rest is 0095's.** One owner changes, invites to and cancels it; people may still be invited
   and answer. Being company-wide tells nobody on the bell, as a team an entry is shared with is not
-  told (C2, still to be asked, covers both).
+  told (C2, answered 2026-12-17: only people invited by name are told).
 
 Over the edge, a new entry states `company` as a JSON boolean, never read from its absence;
 `GET /calendar/people` answers whether the asker may make one. The console offers the choice only
