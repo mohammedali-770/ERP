@@ -66,7 +66,7 @@ something short or damaged, and the average minutes from loaded to delivered.
 
 ## Consequences
 
-- The edge function and the phone and dispatcher screens follow as steps 2 and 3.
+- The edge function (step 2, below) and the phone and dispatcher screens (step 3) follow.
 - A driver signs in as anyone does (a PIN, ADR-0025); giving someone the `driver` role is
   ADR-0070's people screen.
 - Both capabilities ship hidden.
@@ -76,3 +76,34 @@ something short or damaged, and the average minutes from loaded to delivered.
 1. Once loaded, an order stays with its driver: should a dispatcher be able to take back a
    loaded order (a van breaks down), and if so with what record?
 2. Should a branch be told on the bell when its order is loaded?
+
+## Step 2 addendum (2026-12-17): the edge function
+
+`supabase/functions/deliveries` puts 0080's routes over HTTP, every one signed in, the actor the
+token's person (ADR-0025):
+
+| Path | Route |
+|---|---|
+| `GET /deliveries/routes` | `driver_routes` |
+| `GET /deliveries/board?run_date=[&facility_id=]` | `delivery_board` |
+| `GET /deliveries/picking?driver_id=&run_date=[&facility_id=]` | `picking_sheet` |
+| `GET /deliveries/mine?run_date=` | `my_deliveries` |
+| `GET /deliveries/performance?from=&to=` | `driver_performance` |
+| `POST /deliveries/routes/{driver_id}` | `set_driver_route` |
+| `POST /deliveries/orders/{id}/assign` and `/unassign` | `assign_delivery`, `unassign_delivery` |
+| `POST /deliveries/orders/{id}/loaded` and `/delivered` | `mark_delivery` |
+
+Only shape is checked at the edge:
+
+- A day is `'YYYY-MM-DD'` text and is never defaulted; which day it is in Riyadh is the console's
+  to say, never the edge's UTC clock.
+- A route is stated whole: `branch_ids` is 0 to 50 uuids in visiting order, empty clearing it,
+  against a stated `expected_decision_id`, `null` only for a driver who never had one.
+- An assignment states `facility_id`, `null` for the organisation, and `stop_no`, a JSON integer
+  or `null` for the usual route's place (W4); missing either is a 400, never read as either.
+- Loaded sends no position whatever the body says. Delivered states `position` as
+  branch orders do, three decimal texts or `null` for 0080 to refuse; it is checked at the branch
+  and never kept (W1).
+- The order, the driver whose route is set and the step are the path, so no body names a kind.
+- A retry is 409 `already_recorded` on `driver_route_decision_pkey` or `delivery_decision_pkey`;
+  a route set against a stamp no longer in force is 409 `stale` on `driver_route_stale`.

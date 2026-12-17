@@ -28,6 +28,7 @@ import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
+import { deliveriesNotUsed } from './deliveries-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 import type {
   MaintenanceAssetRow, MaintenanceDb, MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow,
@@ -211,6 +212,7 @@ function fakeDb(person: string | null, fail: Error | null = null, rows: Maintena
     viewer: async () => { throw new Error('not used'); },
     ...itemsNotUsed,
     ...messagesNotUsed,
+    ...deliveriesNotUsed,
     ...preferencesNotUsed,
     ...rolesNotUsed,
     ...supplierInvoicesNotUsed,

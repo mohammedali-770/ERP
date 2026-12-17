@@ -86,7 +86,8 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         maintenance_job_decision_pkey, maintenance_schedule_decision_pkey,
  *                         maintenance_license_decision_pkey,
  *                         maintenance_asset_decision_pkey,
- *                         maintenance_license_copy_pkey — RAISED by that log's
+ *                         maintenance_license_copy_pkey,
+ *                         driver_route_decision_pkey, delivery_decision_pkey — RAISED by that log's
  *                         assert_*_decision_is_new(), or re-raised whole by its import:
  *                         a retry of a write that already succeeded. The console reads the
  *                         record's history to confirm. The same constraint raised natively
@@ -99,7 +100,7 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         (item_stale, supplier_stale, supplier_item_stale, facility_stale,
  *                         stock_minimum_stale, purchase_limit_stale, replenishment_source_stale,
  *                         order_cutoff_stale, par_level_stale, branch_order_stale, lot_rule_stale,
- *                         stock_cost_stale, branch_closing_stale).
+ *                         stock_cost_stale, branch_closing_stale, driver_route_stale).
  *   403 forbidden         23001 with no constraint: erp.assert_permitted() refused — the
  *                         capability is hidden or closed, or the person may not act here.
  *                         Every other 23001 a route reachable here raises names a
@@ -165,6 +166,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'maintenance_asset_decision_pkey',
   // 0105: a license's scanned copy (ADR-0112's scanned copy addendum).
   'maintenance_license_copy_pkey',
+  // 0080: a driver's usual route and a delivery (ADR-0090).
+  'driver_route_decision_pkey', 'delivery_decision_pkey',
 ]);
 
 /** The stamps an edit form sends back, whose 23001 means someone changed the record since. */
@@ -174,6 +177,7 @@ const STALE: ReadonlySet<string> = new Set([
   'stock_cost_stale', 'branch_closing_stale', 'notification_choice_is_current', 'maintenance_schedule_stale',
   'maintenance_license_stale',
   'maintenance_asset_stale',
+  'driver_route_stale',
 ]);
 
 export function refusalReply(r: Refusal): Reply {
