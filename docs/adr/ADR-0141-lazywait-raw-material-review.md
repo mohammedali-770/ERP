@@ -74,3 +74,25 @@ every review follows the one before it and made, or names, an item of its brand.
   read from Lazywait. Each would be its own step.
 - `get_stock_levels` has no published output schema. The edge accepts the field names it expects
   (§ edge addendum), and the first night on staging must confirm them before the switch-on.
+
+## Edge addendum (2026-12-17)
+
+The `lazywait` function gains a fifth read-only tool, `get_stock_levels`, asked with `level`
+`raw_material`, 100 rows to a page, by its cursor. It reads every page or sends nothing; more than
+200 pages, or more than 5,000 raw materials, is `too_many_raw_materials`. A row of another level is
+left out. Only the raw material's id (`raw_material_id`, `source_id` or `id`), names (`name_en` or
+`name`, and `name_ar`) and unit name (`unit_name`, `unit` or `uom`, or a unit's `name_en` or
+`name`) cross; quantities, alert levels and places never do. Rows of one raw material keep their
+first names and unit. These field names are a guess until the first night on staging confirms them.
+
+The night reads raw materials last, after the suppliers.
+
+- `GET /lazywait/raw-materials?brand_id` — the review list, for whoever reads items.
+- `GET /lazywait/raw-material-syncs?brand_id[&before][&limit]` — the nights, newest first.
+- `POST /lazywait/raw-materials/{id}/review` — `decision_id`, `brand_id`, `expected_decision_id`
+  (`null` where none was made, never read from its absence), `outcome` and `reason` (`null` for
+  none). A link or an addition states `item_id`. Only an addition's `code`, `item_kind`,
+  `base_unit_key`, `name_en`, `name_ar`, `pack_unit_key` and `pack_factor` pass, the last two
+  stated, `null` for no pack, and the factor as decimal text, never a JSON number. The actor is the
+  token's person. A retry is answered on `lazywait_raw_material_decision_pkey`, and a review moved
+  since it was read is `stale`.

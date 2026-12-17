@@ -1,5 +1,6 @@
 /**
- * What the lazywait function asks the database: 0120's routes (ADR-0120) and 0160's (ADR-0121).
+ * What the lazywait function asks the database: 0120's routes (ADR-0120), 0160's (ADR-0121), 0200's
+ * (ADR-0140) and 0210's (ADR-0141).
  *
  * Kept apart from ./db.ts's Db, since only the lazywait function asks it: its driver is
  * ../_deno/db.ts's connectLazywait(), and its tests hand it a fake of their own.
@@ -304,6 +305,104 @@ export interface LazywaitSupplierLineRow {
   readonly name_ar: string | null;
 }
 
+/** One raw material as Lazywait lists it (ADR-0141): its id, its names and its unit's name. */
+export interface PulledRawMaterial {
+  readonly lazywait_raw_material_id: string;
+  readonly name_en: string | null;
+  readonly name_ar: string | null;
+  readonly unit_name: string | null;
+}
+
+export interface SyncRawMaterials {
+  /** Minted by the edge for this brand and night: the retry key. */
+  readonly syncId: string;
+  readonly brandId: string;
+  readonly connectionDecisionId: string;
+  readonly materials: readonly PulledRawMaterial[];
+}
+
+export interface RawMaterialsSynced {
+  readonly outcome: 'synced';
+  readonly new: number;
+  readonly changed: number;
+  readonly gone: number;
+  readonly back: number;
+}
+
+/** 0210's words for why a raw-material sync failed. */
+export type RawMaterialFailure =
+  | 'signed_out' | 'lazywait_unreachable' | 'lazywait_refused' | 'lazywait_answer_unreadable'
+  | 'too_many_raw_materials';
+
+export const RAW_MATERIAL_FAILURES: readonly RawMaterialFailure[] = [
+  'signed_out', 'lazywait_unreachable', 'lazywait_refused', 'lazywait_answer_unreadable', 'too_many_raw_materials',
+];
+
+export interface RawMaterialSyncFailed {
+  readonly syncId: string;
+  readonly brandId: string;
+  readonly connectionDecisionId: string;
+  readonly reason: RawMaterialFailure;
+}
+
+export interface LazywaitRawMaterialSyncRow {
+  readonly seq: string;
+  readonly sync_id: string;
+  readonly outcome: 'synced' | 'failed';
+  readonly reason: RawMaterialFailure | null;
+  readonly material_count: number;
+  readonly new_count: number;
+  readonly changed_count: number;
+  readonly gone_count: number;
+  readonly back_count: number;
+  readonly actor_id: string;
+  readonly started_at: string;
+  readonly recorded_at: string;
+}
+
+export type RawMaterialState = 'pending' | 'added' | 'linked' | 'skipped';
+export type RawMaterialOutcome = 'added' | 'linked' | 'skipped' | 'reopened';
+
+export interface LazywaitRawMaterialRow {
+  readonly lazywait_raw_material_id: string;
+  readonly name_en: string | null;
+  readonly name_ar: string | null;
+  readonly unit_name: string | null;
+  readonly listed: boolean;
+  readonly state: RawMaterialState;
+  /** The latest review, which the next one states; null where none was made. */
+  readonly decision_id: string | null;
+  readonly item_id: string | null;
+  readonly item_code: string | null;
+  readonly item_name_en: string | null;
+  readonly item_name_ar: string | null;
+  readonly decided_by: string | null;
+  readonly decided_at: string | null;
+}
+
+/** An item added from a review (0012's fields), and the one pack it is bought in, or none. */
+export interface RawMaterialItem {
+  readonly code: string;
+  readonly itemKind: string;
+  readonly baseUnitKey: string;
+  readonly nameEn: string;
+  readonly nameAr: string;
+  readonly packUnitKey: string | null;
+  /** Decimal text, as every quantity crosses the edge. */
+  readonly packFactor: string | null;
+}
+
+export interface ReviewRawMaterial {
+  readonly decisionId: string;
+  readonly brandId: string;
+  readonly lazywaitRawMaterialId: string;
+  readonly expectedDecisionId: string | null;
+  readonly outcome: RawMaterialOutcome;
+  readonly itemId: string | null;
+  readonly item: RawMaterialItem | null;
+  readonly reason: string | null;
+}
+
 export interface LazywaitDb {
   // The console's, each asked of the token's person.
   lazywaitStatus(actor: string): Promise<LazywaitStatusRow[]>;
@@ -327,4 +426,10 @@ export interface LazywaitDb {
   recordLazywaitSupplierFailure(input: SupplierSyncFailed): Promise<void>;
   lazywaitSupplierSyncs(actor: string, query: PullsQuery): Promise<LazywaitSupplierSyncRow[]>;
   lazywaitSupplierLines(actor: string, syncId: string): Promise<LazywaitSupplierLineRow[]>;
+  // ADR-0141: the night's read of raw materials, the review list, and the item keeper's review.
+  syncLazywaitRawMaterials(input: SyncRawMaterials): Promise<RawMaterialsSynced>;
+  recordLazywaitRawMaterialFailure(input: RawMaterialSyncFailed): Promise<void>;
+  lazywaitRawMaterialSyncs(actor: string, query: PullsQuery): Promise<LazywaitRawMaterialSyncRow[]>;
+  lazywaitRawMaterials(actor: string, brandId: string): Promise<LazywaitRawMaterialRow[]>;
+  reviewLazywaitRawMaterial(actor: string, input: ReviewRawMaterial): Promise<void>;
 }
