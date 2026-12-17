@@ -16,10 +16,10 @@ create function pg_temp.u(p text) returns uuid language sql immutable as $f$
 $f$;
 
 do $d$ begin
-  perform erp.set_recurring_payment(pg_temp.u('e5597'), pg_temp.u('e5596'), pg_temp.u('5102'), 'Shop rent', 500000, 1,
+  perform erp.set_recurring_payment(pg_temp.u('e5597'), pg_temp.u('e5596'), pg_temp.u('5102'), 'Shop rent', 500000, 12,
     (now() at time zone 'Asia/Riyadh')::date, null, null, null, pg_temp.u('c5621'), pg_temp.u('c5641'), pg_temp.u('907'),
     now());
-  -- The accountant's read sweeps, and raises today's request.
+  -- The accountant's read sweeps, and raises today's request (yearly, so only today's is within 0323's 60 days).
   perform count(*) from erp.payment_requests(pg_temp.u('907'), null, null, 500);
 end $d$;
 

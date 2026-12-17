@@ -81,7 +81,7 @@ $f$;
 
 create function pg_temp.rent() returns text language sql stable as $f$
   select format('select erp.set_recurring_payment(pg_temp.u(''f3171''), pg_temp.u(''f3191''), pg_temp.u(''5102''), ''Shop rent'','
-                ' 500000, 1, %L::date, null, null, null, pg_temp.u(''c5621''), pg_temp.u(''c5641''), pg_temp.u(''907''), now());'
+                ' 500000, 12, %L::date, null, null, null, pg_temp.u(''c5621''), pg_temp.u(''c5641''), pg_temp.u(''907''), now());'
                 ' select count(*) from erp.payment_requests(pg_temp.u(''950''), null, null, 500);'
                 ' select erp.decide_payment_request(pg_temp.u(''f3172''), (select payment_request_id from erp.payment_request'
                 ' where recurring_payment_id = pg_temp.u(''f3191'')), ''request_approved'', false, ''rent due'','
