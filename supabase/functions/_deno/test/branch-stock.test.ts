@@ -233,6 +233,33 @@ Deno.test('closing times and branch stock, as erp_edge, through the routers and 
         equal([long.http, long.body.constraint], [422, 'branch_usage_period'], 'more than 92 days, 0075\'s refusal');
         const unstated = await through(branchStock, 'branch-stock', 'GET', `/usage/${BRANCH_ONE}?from=2026-11-01`);
         equal(unstated.http, 400, 'a period with no end is never defaulted');
+        const row = (read.body.usage as Row[])[0];
+        if (row !== undefined) equal([typeof row.sold, typeof row.unaccounted], ['string', 'string'], 'sold and unaccounted as text');
+      });
+
+      await t.step('BR-001\'s till sales switch is set from its business day, stopped, and a retry answered as one (0076)', async () => {
+        const list = await through(branchStock, 'branch-stock', 'GET', `/closings?facility_id=${BRANCH_ONE}`);
+        const today = (list.body.closings as Row[])[0]!.business_day as string;
+        const decision = id();
+        const on = { decision_id: decision, starts_on: today, expected_decision_id: null, reason: note };
+        equal((await through(branchStock, 'branch-stock', 'POST', `/till-deductions/${BRANCH_ONE}`, on)).http, 200, 'on');
+        const again = await through(branchStock, 'branch-stock', 'POST', `/till-deductions/${BRANCH_ONE}`, on);
+        equal([again.http, again.body.status], [409, 'already_recorded'], 'the retry');
+        const read = await through(branchStock, 'branch-stock', 'GET', `/till-deductions?facility_id=${BRANCH_ONE}`);
+        const one = (read.body.deductions as Row[]).find((r) => r.facility_id === BRANCH_ONE);
+        equal([one?.starts_on, one?.as_of_decision_id], [today, decision], 'read back as calendar text');
+        const earlier = await through(branchStock, 'branch-stock', 'POST', `/till-deductions/${BRANCH_ONE}`,
+          { decision_id: id(), starts_on: '2026-01-01', expected_decision_id: decision, reason: note });
+        equal([earlier.http, earlier.body.constraint], [422, 'till_deduction_starts_ahead'], 'no day before the branch\'s own');
+        const stale = await through(branchStock, 'branch-stock', 'POST', `/till-deductions/${BRANCH_ONE}`,
+          { decision_id: id(), starts_on: today, expected_decision_id: null, reason: note });
+        equal([stale.http, stale.body.status, stale.body.constraint], [409, 'stale', 'till_deduction_stale'], 'a stale stamp');
+        const off = await through(branchStock, 'branch-stock', 'POST', `/till-deductions/${BRANCH_ONE}`,
+          { decision_id: id(), starts_on: null, expected_decision_id: decision, reason: note });
+        equal(off.http, 200, 'stopped');
+        const warehouse = await through(branchStock, 'branch-stock', 'POST', `/till-deductions/${WAREHOUSE}`,
+          { decision_id: id(), starts_on: today, expected_decision_id: null, reason: note });
+        equal([warehouse.http, warehouse.body.constraint], [422, 'till_deduction_is_a_branchs'], 'a warehouse, refused by name');
       });
 
       throw new Rollback();

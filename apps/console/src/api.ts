@@ -754,6 +754,10 @@ export interface BranchUsageRow {
   readonly adjusted: string;
   readonly closing: string;
   readonly used: string;
+  /** What the tills sold on the row's days (0076), net of a day imported again; "0" with none. */
+  readonly sold: string;
+  /** used less sold: what neither the records nor the tills explain. */
+  readonly unaccounted: string;
 }
 
 /** A branch a transfer may go to (erp.branch_transfer_branches()). */
@@ -1630,6 +1634,27 @@ export interface SetBranchClosingInput {
   readonly decision_id: string;
   readonly closing: string;
   /** The branch's stamp as read, or null for one that never had a closing time. */
+  readonly expected_decision_id: string | null;
+  readonly reason: string;
+}
+
+/** One branch's till sales switch (erp.till_deductions(), 0076, W3-F). */
+export interface TillDeductionRow {
+  readonly facility_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  /** 'YYYY-MM-DD', the business day till sales come off from, or null while off. */
+  readonly starts_on: string | null;
+  /** The decision in force, or null for a branch whose switch was never set. */
+  readonly as_of_decision_id: string | null;
+}
+
+export interface SetTillDeductionInput {
+  readonly decision_id: string;
+  /** A business day to switch on from, or null to stop. */
+  readonly starts_on: string | null;
+  /** The switch's stamp as read, or null for one never set. */
   readonly expected_decision_id: string | null;
   readonly reason: string;
 }
@@ -4256,6 +4281,10 @@ export interface Api {
   branchClosings(facilityId: string | null): Promise<Answer<readonly BranchClosingRow[]>>;
   /** The branch is the one the path names. */
   setBranchClosing(branchId: string, input: SetBranchClosingInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0076: every branch's till sales switch, at the facility worked at or organisation-wide. */
+  tillDeductions(facilityId: string | null): Promise<Answer<readonly TillDeductionRow[]>>;
+  /** The branch is the one the path names. */
+  setTillDeduction(branchId: string, input: SetTillDeductionInput): Promise<Answer<{ decision_id: string }>>;
   orderCutoffs(query: CutoffQuery): Promise<Answer<CutoffList>>;
   /** Asked at the facility the cut-off is of, which the path names: no other facility is sent. */
   orderCutoffHistory(facilityId: string, before?: string | null): Promise<Answer<CutoffHistory>>;
@@ -4758,6 +4787,11 @@ export function createApi(config: ApiConfig): Api {
         (b) => b['closings'] as BranchClosingRow[]),
     setBranchClosing: (branchId, input) =>
       call('POST', `/branch-stock/closings/${encodeURIComponent(branchId)}`, input, decision),
+    tillDeductions: (facilityId) =>
+      call('GET', `/branch-stock/till-deductions${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['deductions'] as TillDeductionRow[]),
+    setTillDeduction: (branchId, input) =>
+      call('POST', `/branch-stock/till-deductions/${encodeURIComponent(branchId)}`, input, decision),
     orderCutoffs: (q) =>
       call('GET', `/ordering-setup/cutoffs${query({ facility_id: q.facilityId, after: q.after, limit: q.limit })}`, undefined,
         (b) => ({ cutoffs: b['cutoffs'] as CutoffRow[], next_after: text(b['next_after']) })),

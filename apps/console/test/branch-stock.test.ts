@@ -8,6 +8,7 @@ import {
   branchWasteBody, readyPhotos, wasteNeedsPhoto, WASTE_PHOTO_KINDS, WASTE_PHOTOS_MAX,
   cancelTransferBody, receiveBody, receivedInput, seesTransfers, sendTransferBody, transferEnded, transferOffers, transferSent,
   transfersWritable, openingUsagePeriod, seesUsage, USAGE_MAX_DAYS, usagePeriod,
+  setTillDeductionBody, tillDeductionEditable, tillDeductionRecorded, tillStartInput,
   closingCountBody, closingCountOffer, CLOSING_PATTERN, closesAfterMidnight, closingEditable, closingInput, closingRecorded, seesClosings, setClosingBody, setsClosings,
 } from '../src/branch-stock.ts';
 import { asKey, STRINGS } from '../src/i18n.ts';
@@ -35,6 +36,7 @@ const TRANSFERS = read('supabase/migrations/20261216007300_branch_transfers.sql'
 const TRANSFER_SCREEN = read('apps/console/src/screens/BranchTransfers.tsx');
 const USAGE = read('supabase/migrations/20261216007500_branch_usage.sql');
 const USAGE_SCREEN = read('apps/console/src/screens/BranchUsage.tsx');
+const TILL = read('supabase/migrations/20261216007600_till_sales_off_branch_stock.sql');
 
 const BRANCH = '01936f00-0000-7000-8000-000000000401';
 const D = '01936f00-0000-7000-8000-0000000f7001';
@@ -494,4 +496,65 @@ test('every refusal 0075 raises is worded in both languages, and every word the 
   for (const key of ['usage_problem_first', 'usage_problem_last', 'usage_problem_order', 'usage_problem_too_long', 'branch_usage']) {
     for (const lang of ['en', 'ar'] as const) assert.ok((STRINGS[lang] as Record<string, string>)[key], `${key} (${lang})`);
   }
+});
+
+// --- till sales off branch stock (0076, W3-F) ---------------------------------------------
+
+test('a till sales switch is offered where a closing time is set, at an open branch that has one', () => {
+  assert.equal(tillDeductionEditable(true, row()), true);
+  assert.equal(tillDeductionEditable(false, row()), false, 'only to whoever sets closing times');
+  assert.equal(tillDeductionEditable(true, row({ status: 'closed' })), false, 'never at a closed branch');
+  assert.equal(tillDeductionEditable(true, row({ closing: null, business_day: null })), false, '0076 refuses one without a closing time');
+  // 0076 asks the right a closing time asks, organisation-wide.
+  assert.match(TILL, /perform erp\.assert_permitted\(p_actor_id, 'inventory\.branch_stock', 'write', null\)/);
+});
+
+test('a switch starts on a calendar day, never before the branch\'s business day, and a stop is null', () => {
+  assert.deepEqual(tillStartInput('2026-12-15', '2026-12-15'), { ok: true, value: '2026-12-15' });
+  assert.deepEqual(tillStartInput(' ٢٠٢٦-١٢-٢٠ ', '2026-12-15'), { ok: true, value: '2026-12-20' });
+  for (const raw of ['2026-12-14', '2026-02-30', '', '15/12/2026']) {
+    assert.deepEqual(tillStartInput(raw, '2026-12-15'), { ok: false }, raw);
+  }
+  assert.deepEqual(setTillDeductionBody({ decision_id: D }, { startsOn: null, expectedDecisionId: STAMP, reason: ' tills off ' }),
+    { decision_id: D, starts_on: null, expected_decision_id: STAMP, reason: 'tills off' });
+  const deduction = { facility_id: BRANCH, code: 'BR-001', name_en: 'B', name_ar: 'ف', starts_on: '2026-12-15', as_of_decision_id: D };
+  assert.equal(tillDeductionRecorded([deduction], BRANCH, D), true);
+  assert.equal(tillDeductionRecorded([deduction], BRANCH, STAMP), false);
+});
+
+test('a switch names its branch only in the path, and the list is read where the page is', async () => {
+  const f = fake();
+  const api = createApi({ base: 'https://edge.test/functions/v1', fetch: f.fetch, token: () => 'ab'.repeat(32) });
+  await api.setTillDeduction(BRANCH, setTillDeductionBody({ decision_id: D }, { startsOn: '2026-12-15', expectedDecisionId: null, reason: 'r' }));
+  await api.tillDeductions(null);
+  await api.tillDeductions(BRANCH);
+  assert.equal(f.sent[0]!.url, `https://edge.test/functions/v1/branch-stock/till-deductions/${BRANCH}`);
+  assert.deepEqual(f.sent[0]!.body, { decision_id: D, starts_on: '2026-12-15', expected_decision_id: null, reason: 'r' });
+  assert.equal(f.sent[1]!.url, 'https://edge.test/functions/v1/branch-stock/till-deductions');
+  assert.equal(f.sent[2]!.url, `https://edge.test/functions/v1/branch-stock/till-deductions?facility_id=${BRANCH}`);
+  // The form states the stamp its list read, and a stop sends null.
+  assert.match(SCREEN, /const stamp = deduction\?\.as_of_decision_id \?\? null;/);
+  assert.match(SCREEN, /send\(null\)/);
+  assert.match(SCREEN, /tillStartInput\(start, businessDay\)/);
+});
+
+test('every refusal 0076 raises is worded in both languages, and the usage page shows what the tills sold', () => {
+  const raised = [...new Set([...TILL.matchAll(/constraint = '(till_\w+)'/g)].map((m) => m[1]!))]
+    .filter((c) => !['till_deduction_decision_pkey', 'till_deduction_never_deleted', 'till_deduction_fixed'].includes(c));
+  assert.deepEqual(raised.sort(), [
+    'till_deduction_facility_required', 'till_deduction_is_a_branchs', 'till_deduction_reason_is_stated', 'till_deduction_stale',
+    'till_deduction_starts_ahead', 'till_deduction_unchanged', 'till_sale_through_its_import',
+  ]);
+  const none = (lang: 'en' | 'ar') =>
+    failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: null, detail: null, field: null }).text;
+  for (const c of raised) {
+    for (const lang of ['en', 'ar'] as const) {
+      assert.notEqual(failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: c, detail: null, field: null }).text,
+        none(lang), `${c} (${lang})`);
+    }
+  }
+  assert.doesNotMatch(read('apps/console/src/messages.ts'), /till_deduction_decision_pkey:/);
+  assert.match(TILL, /closing text, used text, sold text, unaccounted text/);
+  assert.match(USAGE_SCREEN, /formatQuantity\(r\.sold\)/);
+  assert.match(USAGE_SCREEN, /formatQuantity\(r\.unaccounted\)/);
 });
