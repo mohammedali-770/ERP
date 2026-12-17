@@ -732,6 +732,19 @@ try {
     ['retire_maintenance_license', (d) => `select erp.retire_maintenance_license(${d}, ${id('0000000da003')},
        ${decisionOf('set_maintenance_license')}, 'db-check retry probe', ${id('0000000ea001')}, now())`,
      'maintenance_license_decision_pkey'],
+    // 0104's three write routes. The supervisor registers BR-001's mixer (…da004), a cashier there
+    // reports a problem about it (job …da005), then the supervisor retires it against its stamp.
+    ['set_maintenance_asset', (d) => `select erp.set_maintenance_asset(${d}, ${id('0000000da004')},
+       ${id('000000000401')}, 'equipment', 'DBCHECK-MIX', 'Mixer', null, null, null, null, null, null,
+       ${id('0000000ea001')}, now())`,
+     'maintenance_asset_decision_pkey'],
+    ['report_maintenance_job_about_asset', (d) => `select erp.report_maintenance_job_about_asset(${d},
+       ${id('0000000da005')}, ${id('000000000401')}, ${id('0000000da004')}, 'Mixer stalls', 'db-check retry probe',
+       'equipment', 'normal', ${id('000000000901')}, now())`,
+     'maintenance_job_decision_pkey'],
+    ['retire_maintenance_asset', (d) => `select erp.retire_maintenance_asset(${d}, ${id('0000000da004')},
+       ${decisionOf('set_maintenance_asset')}, 'db-check retry probe', ${id('0000000ea001')}, now())`,
+     'maintenance_asset_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {

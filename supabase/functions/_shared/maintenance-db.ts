@@ -194,6 +194,57 @@ export interface RetireMaintenanceLicense {
   readonly reason: string;
 }
 
+/** One vehicle or piece of equipment as erp.maintenance_assets() lists it (0104). */
+export interface MaintenanceAssetRow {
+  readonly maintenance_asset_id: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly facility_name_en: string;
+  readonly facility_name_ar: string;
+  readonly asset_kind: 'vehicle' | 'equipment';
+  readonly code: string;
+  readonly name: string;
+  readonly plate_number: string | null;
+  readonly make_model: string | null;
+  readonly status: 'active' | 'retired';
+  readonly open_jobs: number;
+  readonly last_job_id: string | null;
+  readonly last_job_state: MaintenanceJobState | null;
+  readonly last_reported_at: string | null;
+  readonly as_of_decision_id: string;
+}
+
+export interface SetMaintenanceAsset {
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly maintenanceAssetId: string;
+  /** Where the asset is kept now: always stated; another than before is a move (ADR-0113 §2). */
+  readonly facilityId: string;
+  readonly assetKind: string;
+  readonly code: string;
+  readonly name: string;
+  readonly plateNumber: string | null;
+  readonly makeModel: string | null;
+  readonly serialNumber: string | null;
+  /** 'YYYY-MM-DD', or null where not known. */
+  readonly inServiceOn: string | null;
+  readonly expectedDecisionId: string | null;
+  readonly reason: string | null;
+}
+
+export interface RetireMaintenanceAsset {
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly maintenanceAssetId: string;
+  readonly expectedDecisionId: string;
+  readonly reason: string;
+}
+
+/** A problem reported about an asset kept where it is reported (ADR-0113 §3). */
+export interface ReportMaintenanceJobAboutAsset extends ReportMaintenanceJob {
+  readonly maintenanceAssetId: string;
+}
+
 export interface MaintenanceDb {
   maintenanceJobs(actor: string, query: MaintenanceJobQuery): Promise<readonly MaintenanceJobRow[]>;
   myMaintenanceJobs(actor: string, query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<readonly MaintenanceJobRow[]>;
@@ -211,4 +262,9 @@ export interface MaintenanceDb {
   getMaintenanceLicense(actor: string, maintenanceLicenseId: string): Promise<Record<string, unknown>>;
   setMaintenanceLicense(actor: string, input: SetMaintenanceLicense): Promise<void>;
   retireMaintenanceLicense(actor: string, input: RetireMaintenanceLicense): Promise<void>;
+  maintenanceAssets(actor: string, facilityId: string | null): Promise<readonly MaintenanceAssetRow[]>;
+  getMaintenanceAsset(actor: string, maintenanceAssetId: string): Promise<Record<string, unknown>>;
+  setMaintenanceAsset(actor: string, input: SetMaintenanceAsset): Promise<void>;
+  retireMaintenanceAsset(actor: string, input: RetireMaintenanceAsset): Promise<void>;
+  reportMaintenanceJobAboutAsset(actor: string, input: ReportMaintenanceJobAboutAsset): Promise<void>;
 }

@@ -16,8 +16,9 @@
  * Requirements: AST-004 · AST-005 · EMP-009 · PRG-014
  */
 import type {
-  AssignMaintenanceJobInput, DecideMaintenanceJobInput, MaintenanceJob, MaintenanceLicense, MaintenanceSchedule,
-  ReportMaintenanceJobInput, RetireMaintenanceLicenseInput, RetireMaintenanceScheduleInput, SetMaintenanceLicenseInput,
+  AssignMaintenanceJobInput, DecideMaintenanceJobInput, MaintenanceAsset, MaintenanceJob, MaintenanceLicense,
+  MaintenanceSchedule, ReportMaintenanceJobInput, RetireMaintenanceAssetInput, RetireMaintenanceLicenseInput,
+  SetMaintenanceAssetInput, RetireMaintenanceScheduleInput, SetMaintenanceLicenseInput,
   SetMaintenanceScheduleInput, WorkMaintenanceJobInput,
 } from './api.ts';
 import { holds, stateOf, type NavItem, type Viewer } from './navigation.ts';
@@ -110,7 +111,7 @@ export function jobActions(job: Pick<MaintenanceJob, 'state' | 'technician_id' |
 
 /** A report: its ids minted when the form opened, AT the facility worked at, trimmed. */
 export function reportBody(ids: { decision_id: string; maintenance_job_id: string }, facilityId: string, f: {
-  title: string; description: string; category: string; priority: string;
+  title: string; description: string; category: string; priority: string; assetId?: string;
 }): ReportMaintenanceJobInput {
   return {
     decision_id: ids.decision_id,
@@ -120,6 +121,8 @@ export function reportBody(ids: { decision_id: string; maintenance_job_id: strin
     description: f.description.trim(),
     category: f.category,
     priority: f.priority,
+    // Stated, null for none (0104): the asset chosen from those kept here, never typed.
+    maintenance_asset_id: f.assetId === undefined || f.assetId === '' ? null : f.assetId,
   };
 }
 
@@ -304,4 +307,70 @@ export function retireLicenseBody(ids: { decision_id: string }, expected: string
 /** Whether a license read after a lost answer holds the decision in doubt. */
 export function licenseHoldsDecision(seen: unknown, decisionId: string): boolean {
   return ((seen as MaintenanceLicense | null)?.history ?? []).some((h) => h.decision_id === decisionId);
+}
+
+// --- vehicles and equipment (0104, ADR-0113) -------------------------------------------------
+
+/** 0104's kinds of asset (maintenance_asset_kind_is_known), in its order. */
+export const ASSET_KINDS = ['vehicle', 'equipment'] as const;
+
+/** 0104's bounds and its code pattern. */
+export const MAX_ASSET_CODE = 32;
+export const MAX_ASSET_NAME = 120;
+export const MAX_PLATE = 20;
+export const MAX_MAKE_MODEL = 120;
+export const MAX_SERIAL = 64;
+export const ASSET_CODE = /^[A-Z0-9][A-Z0-9-]{0,31}$/;
+
+export interface AssetFields {
+  readonly assetKind: string;
+  readonly code: string;
+  readonly name: string;
+  /** A vehicle's only; empty for none. */
+  readonly plateNumber: string;
+  readonly makeModel: string;
+  readonly serialNumber: string;
+  /** Empty for not known. */
+  readonly inServiceOn: string;
+  readonly reason: string;
+}
+
+export type AssetProblem = 'mnt_asset_bad_code' | 'mnt_asset_bad_in_service' | null;
+
+/** What 0104 would refuse in the code and the day, said before sending. `today` is Riyadh's. */
+export function assetProblem(f: Pick<AssetFields, 'code' | 'inServiceOn'>, today: string,
+                             isDay: (s: string) => boolean): AssetProblem {
+  if (!ASSET_CODE.test(f.code.trim().toUpperCase())) return 'mnt_asset_bad_code';
+  const day = f.inServiceOn.trim();
+  if (day !== '' && (!isDay(day) || day > today)) return 'mnt_asset_bad_in_service';
+  return null;
+}
+
+/** An asset set: where it is kept (another than before is a move), the stamp read, null where none. */
+export function assetBody(ids: { decision_id: string }, facilityId: string, expected: string | null,
+                          f: AssetFields): SetMaintenanceAssetInput {
+  return {
+    decision_id: ids.decision_id,
+    facility_id: facilityId,
+    asset_kind: f.assetKind,
+    code: f.code.trim().toUpperCase(),
+    name: f.name.trim(),
+    // Only a vehicle has a plate (0104): one typed before the kind changed is not sent.
+    plate_number: f.assetKind === 'vehicle' ? statedOrNull(f.plateNumber) : null,
+    make_model: statedOrNull(f.makeModel),
+    serial_number: statedOrNull(f.serialNumber),
+    in_service_on: statedOrNull(f.inServiceOn),
+    expected_decision_id: expected,
+    reason: statedReason(f.reason),
+  };
+}
+
+/** An asset retired, against the stamp read, saying why. */
+export function retireAssetBody(ids: { decision_id: string }, expected: string, reason: string): RetireMaintenanceAssetInput {
+  return { decision_id: ids.decision_id, expected_decision_id: expected, reason: reason.trim() };
+}
+
+/** Whether an asset read after a lost answer holds the decision in doubt. */
+export function assetHoldsDecision(seen: unknown, decisionId: string): boolean {
+  return ((seen as MaintenanceAsset | null)?.history ?? []).some((h) => h.decision_id === decisionId);
 }

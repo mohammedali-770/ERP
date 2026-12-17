@@ -3346,6 +3346,8 @@ export interface ReportMaintenanceJobInput {
   readonly description: string;
   readonly category: string;
   readonly priority: string;
+  /** The vehicle or equipment it is about, kept where it is reported; null for none (0104). */
+  readonly maintenance_asset_id: string | null;
 }
 
 /** A job given out: the job is the path; a reason stated, null for none. */
@@ -3502,6 +3504,94 @@ export interface SetMaintenanceLicenseInput {
 
 /** A license retired, against the stamp read, saying why. */
 export interface RetireMaintenanceLicenseInput {
+  readonly decision_id: string;
+  readonly expected_decision_id: string;
+  readonly reason: string;
+}
+
+/** One vehicle or piece of equipment as erp.maintenance_assets() lists it (0104, ADR-0113). */
+export interface MaintenanceAssetRow {
+  readonly maintenance_asset_id: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly facility_name_en: string;
+  readonly facility_name_ar: string;
+  readonly asset_kind: string;
+  readonly code: string;
+  readonly name: string;
+  readonly plate_number: string | null;
+  readonly make_model: string | null;
+  readonly status: 'active' | 'retired';
+  readonly open_jobs: number;
+  readonly last_job_id: string | null;
+  readonly last_job_state: string | null;
+  readonly last_reported_at: string | null;
+  readonly as_of_decision_id: string;
+}
+
+/** One decision about an asset, the asset as it then stood. */
+export interface MaintenanceAssetDecision {
+  readonly decision_id: string;
+  readonly kind: 'asset_set' | 'asset_retired';
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly name: string;
+  readonly plate_number: string | null;
+  readonly make_model: string | null;
+  readonly serial_number: string | null;
+  readonly in_service_on: string | null;
+  readonly reason: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+}
+
+/** One job about an asset, newest first. */
+export interface MaintenanceAssetJob {
+  readonly maintenance_job_id: string;
+  readonly title: string;
+  readonly category: string;
+  readonly priority: string;
+  readonly state: string;
+  readonly reported_at: string;
+}
+
+/** One asset whole (erp.get_maintenance_asset()). */
+export interface MaintenanceAsset {
+  readonly maintenance_asset_id: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly facility_name_en: string;
+  readonly facility_name_ar: string;
+  readonly asset_kind: string;
+  readonly code: string;
+  readonly name: string;
+  readonly plate_number: string | null;
+  readonly make_model: string | null;
+  readonly serial_number: string | null;
+  readonly in_service_on: string | null;
+  readonly status: 'active' | 'retired';
+  readonly as_of_decision_id: string;
+  readonly history: readonly MaintenanceAssetDecision[];
+  readonly jobs: readonly MaintenanceAssetJob[];
+}
+
+/** An asset registered, changed or moved: the asset is the path; what there is none of is null. */
+export interface SetMaintenanceAssetInput {
+  readonly decision_id: string;
+  readonly facility_id: string;
+  readonly asset_kind: string;
+  readonly code: string;
+  readonly name: string;
+  readonly plate_number: string | null;
+  readonly make_model: string | null;
+  readonly serial_number: string | null;
+  readonly in_service_on: string | null;
+  readonly expected_decision_id: string | null;
+  readonly reason: string | null;
+}
+
+/** An asset retired, against the stamp read, saying why. */
+export interface RetireMaintenanceAssetInput {
   readonly decision_id: string;
   readonly expected_decision_id: string;
   readonly reason: string;
@@ -3864,6 +3954,10 @@ export interface Api {
   getMaintenanceLicense(maintenanceLicenseId: string): Promise<Answer<MaintenanceLicense>>;
   setMaintenanceLicense(maintenanceLicenseId: string, input: SetMaintenanceLicenseInput): Promise<Answer<{ decision_id: string }>>;
   retireMaintenanceLicense(maintenanceLicenseId: string, input: RetireMaintenanceLicenseInput): Promise<Answer<{ decision_id: string }>>;
+  maintenanceAssets(facilityId: string | null): Promise<Answer<readonly MaintenanceAssetRow[]>>;
+  getMaintenanceAsset(maintenanceAssetId: string): Promise<Answer<MaintenanceAsset>>;
+  setMaintenanceAsset(maintenanceAssetId: string, input: SetMaintenanceAssetInput): Promise<Answer<{ decision_id: string }>>;
+  retireMaintenanceAsset(maintenanceAssetId: string, input: RetireMaintenanceAssetInput): Promise<Answer<{ decision_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -4417,5 +4511,13 @@ export function createApi(config: ApiConfig): Api {
     setMaintenanceLicense: (id, input) => call('POST', `/maintenance/licenses/${encodeURIComponent(id)}`, input, decision),
     retireMaintenanceLicense: (id, input) =>
       call('POST', `/maintenance/licenses/${encodeURIComponent(id)}/retire`, input, decision),
+    maintenanceAssets: (facilityId) =>
+      call('GET', `/maintenance/assets${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['assets'] as MaintenanceAssetRow[]),
+    getMaintenanceAsset: (id) =>
+      call('GET', `/maintenance/assets/${encodeURIComponent(id)}`, undefined, (b) => b['asset'] as MaintenanceAsset),
+    setMaintenanceAsset: (id, input) => call('POST', `/maintenance/assets/${encodeURIComponent(id)}`, input, decision),
+    retireMaintenanceAsset: (id, input) =>
+      call('POST', `/maintenance/assets/${encodeURIComponent(id)}/retire`, input, decision),
   };
 }

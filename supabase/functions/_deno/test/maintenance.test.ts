@@ -19,6 +19,8 @@
  *      reading their branch's schedules raises its job, which the supervisor's list then holds
  *      (0102, ADR-0111); a stale change is answered stale, and the schedule is retired. A license
  *      running out within its renewal days raises its renewal once, as the branch reads (0103).
+ *      The supervisor registers a fryer at BR-001; the cashier reports a problem about it, and its
+ *      page lists that job; reported about at BR-002, it is missing (0104).
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
@@ -220,6 +222,30 @@ Deno.test('a job reported, given out, done and closed, as erp_edge, through the 
         equal((one.body.license.history as Row[]).map((h) => h.kind), ['license_set', 'license_renewal_raised'], 'raised once');
         equal((await through(supervisor, 'POST', `/licenses/${license}/retire`, { decision_id: id(),
           expected_decision_id: one.body.license.as_of_decision_id, reason: 'Closed.' })).http, 200, 'retired');
+      });
+
+      await t.step('a problem is reported about a fryer where it is kept, and its page lists the job', async () => {
+        const asset = id();
+        const code = `FRY-${asset.slice(-8).toUpperCase()}`;
+        const set = { decision_id: id(), facility_id: BRANCH_ONE, asset_kind: 'equipment', code, name: 'Fryer one',
+          plate_number: null, make_model: 'Frymaster', serial_number: null, in_service_on: null,
+          expected_decision_id: null, reason: null };
+        equal((await through(supervisor, 'POST', `/assets/${asset}`, set)).http, 200, 'registered');
+        const again = await through(supervisor, 'POST', `/assets/${asset}`, set);
+        equal([again.http, again.body.status], [409, 'already_recorded'], 'the retry');
+        const job = id();
+        equal((await through(cashier, 'POST', '/jobs', { decision_id: id(), maintenance_job_id: job, facility_id: BRANCH_ONE,
+          maintenance_asset_id: asset, title: 'Fryer will not heat', description: note, category: 'equipment',
+          priority: 'high' })).http, 200, 'reported about it');
+        const one = await through(cashier, 'GET', `/assets/${asset}`);
+        equal([one.body.asset.code, (one.body.asset.jobs as Row[]).map((j) => j.maintenance_job_id)], [code, [job]],
+          'its page lists the job');
+        const listed = await through(cashier, 'GET', `/assets?facility_id=${BRANCH_ONE}`);
+        equal((listed.body.assets as Row[]).find((r) => r.maintenance_asset_id === asset)!.open_jobs, 1, 'one open');
+        const wrong = await through(supervisor, 'POST', '/jobs', { decision_id: id(), maintenance_job_id: id(),
+          facility_id: BRANCH_TWO, maintenance_asset_id: asset, title: 'x', description: note, category: 'equipment',
+          priority: 'low' });
+        equal([wrong.http, wrong.body.status], [404, 'not_found'], 'not where it is kept');
       });
 
       throw new Rollback();
