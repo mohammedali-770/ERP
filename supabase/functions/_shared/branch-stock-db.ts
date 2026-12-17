@@ -176,6 +176,37 @@ export interface CancelBranchTransfer {
   readonly reason: string;
 }
 
+/**
+ * One item's usage between two closing counts, as erp.branch_usage() answers it (0075, W3-E).
+ * Quantities only, in the item's base unit, as decimal text; never a cost.
+ */
+export interface BranchUsageRow {
+  /** 'YYYY-MM-DD': the first business day after the count before, and the day this count closed. */
+  readonly from_day: string;
+  readonly to_day: string;
+  readonly closing_count_id: string;
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly opening: string;
+  readonly received: string;
+  readonly sent: string;
+  readonly written_off: string;
+  readonly adjusted: string;
+  readonly closing: string;
+  /** opening + received - sent - written_off + adjusted - closing; below zero where more was found. */
+  readonly used: string;
+}
+
+export interface BranchUsagePeriod {
+  readonly facilityId: string;
+  /** 'YYYY-MM-DD', both stated: the first and the last business day a closing count closed. */
+  readonly from: string;
+  readonly to: string;
+}
+
 export interface BranchStockDb {
   branchClosings(actor: string, facilityId: string | null): Promise<readonly BranchClosing[]>;
   setBranchClosing(actor: string, input: SetBranchClosing): Promise<void>;
@@ -191,4 +222,5 @@ export interface BranchStockDb {
   sendBranchTransfer(actor: string, input: SendBranchTransfer): Promise<void>;
   receiveBranchTransfer(actor: string, input: ReceiveBranchTransfer): Promise<void>;
   cancelBranchTransfer(actor: string, input: CancelBranchTransfer): Promise<void>;
+  branchUsage(actor: string, period: BranchUsagePeriod): Promise<readonly BranchUsageRow[]>;
 }

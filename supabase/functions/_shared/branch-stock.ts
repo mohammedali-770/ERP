@@ -15,6 +15,7 @@
  *   POST  /branch-stock/transfers/{facility_id}                         erp.send_branch_transfer()
  *   POST  /branch-stock/transfers/{facility_id}/{transfer_id}/receive   erp.receive_branch_transfer()
  *   POST  /branch-stock/transfers/{facility_id}/{transfer_id}/cancel    erp.cancel_branch_transfer()
+ *   GET   /branch-stock/usage/{facility_id}?from=&to=                   erp.branch_usage()            (0075)
  *
  * As ./ordering-setup.ts's cut-offs, line for line where the routes allow:
  *
@@ -59,6 +60,11 @@
  * every line is stated once and none past what was sent are 0073's to refuse by name. A sending
  * is answered on stock_decision_pkey; a receipt and a cancellation on
  * branch_transfer_outcome_pkey.
+ *
+ * USAGE BETWEEN CLOSING COUNTS (0075, W3-E) is read at the branch named in the path, for a period
+ * stated as two calendar days, `from` and `to`, as ./branch-order-reports.ts states one: never
+ * defaulted, since "this week" is the console's, not the edge's UTC clock. How long a period may
+ * be, and that only a branch has one, are 0075's refusals. Its figures pass as decimal text.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
@@ -69,6 +75,7 @@ import type { ClosingCountLine, WastePhoto } from './branch-stock-db.ts';
 import { PHOTO_TYPES, type PhotoType } from './branch-orders-db.ts';
 import { base64Of, PHOTO_BODY_LIMIT, photoBytes } from './branch-orders.ts';
 import { DOCUMENT_LIMIT, lines } from './stock.ts';
+import { day } from './branch-order-reports.ts';
 
 /** 'HH:MM' in shape: which hours and minutes are a time of day is 0070's rule. */
 const CLOSING = /^\d{2}:\d{2}$/;
@@ -180,6 +187,11 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
       const facilityId = uuid({ facility_id: path[1] }, 'facility_id');
       const transferId = uuid({ transfer_id: path[2] }, 'transfer_id');
       return ok({ lines: await deps.db.branchTransferLines(actor, facilityId, transferId) });
+    }
+    if (path.length === 2 && path[0] === 'usage') {
+      const facilityId = uuid({ facility_id: path[1] }, 'facility_id');
+      const q = Object.fromEntries(new URL(request.url).searchParams);
+      return ok({ usage: await deps.db.branchUsage(actor, { facilityId, from: day(q, 'from'), to: day(q, 'to') }) });
     }
     return noSuchRoute;
   }

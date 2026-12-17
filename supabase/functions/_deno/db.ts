@@ -46,7 +46,7 @@ import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
 import type { ChangeLogRow } from '../_shared/change-log-db.ts';
 import type {
-  BranchClosing, BranchTransfer, BranchTransferLine, ClosingCountDue, TransferBranch, WastePhotoRow,
+  BranchClosing, BranchTransfer, BranchTransferLine, BranchUsageRow, ClosingCountDue, TransferBranch, WastePhotoRow,
 } from '../_shared/branch-stock-db.ts';
 import type {
   MaintenanceAssetRow, MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
@@ -548,6 +548,11 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.cancel_branch_transfer(
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.transferId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    branchUsage: (actor, p) => run(async () => (await sql`
+      select to_char(from_day, 'YYYY-MM-DD') as from_day, to_char(to_day, 'YYYY-MM-DD') as to_day, closing_count_id,
+             item_id, code, name_en, name_ar, base_unit_key, opening, received, sent, written_off, adjusted, closing, used
+        from erp.branch_usage(${actor}::uuid, ${p.facilityId}::uuid, ${p.from}::date, ${p.to}::date)`
+    ) as unknown as BranchUsageRow[]),
     setOrderCutoff: (actor, i) => run(async () => {
       await sql`select erp.set_order_cutoff(
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.cutoff}::text, ${i.expectedDecisionId}::uuid, ${i.reason}::text,

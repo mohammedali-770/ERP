@@ -92,7 +92,7 @@ damage at a branch is recorded only with one to three photos (migration 0072, AD
 addendum). **Transfers between branches (W3-C, answered 2026-12-17):** what the receiving branch
 does not confirm goes back to the sender's stock (migration 0073, ADR-0080's step 2c addendum). **Branch-order deliveries (W3-D, answered
 2026-12-17):** what arrived usable goes into the branch's stock automatically when its receipt is
-recorded (migration 0074, ADR-0080's step 3a addendum).
+recorded (migration 0074, ADR-0080's step 3a addendum). **Branch usage (W3-E, answered 2026-12-17):** worked out between closing counts, day by day; days with no closing count join the next counted day (migration 0075, ADR-0080's step 3b addendum).
 
 **Decides:** Finance · **Expensive after:** first month-end close
 

@@ -16,7 +16,8 @@
  *      '24:00' by 0070's own refusal, then takes stock in at BR-002 through the stock function;
  *      reads BR-001's closing count due, and is refused one at BR-002, whose day closed with none
  *      (0071). BR-002 then sends a kilogram to BR-001, which receives 0.6 of it; the rest goes
- *      back (0073, W3-C).
+ *      back (0073, W3-C). BR-001's usage between closing counts is read for a stated month, and
+ *      refused at WH-001 and for a period too long (0075, W3-E).
  *      The rollback is checked afterwards.
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
@@ -29,6 +30,7 @@ import { stock } from '../../_shared/stock.ts';
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
 const BRANCH_ONE = '01936f00-0000-7000-8000-000000000401';
 const BRANCH_TWO = '01936f00-0000-7000-8000-000000000402';
+const WAREHOUSE = '01936f00-0000-7000-8000-000000000403';
 /** BR-001's closing time, as 0076 seeds it. */
 const SEEDED = '01936f00-0000-7000-8000-0000000e7900';
 /** RM-RICE by the kilogram (0040). */
@@ -220,6 +222,17 @@ Deno.test('closing times and branch stock, as erp_edge, through the routers and 
           decision_id: id(), reason: note,
         });
         equal([cancel.http, cancel.body.constraint], [422, 'branch_transfer_ended'], 'never cancelled once received');
+      });
+
+      await t.step('usage between closing counts is read at a branch for two stated days, and refused at a warehouse (0075)', async () => {
+        const read = await through(branchStock, 'branch-stock', 'GET', `/usage/${BRANCH_ONE}?from=2026-11-01&to=2026-11-30`);
+        equal([read.http, Array.isArray(read.body.usage)], [200, true], 'read');
+        const warehouse = await through(branchStock, 'branch-stock', 'GET', `/usage/${WAREHOUSE}?from=2026-11-01&to=2026-11-30`);
+        equal([warehouse.http, warehouse.body.constraint], [422, 'branch_usage_at_a_branch'], 'a warehouse, refused by name');
+        const long = await through(branchStock, 'branch-stock', 'GET', `/usage/${BRANCH_ONE}?from=2026-01-01&to=2026-11-30`);
+        equal([long.http, long.body.constraint], [422, 'branch_usage_period'], 'more than 92 days, 0075\'s refusal');
+        const unstated = await through(branchStock, 'branch-stock', 'GET', `/usage/${BRANCH_ONE}?from=2026-11-01`);
+        equal(unstated.http, 400, 'a period with no end is never defaulted');
       });
 
       throw new Rollback();
