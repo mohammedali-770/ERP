@@ -955,6 +955,26 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'maintenance-job-part-guard-triggers-exist',
+    title: 'erp.maintenance_job_part refuses any change and any delete, TRUNCATE included',
+    because:
+      'ADR-0114: which job a part was issued to is written once — only because 0106\'s triggers say so, ' +
+      'binding the owner too. The stock decision itself is 0020\'s, covered by its own guards. A ' +
+      'consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.maintenance_job_part'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.maintenance_job_part_guard()'::regprocedure),
+                  ('erp.maintenance_job_part'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.maintenance_job_part_guard()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'ordering-setup-guard-triggers-exist',
     title: 'erp.replenishment_source, erp.order_cutoff and erp.par_level carry their enabled guard triggers, TRUNCATE included',
     because:
@@ -1489,6 +1509,29 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
                          where x.maintenance_asset_id = d.maintenance_asset_id and x.seq > d.seq
                            and x.recorded_at < (select r.recorded_at from erp.maintenance_job_decision r
                                                  where r.decision_id = j.reported_decision_id))`,
+  },
+  {
+    id: 'maintenance-job-parts-match-their-stock',
+    title: 'every part issued to a job is one stock adjustment out at the job\'s facility, never a reversal\'s',
+    because:
+      'ADR-0114 (owner, Q5): a spare part is ordinary stock, and using one on a job takes it out of the ' +
+      'facility\'s own stock. 0106 posts it through 0020\'s seam as an adjustment, every line out; a link ' +
+      'to a decision of another kind, with a line in, or at another facility than its job would count a ' +
+      'part the stock never gave. Asked of the seed and again after the probes.',
+    sql: `select 'part ' || p.stock_decision_id || ' is not an adjustment at its job''s facility' as violation
+          from erp.maintenance_job_part p
+          join erp.stock_decision d on d.decision_id = p.stock_decision_id
+          join erp.maintenance_job j on j.maintenance_job_id = p.maintenance_job_id
+          where d.kind <> 'adjustment' or d.facility_id <> j.facility_id or p.facility_id <> j.facility_id
+          union all
+          select 'part ' || l.decision_id || ' line ' || l.line_no || ' goes in'
+          from erp.maintenance_job_part p
+          join erp.stock_ledger l on l.decision_id = p.stock_decision_id
+          where l.direction <> 'out'
+          union all
+          select 'part ' || p.stock_decision_id || ' has no line'
+          from erp.maintenance_job_part p
+          where not exists (select 1 from erp.stock_ledger l where l.decision_id = p.stock_decision_id)`,
   },
   {
     id: 'branch-closings-match-their-decisions',

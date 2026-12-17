@@ -91,3 +91,4 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0111](./ADR-0111-maintenance-schedules.md) | Preventive maintenance schedules: repeating work that raises its job when it falls due |
 | [ADR-0112](./ADR-0112-maintenance-licenses.md) | Licenses and documents: what a facility must hold, when it runs out, and its renewal job |
 | [ADR-0113](./ADR-0113-maintenance-assets.md) | Vehicles and equipment: a register of what is maintained, and the jobs about each |
+| [ADR-0114](./ADR-0114-maintenance-spare-parts.md) | Spare parts: ordinary stock handed over for a maintenance job |
