@@ -661,6 +661,14 @@ try {
     ['mark_payment_request_paid', (d) => `select erp.mark_payment_request_paid(${d}, ${id('0000000d5101')},
        (now() at time zone 'Asia/Riyadh')::date, 'bank_transfer', 'TRX-RETRY', 'db-check retry probe',
        ${id('000000000907')}, now())`, 'payment_request_decision_pkey'],
+    // 0057's two write routes: the accountant adds a scanned copy of INV-PAY, and the proof of
+    // the payment just marked paid, against that decision; each id the retried one.
+    ['add_supplier_invoice_copy', (d) => `select erp.add_supplier_invoice_copy(${d}, ${id('0000000d5002')},
+       'application/pdf', convert_to('%PDF-1.7 db-check', 'UTF8'), ${id('000000000907')}, now())`,
+     'supplier_invoice_copy_pkey'],
+    ['add_payment_proof', (d) => `select erp.add_payment_proof(${d}, ${id('0000000d5101')},
+       ${decisionOf('mark_payment_request_paid')}, 'application/pdf', convert_to('%PDF-1.7 db-check', 'UTF8'),
+       ${id('000000000907')}, now())`, 'payment_proof_pkey'],
     // 0052's two write routes. The accountant asks for 100 halalas off INV-PAY as a discount and
     // the CFO approves it, so its amount to pay is 1,395; then asks for the payment just marked
     // to be taken back, which the CFO approves, so …d5101 is approved again and still asks
