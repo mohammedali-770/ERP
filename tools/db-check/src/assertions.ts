@@ -984,6 +984,39 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'payment-part-guard-triggers-exist',
+    title: 'erp.payment_part and erp.payment_part_void refuse every change and a delete, TRUNCATE included',
+    because:
+      'ADR-0305: a part of a payment and its voiding are written once and kept for good — only because ' +
+      '0305\'s triggers say so, binding the owner too. They are not logs by name, so they are named here. ' +
+      'A consistent seed passes with any gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.payment_part'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.payment_part_is_kept()'::regprocedure),
+                  ('erp.payment_part'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.payment_part_is_kept()'::regprocedure),
+                  ('erp.payment_part_void'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.payment_part_is_kept()'::regprocedure),
+                  ('erp.payment_part_void'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.payment_part_is_kept()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
+    id: 'payment-parts-hold-together',
+    title: 'every payment request\'s counting parts add up to no more than it, and to less unless it is paid',
+    because:
+      'ADR-0305: a part is never more than is left, and the part that pays the rest marks the request paid. ' +
+      'An approved request whose parts reached its amount, or any request whose parts passed it, was paid twice.',
+    sql: `select r.payment_request_id::text || ': parts ' || q.parts || ' of ' || r.amount_minor || ', ' || r.state as violation
+          from erp.payment_request r
+          cross join lateral (select erp.payment_request_parts_paid(r.payment_request_id, null) as parts) q
+          where q.parts > r.amount_minor
+             or (r.state = 'approved' and q.parts >= r.amount_minor)
+             or (r.state not in ('approved', 'paid') and q.parts > 0)`,
+  },
+  {
     id: 'maintenance-job-guard-triggers-exist',
     title: 'erp.maintenance_job refuses every change but its state moving on, TRUNCATE included',
     because:

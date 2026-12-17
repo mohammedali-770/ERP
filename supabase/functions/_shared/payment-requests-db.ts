@@ -112,6 +112,45 @@ export interface DecidePaymentRequest {
   readonly reason: string;
 }
 
+/** A part of an approved request marked paid by hand (0305). */
+export interface RecordPaymentPart {
+  readonly partId: string;
+  readonly paymentRequestId: string;
+  readonly amountMinor: number;
+  readonly paidOn: string;
+  readonly method: string;
+  readonly reference: string | null;
+  readonly reason: string | null;
+}
+
+/** What a part left (0305): paid so far, left, and the request's state after it. */
+export interface PaymentPartResult {
+  readonly paid_minor: number;
+  readonly left_minor: number;
+  readonly state: 'approved' | 'paid';
+}
+
+export interface VoidPaymentPart {
+  readonly partId: string;
+  readonly reason: string;
+}
+
+/** One part as erp.payment_request_parts() lists it, oldest first (0305). */
+export interface PaymentPartRow {
+  readonly part_id: string;
+  readonly amount_minor: number;
+  readonly paid_on: string;
+  readonly method: string;
+  readonly reference: string | null;
+  readonly reason: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly voided: boolean;
+  readonly void_reason: string | null;
+  /** Not voided, and of the request's round: a payment taken back ends the round before it. */
+  readonly counts: boolean;
+}
+
 export interface MarkPaymentRequestPaid {
   readonly decisionId: string;
   /** Named in the path. */
@@ -664,6 +703,10 @@ export interface PaymentRequestsDb {
   raisePaymentRequest(actor: string, input: RaisePaymentRequest): Promise<void>;
   decidePaymentRequest(actor: string, input: DecidePaymentRequest): Promise<void>;
   markPaymentRequestPaid(actor: string, input: MarkPaymentRequestPaid): Promise<void>;
+  /** 0305: a part paid; the one that pays the rest marks the request paid. */
+  recordPaymentPart(actor: string, input: RecordPaymentPart): Promise<PaymentPartResult>;
+  voidPaymentPart(actor: string, input: VoidPaymentPart): Promise<void>;
+  paymentRequestParts(actor: string, paymentRequestId: string): Promise<readonly PaymentPartRow[]>;
   paymentChanges(actor: string, query: PaymentChangeQuery): Promise<readonly PaymentChangeRow[]>;
   getPaymentChange(actor: string, paymentChangeId: string): Promise<Record<string, unknown>>;
   requestPaymentChange(actor: string, input: RequestPaymentChange): Promise<void>;

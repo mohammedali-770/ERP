@@ -56,6 +56,14 @@
  *   POST  /payment-requests/budgets/{id}/reject         erp.decide_budget(), budget_rejected
  *   POST  /payment-requests/budgets/{id}/withdraw       erp.decide_budget(), budget_withdrawn
  *   GET   /payment-requests/{payment_request_id}/budget erp.payment_request_budget()
+ *   GET   /payment-requests/{id}/parts                  erp.payment_request_parts() (0305)
+ *   POST  /payment-requests/{id}/parts                  erp.record_payment_part() (0305)
+ *   POST  /payment-requests/{id}/parts/{part_id}/void   erp.void_payment_part() (0305)
+ *
+ * A PART PAID (0305, ADR-0305) states `part_id`, `amount_minor` as a whole JSON number more than
+ * nothing, `paid_on` as calendar text, `method`, and `reference` and `reason`, `null` for none. That
+ * it is no more than is left, and that the part paying the rest marks the request paid, are
+ * 0305's. A void states its `reason`. A retry is 409 on payment_part_pkey or payment_part_void_pkey.
  *   GET   /payment-requests/{payment_request_id}/split  erp.payment_request_split() (0303)
  *   POST  /payment-requests/{payment_request_id}/split  erp.set_payment_split() (0303)
  *
@@ -514,6 +522,10 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
     const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
     return ok({ shares: await db.paymentRequestSplit(actor, paymentRequestId) });
   }
+  if (path.length === 2 && path[1] === 'parts') {
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    return ok({ parts: await db.paymentRequestParts(actor, paymentRequestId) });
+  }
   return noSuchRoute;
 }
 
@@ -618,6 +630,14 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     });
     return ok({ decision_id: decisionId, payment_request_id: paymentRequestId });
   }
+  if (path.length === 4 && path[1] === 'parts' && path[3] === 'void'
+      && !['invoices', 'statements', 'categories', 'cost-centres', 'budgets', 'petty-cash', 'changes', 'recurring'].includes(path[0]!)) {
+    uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    const partId = uuid({ part_id: path[2] }, 'part_id');
+    const b = await form(request);
+    await db.voidPaymentPart(actor, { partId, reason: text(b, 'reason', 500) });
+    return ok({ part_id: partId });
+  }
   if (path.length !== 2 || ['invoices', 'statements', 'categories', 'cost-centres', 'budgets', 'petty-cash'].includes(path[0]!)) return noSuchRoute;
   if (path[1] === 'split') {
     const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
@@ -629,6 +649,16 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
       reason: stated(b, 'reason', () => text(b, 'reason', 500)),
     });
     return ok({ decision_id: decisionId });
+  }
+  if (path[1] === 'parts') {
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    const b = await form(request);
+    const partId = uuid(b, 'part_id');
+    const result = await db.recordPaymentPart(actor, {
+      partId, paymentRequestId, amountMinor: amount(b, 'amount_minor'), paidOn: day(b, 'paid_on'),
+      method: text(b, 'method', 16), reference: reference(b), reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+    });
+    return ok({ part_id: partId, paid_minor: result.paid_minor, left_minor: result.left_minor, state: result.state });
   }
   if (path[1] === 'proofs') {
     const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');

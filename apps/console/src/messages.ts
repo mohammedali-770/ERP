@@ -578,6 +578,18 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   payment_split_share_more_than_nothing: 'rule_split_part',
   payment_split_share_centre_once: 'rule_split_centre_once',
   payment_split_adds_up: 'rule_split_adds_up',
+  // 0305's, for a payment paid in parts. Not payment_part_pkey or payment_part_void_pkey
+  // (retries, answered as ones) nor payment_part_is_kept / payment_part_is_fixed (the owner's).
+  payment_part_exists: 'rule_part_exists',
+  payment_part_more_than_left: 'rule_part_more_than_left',
+  payment_part_more_than_nothing: 'rule_part_amount',
+  payment_part_paid_on_is_stated: 'rule_part_paid_on',
+  payment_part_method_is_known: 'rule_part_method',
+  payment_part_reference_is_canonical: 'rule_part_reference',
+  payment_part_reason_is_canonical: 'rule_part_reason',
+  payment_part_void_reason_is_canonical: 'rule_part_reason',
+  payment_part_still_open: 'rule_part_still_open',
+  payment_request_part_paid: 'rule_part_cancel_paid',
   // 0220's, for petty cash. Not its decision, spend or void pkeys (retries, answered as one), nor
   // petty_cash_box_fixed/_never_deleted, petty_cash_top_up_fixed/_never_deleted or petty_cash_record_is_* (the owner's).
   petty_cash_box_at_an_open_facility: 'rule_pc_open_facility',

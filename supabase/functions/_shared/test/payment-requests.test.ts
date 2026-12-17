@@ -167,6 +167,8 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     if (method === 'getSupplierStatement') return { supplier_statement_id: STATEMENT, lines: [] };
     if (method === 'paymentProofs') return [];
     if (method === 'importCostCentres') return { added: 1, renamed: 0, unchanged: 0 };
+    if (method === 'recordPaymentPart') return { paid_minor: 400, left_minor: 600, state: 'approved' };
+    if (method === 'paymentRequestParts') return [];
     if (method === 'costCentreImports') return [];
     if (method === 'pettyCashBoxes' || method === 'pettyCashTopUps' || method === 'pettyCashReceipts' || method === 'pettyCashKeepers'
         || method === 'pettyCashSpendLists') return [];
@@ -249,6 +251,9 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     paymentRequestSplit: record('paymentRequestSplit') as PaymentRequestsDb['paymentRequestSplit'],
     setPaymentSplit: record('setPaymentSplit') as PaymentRequestsDb['setPaymentSplit'],
     importCostCentres: record('importCostCentres') as PaymentRequestsDb['importCostCentres'],
+    recordPaymentPart: record('recordPaymentPart') as PaymentRequestsDb['recordPaymentPart'],
+    voidPaymentPart: record('voidPaymentPart') as PaymentRequestsDb['voidPaymentPart'],
+    paymentRequestParts: record('paymentRequestParts') as PaymentRequestsDb['paymentRequestParts'],
     costCentreImports: record('costCentreImports') as PaymentRequestsDb['costCentreImports'],
     proposeBudget: record('proposeBudget') as PaymentRequestsDb['proposeBudget'],
     decideBudget: record('decideBudget') as PaymentRequestsDb['decideBudget'],
@@ -356,8 +361,14 @@ const CENTRE_FILE = {
          { line: 3, code: 'CC-BOH-01', name_en: 'Kitchen', name_ar: 'المطبخ', facility_code: 'BR-001', department_code: 'BOH' }],
 };
 
+const PART_ID = '01936f00-0000-7000-8000-0000000f3058';
+const PART = { part_id: PART_ID, amount_minor: 400, paid_on: '2026-12-17', method: 'cash', reference: null, reason: null };
+const PART_VOID = { reason: 'Typed twice.' };
+
 const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ['raisePaymentRequest', '', RAISE],
+  ['recordPaymentPart', `/${REQUEST}/parts`, PART],
+  ['voidPaymentPart', `/${REQUEST}/parts/${PART_ID}/void`, PART_VOID],
   ['importCostCentres', '/cost-centres/import', CENTRE_FILE],
   ['setPaymentSplit', `/${REQUEST}/split`, SPLIT],
   ['addPaymentProof', `/${REQUEST}/proofs`, PROOF],
@@ -424,6 +435,7 @@ test('every payment requests read asks as the signed-in person, and never at a f
                  ['paymentProofs', `/${REQUEST}/proofs?`], ['paymentProofContent', `/${REQUEST}/proofs/${PROOF_ID}?`],
                  ['budgets', '/budgets?month=2027-01-01'], ['getBudget', `/budgets/${BUDGET}?`],
                  ['paymentRequestBudget', `/${REQUEST}/budget?`], ['paymentRequestSplit', `/${REQUEST}/split?`],
+                 ['paymentRequestParts', `/${REQUEST}/parts?`],
                  ['pettyCashBoxes', '/petty-cash/boxes?'], ['getPettyCashBox', `/petty-cash/boxes/${BOX}?from=2026-12-01`],
                  ['pettyCashTopUps', '/petty-cash/top-ups?'], ['pettyCashSpendLists', `/petty-cash/boxes/${BOX}/spend-lists?`], ['pettyCashReceipts', `/petty-cash/spends/${SPEND}/photos?`],
                  ['pettyCashReceiptContent', `/petty-cash/spends/${SPEND}/photos/1?`]] as const;
@@ -731,6 +743,38 @@ test('CONTROL: a cost centre row whose line is not a whole number, or whose code
   }
 });
 
+test('a part paid carries on only its amount, day, way, reference and reason, names its request only in the path, and answers what is left (0305)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const response = await paymentRequests(post(`/${REQUEST}/parts`, { ...PART, payment_request_id: CENTRE, facility_id: WAREHOUSE, state: 'paid' }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', part_id: PART_ID, paid_minor: 400, left_minor: 600, state: 'approved' });
+  assert.deepEqual(db.calls[0]!.args, [{ partId: PART_ID, paymentRequestId: REQUEST, amountMinor: 400, paidOn: '2026-12-17',
+    method: 'cash', reference: null, reason: null }]);
+  const voided = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(post(`/${REQUEST}/parts/${PART_ID}/void`, { ...PART_VOID, part_id: CENTRE }), deps(voided))).status, 200);
+  assert.deepEqual(voided.calls[0]!.args, [{ partId: PART_ID, reason: 'Typed twice.' }], 'the part voided is its path');
+});
+
+test('CONTROL: a part sent as text, a fraction or nothing, or missing its day, reference or reason, is a 400, and nothing reaches the database', async () => {
+  const cases: Array<[Record<string, unknown>, string]> = [
+    [{ ...PART, amount_minor: '400' }, 'amount_minor'],
+    [{ ...PART, amount_minor: 400.5 }, 'amount_minor'],
+    [{ ...PART, amount_minor: 0 }, 'amount_minor'],
+    [without(PART, 'paid_on'), 'paid_on'],
+    [{ ...PART, paid_on: '2026-02-30' }, 'paid_on'],
+    [without(PART, 'reference'), 'reference'],
+    [without(PART, 'reason'), 'reason'],
+    [without(PART, 'part_id'), 'part_id'],
+  ];
+  for (const [body, field] of cases) {
+    const db = fakeDb(ACCOUNTANT);
+    const response = await paymentRequests(post(`/${REQUEST}/parts`, body), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, [], field);
+  }
+});
+
 test('a path that is no route is 404 before any field is read', async () => {
   for (const request of [
     post(`/${REQUEST}/send`, DECIDE), post(`/${REQUEST}/refund`, DECIDE), post(`/${REQUEST}`, DECIDE), post('/invoices', RAISE),
@@ -926,6 +970,9 @@ test('each kind of payment requests refusal is answered as the person can act on
     ['retireRecurringPayment', new Refusal('23505', 'decision is already recorded', 'recurring_payment_decision_pkey', null, null), 409, 'already_recorded'],
     ['retireRecurringPayment', new Refusal('P0002', `no recurring payment ${RECURRING}`, 'recurring_payment_exists', null, null), 404, 'not_found'],
     ['setPaymentSplit', new Refusal('23505', 'decision is already recorded', 'payment_split_decision_pkey', null, null), 409, 'already_recorded'],
+    ['recordPaymentPart', new Refusal('23505', 'payment part is already recorded', 'payment_part_pkey', null, null), 409, 'already_recorded'],
+    ['recordPaymentPart', new Refusal('23001', 'only 600 halalas of this payment request are left to pay', 'payment_part_more_than_left', null, null), 422, 'refused'],
+    ['voidPaymentPart', new Refusal('23505', 'payment part is already voided', 'payment_part_void_pkey', null, null), 409, 'already_recorded'],
     ['importCostCentres', new Refusal('23505', 'import is already recorded', 'cost_centre_import_log_pkey', null, null), 409, 'already_recorded'],
     ['importCostCentres', new Refusal('23514', 'cost centre import refused: 2 line(s) failed and nothing was saved', 'cost_centre_import_refused', 'line 2: there is no facility NOPE\nline 5: cost centre CC-A is listed twice', null), 422, 'invalid'],
     ['setPaymentSplit', new Refusal('23514', 'the parts add up to 999 halalas, and the payment is 1000', 'payment_split_adds_up', null, null), 422, 'invalid'],

@@ -3806,6 +3806,39 @@ export interface PossibleRepeat {
 }
 
 /** A payment made by hand, marked paid: its day, its way, its reference or null. Nothing is sent anywhere. */
+/** A part paid (0305): its id minted by the console; reference and reason stated, null for none. */
+export interface RecordPaymentPartInput {
+  readonly part_id: string;
+  readonly amount_minor: number;
+  readonly paid_on: string;
+  readonly method: string;
+  readonly reference: string | null;
+  readonly reason: string | null;
+}
+
+/** What a part left (0305). */
+export interface PaymentPartResult {
+  readonly part_id: string;
+  readonly paid_minor: number;
+  readonly left_minor: number;
+  readonly state: 'approved' | 'paid';
+}
+
+/** One part of a request, oldest first (0305). */
+export interface PaymentPartRow {
+  readonly part_id: string;
+  readonly amount_minor: number;
+  readonly paid_on: string;
+  readonly method: string;
+  readonly reference: string | null;
+  readonly reason: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly voided: boolean;
+  readonly void_reason: string | null;
+  readonly counts: boolean;
+}
+
 export interface MarkPaymentRequestPaidInput {
   readonly decision_id: string;
   readonly paid_on: string;
@@ -5457,6 +5490,10 @@ export interface Api {
   rejectPaymentRequest(paymentRequestId: string, input: DecidePaymentRequestInput): Promise<Answer<{ decision_id: string }>>;
   cancelPaymentRequest(paymentRequestId: string, input: DecidePaymentRequestInput): Promise<Answer<{ decision_id: string }>>;
   markPaymentRequestPaid(paymentRequestId: string, input: MarkPaymentRequestPaidInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0305: a part paid, its voiding, and a request's parts. */
+  recordPaymentPart(paymentRequestId: string, input: RecordPaymentPartInput): Promise<Answer<PaymentPartResult>>;
+  voidPaymentPart(paymentRequestId: string, partId: string, input: { reason: string }): Promise<Answer<{ part_id: string }>>;
+  paymentRequestParts(paymentRequestId: string): Promise<Answer<readonly PaymentPartRow[]>>;
   paymentChanges(query: PaymentChangeQuery): Promise<Answer<{ changes: readonly PaymentChangeRow[]; next_before: string | null }>>;
   getPaymentChange(paymentChangeId: string): Promise<Answer<PaymentChange>>;
   requestPaymentChange(input: RequestPaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
@@ -6146,6 +6183,15 @@ export function createApi(config: ApiConfig): Api {
     rejectPaymentRequest: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/reject`, input, decision),
     cancelPaymentRequest: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/cancel`, input, decision),
     markPaymentRequestPaid: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/paid`, input, decision),
+    recordPaymentPart: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/parts`, input, (b) => ({
+      part_id: b['part_id'] as string, paid_minor: b['paid_minor'] as number, left_minor: b['left_minor'] as number,
+      state: b['state'] as 'approved' | 'paid',
+    })),
+    voidPaymentPart: (id, partId, input) => call('POST',
+      `/payment-requests/${encodeURIComponent(id)}/parts/${encodeURIComponent(partId)}/void`, input,
+      (b) => ({ part_id: b['part_id'] as string })),
+    paymentRequestParts: (id) =>
+      call('GET', `/payment-requests/${encodeURIComponent(id)}/parts`, undefined, (b) => b['parts'] as PaymentPartRow[]),
     paymentChanges: (q) =>
       call('GET', `/payment-requests/changes${query({ state: q.state, invoice: q.supplierInvoiceId, before: q.before, limit: q.limit })}`,
         undefined, (b) => ({ changes: b['changes'] as PaymentChangeRow[], next_before: text(b['next_before']) })),

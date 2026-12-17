@@ -504,6 +504,28 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
           'the accountant voids it, saying why');
       });
 
+      await t.step('an approved request is paid in parts, never more than is left, the last part marking it paid (0305)', async () => {
+        const parted = id();
+        equal((await byAccountant('POST', '', {
+          ...raise, decision_id: id(), payment_request_id: parted, amount_minor: 1000, pay_by: riyadhDay(),
+        })).http, 200, 'raised');
+        equal((await byCfo('POST', `/${parted}/approve`, { decision_id: id(), repeat_checked: true, reason: 'Fine.' })).http, 200, 'approved');
+        const part = { part_id: id(), amount_minor: 400, paid_on: riyadhDay(), method: 'cash', reference: null, reason: null };
+        equal((await byCfo('POST', `/${parted}/parts`, part)).http, 403, 'the CFO holds no write');
+        const first = await byAccountant('POST', `/${parted}/parts`, part);
+        equal([first.http, first.body.paid_minor, first.body.left_minor, first.body.state], [200, 400, 600, 'approved'], 'a part');
+        const again = await byAccountant('POST', `/${parted}/parts`, part);
+        equal([again.http, again.body.constraint], [409, 'payment_part_pkey'], 'retry');
+        const over = await byAccountant('POST', `/${parted}/parts`, { ...part, part_id: id(), amount_minor: 601 });
+        equal([over.http, over.body.constraint], [422, 'payment_part_more_than_left'], 'never more than is left');
+        const rest = await byAccountant('POST', `/${parted}/parts`, { ...part, part_id: id(), amount_minor: 600, method: 'bank_transfer', reference: 'TRX-9' });
+        equal([rest.http, rest.body.state], [200, 'paid'], 'the rest marks it paid');
+        const parts = (await byCfo('GET', `/${parted}/parts`)).body.parts as Row[];
+        equal(parts.map((r) => [r.amount_minor, r.paid_on, r.counts]), [[400, riyadhDay(), true], [600, riyadhDay(), true]], 'read back');
+        const late = await byAccountant('POST', `/${parted}/parts/${part.part_id}/void`, { reason: 'Typed twice.' });
+        equal([late.http, late.body.constraint], [422, 'payment_part_still_open'], 'a paid request\'s part is not voided');
+      });
+
       throw new Rollback();
     });
   } catch (error) {

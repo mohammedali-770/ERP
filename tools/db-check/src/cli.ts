@@ -735,6 +735,13 @@ try {
        null, 'db-check retry probe', ${id('000000000907')}, now())`, 'payment_split_decision_pkey'],
     ['decide_payment_request', (d) => `select erp.decide_payment_request(${d}, ${id('0000000d5101')}, 'request_approved', false,
        'db-check retry probe', ${id('000000000950')}, now())`, 'payment_request_decision_pkey'],
+    // 0305's two write routes: the accountant pays 100 halalas of the approved request as a part,
+    // then voids it as typed twice; the part id is the retried one.
+    ['record_payment_part', (d) => `select erp.record_payment_part(${d}, ${id('0000000d5101')}, 100,
+       (now() at time zone 'Asia/Riyadh')::date, 'cash', null, 'db-check retry probe', ${id('000000000907')}, now())`,
+     'payment_part_pkey'],
+    ['void_payment_part', () => `select erp.void_payment_part(${decisionOf('record_payment_part')},
+       'db-check retry probe', ${id('000000000907')}, now())`, 'payment_part_void_pkey'],
     ['mark_payment_request_paid', (d) => `select erp.mark_payment_request_paid(${d}, ${id('0000000d5101')},
        (now() at time zone 'Asia/Riyadh')::date, 'bank_transfer', 'TRX-RETRY', 'db-check retry probe',
        ${id('000000000907')}, now())`, 'payment_request_decision_pkey'],

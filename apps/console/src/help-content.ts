@@ -190,6 +190,7 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     tips: [
       ['While a request waits, you can **split it across cost centres** by percentage or amount; each budget counts only its own part.', 'ما دام الطلب بانتظار الاعتماد، يمكنك **توزيعه على مراكز التكلفة** بالنسبة أو بالمبلغ؛ وتحسب كل ميزانية جزأها فقط.'],
       ['On **Expense categories and cost centres**, **Import from a file** takes your cost centre list as a CSV: new codes are added, changed names renamed, and a file with any wrong line saves nothing.', 'في **فئات المصروفات ومراكز التكلفة**، يأخذ **استيراد من ملف** قائمة مراكز التكلفة كملف CSV: تُضاف الرموز الجديدة، ويُعاد تسمية ما تغيّر اسمه، ولا يُحفظ شيء من ملف فيه سطر خاطئ.'],
+      ['An approved payment can be **paid in parts**, each on its own day; the part that pays what is left marks it paid.', 'يمكن **دفع الطلب المعتمد على دفعات**، كل دفعة في يومها؛ والدفعة التي تسدد المتبقي تجعله مدفوعًا.'],
       ['Nothing here sends money anywhere.', 'لا شيء هنا يرسل مالًا إلى أي جهة.'],
     ],
   },

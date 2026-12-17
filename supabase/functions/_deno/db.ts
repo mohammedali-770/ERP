@@ -67,7 +67,7 @@ import type {
   OrderToInvoiceRow, SupplierInvoiceCopyContent, SupplierInvoiceCopyRow, SupplierInvoiceRow,
 } from '../_shared/supplier-invoices-db.ts';
 import type {
-  BudgetRow, CostCentreDepartmentRow, CostCentreImportLogRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine,
+  BudgetRow, CostCentreDepartmentRow, CostCentreImportLogRow, PaymentPartResult, PaymentPartRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine,
   PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentSplitRow, PaymentRequestRow, PettyCashBoxRow,
   PettyCashKeeperRow, PettyCashReceiptContent, PettyCashSpendListRow, PettyCashReceiptRow, PettyCashTopUpRow, RecurringPaymentRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
@@ -1328,6 +1328,22 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.kind}::text, ${i.repeatChecked}::boolean, ${i.reason}::text,
         ${actor}::uuid, now())`;
     }),
+    // 0305: a part paid, its voiding, and the parts of a request.
+    recordPaymentPart: (actor, i) => run(async () => {
+      const [r] = await sql`
+        select paid_minor, left_minor, state from erp.record_payment_part(
+          ${i.partId}::uuid, ${i.paymentRequestId}::uuid, ${i.amountMinor}::bigint, ${i.paidOn}::date, ${i.method}::text,
+          ${i.reference}::text, ${i.reason}::text, ${actor}::uuid, now())`;
+      return withMinor<PaymentPartResult>('erp.record_payment_part', r!, ['paid_minor', 'left_minor']);
+    }),
+    voidPaymentPart: (actor, i) => run(async () => {
+      await sql`select erp.void_payment_part(${i.partId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    paymentRequestParts: (actor, paymentRequestId) => run(async () => (await sql`
+      select part_id, amount_minor, paid_on::text as paid_on, method, reference, reason, actor_id, decided_at, voided,
+             void_reason, counts
+        from erp.payment_request_parts(${actor}::uuid, ${paymentRequestId}::uuid)`
+    ).map((r) => withMinor<PaymentPartRow>('erp.payment_request_parts', r, ['amount_minor']))),
     markPaymentRequestPaid: (actor, i) => run(async () => {
       await sql`select erp.mark_payment_request_paid(
         ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.paidOn}::date, ${i.method}::text, ${i.reference}::text,

@@ -13,6 +13,7 @@ import {
 const root = new URL('../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
 const MIGRATION = read('supabase/migrations/20261216005100_payment_requests.sql');
+const PARTS = read('supabase/migrations/20261219500500_payment_parts.sql');
 const REPEATS = read('supabase/migrations/20261216005300_payment_repeat_check.sql');
 const EDGE = read('supabase/functions/_shared/payment-requests.ts');
 const SCREEN = read('apps/console/src/screens/PaymentRequests.tsx');
@@ -181,7 +182,8 @@ test('every constraint 0051 raises for a person to act on is worded in both lang
   const messages = read('apps/console/src/messages.ts');
   assert.doesNotMatch(messages, /payment_request_decision_pkey:|payment_request_pkey:/, 'a native collision is no "already saved"');
   for (const c of [...messages.matchAll(/^\s+(payment_request_\w+): '/gm)].map((m) => m[1]!)) {
-    assert.ok(MIGRATION.includes(`constraint = '${c}'`) || REPEATS.includes(`constraint = '${c}'`), `${c} is one 0051 or 0053 raises`);
+    assert.ok(MIGRATION.includes(`constraint = '${c}'`) || REPEATS.includes(`constraint = '${c}'`) || PARTS.includes(`constraint = '${c}'`),
+      `${c} is one 0051, 0053 or 0305 raises`);
   }
 });
 
