@@ -103,6 +103,8 @@ export type Route =
   | { readonly screen: 'till_sales' }
   | { readonly screen: 'till_sales_import' }
   | { readonly screen: 'till_sales_products' }
+  | { readonly screen: 'till_sales_lazywait' }
+  | { readonly screen: 'lazywait' }
   | { readonly screen: 'cash_purchases' }
   | { readonly screen: 'cash_purchase_new' }
   | { readonly screen: 'cash_purchase'; readonly decisionId: string }
@@ -344,8 +346,11 @@ export function parseRoute(hash: string): Route {
     if (path.length === 1) return { screen: 'till_sales' };
     if (path.length === 2 && path[1] === 'import') return { screen: 'till_sales_import' };
     if (path.length === 2 && path[1] === 'products') return { screen: 'till_sales_products' };
+    if (path.length === 2 && path[1] === 'lazywait') return { screen: 'till_sales_lazywait' };
     return unknown;
   }
+  // The Lazywait connection is the organisation's, and the administrator's (ADR-0120, L4).
+  if (path[0] === 'lazywait') return path.length === 1 ? { screen: 'lazywait' } : unknown;
   // Roles and the people holding them are the organisation's (0060, ADR-0070): a role's page
   // names its key, a person's page the person.
   if (path[0] === 'roles') {
@@ -505,6 +510,8 @@ export function formatRoute(route: Route): string {
     case 'till_sales': return '#till_sales';
     case 'till_sales_import': return '#till_sales/import';
     case 'till_sales_products': return '#till_sales/products';
+    case 'till_sales_lazywait': return '#till_sales/lazywait';
+    case 'lazywait': return '#lazywait';
     case 'cash_purchases': return '#cash_purchases';
     case 'cash_purchase_new': return '#cash_purchases/new';
     case 'cash_purchase': return `#cash_purchases/${route.decisionId}`;
@@ -538,6 +545,7 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'change_log') return 'change_log';
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';
   if (route.screen === 'till_sales' || route.screen.startsWith('till_sales_')) return 'till_sales';
+  if (route.screen === 'lazywait') return 'lazywait';
   if (route.screen === 'purchase_limits') return 'purchase_limits';
   // Before branch orders': both begin `branch_`.
   if (route.screen === 'branch_closings') return 'branch_closings';

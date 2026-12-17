@@ -603,6 +603,13 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   till_mapping_conversion_is_active: 'rule_ts_map_pack_retired',
   till_mapping_effective_from_is_a_day: 'rule_ts_map_day',
   till_mapping_none_to_clear: 'rule_ts_map_none_to_clear',
+  // 0120's, for the Lazywait connection and its branches. The retry keys are not here.
+  lazywait_branch_is_ours: 'rule_lw_branch_is_ours',
+  ux_lazywait_branch_facility: 'rule_lw_branch_taken',
+  lazywait_branch_facility_is_open: 'rule_lw_branch_closed',
+  lazywait_is_connected: 'rule_lw_not_connected',
+  lazywait_branch_name_en_is_canonical: 'rule_lw_name',
+  lazywait_branch_name_ar_is_canonical: 'rule_lw_name',
   till_mapping_line_quantity_is_exact: 'rule_ts_map_quantity',
   till_mapping_line_base_is_exact: 'rule_ts_map_quantity',
   till_mapping_decision_reason_is_stated: 'rule_reason_required',
