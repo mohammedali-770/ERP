@@ -43,6 +43,7 @@ then purged by the owner, never automatically, as the bell's notifications are (
    for problems, is small; a bytea column keeps a photo under the same append-only guards, grants
    and backups as the receipt it shows, and needs no second credential at the edge. Should volume
    grow, moving the bytes to a private bucket keyed by the same id is a later migration.
+   **The owner chose this on 2026-12-17: photos are kept in the database, as built.**
 7. **A retry is a retry.** A photo is named by its own id; a second add under it is answered on
    `delivery_photo_pkey`, raised by the route after an advisory lock, which the edge answers as
    already recorded.

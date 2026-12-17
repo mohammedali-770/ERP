@@ -74,12 +74,20 @@
  * where there is none. A report about an asset is POST /maintenance/jobs with maintenance_asset_id
  * a uuid (erp.report_maintenance_job_about_asset()); absent or null, the report is about no asset,
  * as before 0104. A retry is 409 on maintenance_asset_decision_pkey, or the job's.
+ *
+ *   GET   /maintenance/jobs/{id}/parts            erp.maintenance_job_parts(): for whoever reads the job
+ *   POST  /maintenance/jobs/{id}/parts            erp.issue_maintenance_parts() (0106)
+ * A SPARE PART (owner answers Q5, Q6; ADR-0114) is ordinary stock, handed over by whoever keeps the
+ * job's facility's stock. The job is the path and names the facility, so no body names one; its
+ * lines are ./stock.ts's, carrying on only a pack and a quantity as decimal text, since every line
+ * goes out; override_reason is 0020's, null for none. A retry is 409 on stock_decision_pkey.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
 import { form, listLimit, Malformed, noSuchRoute, ok, optionalText, optionalUuid, routeOf, shaped, text, uuid, type Source } from './fields.ts';
 import { day } from './branch-order-reports.ts';
 import { base64Of } from './branch-orders.ts';
+import { DOCUMENT_LIMIT, lines } from './stock.ts';
 import type { DecideMaintenanceJob } from './maintenance-db.ts';
 
 const DECISIONS: Readonly<Record<string, DecideMaintenanceJob['kind']>> = {
@@ -210,6 +218,10 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
     const maintenanceJobId = uuid({ maintenance_job_id: path[1] }, 'maintenance_job_id');
     return ok({ job: await db.getMaintenanceJob(actor, maintenanceJobId) });
   }
+  if (path.length === 3 && path[2] === 'parts' && path[1] !== 'mine') {
+    const maintenanceJobId = uuid({ maintenance_job_id: path[1] }, 'maintenance_job_id');
+    return ok({ parts: await db.maintenanceJobParts(actor, maintenanceJobId) });
+  }
   return noSuchRoute;
 }
 
@@ -313,11 +325,18 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   if (path.length !== 3 || path[1] === 'mine') return noSuchRoute;
   const step = path[2]!;
   const decided = DECISIONS[step];
-  if (decided === undefined && !['assign', 'start', 'done'].includes(step)) return noSuchRoute;
+  if (decided === undefined && !['assign', 'start', 'done', 'parts'].includes(step)) return noSuchRoute;
   const maintenanceJobId = uuid({ maintenance_job_id: path[1] }, 'maintenance_job_id');
-  const b = await form(request);
+  // Parts are a stock document of up to 500 lines, read with stock's own limit (found in review).
+  const b = await form(request, step === 'parts' ? DOCUMENT_LIMIT : undefined);
   const decisionId = uuid(b, 'decision_id');
-  if (step === 'assign') {
+  if (step === 'parts') {
+    await db.issueMaintenanceParts(actor, {
+      decisionId, maintenanceJobId,
+      lines: lines(b).map((l) => ({ item_unit_id: l.item_unit_id, quantity: l.quantity })),
+      overrideReason: optionalText(b, 'override_reason', 500),
+    });
+  } else if (step === 'assign') {
     await db.assignMaintenanceJob(actor, {
       decisionId, maintenanceJobId, technicianId: uuid(b, 'technician_id'), priority: text(b, 'priority', 16),
       dueOn: day(b, 'due_on'), reason: statedReason(b),

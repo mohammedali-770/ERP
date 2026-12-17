@@ -3698,6 +3698,32 @@ export interface RetireMaintenanceAssetInput {
   readonly reason: string;
 }
 
+/** One line of a part handed over for a job (erp.maintenance_job_parts(), 0106, ADR-0114). */
+export interface MaintenanceJobPart {
+  readonly stock_decision_id: string;
+  readonly line_no: number;
+  readonly item_id: string;
+  readonly item_code: string;
+  readonly item_name_en: string;
+  readonly item_name_ar: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  /** Decimal text, as 0020 keeps it. */
+  readonly quantity: string;
+  readonly issued_by: string;
+  readonly issued_at: string;
+  /** Taken back into stock by 0020's reversal. */
+  readonly reversed: boolean;
+}
+
+/** Parts handed over for a job: a stock decision's id, each line a pack and a quantity; every line goes out. */
+export interface IssueMaintenancePartsInput {
+  readonly decision_id: string;
+  readonly lines: readonly { readonly item_unit_id: string; readonly quantity: string }[];
+  /** 0020's D1: why stock may go below zero, null for no override. */
+  readonly override_reason: string | null;
+}
+
 /** A payment change asked (0052): an adjustment names its invoice, kind and halalas; a payment taken back, its request. */
 export type RequestPaymentChangeInput = {
   readonly decision_id: string;
@@ -4069,6 +4095,9 @@ export interface Api {
   getMaintenanceAsset(maintenanceAssetId: string): Promise<Answer<MaintenanceAsset>>;
   setMaintenanceAsset(maintenanceAssetId: string, input: SetMaintenanceAssetInput): Promise<Answer<{ decision_id: string }>>;
   retireMaintenanceAsset(maintenanceAssetId: string, input: RetireMaintenanceAssetInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0106: a job's spare parts, and parts handed over for it from the facility's stock. */
+  maintenanceJobParts(maintenanceJobId: string): Promise<Answer<readonly MaintenanceJobPart[]>>;
+  issueMaintenanceParts(maintenanceJobId: string, input: IssueMaintenancePartsInput): Promise<Answer<{ decision_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -4645,5 +4674,9 @@ export function createApi(config: ApiConfig): Api {
     setMaintenanceAsset: (id, input) => call('POST', `/maintenance/assets/${encodeURIComponent(id)}`, input, decision),
     retireMaintenanceAsset: (id, input) =>
       call('POST', `/maintenance/assets/${encodeURIComponent(id)}/retire`, input, decision),
+    maintenanceJobParts: (id) =>
+      call('GET', `/maintenance/jobs/${encodeURIComponent(id)}/parts`, undefined, (b) => b['parts'] as MaintenanceJobPart[]),
+    issueMaintenanceParts: (id, input) =>
+      call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/parts`, input, decision),
   };
 }
