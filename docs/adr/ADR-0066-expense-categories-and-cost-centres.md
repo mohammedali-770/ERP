@@ -123,3 +123,15 @@ a document is read only under its own record. A retry is answered on `supplier_i
 or `payment_proof_pkey`. The console shows both on the invoice page and on a request that is or
 was paid, offering the add only where 0057 takes it (`apps/console/test/payables-documents.test.ts`).
 pgTAP 570 holds the rules.
+
+## Retirement addendum (2026-12-17) — not under a recurring payment
+
+Found in review of PR #183: 0055's sweep raises a recurring payment's request with the category
+and cost centre it names, without asking whether they are still active, so an entry retired
+under a live recurring payment kept being named by new spending. Refusing in the sweep would
+break the payables reads that run it, and skipping a due payment would lose money owed. Migration
+0058 refuses the retirement instead (`expense_category_in_recurring_use`,
+`cost_centre_in_recurring_use`): the accountant changes or retires the recurring payment first.
+Naming an entry now takes its row lock shared, so a payment set while the entry is being retired
+waits and is refused as retired, and a retirement sees a recurring payment set just before it.
+pgTAP 560 holds both.

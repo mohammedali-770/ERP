@@ -509,6 +509,9 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   cost_centre_department_is_its_facilitys: 'rule_spend_department',
   expense_category_pkey: 'rule_spend_set_once',
   cost_centre_pkey: 'rule_spend_set_once',
+  // 0058's: an entry is not retired under an active recurring payment.
+  expense_category_in_recurring_use: 'rule_spend_in_recurring_use',
+  cost_centre_in_recurring_use: 'rule_spend_in_recurring_use',
   // 0057's, for an invoice's scanned copy and a payment's proof. Not their _pkey: a retry is the lifecycle's.
   supplier_invoice_copy_at_most_three: 'rule_pdoc_three',
   payment_proof_at_most_three: 'rule_pdoc_three',
