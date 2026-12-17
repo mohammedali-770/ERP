@@ -305,6 +305,62 @@ export interface LazywaitSupplierLineRow {
   readonly name_ar: string | null;
 }
 
+/** One menu item as Lazywait lists it (ADR-0146): its id, names, category and menu price. */
+export interface PulledMenuItem {
+  readonly menu_item_id: string;
+  readonly name_en: string | null;
+  readonly name_ar: string | null;
+  readonly category_name: string | null;
+  /** As Lazywait states it, VAT included, in whole halalas; null where it states none of its own. */
+  readonly price_minor: number | null;
+}
+
+export interface SyncMenu {
+  /** Minted by the edge for this brand and night: the retry key. */
+  readonly syncId: string;
+  readonly brandId: string;
+  readonly connectionDecisionId: string;
+  readonly items: readonly PulledMenuItem[];
+  /** A search answered its full 100, so some items may wait for their first sale. */
+  readonly capped: boolean;
+}
+
+export interface MenuSynced {
+  readonly outcome: 'synced';
+  readonly new: number;
+  readonly changed: number;
+  readonly products_added: number;
+}
+
+/** 0240's words for why a menu sync failed. */
+export type MenuFailure = 'signed_out' | 'lazywait_unreachable' | 'lazywait_refused' | 'lazywait_answer_unreadable';
+
+export const MENU_FAILURES: readonly MenuFailure[] = [
+  'signed_out', 'lazywait_unreachable', 'lazywait_refused', 'lazywait_answer_unreadable',
+];
+
+export interface MenuSyncFailed {
+  readonly syncId: string;
+  readonly brandId: string;
+  readonly connectionDecisionId: string;
+  readonly reason: MenuFailure;
+}
+
+export interface LazywaitMenuSyncRow {
+  readonly seq: string;
+  readonly sync_id: string;
+  readonly outcome: 'synced' | 'failed';
+  readonly reason: MenuFailure | null;
+  readonly item_count: number;
+  readonly capped: boolean;
+  readonly new_count: number;
+  readonly changed_count: number;
+  readonly products_added: number;
+  readonly actor_id: string;
+  readonly started_at: string;
+  readonly recorded_at: string;
+}
+
 /** One raw material as Lazywait lists it (ADR-0141): its id, its names and its unit's name. */
 export interface PulledRawMaterial {
   readonly lazywait_raw_material_id: string;
@@ -432,4 +488,7 @@ export interface LazywaitDb {
   lazywaitRawMaterialSyncs(actor: string, query: PullsQuery): Promise<LazywaitRawMaterialSyncRow[]>;
   lazywaitRawMaterials(actor: string, brandId: string): Promise<LazywaitRawMaterialRow[]>;
   reviewLazywaitRawMaterial(actor: string, input: ReviewRawMaterial): Promise<void>;
+  syncLazywaitMenu(input: SyncMenu): Promise<MenuSynced>;
+  recordLazywaitMenuFailure(input: MenuSyncFailed): Promise<void>;
+  lazywaitMenuSyncs(actor: string, query: PullsQuery): Promise<LazywaitMenuSyncRow[]>;
 }

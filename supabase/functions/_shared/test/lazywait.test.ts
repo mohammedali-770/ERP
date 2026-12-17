@@ -4,10 +4,10 @@ import type { Db, SessionAnswer } from '../db.ts';
 import type { Deps } from '../http.ts';
 import type { LazywaitDb, LazywaitStatusRow, PullDay, PullTarget } from '../lazywait-db.ts';
 import {
-  lazywait, pullBrand, riyadhYesterday, sameSecret, syncRawMaterialsBrand, syncStaffBrand, syncSuppliersBrand, uuidv7,
+  lazywait, pullBrand, riyadhYesterday, sameSecret, syncMenuBrand, syncRawMaterialsBrand, syncStaffBrand, syncSuppliersBrand, uuidv7,
   type LazywaitConfig,
 } from '../lazywait.ts';
-import { employeeOf, halalas, ONLY_TOOLS, rawMaterialOf, supplierOf, termsDays, type Fetch } from '../lazywait-mcp.ts';
+import { employeeOf, halalas, menuItemOf, menuPrice, ONLY_TOOLS, rawMaterialOf, supplierOf, termsDays, type Fetch } from '../lazywait-mcp.ts';
 import { open, seal, sealKey } from '../lazywait-seal.ts';
 import { Refusal } from '../refusal.ts';
 
@@ -51,6 +51,8 @@ function fakeDb(targets: PullTarget[], override: Partial<LazywaitDb> = {}): Lazy
     lazywaitSupplierSyncs: [], lazywaitSupplierLines: [],
     syncLazywaitRawMaterials: { outcome: 'synced', new: 0, changed: 0, gone: 0, back: 0 },
     lazywaitRawMaterialSyncs: [], lazywaitRawMaterials: [],
+    syncLazywaitMenu: { outcome: 'synced', new: 0, changed: 0, products_added: 0 },
+    lazywaitMenuSyncs: [],
   };
   return new Proxy({ calls } as LazywaitDb & { calls: Call[] }, {
     get: (t, name) => {
@@ -76,7 +78,7 @@ interface Lazywait {
 /** Lazywait's MCP and OAuth, as the evaluation saw them answer (ADR-0120). */
 function fakeLazywait(items: Record<string, unknown[]>,
                       opts: { tokenStatus?: number; mcpStatus?: number; staff?: unknown[]; suppliers?: unknown[];
-                              stock?: unknown[] } = {}): Lazywait {
+                              stock?: unknown[]; menu?: (args: Record<string, unknown>) => unknown } = {}): Lazywait {
   const tools: string[] = [];
   const tokenForms: URLSearchParams[] = [];
   const bearer: string[] = [];
@@ -123,6 +125,11 @@ function fakeLazywait(items: Record<string, unknown[]>,
         const pages = (opts.stock ?? [{ stock_levels: [], next_cursor: null }]) as unknown[];
         const page = (m.params!['arguments'] as Record<string, unknown>)['cursor'];
         const structured = pages[page === undefined ? 0 : Number(page)];
+        return Response.json({ jsonrpc: '2.0', id: m.id, result: { structuredContent: structured } });
+      }
+      // search_menu_items: opts.menu, given what was asked; the default is an empty menu.
+      if (name === 'search_menu_items') {
+        const structured = (opts.menu ?? (() => ({ items: [] })))(m.params!['arguments'] as Record<string, unknown>);
         return Response.json({ jsonrpc: '2.0', id: m.id, result: { structuredContent: structured } });
       }
       const structured = name === 'list_branches'
@@ -697,4 +704,87 @@ test('the review list and the raw-material syncs are read as the token\'s person
   assert.equal(r.status, 200);
   assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]),
     [['lazywaitRawMaterials', ACCOUNTANT], ['lazywaitRawMaterialSyncs', ACCOUNTANT]]);
+});
+
+// --- the menu, ready for mapping (ADR-0146) ---------------------------------------------
+
+test('the night reads the menu last; only an item\'s id, names, category and price cross, the price in halalas', async () => {
+  const asked: Record<string, unknown>[] = [];
+  const lw = fakeLazywait({}, { menu: (args) => {
+    asked.push(args);
+    return { items: [
+      { menu_item_id: 'mi_strips', name: 'Strips meal', name_ar: 'وجبة ستربس', category: { id: 'c1', name: 'Meals' },
+        price: '23.00', sizes: [{ name: 'L', price: 26 }], image_url: 'https://x/y.png' },
+      { id: 42, name_en: 'Tea', category_name: 'Drinks', category_id: 'c2', price: 4.5 },
+      { id: 'mi_box', name: 'Family box', sizes: [{ name: 'S', price: 50 }] },
+      { name: 'no id' },
+    ] };
+  } });
+  const db = fakeDb([await target(FRESH)]);
+  const r = await lazywait(await config(db, lw))(post('/pull', {}, { 'x-lazywait-pull-secret': SECRET }), deps(null));
+  assert.equal(r.status, 200);
+  const body = await json(r);
+  assert.equal(body['menu'][0]['outcome'], 'synced');
+  assert.equal(body['menu'][0]['capped'], false);
+  const methods = db.calls.map((c) => c.method);
+  assert.ok(methods.indexOf('syncLazywaitRawMaterials') < methods.indexOf('syncLazywaitMenu'), 'raw materials, then the menu');
+  const sent = db.calls.find((c) => c.method === 'syncLazywaitMenu')!.args[0] as Record<string, unknown>;
+  assert.deepEqual(sent['items'], [
+    { menu_item_id: 'mi_strips', name_en: 'Strips meal', name_ar: 'وجبة ستربس', category_name: 'Meals', price_minor: 2300 },
+    { menu_item_id: '42', name_en: 'Tea', name_ar: null, category_name: 'Drinks', price_minor: 450 },
+    { menu_item_id: 'mi_box', name_en: 'Family box', name_ar: null, category_name: null, price_minor: null },
+  ]);
+  assert.equal(sent['capped'], false);
+  assert.doesNotMatch(JSON.stringify(sent), /sizes|image|png/, 'no size or picture crosses');
+  assert.deepEqual(asked, [{ limit: 100 }], 'one search, unfiltered, when it is not full');
+});
+
+test('CONTROL: a full answer is followed by one search per category, and a full one there says capped', async () => {
+  const full = (prefix: string, category: string) =>
+    Array.from({ length: 100 }, (_, n) => ({ id: `${prefix}${n}`, name: `Dish ${n}`, category_id: category }));
+  const asked: Record<string, unknown>[] = [];
+  const lw = fakeLazywait({}, { menu: (args) => {
+    asked.push(args);
+    if (args['category_id'] === undefined) return { items: [...full('a', 'c1').slice(0, 60), ...full('b', 'c2').slice(0, 40)] };
+    if (args['category_id'] === 'c1') return { items: full('a', 'c1') };
+    return { items: full('b', 'c2').slice(0, 70) };
+  } });
+  const db = fakeDb([]);
+  const result = await syncMenuBrand(await config(db, lw), await target(FRESH));
+  assert.equal(result.outcome, 'synced');
+  assert.equal(result.capped, true, 'the first answer was full, so the menu may hold more than was read');
+  assert.deepEqual(asked.map((a) => a['category_id'] ?? '-'), ['-', 'c1', 'c2']);
+  const sent = db.calls.find((c) => c.method === 'syncLazywaitMenu')!.args[0] as Record<string, unknown>;
+  assert.equal((sent['items'] as unknown[]).length, 170, 'each item once');
+  assert.equal(sent['capped'], true);
+});
+
+test('CONTROL: a menu answer that cannot be read sends nothing, and the night is recorded failed', async () => {
+  const db = fakeDb([]);
+  const result = await syncMenuBrand(await config(db, fakeLazywait({}, { menu: () => ({ nothing: true }) })),
+    await target(FRESH));
+  assert.deepEqual(result, { brand_id: BRAND, outcome: 'failed', reason: 'lazywait_answer_unreadable' });
+  assert.ok(!db.calls.some((c) => c.method === 'syncLazywaitMenu'));
+  const failed = db.calls.find((c) => c.method === 'recordLazywaitMenuFailure')!.args[0] as Record<string, string>;
+  assert.equal(failed['reason'], 'lazywait_answer_unreadable');
+});
+
+test('a menu price is read by its digits, and one that is not a plain price is left out, never guessed', () => {
+  assert.equal(menuPrice(23), 2300);
+  assert.equal(menuPrice(0.29), 29);
+  assert.equal(menuPrice('18.5'), 1850);
+  assert.equal(menuPrice(' 7 '), 700);
+  for (const v of [-1, 1.234, '1,50', 'SAR 5', '', null, undefined, { amount: 5 }, 2_000_000]) {
+    assert.equal(menuPrice(v), null, JSON.stringify(v));
+  }
+  assert.equal(menuItemOf({ id: 'has space', name: 'x' }), null);
+  assert.deepEqual(menuItemOf({ item_id: 'm-1', name: '  Fries ', category: 'Sides', base_price: '9' }),
+    { item: { menu_item_id: 'm-1', name_en: 'Fries', name_ar: null, category_name: 'Sides', price_minor: 900 }, category_id: null });
+});
+
+test('the menu syncs are read as the token\'s person', async () => {
+  const db = fakeDb([]);
+  const r = await lazywait(await config(db, fakeLazywait({})))(get(`/menu-syncs?brand_id=${BRAND}`), deps(ACCOUNTANT));
+  assert.equal(r.status, 200);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]), [['lazywaitMenuSyncs', ACCOUNTANT]]);
 });

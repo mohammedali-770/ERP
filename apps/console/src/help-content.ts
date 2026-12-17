@@ -181,7 +181,10 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
       ['**Import** a till file and match each branch name in it, or leave it out on purpose.', '**استورد** ملف الكاشير وطابق كل اسم فرع فيه، أو استبعده عمدًا.'],
       ['Map each till **product** to the items it uses.', 'اربط كل **منتج** في الكاشير بالأصناف التي يستخدمها.'],
     ],
-    tips: [['Importing a day again replaces it; nothing is added twice.', 'استيراد اليوم مرة أخرى يستبدله؛ ولا يُضاف شيء مرتين.']],
+    tips: [
+      ['Importing a day again replaces it; nothing is added twice.', 'استيراد اليوم مرة أخرى يستبدله؛ ولا يُضاف شيء مرتين.'],
+      ['Once Lazywait is connected, its menu adds each new product here every night, with its **menu price**, so it can be mapped before its first sale.', 'بعد ربط ليزي ويت، تضيف قائمته كل منتج جديد هنا كل ليلة مع **سعره في القائمة**، ليُربط قبل أول بيع له.'],
+    ],
   },
   payment_requests: {
     what: ['Asking for a payment and getting it approved, then marked paid.', 'طلب الدفع والموافقة عليه، ثم تعليمه كمدفوع.'],
@@ -501,6 +504,7 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     steps: [
       ['Connect Lazywait once, then choose which of its branches are ours.', 'اربط ليزي ويت مرة واحدة، ثم اختر أي فروعه تخصنا.'],
       ['Review each new **raw material** it lists: add it as an item, link it to one, or skip it.', 'راجع كل **مادة خام** جديدة يعرضها: أضفها كصنف، أو اربطها بصنف، أو تجاوزها.'],
+      ['New **menu items** wait among the till products with their menu price: map each before it first sells.', 'تنتظر **أصناف القائمة** الجديدة بين منتجات الكاشير مع سعرها في القائمة: اربط كل منها قبل أول بيع له.'],
     ],
   },
 };

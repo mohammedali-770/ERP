@@ -734,13 +734,17 @@ export function TillProducts({ ctx }: { ctx: Ctx }) {
       {rows !== null && rows.length > 0 ? (
         <table className="table">
           <thead>
-            <tr><th>{t(lang, 'ts_col_code')}</th><th>{t(lang, 'ts_col_name')}</th><th>{t(lang, 'ts_mapping')}</th><th /></tr>
+            <tr>
+              <th>{t(lang, 'ts_col_code')}</th><th>{t(lang, 'ts_col_name')}</th><th>{t(lang, 'ts_col_menu_price')}</th>
+              <th>{t(lang, 'ts_mapping')}</th><th />
+            </tr>
           </thead>
           <tbody>
             {rows.map((p) => (
               <tr key={p.till_product_id}>
                 <td><bdi dir="ltr">{p.code}</bdi></td>
                 <td><bdi>{p.name}</bdi></td>
+                <td>{p.menu_price_minor === null ? '—' : <bdi dir="ltr">{formatMinor(lang, p.menu_price_minor)}</bdi>}</td>
                 <td>
                   {p.mapping_decision_id === null ? <em>{t(lang, 'ts_not_mapped')}</em>
                     : t(lang, 'ts_mapped_from', { day: p.mapping_effective_from ?? '', n: p.mapping_line_count ?? 0 })}

@@ -13,7 +13,7 @@ import {
   signInReturnHash, STAFF_OUTCOMES, STAFF_REASONS, staffOutcomeText, staffReasonText, suggestBranch, SUPPLIER_OUTCOMES,
   SUPPLIER_REASONS, supplierOutcomeText, supplierReasonText, takeSignInReturn,
   addProblem, holdsReview, ITEM_CODE, PACK_FACTOR, RAW_MATERIAL_KINDS, RAW_REASONS, RAW_STATES, rawReasonText, rawStateText,
-  reviewBody, suggestBaseUnit, suggestItemCode,
+  reviewBody, suggestBaseUnit, suggestItemCode, MENU_REASONS, menuReasonText,
   type StorageLike,
 } from '../src/lazywait.ts';
 import type { LazywaitRawMaterialRow, ViewerUnit } from '../src/api.ts';
@@ -313,7 +313,7 @@ test('every reason and outcome 0200 records, for a night or a line, is worded in
 });
 
 test('CONTROL: the supplier history holds no timer and offers no write: suppliers are changed by the night alone', () => {
-  const suppliers = SCREEN.slice(SCREEN.indexOf('function LazywaitSuppliers('), SCREEN.indexOf('// --- raw materials (0210'));
+  const suppliers = SCREEN.slice(SCREEN.indexOf('function LazywaitSuppliers('), SCREEN.indexOf('// --- the menu (0240'));
   assert.ok(suppliers.length > 0);
   assert.doesNotMatch(suppliers, /setInterval|setTimeout|useWrite|api\.(?!lazywaitSupplier)/);
 });
@@ -433,4 +433,34 @@ test('CONTROL: the review list holds no timer, and offers a review only where it
   assert.doesNotMatch(raw, /setInterval|setTimeout/);
   assert.match(raw, /\{ctx\.writable\s*\? <RawMaterialForm/);
   assert.match(raw, /holdsReview\(seen, ids\.decision_id\)/);
+});
+
+// --- the menu (0240, ADR-0146) -------------------------------------------------------
+
+const MENU_MIGRATION = read('supabase/migrations/20261218004000_lazywait_menu.sql');
+const TILL_SCREEN = read('apps/console/src/screens/TillSales.tsx');
+
+test('every reason 0240 records for a failed menu night is worded in both languages', () => {
+  const m = /constraint lazywait_menu_sync_reason_is_known\s+check \(\w+ in \(([^)]+)\)\)/.exec(MENU_MIGRATION);
+  assert.ok(m);
+  assert.deepEqual([...MENU_REASONS].sort(), [...m[1]!.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]!).sort());
+  for (const lang of ['en', 'ar'] as const) {
+    for (const r of MENU_REASONS) assert.notEqual(menuReasonText(lang, r), r, `${lang} ${r}`);
+  }
+});
+
+test('the menu section only reads: no form, no write, no timer, and a link to map what it added', () => {
+  const start = SCREEN.indexOf('// --- the menu (0240');
+  const end = SCREEN.indexOf('// --- raw materials (0210');
+  assert.ok(start > 0 && end > start);
+  const section = SCREEN.slice(start, end);
+  assert.match(section, /api\.lazywaitMenuSyncs\(brandId, before\)/);
+  assert.doesNotMatch(section, /useWrite|<form|setInterval|setTimeout/);
+  assert.match(section, /href="#till_sales\/products"/);
+  assert.match(section, /'lw_menu_capped'/, 'a night cut at 100 says so');
+});
+
+test('the till products list shows a menu price from whole halalas, without a float, and a dash for none', () => {
+  assert.match(TILL_SCREEN, /p\.menu_price_minor === null \? '—' : <bdi dir="ltr">\{formatMinor\(lang, p\.menu_price_minor\)\}<\/bdi>/);
+  assert.doesNotMatch(TILL_SCREEN, /menu_price_minor\s*[/*]\s*100/);
 });

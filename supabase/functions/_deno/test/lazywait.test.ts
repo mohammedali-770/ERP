@@ -94,6 +94,14 @@ const fakeLazywait: Fetch = async (url, init) => {
       { raw_material_id: 'it-salt', name: 'IT Salt', unit: 'g', branch_id: 'lwItA', quantity: 500 },
     ] } } });
   }
+  if (name === 'search_menu_items') {
+    // The meal the tills already sold, and a burger new to the menu; sizes must not cross.
+    return Response.json({ jsonrpc: '2.0', id: m.id, result: { structuredContent: { items: [
+      { menu_item_id: 'it_meal', name: 'IT meal', category: { id: 'c1', name: 'Meals' }, price: '20.00' },
+      { menu_item_id: 'it_burger', name: 'IT burger', name_ar: 'برجر', category: { id: 'c1', name: 'Meals' }, price: 25,
+        sizes: [{ name: 'L', price: 29 }] },
+    ] } } });
+  }
   const structured = name === 'list_branches'
     ? { branches: [{ branch_id: 'lwItA', name_en: 'Test Branch One' }, { branch_id: 'lwItB', name_en: 'Old Mall' }] }
     : { currency: 'SAR', items: args['branch_id'] === 'lwItA'
@@ -242,6 +250,19 @@ Deno.test('every lazywait route, as erp_edge, through the router and the drivers
           [true, false], 'an LW code, and no contact');
         const raw = (night.body.raw_materials as Row[]).find((s) => s.brand_id === BRAND);
         equal([raw?.outcome, raw?.new], ['synced', 2], 'flour and salt on the review list, flour once');
+        const menu = (night.body.menu as Row[]).find((s) => s.brand_id === BRAND);
+        equal([menu?.outcome, menu?.new, menu?.products_added, menu?.capped], ['synced', 2, 1, false],
+          'the meal is the product its sale made; the burger a new one');
+        const products = await main.tillProducts(ACCOUNTANT,
+          { on: null, unmappedOnly: false, afterCode: null, afterId: null, limit: 500 });
+        const byCode = (c: string) => products.find((p) => p.code === c);
+        equal([byCode('it_burger')?.name, byCode('it_burger')?.menu_price_minor, byCode('it_burger')?.first_menu_sync_id !== null,
+          byCode('it_burger')?.mapping_decision_id, byCode('it_meal')?.menu_price_minor, byCode('it_meal')?.first_menu_sync_id],
+          ['IT burger', 2500, true, null, 2000, null], 'the burger waits to be mapped, with its menu price');
+        const menuSyncs = await through(accountant.token, 'GET', `/menu-syncs?brand_id=${BRAND}&limit=5`);
+        const [, menuSync] = menuSyncs.body.syncs as Row[];
+        equal([menuSync?.actor_id, menuSync?.item_count, menuSync?.products_added, typeof menuSync?.seq],
+          [ADMIN, 2, 1, 'string'], 'the accountant reads each night, as the administrator who connected');
       });
 
       await t.step('the administrator adds flour as an item with its sack, links salt, and a stale review is refused', async () => {
