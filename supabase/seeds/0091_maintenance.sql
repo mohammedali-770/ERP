@@ -181,3 +181,27 @@ insert into erp.maintenance_license (
   ('01936f00-0000-7000-8000-0000000ea072', '01936f00-0000-7000-8000-000000000401', 'civil_defence',
    'Civil defence certificate', 'CD-0001', 'Civil Defence', date '2026-07-01', date '2099-06-30', 30, 'active',
    '01936f00-0000-7000-8000-0000000ea001', '01936f00-0000-7000-8000-0000000ea082', timestamptz '2026-10-02 12:00:00+00');
+
+-- ---------------------------------------------------------------------------
+-- A vehicle (0104, ADR-0113)
+-- ---------------------------------------------------------------------------
+--
+-- …ea073: WH-001's delivery van, code VAN-01, registered by the supervisor. No job is about it
+-- yet; pgTAP 1040 reports some.
+
+insert into erp.maintenance_asset_decision (
+  decision_id, kind, maintenance_asset_id, facility_id, asset_kind, code, name, plate_number, make_model,
+  serial_number, in_service_on, status, reason, actor_id, decided_at, recorded_at
+) values
+  ('01936f00-0000-7000-8000-0000000ea083', 'asset_set', '01936f00-0000-7000-8000-0000000ea073',
+   '01936f00-0000-7000-8000-000000000403', 'vehicle', 'VAN-01', 'Delivery van one', 'ABC 1234', 'Toyota Hiace',
+   null, date '2025-03-01', 'active', null, '01936f00-0000-7000-8000-0000000ea001',
+   timestamptz '2026-10-02 13:00:00+00', timestamptz '2026-10-02 13:00:00+00');
+
+insert into erp.maintenance_asset (
+  maintenance_asset_id, facility_id, asset_kind, code, name, plate_number, make_model, serial_number, in_service_on,
+  status, as_of_decision_id, updated_at
+) values
+  ('01936f00-0000-7000-8000-0000000ea073', '01936f00-0000-7000-8000-000000000403', 'vehicle', 'VAN-01',
+   'Delivery van one', 'ABC 1234', 'Toyota Hiace', null, date '2025-03-01', 'active',
+   '01936f00-0000-7000-8000-0000000ea083', timestamptz '2026-10-02 13:00:00+00');

@@ -882,6 +882,30 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'maintenance-asset-guard-triggers-exist',
+    title: 'erp.maintenance_asset refuses a delete, a change of code or kind and any change once retired, and erp.maintenance_job_asset any change, TRUNCATE included',
+    because:
+      'ADR-0113: an asset keeps its code and kind and is retired, never deleted, and which asset a job ' +
+      'is about is written once — only because 0104\'s triggers say so, binding the owner too. The log ' +
+      'is covered by every-decision-log-is-append-only. A consistent seed passes with any of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.maintenance_asset'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.maintenance_asset_is_kept()'::regprocedure),
+                  ('erp.maintenance_asset'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.maintenance_asset_is_kept()'::regprocedure),
+                  ('erp.maintenance_job_asset'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.maintenance_job_asset_is_fixed()'::regprocedure),
+                  ('erp.maintenance_job_asset'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.maintenance_job_asset_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'ordering-setup-guard-triggers-exist',
     title: 'erp.replenishment_source, erp.order_cutoff and erp.par_level carry their enabled guard triggers, TRUNCATE included',
     because:
@@ -1322,6 +1346,45 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           join erp.maintenance_job_decision r on r.decision_id = j.reported_decision_id
           where d.kind = 'license_renewal_raised'
             and ((r.facility_id, r.actor_id) is distinct from (d.facility_id, d.set_by) or r.decided_at <> d.decided_at)`,
+  },
+  {
+    id: 'maintenance-assets-match-their-decisions',
+    title: 'every asset equals its latest decision, and every job about an asset was reported where the asset then stood',
+    because:
+      'I-8 and ADR-0113: the reads list an asset from its projection, so one that drifted from its ' +
+      'decisions would be shown where nobody put it. These are the rules no key states: the asset is ' +
+      'its latest decision whole, with the code and kind of its first; and a job about it was reported ' +
+      'at the facility its decision then in force kept it, active, by the link\'s own report. Asked of the ' +
+      'seed and again after the probes.',
+    sql: `select 'asset ' || a.maintenance_asset_id || ' is not its latest decision' as violation
+          from erp.maintenance_asset a
+          join erp.maintenance_asset_decision d on d.decision_id = a.as_of_decision_id
+          where (d.facility_id, d.asset_kind, d.code, d.name, d.plate_number, d.make_model, d.serial_number,
+                 d.in_service_on, d.status)
+                is distinct from (a.facility_id, a.asset_kind, a.code, a.name, a.plate_number, a.make_model,
+                                  a.serial_number, a.in_service_on, a.status)
+             or exists (select 1 from erp.maintenance_asset_decision x
+                         where x.maintenance_asset_id = a.maintenance_asset_id and x.seq > d.seq)
+          union all
+          select 'asset ' || d.maintenance_asset_id || ' changed its code or kind'
+          from erp.maintenance_asset_decision d
+          join erp.maintenance_asset a on a.maintenance_asset_id = d.maintenance_asset_id
+          where (d.code, d.asset_kind) is distinct from (a.code, a.asset_kind)
+          union all
+          select 'asset decision ' || d.decision_id || ' has no projection'
+          from erp.maintenance_asset_decision d
+          where not exists (select 1 from erp.maintenance_asset a where a.maintenance_asset_id = d.maintenance_asset_id)
+          union all
+          select 'job ' || ja.maintenance_job_id || ' is about an asset not kept where it was reported'
+          from erp.maintenance_job_asset ja
+          join erp.maintenance_job j on j.maintenance_job_id = ja.maintenance_job_id
+          join erp.maintenance_asset_decision d on d.decision_id = ja.asset_decision_id
+          where ja.reported_decision_id <> j.reported_decision_id
+             or d.facility_id <> j.facility_id or d.status <> 'active'
+             or exists (select 1 from erp.maintenance_asset_decision x
+                         where x.maintenance_asset_id = d.maintenance_asset_id and x.seq > d.seq
+                           and x.recorded_at < (select r.recorded_at from erp.maintenance_job_decision r
+                                                 where r.decision_id = j.reported_decision_id))`,
   },
   {
     id: 'branch-closings-match-their-decisions',
