@@ -83,7 +83,9 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         recurring_payment_decision_pkey,
  *                         expense_category_decision_pkey, cost_centre_decision_pkey,
  *                         supplier_invoice_copy_pkey, payment_proof_pkey,
- *                         budget_decision_pkey,
+ *                         budget_decision_pkey, petty_cash_box_decision_pkey,
+ *                         petty_cash_top_up_decision_pkey, petty_cash_spend_pkey,
+ *                         petty_cash_spend_void_pkey,
  *                         delivery_photo_pkey, branch_closing_decision_pkey,
  *                         branch_transfer_outcome_pkey, till_deduction_decision_pkey,
  *                         team_decision_pkey, conversation_pkey, message_pkey, request_decision_pkey,
@@ -165,6 +167,9 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   // 0057: an invoice's scanned copy and a payment's proof, each its own record (ADR-0066).
   'supplier_invoice_copy_pkey', 'payment_proof_pkey',
   'budget_decision_pkey',
+  // 0220: a petty cash box's and a top-up's decisions, a spend and its voiding (ADR-0068).
+  'petty_cash_box_decision_pkey', 'petty_cash_top_up_decision_pkey', 'petty_cash_spend_pkey',
+  'petty_cash_spend_void_pkey',
   // 0045: a photo is its own record, named by its id, so a retry collides on its key (ADR-0054).
   'delivery_photo_pkey',
   // 0070: a branch's closing time (ADR-0080).

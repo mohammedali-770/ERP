@@ -47,6 +47,9 @@ const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   costCentreDepartments: true, setCostCentre: true, retireCostCentre: true,
   paymentProofs: true, paymentProofContent: true, addPaymentProof: true,
   budgets: true, getBudget: true, paymentRequestBudget: true, proposeBudget: true, decideBudget: true,
+  pettyCashBoxes: true, getPettyCashBox: true, proposePettyCashBox: true, decidePettyCashBox: true, recordPettyCashSpend: true,
+  voidPettyCashSpend: true, pettyCashReceipts: true, pettyCashReceiptContent: true, pettyCashTopUps: true,
+  raisePettyCashTopUp: true, decidePettyCashTopUp: true,
 });
 import { asRefusal, Refusal, refusalReply } from '../refusal.ts';
 import type { FacilitiesDb } from '../facilities-db.ts';

@@ -47,6 +47,7 @@
  *   POST  /payment-requests/budgets/{id}/reject         erp.decide_budget(), budget_rejected
  *   POST  /payment-requests/budgets/{id}/withdraw       erp.decide_budget(), budget_withdrawn
  *   GET   /payment-requests/{payment_request_id}/budget erp.payment_request_budget()
+ *   GET|POST /payment-requests/petty-cash/...           0220's petty cash boxes: see ./petty-cash.ts
  *
  * The changes are 0052's (ADR-0062): an adjustment to what an invoice costs, or a payment
  * taken back, asked by the accountant and decided by the CFO, under the same capability.
@@ -64,7 +65,8 @@
  *   names a kind or a state, and the request decided is named only in the path.
  *
  *   FINANCE IS ORGANISATION-WIDE (ADR-0060 F4): no route names a facility, and a facility_id
- *   sent anywhere is never passed on.
+ *   sent anywhere is never passed on. Petty cash alone is kept at a facility (0220, ADR-0068):
+ *   a box's place is box_facility_id, or the facility named in the path of a list read there.
  *
  *   A RETRY is 409 already_recorded on payment_request_decision_pkey, or
  *   payment_change_decision_pkey for a change.
@@ -124,6 +126,7 @@ import {
 import { day } from './branch-order-reports.ts';
 import { base64Of } from './branch-orders.ts';
 import { COPY_BODY_LIMIT, copyBytes } from './maintenance.ts';
+import { readPettyCash, writePettyCash } from './petty-cash.ts';
 import type {
   DecideBudget, DecidePaymentChange, DecidePaymentRequest, ProposeBudget, RecordSupplierStatement, RequestPaymentChange,
   RetireListEntry, SetCostCentre, SetExpenseCategory, SetRecurringPayment, SupplierStatementLine,
@@ -387,6 +390,7 @@ async function readChanges(q: Source, path: string[], actor: string, deps: Deps)
 async function read(request: Request, path: string[], actor: string, deps: Deps): Promise<Reply> {
   const q = Object.fromEntries(new URL(request.url).searchParams);
   const db = deps.db;
+  if (path[0] === 'petty-cash') return readPettyCash(q, path.slice(1), actor, deps);
   if (path[0] === 'changes') return readChanges(q, path.slice(1), actor, deps);
   if (path[0] === 'statements') return readStatements(q, path.slice(1), actor, deps);
   if (path[0] === 'recurring') return readRecurring(path.slice(1), actor, deps);
@@ -444,6 +448,7 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
 
   // POST. The route is resolved before any field is read, so an unknown path is 404, not 400.
   const db = deps.db;
+  if (path[0] === 'petty-cash') return writePettyCash(request, path.slice(1), actor, deps);
   if (path[0] === 'statements') {
     if (path.length !== 1) return noSuchRoute;
     const recorded = statementRecorded(await form(request, STATEMENT_LIMIT));
@@ -530,7 +535,7 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     });
     return ok({ decision_id: decisionId, payment_request_id: paymentRequestId });
   }
-  if (path.length !== 2 || ['invoices', 'statements', 'categories', 'cost-centres', 'budgets'].includes(path[0]!)) return noSuchRoute;
+  if (path.length !== 2 || ['invoices', 'statements', 'categories', 'cost-centres', 'budgets', 'petty-cash'].includes(path[0]!)) return noSuchRoute;
   if (path[1] === 'proofs') {
     const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
     const b = await form(request, COPY_BODY_LIMIT);

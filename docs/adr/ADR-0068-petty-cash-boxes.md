@@ -90,3 +90,26 @@ organisation-wide by whoever reads payment requests.
 
 - The payments dashboard (gap 48) can read boxes, balances and top-ups waiting.
 - A shortfall found when cash is counted is not yet a record; it waits for a question of its own.
+
+## Edge addendum (2026-12-17)
+
+Petty cash is served under the payment-requests function at `/payment-requests/petty-cash/…`
+(`supabase/functions/_shared/petty-cash.ts`), not as a function of its own: it shares the payables
+rights and the fakes, and one more function would be one more deploy.
+
+- **The facility.** A box is the one finance record kept at a facility. A proposal states it as
+  `box_facility_id`; a list at one facility names it in the path, `/boxes/at/{facility_id}`. A
+  `facility_id` sent in a body or a query is still never passed on (ADR-0060 F4).
+- **The decision is the path.** A box's approve, reject, withdraw and retire; a top-up's approve,
+  reject, cancel and handed-over. Every decision states its reason, `null` for none; a box's states
+  the stamp it was read with.
+- **A spend** states its amount (whole halalas, more than nothing), its day, category, cost centre
+  and description, and one to three receipt photos `{content_type, content_base64}` in a body of up
+  to 9 MB. A photo's type is a JPEG, PNG or WebP; whether its bytes bear it out is 0220's.
+- **A top-up names only its box.** Its amount is 0220's to work out. Only handing over states its day,
+  its way (`cash` or `bank_transfer`) and its reference.
+- **Reads.** The box's spends are read from a stated day, never defaulted. A receipt's bytes are read
+  only when asked for, by its place 1 to 3 under its spend.
+- **Voiding** is the accountant's, saying why; the keeper voids nothing.
+- **Retries** are 409 `already_recorded` on `petty_cash_box_decision_pkey`,
+  `petty_cash_top_up_decision_pkey`, `petty_cash_spend_pkey` or `petty_cash_spend_void_pkey`.

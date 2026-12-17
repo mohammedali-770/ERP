@@ -68,8 +68,8 @@ import type {
 } from '../_shared/supplier-invoices-db.ts';
 import type {
   BudgetRow, CostCentreDepartmentRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine,
-  PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentRequestRow, RecurringPaymentRow,
-  SupplierStatementRow,
+  PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentRequestRow, PettyCashBoxRow,
+  PettyCashReceiptContent, PettyCashReceiptRow, PettyCashTopUpRow, RecurringPaymentRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 import type { LazywaitDb, PullOutcome } from '../_shared/lazywait-db.ts';
@@ -1492,6 +1492,70 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.decide_budget(
         ${i.decisionId}::uuid, ${i.budgetId}::uuid, ${i.kind}::text, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
         ${actor}::uuid, now())`;
+    }),
+    // 0220 (ADR-0068). Petty cash: amounts through withMinor; inside the box's jsonb they are
+    // numbers already. Receipt photos cross as hex, decoded in their order, as 0072's do.
+    pettyCashBoxes: (actor, facilityId) => run(async () => (await sql`
+      select box_id, facility_id, facility_code, code, name, keeper_id, keeper_name_en, keeper_name_ar, float_minor,
+             cap_minor, balance_minor, proposed_keeper_id, proposed_float_minor, proposed_cap_minor, proposed_by, status,
+             standing_top_up_id, standing_top_up_state, standing_top_up_minor, as_of_decision_id
+        from erp.petty_cash_boxes(${actor}::uuid, ${facilityId}::uuid)`
+    ).map((r) => withMinor<PettyCashBoxRow>('erp.petty_cash_boxes', r, ['float_minor', 'cap_minor', 'balance_minor',
+      'proposed_float_minor', 'proposed_cap_minor', 'standing_top_up_minor']))),
+    getPettyCashBox: (actor, boxId, from) => run(async () => {
+      const [row] = await sql`
+        select box_id, facility_id, code, name, keeper_id, float_minor, cap_minor, balance_minor, proposed_keeper_id,
+               proposed_float_minor, proposed_cap_minor, proposed_by, status, as_of_decision_id, history, spends, top_ups
+          from erp.get_petty_cash_box(${actor}::uuid, ${boxId}::uuid, ${from}::date)`;
+      if (row === undefined) throw new UnexpectedAnswer('erp.get_petty_cash_box', { status: 'no row' });
+      return withMinor<Record<string, unknown>>('erp.get_petty_cash_box', row,
+        ['float_minor', 'cap_minor', 'balance_minor', 'proposed_float_minor', 'proposed_cap_minor']);
+    }),
+    proposePettyCashBox: (actor, i) => run(async () => {
+      await sql`select erp.propose_petty_cash_box(
+        ${i.decisionId}::uuid, ${i.boxId}::uuid, ${i.boxFacilityId}::uuid, ${i.code}::text, ${i.name}::text,
+        ${i.keeperId}::uuid, ${i.floatMinor}::bigint, ${i.capMinor}::bigint, ${i.expectedDecisionId}::uuid,
+        ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    decidePettyCashBox: (actor, i) => run(async () => {
+      await sql`select erp.decide_petty_cash_box(
+        ${i.decisionId}::uuid, ${i.boxId}::uuid, ${i.kind}::text, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
+    recordPettyCashSpend: (actor, i) => run(async () => {
+      await sql`select erp.record_petty_cash_spend(
+        ${i.spendId}::uuid, ${i.boxId}::uuid, ${i.amountMinor}::bigint, ${i.spentOn}::date,
+        ${i.expenseCategoryId}::uuid, ${i.costCentreId}::uuid, ${i.description}::text,
+        ${i.photos.map((p) => p.contentType)}::text[],
+        (select array_agg(decode(x.h, 'hex') order by x.n)
+           from unnest(${i.photos.map((p) => toHex(p.content))}::text[]) with ordinality as x(h, n)),
+        ${actor}::uuid, now())`;
+    }),
+    voidPettyCashSpend: (actor, i) => run(async () => {
+      await sql`select erp.void_petty_cash_spend(${i.spendId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    pettyCashReceipts: (actor, spendId) => run(async () => (await sql`
+      select seq, content_type, byte_size, sha256 from erp.petty_cash_receipts(${actor}::uuid, ${spendId}::uuid)`
+    ) as unknown as PettyCashReceiptRow[]),
+    pettyCashReceiptContent: (actor, spendId, seq) => run(async () => {
+      const [row] = await sql`
+        select content_type, encode(content, 'hex') as content_hex
+          from erp.petty_cash_receipt_content(${actor}::uuid, ${spendId}::uuid, ${seq}::integer)`;
+      if (row === undefined) throw new UnexpectedAnswer('erp.petty_cash_receipt_content', { status: 'no row' });
+      return { content_type: row['content_type'], content: fromHex(row['content_hex'] as string) } as PettyCashReceiptContent;
+    }),
+    pettyCashTopUps: (actor) => run(async () => (await sql`
+      select top_up_id, box_id, box_code, facility_code, amount_minor, state, requested_by, requested_at, as_of_decision_id
+        from erp.petty_cash_top_ups(${actor}::uuid)`
+    ).map((r) => withMinor<PettyCashTopUpRow>('erp.petty_cash_top_ups', r, ['amount_minor']))),
+    raisePettyCashTopUp: (actor, i) => run(async () => {
+      await sql`select erp.raise_petty_cash_top_up(
+        ${i.decisionId}::uuid, ${i.topUpId}::uuid, ${i.boxId}::uuid, ${actor}::uuid, now())`;
+    }),
+    decidePettyCashTopUp: (actor, i) => run(async () => {
+      await sql`select erp.decide_petty_cash_top_up(
+        ${i.decisionId}::uuid, ${i.topUpId}::uuid, ${i.kind}::text, ${i.handedOn}::date, ${i.way}::text,
+        ${i.reference}::text, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
     // 0100 (ADR-0110). The job number and a technician's open jobs go out as text, as every
     // seq; days as text, as every date this edge answers.
