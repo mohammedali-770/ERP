@@ -58,6 +58,8 @@ export type Route =
   | { readonly screen: 'payables_calendar' }
   | { readonly screen: 'spend_lists' }
   | { readonly screen: 'budgets' }
+  | { readonly screen: 'petty_cash' }
+  | { readonly screen: 'petty_cash_box'; readonly boxId: string }
   | { readonly screen: 'maintenance_jobs' }
   | { readonly screen: 'maintenance_job_new' }
   | { readonly screen: 'maintenance_job'; readonly maintenanceJobId: string }
@@ -221,6 +223,13 @@ export function parseRoute(hash: string): Route {
     }
     const id = path[1];
     if (path.length === 2 && id !== undefined && UUID.test(id)) return { screen: 'invoice', supplierInvoiceId: id.toLowerCase() };
+    return unknown;
+  }
+  // Petty cash boxes (0220): a list, and one box.
+  if (path[0] === 'petty_cash') {
+    if (path.length === 1) return { screen: 'petty_cash' };
+    const box = path[1];
+    if (path.length === 2 && box !== undefined && UUID.test(box)) return { screen: 'petty_cash_box', boxId: box.toLowerCase() };
     return unknown;
   }
   if (path[0] === 'payment_requests') {
@@ -535,6 +544,8 @@ export function formatRoute(route: Route): string {
     case 'payables_calendar': return '#payment_requests/calendar';
     case 'spend_lists': return '#payment_requests/lists';
     case 'budgets': return '#payment_requests/budgets';
+    case 'petty_cash': return '#petty_cash';
+    case 'petty_cash_box': return `#petty_cash/${route.boxId}`;
     case 'maintenance_jobs': return '#maintenance';
     case 'maintenance_job_new': return '#maintenance/new';
     case 'maintenance_job': return `#maintenance/${route.maintenanceJobId}`;
@@ -616,6 +627,7 @@ export function formatRoute(route: Route): string {
 export function navIdOf(route: Route): string | null {
   if (route.screen === 'home' || route.screen === 'unknown') return null;
   if (route.screen === 'notifications') return 'notifications';
+  if (route.screen === 'petty_cash' || route.screen === 'petty_cash_box') return 'petty_cash';
   if (route.screen === 'capabilities' || route.screen === 'capability') return 'capabilities';
   if (route.screen === 'roles' || route.screen === 'role_new' || route.screen === 'role') return 'roles';
   if (route.screen === 'users' || route.screen === 'user') return 'users';

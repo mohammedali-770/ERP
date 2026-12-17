@@ -50,6 +50,7 @@ import { supplierInvoiceRights } from './supplier-invoices.ts';
 import { InvoiceNew, InvoicePage, InvoicesList } from './screens/SupplierInvoices.tsx';
 import { BillsToInvoice, InvoiceOnBill } from './screens/InvoiceOnBill.tsx';
 import { paymentRequestRights } from './payment-requests.ts';
+import { pettyCashRights } from './petty-cash.ts';
 import { maintenanceRights } from './maintenance.ts';
 import { deliveryRights } from './deliveries.ts';
 import { JobNew, JobPage, JobsList, MyJobs } from './screens/Maintenance.tsx';
@@ -64,6 +65,7 @@ import { RecurringList, RecurringNew, RecurringPage } from './screens/RecurringP
 import { PayablesCalendar } from './screens/PayablesCalendar.tsx';
 import { SpendLists } from './screens/SpendLists.tsx';
 import { Budgets } from './screens/Budgets.tsx';
+import { PettyCashBoxPage, PettyCashList } from './screens/PettyCash.tsx';
 import { RequestNew, RequestPage, RequestsList } from './screens/PaymentRequests.tsx';
 import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
 import { LazywaitBranches, LazywaitConnection } from './screens/Lazywait.tsx';
@@ -135,6 +137,7 @@ const CASH = {
 };
 const SUPPLIER_INVOICES: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'supplier_invoices')!;
 const PAYMENT_REQUESTS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'payment_requests')!;
+const PETTY_CASH_ENTRY: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'petty_cash')!;
 const MAINTENANCE = {
   jobs: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'maintenance')!,
   work: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'my_jobs')!,
@@ -510,6 +513,9 @@ export function App() {
     // Organisation-wide only: every 0050 route asks its rights with no facility (ADR-0060 F4).
     supplierInvoices: supplierInvoiceRights(facilityId, viewer, SUPPLIER_INVOICES, itemIsVisible),
     paymentRequests: paymentRequestRights(facilityId, viewer, PAYMENT_REQUESTS, itemIsVisible),
+    // A box at a facility, its keeper's there; finance's organisation-wide, with payment requests (0220).
+    pettyCash: pettyCashRights(facilityId, viewer, PETTY_CASH_ENTRY, itemIsVisible,
+      paymentRequestRights(facilityId, viewer, PAYMENT_REQUESTS, itemIsVisible)),
     // A problem is reported AT a facility; given out, closed and worked organisation-wide too (0100).
     maintenance: maintenanceRights(facilityId, viewer, MAINTENANCE, itemIsVisible),
     // The board at a warehouse or factory, or organisation-wide; a driver's own stops anywhere (0080).
@@ -893,6 +899,11 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'spend_lists': return <SpendLists ctx={ctx} />;
       case 'budgets': return <Budgets ctx={ctx} />;
     }
+  }
+  if (navIdOf(route) === 'petty_cash') {
+    if (!ctx.pettyCash.holds) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    if (route.screen === 'petty_cash') return <PettyCashList ctx={ctx} />;
+    if (route.screen === 'petty_cash_box') return <PettyCashBoxPage ctx={ctx} boxId={route.boxId} />;
   }
   if (navIdOf(route) === 'maintenance') {
     if (!ctx.maintenance.holdsJobs) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;

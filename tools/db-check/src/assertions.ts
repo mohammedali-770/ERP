@@ -938,6 +938,34 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'petty-cash-guard-triggers-exist',
+    title: 'erp.petty_cash_box, its top-ups, spends, receipts and voidings refuse a delete and every change their rules forbid, TRUNCATE included',
+    because:
+      'ADR-0068: a box keeps its facility, code and name and is retired never deleted; a top-up is fixed as ' +
+      'raised and moves only forward; a spend, its receipt photos and its voiding are written once and kept for ' +
+      'good — only because 0220\'s triggers say so, binding the owner too. The logs are covered by ' +
+      'every-decision-log-is-append-only; these are not logs by name, so they are named here. A consistent ' +
+      'seed passes with any gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.petty_cash_box'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.petty_cash_box_is_kept()'::regprocedure),
+                  ('erp.petty_cash_box'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.petty_cash_box_is_kept()'::regprocedure),
+                  ('erp.petty_cash_top_up'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.petty_cash_top_up_is_fixed()'::regprocedure),
+                  ('erp.petty_cash_top_up'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.petty_cash_top_up_is_fixed()'::regprocedure),
+                  ('erp.petty_cash_spend'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.petty_cash_record_is_kept()'::regprocedure),
+                  ('erp.petty_cash_spend'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.petty_cash_record_is_kept()'::regprocedure),
+                  ('erp.petty_cash_receipt'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.petty_cash_record_is_kept()'::regprocedure),
+                  ('erp.petty_cash_receipt'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.petty_cash_record_is_kept()'::regprocedure),
+                  ('erp.petty_cash_spend_void'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.petty_cash_record_is_kept()'::regprocedure),
+                  ('erp.petty_cash_spend_void'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.petty_cash_record_is_kept()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'maintenance-job-guard-triggers-exist',
     title: 'erp.maintenance_job refuses every change but its state moving on, TRUNCATE included',
     because:
@@ -3862,6 +3890,64 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
             and a.actor_id = (select p.actor_id from erp.budget_decision p
                                where p.budget_id = a.budget_id and p.kind = 'budget_proposed' and p.seq < a.seq
                                order by p.seq desc limit 1)`,
+  },
+  {
+    id: 'petty-cash-matches-its-decisions',
+    title: 'every petty cash box and top-up equals its latest decision, was approved by someone who did not ask, and every spend keeps one to three receipts',
+    because:
+      'I-8 and ADR-0068: the CFO approves every box and top-up the accountant asks for (the owner, 2026-12-17), ' +
+      'a keeper spends only from what is in the box and within its cap, and every spend shows its receipt. A box ' +
+      'that drifted from its decisions would let a keeper nobody approved spend. Keys bind the stamps; these are ' +
+      'the rules no key states. Asked of the seed and again after the probes.',
+    sql: `select 'petty cash box ' || b.box_id || ' is not its latest decision' as violation
+          from erp.petty_cash_box b
+          join erp.petty_cash_box_decision d on d.decision_id = b.as_of_decision_id
+          where (d.facility_id, d.code, d.name, d.approved_keeper_id, d.approved_float_minor, d.approved_cap_minor,
+                 d.proposed_keeper_id, d.proposed_float_minor, d.proposed_cap_minor, d.status)
+                is distinct from (b.facility_id, b.code, b.name, b.keeper_id, b.float_minor, b.cap_minor,
+                 b.proposed_keeper_id, b.proposed_float_minor, b.proposed_cap_minor, b.status)
+             or exists (select 1 from erp.petty_cash_box_decision l where l.box_id = b.box_id and l.seq > d.seq)
+          union all
+          select 'petty cash box ' || f.box_id || ' began with ' || f.kind
+          from erp.petty_cash_box_decision f
+          where f.seq = (select min(x.seq) from erp.petty_cash_box_decision x where x.box_id = f.box_id)
+            and f.kind <> 'box_proposed'
+          union all
+          select 'petty cash box decision ' || a.decision_id || ' was decided by whoever proposed it'
+          from erp.petty_cash_box_decision a
+          where a.kind in ('box_approved', 'box_rejected')
+            and a.actor_id = (select p.actor_id from erp.petty_cash_box_decision p
+                               where p.box_id = a.box_id and p.kind = 'box_proposed' and p.seq < a.seq
+                               order by p.seq desc limit 1)
+          union all
+          select 'top-up ' || t.top_up_id || ' is not its latest decision'
+          from erp.petty_cash_top_up t
+          join erp.petty_cash_top_up_decision d on d.decision_id = t.as_of_decision_id
+          where (d.box_id, d.state, d.amount_minor, d.handed_on, d.way, d.reference)
+                is distinct from (t.box_id, t.state, t.amount_minor, t.handed_on, t.way, t.reference)
+             or exists (select 1 from erp.petty_cash_top_up_decision l where l.top_up_id = t.top_up_id and l.seq > d.seq)
+             or not exists (select 1 from erp.petty_cash_top_up_decision r where r.top_up_id = t.top_up_id
+                              and r.kind = 'top_up_raised' and r.actor_id = t.requested_by and r.amount_minor = t.amount_minor)
+          union all
+          select 'top-up decision ' || a.decision_id || ' was decided by whoever raised it'
+          from erp.petty_cash_top_up_decision a
+          join erp.petty_cash_top_up t on t.top_up_id = a.top_up_id
+          where a.kind in ('top_up_approved', 'top_up_rejected') and a.actor_id = t.requested_by
+          union all
+          select 'petty cash spend ' || s.spend_id || ' has ' || (select count(*) from erp.petty_cash_receipt r
+                                                                where r.spend_id = s.spend_id) || ' receipts'
+          from erp.petty_cash_spend s
+          where (select count(*) from erp.petty_cash_receipt r where r.spend_id = s.spend_id) not between 1 and 3
+          union all
+          select 'petty cash spend ' || s.spend_id || ' was not recorded by its box''s keeper, within its cap'
+          from erp.petty_cash_spend s
+          where not exists (select 1 from erp.petty_cash_box_decision d
+                             where d.box_id = s.box_id and d.kind = 'box_approved' and d.keeper_id = s.recorded_by
+                               and d.cap_minor >= s.amount_minor)
+          union all
+          select 'petty cash box ' || b.box_id || ' holds less than nothing'
+          from erp.petty_cash_box b
+          where erp.petty_cash_balance(b.box_id) < 0`,
   },
   {
     id: 'calendar-matches-its-decisions',

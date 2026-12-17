@@ -4242,6 +4242,177 @@ export interface DecideBudgetInput {
   readonly reason: string | null;
 }
 
+// --- petty cash (0220, ADR-0068) -------------------------------------------------------------
+
+/** One petty cash box as the list reads it: kept at a facility, its figures whole halalas. */
+export interface PettyCashBox {
+  readonly box_id: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly code: string;
+  readonly name: string;
+  /** In force; null until the CFO first approves. */
+  readonly keeper_id: string | null;
+  readonly keeper_name_en: string | null;
+  readonly keeper_name_ar: string | null;
+  readonly float_minor: number | null;
+  readonly cap_minor: number | null;
+  readonly balance_minor: number;
+  readonly proposed_keeper_id: string | null;
+  readonly proposed_float_minor: number | null;
+  readonly proposed_cap_minor: number | null;
+  readonly proposed_by: string | null;
+  readonly status: 'active' | 'retired';
+  readonly standing_top_up_id: string | null;
+  readonly standing_top_up_state: 'requested' | 'approved' | null;
+  readonly standing_top_up_minor: number | null;
+  readonly as_of_decision_id: string;
+}
+
+/** A spend as the box reads it. */
+export interface PettyCashSpend {
+  readonly spend_id: string;
+  readonly amount_minor: number;
+  readonly spent_on: string;
+  readonly expense_category_id: string;
+  readonly cost_centre_id: string;
+  readonly description: string;
+  readonly recorded_by: string;
+  readonly decided_at: string;
+  readonly photos: number;
+  readonly voided: boolean;
+  readonly void_reason: string | null;
+}
+
+/** A top-up as the box reads it. */
+export interface PettyCashBoxTopUp {
+  readonly top_up_id: string;
+  readonly amount_minor: number;
+  readonly state: 'requested' | 'approved' | 'rejected' | 'cancelled' | 'handed_over';
+  readonly requested_by: string;
+  readonly requested_at: string;
+  readonly handed_on: string | null;
+  readonly way: 'cash' | 'bank_transfer' | null;
+  readonly reference: string | null;
+  readonly as_of_decision_id: string;
+}
+
+/** One box whole: its history, its spends from a day, and its top-ups. */
+export interface PettyCashBoxPage {
+  readonly box_id: string;
+  readonly facility_id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly keeper_id: string | null;
+  readonly keeper_name_en: string | null;
+  readonly keeper_name_ar: string | null;
+  readonly float_minor: number | null;
+  readonly cap_minor: number | null;
+  readonly balance_minor: number;
+  /** Named, so whoever approves sees who will hold the cash. */
+  readonly proposed_keeper_id: string | null;
+  readonly proposed_keeper_name_en: string | null;
+  readonly proposed_keeper_name_ar: string | null;
+  readonly proposed_float_minor: number | null;
+  readonly proposed_cap_minor: number | null;
+  readonly proposed_by: string | null;
+  readonly status: 'active' | 'retired';
+  readonly as_of_decision_id: string;
+  readonly history: readonly {
+    readonly decision_id: string; readonly kind: string; readonly keeper_id: string | null;
+    readonly keeper_name_en: string | null; readonly keeper_name_ar: string | null; readonly float_minor: number | null;
+    readonly cap_minor: number | null; readonly reason: string | null; readonly actor_id: string; readonly decided_at: string;
+  }[];
+  readonly spends: readonly PettyCashSpend[];
+  readonly top_ups: readonly PettyCashBoxTopUp[];
+}
+
+/** A top-up waiting, across boxes. */
+export interface PettyCashTopUp {
+  readonly top_up_id: string;
+  readonly box_id: string;
+  readonly box_code: string;
+  readonly facility_code: string;
+  readonly amount_minor: number;
+  readonly state: 'requested' | 'approved';
+  readonly requested_by: string;
+  readonly requested_at: string;
+  readonly as_of_decision_id: string;
+}
+
+export interface PettyCashKeeper {
+  readonly person_id: string;
+  readonly employee_number: string | null;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
+}
+
+export interface PettyCashSpendList {
+  readonly list: 'category' | 'cost_centre';
+  readonly id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+}
+
+export interface PettyCashReceipt {
+  readonly seq: number;
+  readonly content_type: string;
+  readonly byte_size: number;
+  readonly sha256: string;
+}
+
+/** A box proposed: its place is box_facility_id, never facility_id; against the decision read, null for a new box. */
+export interface ProposePettyCashBoxInput {
+  readonly decision_id: string;
+  readonly box_id: string;
+  readonly box_facility_id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly keeper_id: string;
+  readonly float_minor: number;
+  readonly cap_minor: number;
+  readonly expected_decision_id: string | null;
+  readonly reason: string | null;
+}
+
+export type PettyCashBoxDecision = 'approve' | 'reject' | 'withdraw' | 'retire';
+
+/** A box decided: the kind and the box are the path. */
+export interface DecidePettyCashBoxInput {
+  readonly decision_id: string;
+  readonly expected_decision_id: string;
+  readonly reason: string | null;
+}
+
+/** A spend: one to three receipt photos, each its type as its bytes say and its bytes as base64. */
+export interface RecordPettyCashSpendInput {
+  readonly spend_id: string;
+  readonly box_id: string;
+  readonly amount_minor: number;
+  readonly spent_on: string;
+  readonly expense_category_id: string;
+  readonly cost_centre_id: string;
+  readonly description: string;
+  readonly photos: readonly { readonly content_type: string; readonly content_base64: string }[];
+}
+
+export interface RaisePettyCashTopUpInput {
+  readonly decision_id: string;
+  readonly top_up_id: string;
+  readonly box_id: string;
+}
+
+export type PettyCashTopUpDecision = 'approve' | 'reject' | 'cancel' | 'handed-over';
+
+/** A top-up decided: the kind and the top-up are the path; only handing over states its day, way and reference. */
+export type DecidePettyCashTopUpInput =
+  | { readonly decision_id: string; readonly reason: string | null }
+  | {
+    readonly decision_id: string; readonly handed_on: string; readonly way: 'cash' | 'bank_transfer';
+    readonly reference: string | null; readonly reason: string | null;
+  };
+
 /** One line of the payables calendar. */
 export interface PayablesCalendarLine {
   readonly due_on: string;
@@ -5203,6 +5374,20 @@ export interface Api {
   paymentRequestBudget(paymentRequestId: string): Promise<Answer<PaymentRequestBudget>>;
   proposeBudget(input: ProposeBudgetInput): Promise<Answer<{ decision_id: string }>>;
   decideBudget(budgetId: string, decision: BudgetDecision, input: DecideBudgetInput): Promise<Answer<{ decision_id: string }>>;
+  /** Organisation-wide with null; at one facility otherwise (0220). */
+  pettyCashBoxes(facilityId: string | null): Promise<Answer<readonly PettyCashBox[]>>;
+  pettyCashBox(boxId: string, from: string): Promise<Answer<PettyCashBoxPage>>;
+  pettyCashKeepers(facilityId: string): Promise<Answer<readonly PettyCashKeeper[]>>;
+  pettyCashSpendLists(boxId: string): Promise<Answer<readonly PettyCashSpendList[]>>;
+  pettyCashTopUps(): Promise<Answer<readonly PettyCashTopUp[]>>;
+  pettyCashReceipts(spendId: string): Promise<Answer<readonly PettyCashReceipt[]>>;
+  pettyCashReceipt(spendId: string, seq: number): Promise<Answer<{ readonly seq: number; readonly content_type: PhotoType; readonly content_base64: string }>>;
+  proposePettyCashBox(input: ProposePettyCashBoxInput): Promise<Answer<{ decision_id: string }>>;
+  decidePettyCashBox(target: { readonly boxId: string; readonly decision: PettyCashBoxDecision }, input: DecidePettyCashBoxInput): Promise<Answer<{ decision_id: string }>>;
+  recordPettyCashSpend(input: RecordPettyCashSpendInput): Promise<Answer<{ spend_id: string }>>;
+  voidPettyCashSpend(spendId: string, input: { readonly reason: string }): Promise<Answer<{ spend_id: string }>>;
+  raisePettyCashTopUp(input: RaisePettyCashTopUpInput): Promise<Answer<{ decision_id: string }>>;
+  decidePettyCashTopUp(target: { readonly topUpId: string; readonly decision: PettyCashTopUpDecision }, input: DecidePettyCashTopUpInput): Promise<Answer<{ decision_id: string }>>;
   maintenanceJobs(query: MaintenanceJobQuery): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   myMaintenanceJobs(query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   getMaintenanceJob(maintenanceJobId: string): Promise<Answer<MaintenanceJob>>;
@@ -5884,6 +6069,36 @@ export function createApi(config: ApiConfig): Api {
     proposeBudget: (input) => call('POST', '/payment-requests/budgets', input, decision),
     decideBudget: (id, kind, input) =>
       call('POST', `/payment-requests/budgets/${encodeURIComponent(id)}/${kind}`, input, decision),
+    pettyCashBoxes: (facilityId) =>
+      call('GET', facilityId === null ? '/payment-requests/petty-cash/boxes'
+        : `/payment-requests/petty-cash/boxes/at/${encodeURIComponent(facilityId)}`, undefined, (b) => b['boxes'] as PettyCashBox[]),
+    pettyCashBox: (id, from) =>
+      call('GET', `/payment-requests/petty-cash/boxes/${encodeURIComponent(id)}${query({ from })}`, undefined,
+        (b) => b['box'] as PettyCashBoxPage),
+    pettyCashKeepers: (facilityId) =>
+      call('GET', `/payment-requests/petty-cash/keepers/${encodeURIComponent(facilityId)}`, undefined,
+        (b) => b['keepers'] as PettyCashKeeper[]),
+    pettyCashSpendLists: (boxId) =>
+      call('GET', `/payment-requests/petty-cash/boxes/${encodeURIComponent(boxId)}/spend-lists`, undefined,
+        (b) => b['lists'] as PettyCashSpendList[]),
+    pettyCashTopUps: () => call('GET', '/payment-requests/petty-cash/top-ups', undefined, (b) => b['top_ups'] as PettyCashTopUp[]),
+    pettyCashReceipts: (id) =>
+      call('GET', `/payment-requests/petty-cash/spends/${encodeURIComponent(id)}/photos`, undefined,
+        (b) => b['photos'] as PettyCashReceipt[]),
+    pettyCashReceipt: (id, seq) =>
+      call('GET', `/payment-requests/petty-cash/spends/${encodeURIComponent(id)}/photos/${seq}`, undefined,
+        (b) => b['photo'] as { seq: number; content_type: PhotoType; content_base64: string }),
+    proposePettyCashBox: (input) => call('POST', '/payment-requests/petty-cash/boxes', input, decision),
+    decidePettyCashBox: (target, input) =>
+      call('POST', `/payment-requests/petty-cash/boxes/${encodeURIComponent(target.boxId)}/${target.decision}`, input, decision),
+    recordPettyCashSpend: (input) =>
+      call('POST', '/payment-requests/petty-cash/spends', input, (b) => ({ spend_id: String(b['spend_id']) })),
+    voidPettyCashSpend: (id, input) =>
+      call('POST', `/payment-requests/petty-cash/spends/${encodeURIComponent(id)}/void`, input,
+        (b) => ({ spend_id: String(b['spend_id']) })),
+    raisePettyCashTopUp: (input) => call('POST', '/payment-requests/petty-cash/top-ups', input, decision),
+    decidePettyCashTopUp: (target, input) =>
+      call('POST', `/payment-requests/petty-cash/top-ups/${encodeURIComponent(target.topUpId)}/${target.decision}`, input, decision),
     maintenanceJobs: (q) =>
       call('GET', `/maintenance/jobs${query({ facility_id: q.facilityId, state: q.state, before: q.before, limit: q.limit })}`,
         undefined, (b) => ({ jobs: b['jobs'] as MaintenanceJobRow[], next_before: text(b['next_before']) })),

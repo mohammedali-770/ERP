@@ -742,6 +742,29 @@ try {
        ${id('0000000c5641')}, 100000, null, 'db-check retry probe', ${id('000000000907')}, now())`, 'budget_decision_pkey'],
     ['decide_budget', (d) => `select erp.decide_budget(${d}, ${id('0000000d5901')}, 'budget_approved',
        ${decisionOf('propose_budget')}, 'db-check retry probe', ${id('000000000950')}, now())`, 'budget_decision_pkey'],
+    // 0220's six write routes. The accountant proposes box PC-PROBE at BR-001 (…e2001), kept by
+    // the seed's branch worker …0901, and the CFO approves it; its first top-up (…e2002) is
+    // raised, approved and handed over; the keeper spends 10.00 riyals with one receipt photo,
+    // the spend's id the retried one; and the accountant voids it, whose key is that id too.
+    ['propose_petty_cash_box', (d) => `select erp.propose_petty_cash_box(${d}, ${id('0000000e2001')}, ${id('000000000401')},
+       'PC-PROBE', 'db-check probe box', ${id('000000000901')}, 50000, 5000, null, 'db-check retry probe',
+       ${id('000000000907')}, now())`, 'petty_cash_box_decision_pkey'],
+    ['decide_petty_cash_box', (d) => `select erp.decide_petty_cash_box(${d}, ${id('0000000e2001')}, 'box_approved',
+       ${decisionOf('propose_petty_cash_box')}, 'db-check retry probe', ${id('000000000950')}, now())`,
+     'petty_cash_box_decision_pkey'],
+    ['raise_petty_cash_top_up', (d) => `select erp.raise_petty_cash_top_up(${d}, ${id('0000000e2002')}, ${id('0000000e2001')},
+       ${id('000000000907')}, now())`, 'petty_cash_top_up_decision_pkey'],
+    ['decide_petty_cash_top_up (approve)', (d) => `select erp.decide_petty_cash_top_up(${d}, ${id('0000000e2002')},
+       'top_up_approved', null, null, null, null, ${id('000000000950')}, now())`, 'petty_cash_top_up_decision_pkey'],
+    ['decide_petty_cash_top_up (hand over)', (d) => `select erp.decide_petty_cash_top_up(${d}, ${id('0000000e2002')},
+       'top_up_handed_over', (now() at time zone 'Asia/Riyadh')::date, 'cash', null, null, ${id('000000000907')}, now())`,
+     'petty_cash_top_up_decision_pkey'],
+    ['record_petty_cash_spend', (d) => `select erp.record_petty_cash_spend(${d}, ${id('0000000e2001')}, 1000,
+       (now() at time zone 'Asia/Riyadh')::date, ${id('0000000c5621')}, ${id('0000000c5641')}, 'db-check retry probe',
+       array['image/jpeg'], array['\\xffd8ffe000104a464946'::bytea], ${id('000000000901')}, now())`,
+     'petty_cash_spend_pkey'],
+    ['void_petty_cash_spend', () => `select erp.void_petty_cash_spend(${decisionOf('record_petty_cash_spend')},
+       'db-check retry probe', ${id('000000000907')}, now())`, 'petty_cash_spend_void_pkey'],
     // 0052's two write routes. The accountant asks for 100 halalas off INV-PAY as a discount and
     // the CFO approves it, so its amount to pay is 1,395; then asks for the payment just marked
     // to be taken back, which the CFO approves, so …d5101 is approved again and still asks

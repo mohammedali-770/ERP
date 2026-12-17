@@ -34,6 +34,8 @@ const CFO = '01936f00-0000-7000-8000-000000000950';
 const MANAGER = '01936f00-0000-7000-8000-000000000904';
 const WAREHOUSE = '01936f00-0000-7000-8000-000000000403';
 const ORDER = '01936f00-0000-7000-8000-000000005903';
+const CASHIER = '01936f00-0000-7000-8000-000000000901';
+const BRANCH = '01936f00-0000-7000-8000-000000000401';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -399,6 +401,62 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         equal(history.map((h) => h.kind), ['budget_proposed', 'budget_approved'], 'its history');
         const unmonthly = await byAccountant('GET', '/budgets');
         equal([unmonthly.http, unmonthly.body.field], [400, 'month'], 'a month read is stated, never defaulted');
+      });
+
+      await t.step('a petty cash box: proposed, approved, spent from by its keeper with a receipt, topped back up (0220)', async () => {
+        const keeper = await db.signIn('1001', '100001', testSource());
+        assert(keeper.status === 'ok', 'the BR-001 cashier signs in');
+        const byKeeper = as(keeper.token);
+        const box = id();
+        const proposal = {
+          decision_id: id(), box_id: box, box_facility_id: BRANCH, code: 'PC-T1', name: 'Test box', keeper_id: CASHIER,
+          float_minor: 50000, cap_minor: 5000, expected_decision_id: null, reason: null,
+        };
+        const keepers = (await byAccountant('GET', `/petty-cash/keepers/${BRANCH}`)).body.keepers as Row[];
+        assert(keepers.some((k) => k.person_id === CASHIER), 'the BR-001 cashier is offered as its keeper');
+        const proposed = await byAccountant('POST', '/petty-cash/boxes', proposal);
+        equal([proposed.http, proposed.body.box_id], [200, box], 'proposed');
+        equal((await byAccountant('POST', '/petty-cash/boxes', proposal)).body.constraint, 'petty_cash_box_decision_pkey', 'retry');
+        const stamp = ((await byCfo('GET', '/petty-cash/boxes')).body.boxes as Row[]).find((b) => b.box_id === box)!;
+        const own = await byAccountant('POST', `/petty-cash/boxes/${box}/approve`,
+          { decision_id: id(), expected_decision_id: stamp.as_of_decision_id, reason: null });
+        equal(own.http, 403, 'the accountant approves no box');
+        const approved = await byCfo('POST', `/petty-cash/boxes/${box}/approve`,
+          { decision_id: id(), expected_decision_id: stamp.as_of_decision_id, reason: null });
+        equal(approved.http, 200, 'the CFO approves its keeper, float and cap');
+        const empty = await byAccountant('POST', '/petty-cash/top-ups', { decision_id: id(), top_up_id: id(), box_id: box });
+        equal(empty.http, 200, 'an empty box is topped up to its float');
+        const waiting = ((await byCfo('GET', '/petty-cash/top-ups')).body.top_ups as Row[]).find((u) => u.box_id === box)!;
+        equal(waiting.amount_minor, 50000, 'the whole float, in halalas');
+        equal((await byCfo('POST', `/petty-cash/top-ups/${waiting.top_up_id}/approve`, { decision_id: id(), reason: null })).http,
+          200, 'approved by the CFO');
+        const handed = await byAccountant('POST', `/petty-cash/top-ups/${waiting.top_up_id}/handed-over`,
+          { decision_id: id(), handed_on: riyadhDay(), way: 'cash', reference: null, reason: null });
+        equal(handed.http, 200, 'handed over in cash');
+        const lists = (await byKeeper('GET', `/petty-cash/boxes/${box}/spend-lists`)).body.lists as Row[];
+        assert(lists.some((l) => l.id === RENT_CATEGORY) && lists.some((l) => l.id === HQ_CENTRE), 'its keeper reads what a spend names');
+        const jpeg = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46));
+        const spend = id();
+        const spent = {
+          spend_id: spend, box_id: box, amount_minor: 1500, spent_on: riyadhDay(), expense_category_id: RENT_CATEGORY,
+          cost_centre_id: HQ_CENTRE, description: 'Cleaning cloths', photos: [{ content_type: 'image/jpeg', content_base64: jpeg }],
+        };
+        equal((await byAccountant('POST', '/petty-cash/spends', spent)).body.constraint, 'petty_cash_spend_by_its_keeper',
+          'only its keeper spends');
+        equal((await byKeeper('POST', '/petty-cash/spends', spent)).http, 200, 'its keeper spends, with a receipt');
+        equal((await byKeeper('POST', '/petty-cash/spends', spent)).body.constraint, 'petty_cash_spend_pkey', 'retry');
+        const over = await byKeeper('POST', '/petty-cash/spends', { ...spent, spend_id: id(), amount_minor: 5001 });
+        equal(over.body.constraint, 'petty_cash_spend_over_cap', 'within its cap');
+        const mine = ((await byKeeper('GET', `/petty-cash/boxes/at/${BRANCH}`)).body.boxes as Row[]).find((b) => b.box_id === box)!;
+        equal([mine.balance_minor, mine.keeper_id], [48500, CASHIER], 'read at its facility, what is left in it');
+        const read = (await byKeeper('GET', `/petty-cash/boxes/${box}?from=${riyadhDay()}`)).body.box as Row;
+        equal((read.spends as Row[]).map((x) => [x.spend_id, x.photos]), [[spend, 1]], 'its spend and its receipt');
+        const photo = (await byCfo('GET', `/petty-cash/spends/${spend}/photos/1`)).body.photo as Row;
+        equal([photo.content_type, photo.content_base64], ['image/jpeg', jpeg], 'the receipt, byte for byte');
+        equal((await byKeeper('POST', `/petty-cash/spends/${spend}/void`, { reason: 'Typed twice.' })).http, 403,
+          'the keeper voids nothing');
+        equal((await byAccountant('POST', `/petty-cash/spends/${spend}/void`, { reason: 'Typed twice.' })).http, 200,
+          'the accountant voids it, saying why');
       });
 
       throw new Rollback();

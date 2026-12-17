@@ -52,6 +52,11 @@ const CATEGORY = '01936f00-0000-7000-8000-0000000f5621';
 const CENTRE = '01936f00-0000-7000-8000-0000000f5641';
 const DEPARTMENT = '01936f00-0000-7000-8000-000000000501';
 const BUDGET = '01936f00-0000-7000-8000-0000000f5951';
+const BOX = '01936f00-0000-7000-8000-0000000f2051';
+const SPEND = '01936f00-0000-7000-8000-0000000f2061';
+const TOP_UP = '01936f00-0000-7000-8000-0000000f2071';
+const KEEPER = '01936f00-0000-7000-8000-000000000901';
+const BRANCH = '01936f00-0000-7000-8000-000000000401';
 
 const ROW: PaymentRequestRow = {
   payment_request_id: REQUEST, seq: '42', supplier_invoice_id: INVOICE, invoice_number: 'INV-001', supplier_id: SUPPLIER,
@@ -160,6 +165,12 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     if (method === 'supplierStatements') return [];
     if (method === 'getSupplierStatement') return { supplier_statement_id: STATEMENT, lines: [] };
     if (method === 'paymentProofs') return [];
+    if (method === 'pettyCashBoxes' || method === 'pettyCashTopUps' || method === 'pettyCashReceipts' || method === 'pettyCashKeepers'
+        || method === 'pettyCashSpendLists') return [];
+    if (method === 'getPettyCashBox') return { box_id: BOX, spends: [], top_ups: [], history: [] };
+    if (method === 'pettyCashReceiptContent') {
+      return { content_type: 'image/jpeg', content: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]) };
+    }
     if (method === 'paymentProofContent') {
       return { copy_id: args[0], payment_request_id: REQUEST, content_type: 'application/pdf', sha256: 'cd'.repeat(32),
                content: new TextEncoder().encode('%PDF-') };
@@ -234,6 +245,19 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     paymentRequestBudget: record('paymentRequestBudget') as PaymentRequestsDb['paymentRequestBudget'],
     proposeBudget: record('proposeBudget') as PaymentRequestsDb['proposeBudget'],
     decideBudget: record('decideBudget') as PaymentRequestsDb['decideBudget'],
+    pettyCashBoxes: record('pettyCashBoxes') as PaymentRequestsDb['pettyCashBoxes'],
+    getPettyCashBox: record('getPettyCashBox') as PaymentRequestsDb['getPettyCashBox'],
+    proposePettyCashBox: record('proposePettyCashBox') as PaymentRequestsDb['proposePettyCashBox'],
+    decidePettyCashBox: record('decidePettyCashBox') as PaymentRequestsDb['decidePettyCashBox'],
+    recordPettyCashSpend: record('recordPettyCashSpend') as PaymentRequestsDb['recordPettyCashSpend'],
+    voidPettyCashSpend: record('voidPettyCashSpend') as PaymentRequestsDb['voidPettyCashSpend'],
+    pettyCashReceipts: record('pettyCashReceipts') as PaymentRequestsDb['pettyCashReceipts'],
+    pettyCashReceiptContent: record('pettyCashReceiptContent') as PaymentRequestsDb['pettyCashReceiptContent'],
+    pettyCashTopUps: record('pettyCashTopUps') as PaymentRequestsDb['pettyCashTopUps'],
+    raisePettyCashTopUp: record('raisePettyCashTopUp') as PaymentRequestsDb['raisePettyCashTopUp'],
+    decidePettyCashTopUp: record('decidePettyCashTopUp') as PaymentRequestsDb['decidePettyCashTopUp'],
+    pettyCashKeepers: record('pettyCashKeepers') as PaymentRequestsDb['pettyCashKeepers'],
+    pettyCashSpendLists: record('pettyCashSpendLists') as PaymentRequestsDb['pettyCashSpendLists'],
   };
 }
 
@@ -298,6 +322,19 @@ const BUDGET_SET = {
   amount_minor: 1500000, expected_decision_id: null, reason: null,
 };
 const BUDGET_DECIDE = { decision_id: D2, expected_decision_id: D1, reason: null };
+const BOX_SET = {
+  decision_id: D1, box_id: BOX, box_facility_id: BRANCH, code: 'PC-BR1', name: 'Branch 1 till box', keeper_id: KEEPER,
+  float_minor: 50000, cap_minor: 5000, expected_decision_id: null, reason: null,
+};
+const BOX_DECIDE = { decision_id: D2, expected_decision_id: D1, reason: null };
+const JPEG = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10));
+const SPEND_SET = {
+  spend_id: SPEND, box_id: BOX, amount_minor: 1500, spent_on: '2026-12-17', expense_category_id: CATEGORY,
+  cost_centre_id: CENTRE, description: 'Cleaning cloths', photos: [{ content_type: 'image/jpeg', content_base64: JPEG }],
+};
+const TOP_UP_SET = { decision_id: D1, top_up_id: TOP_UP, box_id: BOX };
+const TOP_UP_DECIDE = { decision_id: D2, reason: null };
+const HANDED_OVER = { decision_id: D2, handed_on: '2026-12-17', way: 'cash', reference: null, reason: null };
 
 const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ['raisePaymentRequest', '', RAISE],
@@ -322,6 +359,18 @@ const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> 
   ['decideBudget', `/budgets/${BUDGET}/approve`, BUDGET_DECIDE],
   ['decideBudget', `/budgets/${BUDGET}/reject`, { ...BUDGET_DECIDE, reason: 'Too high for January.' }],
   ['decideBudget', `/budgets/${BUDGET}/withdraw`, BUDGET_DECIDE],
+  ['proposePettyCashBox', '/petty-cash/boxes', BOX_SET],
+  ['decidePettyCashBox', `/petty-cash/boxes/${BOX}/approve`, BOX_DECIDE],
+  ['decidePettyCashBox', `/petty-cash/boxes/${BOX}/reject`, { ...BOX_DECIDE, reason: 'Float too high.' }],
+  ['decidePettyCashBox', `/petty-cash/boxes/${BOX}/withdraw`, BOX_DECIDE],
+  ['decidePettyCashBox', `/petty-cash/boxes/${BOX}/retire`, { ...BOX_DECIDE, reason: 'Branch closed.' }],
+  ['recordPettyCashSpend', '/petty-cash/spends', SPEND_SET],
+  ['voidPettyCashSpend', `/petty-cash/spends/${SPEND}/void`, { reason: 'Typed twice.' }],
+  ['raisePettyCashTopUp', '/petty-cash/top-ups', TOP_UP_SET],
+  ['decidePettyCashTopUp', `/petty-cash/top-ups/${TOP_UP}/approve`, TOP_UP_DECIDE],
+  ['decidePettyCashTopUp', `/petty-cash/top-ups/${TOP_UP}/reject`, TOP_UP_DECIDE],
+  ['decidePettyCashTopUp', `/petty-cash/top-ups/${TOP_UP}/cancel`, TOP_UP_DECIDE],
+  ['decidePettyCashTopUp', `/petty-cash/top-ups/${TOP_UP}/handed-over`, HANDED_OVER],
 ];
 
 const without = (body: Record<string, unknown>, field: string) =>
@@ -352,7 +401,10 @@ test('every payment requests read asks as the signed-in person, and never at a f
                  ['costCentreDepartments', '/cost-centres/departments?'],
                  ['paymentProofs', `/${REQUEST}/proofs?`], ['paymentProofContent', `/${REQUEST}/proofs/${PROOF_ID}?`],
                  ['budgets', '/budgets?month=2027-01-01'], ['getBudget', `/budgets/${BUDGET}?`],
-                 ['paymentRequestBudget', `/${REQUEST}/budget?`]] as const;
+                 ['paymentRequestBudget', `/${REQUEST}/budget?`],
+                 ['pettyCashBoxes', '/petty-cash/boxes?'], ['getPettyCashBox', `/petty-cash/boxes/${BOX}?from=2026-12-01`],
+                 ['pettyCashTopUps', '/petty-cash/top-ups?'], ['pettyCashSpendLists', `/petty-cash/boxes/${BOX}/spend-lists?`], ['pettyCashReceipts', `/petty-cash/spends/${SPEND}/photos?`],
+                 ['pettyCashReceiptContent', `/petty-cash/spends/${SPEND}/photos/1?`]] as const;
   for (const [method, path] of reads) {
     const db = fakeDb(CFO);
     const response = await paymentRequests(get(`${path}&facility_id=${WAREHOUSE}&actor_id=${ADMIN}`), deps(db));
@@ -776,6 +828,17 @@ test('each kind of payment requests refusal is answered as the person can act on
     ['decideBudget', new Refusal('23505', 'decision is already recorded', 'budget_decision_pkey', null, null), 409, 'already_recorded'],
     ['decideBudget', new Refusal('23001', 'you proposed this budget: someone else approves or rejects it', 'budget_self_approval', null, null), 422, 'refused'],
     ['decideBudget', new Refusal('P0002', `no budget ${BUDGET}`, 'budget_exists', null, null), 404, 'not_found'],
+    ['proposePettyCashBox', new Refusal('23505', 'decision is already recorded', 'petty_cash_box_decision_pkey', null, null), 409, 'already_recorded'],
+    ['proposePettyCashBox', new Refusal('23001', 'the keeper may not keep petty cash at that facility', 'petty_cash_box_keeper_may_keep_it', null, null), 422, 'refused'],
+    ['decidePettyCashBox', new Refusal('23505', 'decision is already recorded', 'petty_cash_box_decision_pkey', null, null), 409, 'already_recorded'],
+    ['decidePettyCashBox', new Refusal('23001', 'you proposed this box: someone else approves or rejects it', 'petty_cash_box_self_approval', null, null), 422, 'refused'],
+    ['decidePettyCashBox', new Refusal('P0002', `no petty cash box ${BOX}`, 'petty_cash_box_exists', null, null), 404, 'not_found'],
+    ['recordPettyCashSpend', new Refusal('23505', 'spend is already recorded', 'petty_cash_spend_pkey', null, null), 409, 'already_recorded'],
+    ['recordPettyCashSpend', new Refusal('23001', 'a spend from this box is at most 50.00', 'petty_cash_spend_over_cap', null, null), 422, 'refused'],
+    ['voidPettyCashSpend', new Refusal('23505', 'spend is already voided', 'petty_cash_spend_void_pkey', null, null), 409, 'already_recorded'],
+    ['raisePettyCashTopUp', new Refusal('23505', 'decision is already recorded', 'petty_cash_top_up_decision_pkey', null, null), 409, 'already_recorded'],
+    ['raisePettyCashTopUp', new Refusal('23001', 'the box is at its float', 'petty_cash_box_is_full', null, null), 422, 'refused'],
+    ['decidePettyCashTopUp', new Refusal('23505', 'decision is already recorded', 'petty_cash_top_up_decision_pkey', null, null), 409, 'already_recorded'],
   ];
   for (const [method, refusal, http, status] of cases) {
     const db = fakeDb(ADMIN, { [method]: async () => { throw refusal; } });
@@ -865,5 +928,130 @@ test('a proof\'s retry is answered as a retry, and its refusals as the person ca
     const r = await paymentRequests(post(`/${REQUEST}/proofs`, PROOF), deps(db));
     assert.equal(r.status, http, refusal.message);
     assert.equal((await json(r))['status'], status, refusal.message);
+  }
+});
+
+// --- petty cash (0220, ADR-0068) ---------------------------------------------------
+
+test('a petty cash box is proposed at the facility it states as box_facility_id, never at a facility_id', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const response = await paymentRequests(post('/petty-cash/boxes', { ...BOX_SET, facility_id: WAREHOUSE, balance_minor: 1 }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1, box_id: BOX });
+  assert.deepEqual(db.calls[0]!.args, [{
+    decisionId: D1, boxId: BOX, boxFacilityId: BRANCH, code: 'PC-BR1', name: 'Branch 1 till box', keeperId: KEEPER,
+    floatMinor: 50000, capMinor: 5000, expectedDecisionId: null, reason: null,
+  }]);
+  for (const field of ['box_facility_id', 'expected_decision_id', 'reason', 'keeper_id']) {
+    const missing = fakeDb(ACCOUNTANT);
+    const answer = await paymentRequests(post('/petty-cash/boxes', without(BOX_SET, field)), deps(missing));
+    assert.equal(answer.status, 400, `${field} missing`);
+    assert.deepEqual(missing.calls, []);
+  }
+  for (const [field, value] of [['float_minor', '50000'], ['float_minor', 0.5], ['cap_minor', 0], ['cap_minor', 2 ** 53]] as const) {
+    const bad = fakeDb(ACCOUNTANT);
+    assert.equal((await paymentRequests(post('/petty-cash/boxes', { ...BOX_SET, [field]: value }), deps(bad))).status, 400,
+      `${field} ${String(value)}`);
+    assert.deepEqual(bad.calls, []);
+  }
+});
+
+test('a box decision is its path, and the box decided is the one the path names', async () => {
+  for (const [path, kind] of [['approve', 'box_approved'], ['reject', 'box_rejected'], ['withdraw', 'box_withdrawn'],
+                              ['retire', 'box_retired']] as const) {
+    const db = fakeDb(CFO);
+    const response = await paymentRequests(post(`/petty-cash/boxes/${BOX}/${path}`,
+      { ...BOX_DECIDE, kind: 'box_approved', box_id: SPEND }), deps(db));
+    assert.equal(response.status, 200, path);
+    assert.deepEqual(db.calls[0]!.args, [{ decisionId: D2, boxId: BOX, kind, expectedDecisionId: D1, reason: null }]);
+  }
+  const unknown = fakeDb(CFO);
+  assert.equal((await paymentRequests(post(`/petty-cash/boxes/${BOX}/pay`, BOX_DECIDE), deps(unknown))).status, 404);
+  const noReason = fakeDb(CFO);
+  assert.equal((await paymentRequests(post(`/petty-cash/boxes/${BOX}/approve`, without(BOX_DECIDE, 'reason')), deps(noReason))).status, 400);
+  assert.deepEqual([...unknown.calls, ...noReason.calls], []);
+});
+
+test('boxes at one facility name it in the path; organisation-wide names none', async () => {
+  const at = fakeDb(KEEPER);
+  assert.equal((await paymentRequests(get(`/petty-cash/boxes/at/${BRANCH}?facility_id=${WAREHOUSE}`), deps(at))).status, 200);
+  assert.deepEqual(at.calls[0]!.args, [BRANCH]);
+  const keepers = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(get(`/petty-cash/keepers/${BRANCH}?facility_id=${WAREHOUSE}`), deps(keepers))).status, 200);
+  assert.deepEqual(keepers.calls[0]!.args, [BRANCH], 'the keepers of the facility the path names');
+  const all = fakeDb(CFO);
+  assert.equal((await paymentRequests(get(`/petty-cash/boxes?facility_id=${WAREHOUSE}`), deps(all))).status, 200);
+  assert.deepEqual(all.calls[0]!.args, [null]);
+  const box = fakeDb(KEEPER);
+  assert.equal((await paymentRequests(get(`/petty-cash/boxes/${BOX}`), deps(box))).status, 400, 'from is stated, never defaulted');
+  assert.equal((await paymentRequests(get(`/petty-cash/boxes/${BOX}?from=2026-02-30`), deps(box))).status, 400);
+  assert.deepEqual(box.calls, []);
+});
+
+test('a spend carries on only its fields and one to three photos of a known type, as bytes', async () => {
+  const db = fakeDb(KEEPER);
+  const response = await paymentRequests(post('/petty-cash/spends', {
+    ...SPEND_SET, facility_id: WAREHOUSE, keeper_id: ADMIN,
+    photos: [{ content_type: 'image/jpeg', content_base64: JPEG, seq: 9, sha256: 'x' }],
+  }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', spend_id: SPEND });
+  const args = db.calls[0]!.args[0] as Record<string, unknown>;
+  assert.deepEqual(Object.keys(args).sort(),
+    ['amountMinor', 'boxId', 'costCentreId', 'description', 'expenseCategoryId', 'photos', 'spendId', 'spentOn']);
+  assert.deepEqual(args['photos'], [{ contentType: 'image/jpeg', content: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]) }]);
+  const photo = { content_type: 'image/png', content_base64: JPEG };
+  for (const [label, photos] of [['none', []], ['four', [photo, photo, photo, photo]], ['not a list', photo],
+                                 ['a pdf', [{ content_type: 'application/pdf', content_base64: JPEG }]],
+                                 ['not base64', [{ content_type: 'image/png', content_base64: '***' }]],
+                                 ['empty', [{ content_type: 'image/png', content_base64: '' }]]] as const) {
+    const bad = fakeDb(KEEPER);
+    assert.equal((await paymentRequests(post('/petty-cash/spends', { ...SPEND_SET, photos }), deps(bad))).status, 400, label);
+    assert.deepEqual(bad.calls, [], label);
+  }
+  for (const field of ['amount_minor', 'spent_on', 'expense_category_id', 'cost_centre_id', 'description', 'box_id']) {
+    const bad = fakeDb(KEEPER);
+    assert.equal((await paymentRequests(post('/petty-cash/spends', without(SPEND_SET, field)), deps(bad))).status, 400, field);
+    assert.deepEqual(bad.calls, []);
+  }
+  const text = fakeDb(KEEPER);
+  assert.equal((await paymentRequests(post('/petty-cash/spends', { ...SPEND_SET, amount_minor: '1500' }), deps(text))).status, 400);
+});
+
+test('a receipt photo is read under its spend as base64, its place 1 to 3', async () => {
+  const db = fakeDb(KEEPER);
+  const response = await paymentRequests(get(`/petty-cash/spends/${SPEND}/photos/2`), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(db.calls[0]!.args, [SPEND, 2]);
+  assert.deepEqual((await json(response))['photo'], { seq: 2, content_type: 'image/jpeg', content_base64: btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0)) });
+  for (const seq of ['0', '4', 'one']) {
+    const bad = fakeDb(KEEPER);
+    assert.equal((await paymentRequests(get(`/petty-cash/spends/${SPEND}/photos/${seq}`), deps(bad))).status, 400, seq);
+    assert.deepEqual(bad.calls, []);
+  }
+});
+
+test('a top-up names only its box; handing it over states its day, way and reference, and nothing else does', async () => {
+  const raise = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(post('/petty-cash/top-ups', { ...TOP_UP_SET, amount_minor: 99 }), deps(raise))).status, 200);
+  assert.deepEqual(raise.calls[0]!.args, [{ decisionId: D1, topUpId: TOP_UP, boxId: BOX }]);
+  const approve = fakeDb(CFO);
+  assert.equal((await paymentRequests(post(`/petty-cash/top-ups/${TOP_UP}/approve`,
+    { ...TOP_UP_DECIDE, handed_on: '2026-12-17', way: 'cash', reference: 'X' }), deps(approve))).status, 200);
+  assert.deepEqual(approve.calls[0]!.args, [{
+    decisionId: D2, topUpId: TOP_UP, kind: 'top_up_approved', handedOn: null, way: null, reference: null, reason: null,
+  }]);
+  const handed = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(post(`/petty-cash/top-ups/${TOP_UP}/handed-over`,
+    { ...HANDED_OVER, way: 'bank_transfer', reference: 'TRX-9' }), deps(handed))).status, 200);
+  assert.deepEqual(handed.calls[0]!.args, [{
+    decisionId: D2, topUpId: TOP_UP, kind: 'top_up_handed_over', handedOn: '2026-12-17', way: 'bank_transfer',
+    reference: 'TRX-9', reason: null,
+  }]);
+  for (const [label, body] of [['no way', without(HANDED_OVER, 'way')], ['a cheque', { ...HANDED_OVER, way: 'cheque' }],
+                               ['no reference', without(HANDED_OVER, 'reference')], ['no day', without(HANDED_OVER, 'handed_on')]] as const) {
+    const bad = fakeDb(ACCOUNTANT);
+    assert.equal((await paymentRequests(post(`/petty-cash/top-ups/${TOP_UP}/handed-over`, body), deps(bad))).status, 400, label);
+    assert.deepEqual(bad.calls, [], label);
   }
 });

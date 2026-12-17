@@ -2,14 +2,17 @@
  * What the payment-requests function asks the database: 0051's three write routes and three
  * reads, and 0052's two write routes and two reads over payment changes, one method each
  * (module 21, ADR-0061, ADR-0062); 0054's statements; and 0055's recurring payments and payables
- * calendar (ADR-0065); and 0056's expense categories and cost centres (ADR-0066).
+ * calendar (ADR-0065); and 0056's expense categories and cost centres (ADR-0066); 0059's budgets
+ * (ADR-0067); and 0220's petty cash boxes (ADR-0068), the one part that names a facility: a box is
+ * at one, and its keeper reads it there.
  *
  * As ./supplier-invoices-db.ts: every method takes the actor FIRST and as its own argument,
  * never inside an input object. The only caller is ./payment-requests.ts, which passes
  * `session.personId` there and nothing else (ADR-0025). The decision time is not a parameter:
  * the driver passes the database's now().
  *
- * FINANCE IS ORGANISATION-WIDE (ADR-0060 F4): no method takes a facility. NOTHING IS PAID
+ * FINANCE IS ORGANISATION-WIDE (ADR-0060 F4): no method takes a facility, but for petty cash,
+ * whose boxes are kept at one (0220). NOTHING IS PAID
  * HERE (F3): marking paid records a payment made by hand, outside the ERP.
  *
  * A DAY IS 'YYYY-MM-DD' TEXT, A SEQ IS DECIMAL TEXT, and AN AMOUNT IS A WHOLE NUMBER OF
@@ -459,6 +462,137 @@ export interface DecideBudget {
   readonly reason: string | null;
 }
 
+/** One petty cash box as erp.petty_cash_boxes() lists it (0220, ADR-0068). */
+export interface PettyCashBoxRow {
+  readonly box_id: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly code: string;
+  readonly name: string;
+  /** In force; null until the CFO first approves. */
+  readonly keeper_id: string | null;
+  readonly keeper_name_en: string | null;
+  readonly keeper_name_ar: string | null;
+  readonly float_minor: number | null;
+  readonly cap_minor: number | null;
+  /** What is in it: top-ups handed over less spends not voided. */
+  readonly balance_minor: number;
+  readonly proposed_keeper_id: string | null;
+  readonly proposed_float_minor: number | null;
+  readonly proposed_cap_minor: number | null;
+  readonly proposed_by: string | null;
+  readonly status: 'active' | 'retired';
+  readonly standing_top_up_id: string | null;
+  readonly standing_top_up_state: 'requested' | 'approved' | null;
+  readonly standing_top_up_minor: number | null;
+  readonly as_of_decision_id: string;
+}
+
+/** Someone who may keep a box at a facility (0220). */
+export interface PettyCashKeeperRow {
+  readonly person_id: string;
+  readonly employee_number: string | null;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
+}
+
+/** An active category or cost centre a spend from a box may name (0220). */
+export interface PettyCashSpendListRow {
+  readonly list: 'category' | 'cost_centre';
+  readonly id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+}
+
+/** A top-up waiting for a decision or to be handed over (0220). */
+export interface PettyCashTopUpRow {
+  readonly top_up_id: string;
+  readonly box_id: string;
+  readonly box_code: string;
+  readonly facility_code: string;
+  readonly amount_minor: number;
+  readonly state: 'requested' | 'approved';
+  readonly requested_by: string;
+  readonly requested_at: string;
+  readonly as_of_decision_id: string;
+}
+
+/** A receipt photo of a spend, without its bytes (0220). */
+export interface PettyCashReceiptRow {
+  readonly seq: number;
+  readonly content_type: string;
+  readonly byte_size: number;
+  readonly sha256: string;
+}
+
+export interface PettyCashReceiptContent {
+  readonly content_type: string;
+  readonly content: Uint8Array;
+}
+
+export interface ProposePettyCashBox {
+  readonly decisionId: string;
+  readonly boxId: string;
+  /** Where the box is: its facility, stated on every proposal. */
+  readonly boxFacilityId: string;
+  readonly code: string;
+  readonly name: string;
+  readonly keeperId: string;
+  readonly floatMinor: number;
+  readonly capMinor: number;
+  /** The decision read, or null for a new box. */
+  readonly expectedDecisionId: string | null;
+  readonly reason: string | null;
+}
+
+export interface DecidePettyCashBox {
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly boxId: string;
+  readonly kind: 'box_approved' | 'box_rejected' | 'box_withdrawn' | 'box_retired';
+  readonly expectedDecisionId: string;
+  readonly reason: string | null;
+}
+
+export type PettyCashPhotoType = 'image/jpeg' | 'image/png' | 'image/webp';
+
+export interface RecordPettyCashSpend {
+  /** Minted by the console; a retry is answered on petty_cash_spend_pkey. */
+  readonly spendId: string;
+  readonly boxId: string;
+  readonly amountMinor: number;
+  readonly spentOn: string;
+  readonly expenseCategoryId: string;
+  readonly costCentreId: string;
+  readonly description: string;
+  readonly photos: readonly { readonly contentType: PettyCashPhotoType; readonly content: Uint8Array }[];
+}
+
+export interface VoidPettyCashSpend {
+  /** Named in the path; a retry is answered on petty_cash_spend_void_pkey. */
+  readonly spendId: string;
+  readonly reason: string;
+}
+
+export interface RaisePettyCashTopUp {
+  readonly decisionId: string;
+  readonly topUpId: string;
+  readonly boxId: string;
+}
+
+export interface DecidePettyCashTopUp {
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly topUpId: string;
+  readonly kind: 'top_up_approved' | 'top_up_rejected' | 'top_up_cancelled' | 'top_up_handed_over';
+  /** A handing over's day, way and reference; null on every other kind. */
+  readonly handedOn: string | null;
+  readonly way: 'cash' | 'bank_transfer' | null;
+  readonly reference: string | null;
+  readonly reason: string | null;
+}
+
 export interface PaymentRequestsDb {
   paymentRequests(actor: string, query: PaymentRequestQuery): Promise<readonly PaymentRequestRow[]>;
   getPaymentRequest(actor: string, paymentRequestId: string): Promise<Record<string, unknown>>;
@@ -495,4 +629,21 @@ export interface PaymentRequestsDb {
   paymentRequestBudget(actor: string, paymentRequestId: string): Promise<PaymentRequestBudget>;
   proposeBudget(actor: string, input: ProposeBudget): Promise<void>;
   decideBudget(actor: string, input: DecideBudget): Promise<void>;
+  /** Organisation-wide when facilityId is null; at one facility otherwise (0220). */
+  pettyCashBoxes(actor: string, facilityId: string | null): Promise<readonly PettyCashBoxRow[]>;
+  /** One box whole, its spends from a day. */
+  getPettyCashBox(actor: string, boxId: string, from: string): Promise<Record<string, unknown>>;
+  proposePettyCashBox(actor: string, input: ProposePettyCashBox): Promise<void>;
+  decidePettyCashBox(actor: string, input: DecidePettyCashBox): Promise<void>;
+  recordPettyCashSpend(actor: string, input: RecordPettyCashSpend): Promise<void>;
+  voidPettyCashSpend(actor: string, input: VoidPettyCashSpend): Promise<void>;
+  pettyCashReceipts(actor: string, spendId: string): Promise<readonly PettyCashReceiptRow[]>;
+  pettyCashReceiptContent(actor: string, spendId: string, seq: number): Promise<PettyCashReceiptContent>;
+  pettyCashTopUps(actor: string): Promise<readonly PettyCashTopUpRow[]>;
+  /** Who may keep a box at a facility, for whoever proposes one. */
+  pettyCashKeepers(actor: string, facilityId: string): Promise<readonly PettyCashKeeperRow[]>;
+  /** What a spend from the box may name, for its keeper. */
+  pettyCashSpendLists(actor: string, boxId: string): Promise<readonly PettyCashSpendListRow[]>;
+  raisePettyCashTopUp(actor: string, input: RaisePettyCashTopUp): Promise<void>;
+  decidePettyCashTopUp(actor: string, input: DecidePettyCashTopUp): Promise<void>;
 }
