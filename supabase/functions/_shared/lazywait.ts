@@ -151,7 +151,8 @@ function beforeSeq(query: Source): string | null {
   return v;
 }
 
-const lazywaitDown = (reason: string): Reply => ({ http: 502, body: { status: 'lazywait_failed', reason } });
+// The reason in `detail` too, where the console's Failure keeps it (apps/console/src/api.ts).
+const lazywaitDown = (reason: string): Reply => ({ http: 502, body: { status: 'lazywait_failed', reason, detail: reason } });
 
 // ---------------------------------------------------------------------------
 // Tokens

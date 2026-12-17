@@ -172,3 +172,25 @@ What the edge decides on its own:
 Verified by `_shared/test/lazywait.test.ts` (Node, with Lazywait faked) and
 `_deno/test/lazywait.test.ts` (the real drivers against a local database, rolled back), which also
 shows that `erp_edge` cannot read `erp.lazywait_credential`.
+
+## Console addendum (step 3, 2026-12-17)
+
+Three pages, in `apps/console/src/screens/Lazywait.tsx`, with their logic in
+`apps/console/src/lazywait.ts`:
+
+- **Lazywait** (`#lazywait`, under Sales, read on `sales.lazywait`): whether each brand is
+  connected, by whom and when; connect and disconnect are offered only with write on
+  `sales.lazywait`, which the pilot gives the administrator alone (L4). Connecting makes a PKCE
+  pair in the browser, keeps it in `sessionStorage` for the one sign-in, and sends the person to
+  Lazywait; on return the console opens this page, checks the `state` it kept, and asks the
+  person to confirm before the code is sent. The pair is removed whatever the answer.
+- **Till sales → Lazywait tab** (`#till_sales/lazywait`, read on `sales.till_sales`): each
+  Lazywait branch with the ERP branch it counts as, or left out. An undecided branch is offered a
+  branch whose English or Arabic name matches exactly, and nothing is saved until the accountant
+  confirms it (L3). A decision states the stamp it was set against.
+- **Pull history**, under the tab: each night's pull, its day, outcome and reason, in both
+  languages, 30 at a time.
+
+No page holds a timer and no page starts a pull; the night's pull is the scheduler's alone.
+Verified by `apps/console/test/lazywait.test.ts` and `write.test.ts`, and by a run in a browser
+against a local database and a faked Lazywait.
