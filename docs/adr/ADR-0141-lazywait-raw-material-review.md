@@ -96,3 +96,27 @@ The night reads raw materials last, after the suppliers.
   stated, `null` for no pack, and the factor as decimal text, never a JSON number. The actor is the
   token's person. A retry is answered on `lazywait_raw_material_decision_pkey`, and a review moved
   since it was read is `stale`.
+
+## Console addendum (2026-12-17)
+
+The Lazywait page gains a section, "Raw materials from Lazywait", under the supplier history, for
+each connected brand. It shows when the list was last read (or why the last read failed) and the
+raw materials waiting for review, with a switch to show the reviewed ones too. A raw material
+Lazywait no longer lists is marked so.
+
+Whoever may change items (the items screens' own rule, `ctx.writable`) is offered **Review** on a
+waiting raw material and **Reopen** on a reviewed one. A review offers three choices:
+
+- **Add as a new item.** The code is suggested from the English name (`RM-` and its letters and
+  digits) and the storage unit from Lazywait's unit name, matched by key, symbol or name in either
+  language. Both names start from Lazywait's. The kind is one of 0210's four. A pack is optional,
+  and if chosen it is stated with its size. All of this is checked before sending: the code by
+  0012's pattern, the pack size by the edge's pattern, never the storage unit, and more than
+  nothing.
+- **Link to an item I have.** The brand's active items are read once, when this is first chosen.
+- **Skip.**
+
+Each review states the decision the list read (`null` where none was made). A lost review is
+known by its own id when the list is read again. No part of the section holds a timer. Every
+refusal of 0210's route, and an item name already taken, is worded in both languages
+(`apps/console/test/lazywait.test.ts`).

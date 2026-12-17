@@ -2932,6 +2932,66 @@ export interface LazywaitSupplierLineRow {
   readonly name_ar: string | null;
 }
 
+/** One night's read of one brand's raw materials (erp.lazywait_raw_material_syncs(), ADR-0141), newest first. */
+export interface LazywaitRawMaterialSyncRow {
+  readonly seq: string;
+  readonly sync_id: string;
+  readonly outcome: 'synced' | 'failed';
+  readonly reason: string | null;
+  readonly material_count: number;
+  readonly new_count: number;
+  readonly changed_count: number;
+  readonly gone_count: number;
+  readonly back_count: number;
+  readonly actor_id: string;
+  readonly started_at: string;
+  readonly recorded_at: string;
+}
+
+export interface LazywaitRawMaterialSyncPage {
+  readonly syncs: readonly LazywaitRawMaterialSyncRow[];
+  readonly next_before: string | null;
+}
+
+/** One raw material on a brand's review list (erp.lazywait_raw_materials(), ADR-0141). */
+export interface LazywaitRawMaterialRow {
+  readonly lazywait_raw_material_id: string;
+  readonly name_en: string | null;
+  readonly name_ar: string | null;
+  readonly unit_name: string | null;
+  /** False once Lazywait no longer lists it. */
+  readonly listed: boolean;
+  readonly state: 'pending' | 'added' | 'linked' | 'skipped';
+  /** The latest review, which the next one states; null where none was made. */
+  readonly decision_id: string | null;
+  readonly item_id: string | null;
+  readonly item_code: string | null;
+  readonly item_name_en: string | null;
+  readonly item_name_ar: string | null;
+  readonly decided_by: string | null;
+  readonly decided_at: string | null;
+}
+
+/**
+ * One review, as sent (ADR-0141's edge addendum): the stamp read and the reason always stated,
+ * null for none; an item for a link or an addition; an addition's fields only on an addition,
+ * a pack's factor as decimal text.
+ */
+export type ReviewRawMaterialInput = {
+  readonly decision_id: string;
+  readonly brand_id: string;
+  readonly expected_decision_id: string | null;
+  readonly reason: string | null;
+} & (
+  | { readonly outcome: 'skipped' | 'reopened' }
+  | { readonly outcome: 'linked'; readonly item_id: string }
+  | {
+      readonly outcome: 'added'; readonly item_id: string; readonly code: string; readonly item_kind: string;
+      readonly base_unit_key: string; readonly name_en: string; readonly name_ar: string;
+      readonly pack_unit_key: string | null; readonly pack_factor: string | null;
+    }
+);
+
 // --- cash purchases (0034, module 15) ------------------------------------------
 
 /** One line of a cash purchase as sent: a pack, a quantity as decimal text, what was paid in whole halalas, and the label's expiry where the item expires. */
@@ -5033,6 +5093,9 @@ export interface Api {
   lazywaitStaffLines(syncId: string): Promise<Answer<readonly LazywaitStaffLineRow[]>>;
   lazywaitSupplierSyncs(brandId: string, before?: string | null): Promise<Answer<LazywaitSupplierSyncPage>>;
   lazywaitSupplierLines(syncId: string): Promise<Answer<readonly LazywaitSupplierLineRow[]>>;
+  lazywaitRawMaterials(brandId: string): Promise<Answer<readonly LazywaitRawMaterialRow[]>>;
+  lazywaitRawMaterialSyncs(brandId: string, before?: string | null): Promise<Answer<LazywaitRawMaterialSyncPage>>;
+  reviewLazywaitRawMaterial(lazywaitRawMaterialId: string, input: ReviewRawMaterialInput): Promise<Answer<{ decision_id: string }>>;
   cashPurchases(query: CashPurchaseQuery): Promise<Answer<readonly CashPurchaseRow[]>>;
   getCashPurchase(facilityId: string, decisionId: string): Promise<Answer<CashPurchase>>;
   /** The day is stated, never "today": the console's Riyadh day, sent as 'YYYY-MM-DD'. */
@@ -5660,6 +5723,14 @@ export function createApi(config: ApiConfig): Api {
     lazywaitSupplierLines: (syncId) =>
       call('GET', `/lazywait/supplier-syncs/${encodeURIComponent(syncId)}/lines`, undefined,
         (b) => b['lines'] as LazywaitSupplierLineRow[]),
+    lazywaitRawMaterials: (brandId) =>
+      call('GET', `/lazywait/raw-materials${query({ brand_id: brandId })}`, undefined,
+        (b) => b['raw_materials'] as LazywaitRawMaterialRow[]),
+    lazywaitRawMaterialSyncs: (brandId, before = null) =>
+      call('GET', `/lazywait/raw-material-syncs${query({ brand_id: brandId, before, limit: 30 })}`, undefined,
+        (b) => ({ syncs: b['syncs'] as LazywaitRawMaterialSyncRow[], next_before: text(b['next_before']) })),
+    reviewLazywaitRawMaterial: (id, input) =>
+      call('POST', `/lazywait/raw-materials/${encodeURIComponent(id)}/review`, input, decision),
 
     cashPurchases: (q) =>
       call('GET', `/cash-purchases${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`, undefined,
