@@ -321,6 +321,59 @@ export interface RetireRecurringPayment {
   readonly reason: string;
 }
 
+/** The payments dashboard's figures (0306, ADR-0306), on Riyadh's today. */
+export interface PaymentsOverview {
+  /** 'YYYY-MM-DD'. */
+  readonly today: string;
+  readonly overdue_count: number;
+  readonly overdue_minor: number;
+  readonly waiting_count: number;
+  readonly waiting_minor: number;
+  readonly due_7_count: number;
+  readonly due_7_minor: number;
+  readonly due_15_count: number;
+  readonly due_15_minor: number;
+  readonly due_30_count: number;
+  readonly due_30_minor: number;
+  readonly to_request_count: number;
+  readonly to_request_minor: number;
+  readonly month_due_minor: number;
+  readonly month_paid_minor: number;
+}
+
+export const PAYMENTS_REPORT_GROUPS = ['category', 'cost_centre', 'supplier'] as const;
+export type PaymentsReportGroup = (typeof PAYMENTS_REPORT_GROUPS)[number];
+
+/** One group of a period (0306): what fell due, and what was paid (null for a cost centre). */
+export interface PaymentsBreakdownRow {
+  readonly group_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly requests: number;
+  readonly due_minor: number;
+  readonly paid_minor: number | null;
+}
+
+/** One expense alert (0306): a fact, or a possible worth a look. */
+export interface ExpenseAlertRow {
+  readonly kind: 'not_paid' | 'not_requested' | 'possible_repeat' | 'above_usual' | 'cost_centre_high';
+  readonly certainty: 'fact' | 'possible';
+  /** 'YYYY-MM-DD'. */
+  readonly day: string;
+  readonly payment_request_id: string | null;
+  readonly supplier_invoice_id: string | null;
+  readonly recurring_payment_id: string | null;
+  readonly cost_centre_id: string | null;
+  readonly code: string | null;
+  readonly name_en: string | null;
+  readonly name_ar: string | null;
+  readonly amount_minor: number;
+  readonly compare_minor: number | null;
+  readonly periods: number | null;
+  readonly days: number | null;
+}
+
 /** One line of the payables calendar (0055 §3). */
 export interface PayablesCalendarLine {
   /** 'YYYY-MM-DD'. */
@@ -707,6 +760,10 @@ export interface PaymentRequestsDb {
   recordPaymentPart(actor: string, input: RecordPaymentPart): Promise<PaymentPartResult>;
   voidPaymentPart(actor: string, input: VoidPaymentPart): Promise<void>;
   paymentRequestParts(actor: string, paymentRequestId: string): Promise<readonly PaymentPartRow[]>;
+  /** 0306: the dashboard, a period grouped, and the expense alerts. */
+  paymentsOverview(actor: string): Promise<PaymentsOverview>;
+  paymentsBreakdown(actor: string, from: string, to: string, by: PaymentsReportGroup): Promise<readonly PaymentsBreakdownRow[]>;
+  expenseAlerts(actor: string): Promise<readonly ExpenseAlertRow[]>;
   paymentChanges(actor: string, query: PaymentChangeQuery): Promise<readonly PaymentChangeRow[]>;
   getPaymentChange(actor: string, paymentChangeId: string): Promise<Record<string, unknown>>;
   requestPaymentChange(actor: string, input: RequestPaymentChange): Promise<void>;

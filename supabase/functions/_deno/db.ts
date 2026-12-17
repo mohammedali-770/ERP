@@ -67,7 +67,7 @@ import type {
   OrderToInvoiceRow, SupplierInvoiceCopyContent, SupplierInvoiceCopyRow, SupplierInvoiceRow,
 } from '../_shared/supplier-invoices-db.ts';
 import type {
-  BudgetRow, CostCentreDepartmentRow, CostCentreImportLogRow, PaymentPartResult, PaymentPartRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine,
+  BudgetRow, CostCentreDepartmentRow, CostCentreImportLogRow, PaymentPartResult, PaymentPartRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine, PaymentsOverview, PaymentsBreakdownRow, ExpenseAlertRow,
   PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentSplitRow, PaymentRequestRow, PettyCashBoxRow,
   PettyCashKeeperRow, PettyCashReceiptContent, PettyCashSpendListRow, PettyCashReceiptRow, PettyCashTopUpRow, RecurringPaymentRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
@@ -1443,6 +1443,25 @@ export function makeDb(sql: Sql): Db {
              recurring_title, overdue
         from erp.payables_calendar(${actor}::uuid, ${from}::date, ${to}::date)`
     ).map((r) => withMinor<PayablesCalendarLine>('erp.payables_calendar', r, ['amount_minor']))),
+    // 0306 (ADR-0306). The payments dashboard, a period grouped, and the expense alerts.
+    paymentsOverview: (actor) => run(async () => {
+      const [r] = await sql`
+        select today::text as today, overdue_count, overdue_minor, waiting_count, waiting_minor, due_7_count, due_7_minor,
+               due_15_count, due_15_minor, due_30_count, due_30_minor, to_request_count, to_request_minor,
+               month_due_minor, month_paid_minor
+          from erp.payments_overview(${actor}::uuid)`;
+      return withMinor<PaymentsOverview>('erp.payments_overview', r!, ['overdue_minor', 'waiting_minor', 'due_7_minor',
+        'due_15_minor', 'due_30_minor', 'to_request_minor', 'month_due_minor', 'month_paid_minor']);
+    }),
+    paymentsBreakdown: (actor, from, to, by) => run(async () => (await sql`
+      select group_id, code, name_en, name_ar, requests, due_minor, paid_minor
+        from erp.payments_breakdown(${actor}::uuid, ${from}::date, ${to}::date, ${by})`
+    ).map((r) => withMinor<PaymentsBreakdownRow>('erp.payments_breakdown', r, ['due_minor', 'paid_minor']))),
+    expenseAlerts: (actor) => run(async () => (await sql`
+      select kind, certainty, day::text as day, payment_request_id, supplier_invoice_id, recurring_payment_id, cost_centre_id,
+             code, name_en, name_ar, amount_minor, compare_minor, periods, days
+        from erp.expense_alerts(${actor}::uuid)`
+    ).map((r) => withMinor<ExpenseAlertRow>('erp.expense_alerts', r, ['amount_minor', 'compare_minor']))),
     // 0056 (ADR-0066). The two lists every payment names, kept by the accountant.
     expenseCategories: (actor) => run(async () => (await sql`
       select expense_category_id, code, name_en, name_ar, status, as_of_decision_id

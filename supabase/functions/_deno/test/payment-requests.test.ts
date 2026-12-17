@@ -526,6 +526,25 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         equal([late.http, late.body.constraint], [422, 'payment_part_still_open'], 'a paid request\'s part is not voided');
       });
 
+      await t.step('the payments dashboard, a report and the alerts are read from the records (0306)', async () => {
+        const overview = (await byCfo('GET', '/dashboard')).body.overview as Row;
+        equal(overview.today, riyadhDay(), 'Riyadh\'s today');
+        equal(typeof overview.month_paid_minor, 'number', 'amounts as JSON numbers');
+        const day = riyadhDay();
+        const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+        const report = await byCfo('GET', `/report?from=${day}&to=${next}&by=category`);
+        equal(report.http, 200, 'a day by category');
+        const paid = (report.body.rows as Row[]).reduce((n, r) => n + (r.paid_minor as number), 0);
+        equal(paid >= 1000, true, 'the parts paid today are paid in it');
+        const centres = (await byCfo('GET', `/report?from=${day}&to=${next}&by=cost_centre`)).body.rows as Row[];
+        equal(centres.every((r) => r.paid_minor === null), true, 'a cost centre says what fell due only');
+        equal((await byCfo('GET', `/report?from=${day}&to=${day}&by=category`)).body.constraint, 'payments_report_period',
+          'a period of no days is refused in the database\'s words');
+        const alerts = await byCfo('GET', '/alerts');
+        equal(alerts.http, 200, 'the alerts');
+        equal(Array.isArray(alerts.body.alerts), true, 'a list');
+      });
+
       throw new Rollback();
     });
   } catch (error) {

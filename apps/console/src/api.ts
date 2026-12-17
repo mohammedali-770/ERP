@@ -4540,6 +4540,56 @@ export type DecidePettyCashTopUpInput =
   };
 
 /** One line of the payables calendar. */
+/** The payments dashboard's figures (0306, ADR-0306), on Riyadh's today. */
+export interface PaymentsOverview {
+  readonly today: string;
+  readonly overdue_count: number;
+  readonly overdue_minor: number;
+  readonly waiting_count: number;
+  readonly waiting_minor: number;
+  readonly due_7_count: number;
+  readonly due_7_minor: number;
+  readonly due_15_count: number;
+  readonly due_15_minor: number;
+  readonly due_30_count: number;
+  readonly due_30_minor: number;
+  readonly to_request_count: number;
+  readonly to_request_minor: number;
+  readonly month_due_minor: number;
+  readonly month_paid_minor: number;
+}
+
+export type PaymentsReportGroup = 'category' | 'cost_centre' | 'supplier';
+
+/** One group of a period (0306): what fell due, and what was paid in it (null for a cost centre). */
+export interface PaymentsBreakdownRow {
+  readonly group_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly requests: number;
+  readonly due_minor: number;
+  readonly paid_minor: number | null;
+}
+
+/** One expense alert (0306): a fact, or a possible worth a look. */
+export interface ExpenseAlertRow {
+  readonly kind: string;
+  readonly certainty: 'fact' | 'possible';
+  readonly day: string;
+  readonly payment_request_id: string | null;
+  readonly supplier_invoice_id: string | null;
+  readonly recurring_payment_id: string | null;
+  readonly cost_centre_id: string | null;
+  readonly code: string | null;
+  readonly name_en: string | null;
+  readonly name_ar: string | null;
+  readonly amount_minor: number;
+  readonly compare_minor: number | null;
+  readonly periods: number | null;
+  readonly days: number | null;
+}
+
 export interface PayablesCalendarLine {
   readonly due_on: string;
   readonly line_kind: 'invoice' | 'request' | 'recurring';
@@ -5509,6 +5559,10 @@ export interface Api {
   retireRecurringPayment(recurringPaymentId: string, input: RetireRecurringPaymentInput): Promise<Answer<{ decision_id: string }>>;
   /** From one day up to, not including, another. */
   payablesCalendar(from: string, to: string): Promise<Answer<readonly PayablesCalendarLine[]>>;
+  paymentsOverview(): Promise<Answer<PaymentsOverview>>;
+  /** From one day up to, not including, another, grouped. */
+  paymentsReport(from: string, to: string, by: PaymentsReportGroup): Promise<Answer<readonly PaymentsBreakdownRow[]>>;
+  expenseAlerts(): Promise<Answer<readonly ExpenseAlertRow[]>>;
   expenseCategories(): Promise<Answer<readonly ExpenseCategoryRow[]>>;
   setExpenseCategory(input: SetExpenseCategoryInput): Promise<Answer<{ decision_id: string }>>;
   retireExpenseCategory(expenseCategoryId: string, input: RetireListEntryInput): Promise<Answer<{ decision_id: string }>>;
@@ -6215,6 +6269,10 @@ export function createApi(config: ApiConfig): Api {
       call('POST', `/payment-requests/recurring/${encodeURIComponent(id)}/retire`, input, decision),
     payablesCalendar: (from, to) =>
       call('GET', `/payment-requests/calendar${query({ from, to })}`, undefined, (b) => b['lines'] as PayablesCalendarLine[]),
+    paymentsOverview: () => call('GET', '/payment-requests/dashboard', undefined, (b) => b['overview'] as PaymentsOverview),
+    paymentsReport: (from, to, by) =>
+      call('GET', `/payment-requests/report${query({ from, to, by })}`, undefined, (b) => b['rows'] as PaymentsBreakdownRow[]),
+    expenseAlerts: () => call('GET', '/payment-requests/alerts', undefined, (b) => b['alerts'] as ExpenseAlertRow[]),
     expenseCategories: () => call('GET', '/payment-requests/categories', undefined, (b) => b['categories'] as ExpenseCategoryRow[]),
     setExpenseCategory: (input) => call('POST', '/payment-requests/categories', input, decision),
     retireExpenseCategory: (id, input) =>

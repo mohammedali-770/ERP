@@ -24,6 +24,9 @@
  *   POST  /payment-requests/recurring                   erp.set_recurring_payment()
  *   POST  /payment-requests/recurring/{id}/retire       erp.retire_recurring_payment()
  *   GET   /payment-requests/calendar?from=&to=          erp.payables_calendar()
+ *   GET   /payment-requests/dashboard                   erp.payments_overview()
+ *   GET   /payment-requests/report?from=&to=&by=        erp.payments_breakdown()
+ *   GET   /payment-requests/alerts                      erp.expense_alerts()
  *   GET   /payment-requests/categories                  erp.expense_categories()
  *   POST  /payment-requests/categories                  erp.set_expense_category()
  *   POST  /payment-requests/categories/{id}/retire      erp.retire_expense_category()
@@ -151,10 +154,11 @@ import { day } from './branch-order-reports.ts';
 import { base64Of } from './branch-orders.ts';
 import { COPY_BODY_LIMIT, copyBytes } from './maintenance.ts';
 import { readPettyCash, writePettyCash } from './petty-cash.ts';
+import { PAYMENTS_REPORT_GROUPS } from './payment-requests-db.ts';
 import type {
   PaymentSplitShare,
   DecideBudget, DecidePaymentChange, DecidePaymentRequest, ProposeBudget, RecordSupplierStatement, RequestPaymentChange,
-  CostCentreImportRow, ImportCostCentres,
+  CostCentreImportRow, ImportCostCentres, PaymentsReportGroup,
   RetireListEntry, SetCostCentre, SetExpenseCategory, SetRecurringPayment, SupplierStatementLine,
 } from './payment-requests-db.ts';
 
@@ -490,6 +494,24 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
     if (path.length !== 1) return noSuchRoute;
     return ok({ lines: await db.payablesCalendar(actor, day(q, 'from'), day(q, 'to')) });
   }
+  // 0306 (ADR-0306): the dashboard and the alerts read Riyadh's today in the database, as the
+  // calendar's overdue does; a report's period is stated, never defaulted, and its grouping named.
+  if (path[0] === 'dashboard') {
+    if (path.length !== 1) return noSuchRoute;
+    return ok({ overview: await db.paymentsOverview(actor) });
+  }
+  if (path[0] === 'report') {
+    if (path.length !== 1) return noSuchRoute;
+    const from = day(q, 'from');
+    const to = day(q, 'to');
+    const by = q['by'];
+    if (typeof by !== 'string' || !(PAYMENTS_REPORT_GROUPS as readonly string[]).includes(by)) throw new Malformed('by');
+    return ok({ rows: await db.paymentsBreakdown(actor, from, to, by as PaymentsReportGroup) });
+  }
+  if (path[0] === 'alerts') {
+    if (path.length !== 1) return noSuchRoute;
+    return ok({ alerts: await db.expenseAlerts(actor) });
+  }
   if (path.length === 0) {
     const limit = listLimit(q);
     const requests = await db.paymentRequests(actor, {
@@ -543,7 +565,7 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     await db.recordSupplierStatement(actor, recorded);
     return ok({ decision_id: recorded.decisionId, supplier_statement_id: recorded.supplierStatementId });
   }
-  if (path[0] === 'calendar') return noSuchRoute;
+  if (path[0] === 'calendar' || path[0] === 'dashboard' || path[0] === 'report' || path[0] === 'alerts') return noSuchRoute;
   if (path[0] === 'categories') {
     if (path.length === 1) {
       const set = categorySet(await form(request));

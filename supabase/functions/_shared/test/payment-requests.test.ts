@@ -169,6 +169,8 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     if (method === 'importCostCentres') return { added: 1, renamed: 0, unchanged: 0 };
     if (method === 'recordPaymentPart') return { paid_minor: 400, left_minor: 600, state: 'approved' };
     if (method === 'paymentRequestParts') return [];
+    if (method === 'paymentsOverview') return { today: '2026-12-17', overdue_count: 0 };
+    if (method === 'paymentsBreakdown' || method === 'expenseAlerts') return [];
     if (method === 'costCentreImports') return [];
     if (method === 'pettyCashBoxes' || method === 'pettyCashTopUps' || method === 'pettyCashReceipts' || method === 'pettyCashKeepers'
         || method === 'pettyCashSpendLists') return [];
@@ -254,6 +256,9 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     recordPaymentPart: record('recordPaymentPart') as PaymentRequestsDb['recordPaymentPart'],
     voidPaymentPart: record('voidPaymentPart') as PaymentRequestsDb['voidPaymentPart'],
     paymentRequestParts: record('paymentRequestParts') as PaymentRequestsDb['paymentRequestParts'],
+    paymentsOverview: record('paymentsOverview') as PaymentRequestsDb['paymentsOverview'],
+    paymentsBreakdown: record('paymentsBreakdown') as PaymentRequestsDb['paymentsBreakdown'],
+    expenseAlerts: record('expenseAlerts') as PaymentRequestsDb['expenseAlerts'],
     costCentreImports: record('costCentreImports') as PaymentRequestsDb['costCentreImports'],
     proposeBudget: record('proposeBudget') as PaymentRequestsDb['proposeBudget'],
     decideBudget: record('decideBudget') as PaymentRequestsDb['decideBudget'],
@@ -436,6 +441,8 @@ test('every payment requests read asks as the signed-in person, and never at a f
                  ['budgets', '/budgets?month=2027-01-01'], ['getBudget', `/budgets/${BUDGET}?`],
                  ['paymentRequestBudget', `/${REQUEST}/budget?`], ['paymentRequestSplit', `/${REQUEST}/split?`],
                  ['paymentRequestParts', `/${REQUEST}/parts?`],
+                 ['paymentsOverview', '/dashboard?'], ['expenseAlerts', '/alerts?'],
+                 ['paymentsBreakdown', '/report?from=2026-12-01&to=2027-01-01&by=supplier'],
                  ['pettyCashBoxes', '/petty-cash/boxes?'], ['getPettyCashBox', `/petty-cash/boxes/${BOX}?from=2026-12-01`],
                  ['pettyCashTopUps', '/petty-cash/top-ups?'], ['pettyCashSpendLists', `/petty-cash/boxes/${BOX}/spend-lists?`], ['pettyCashReceipts', `/petty-cash/spends/${SPEND}/photos?`],
                  ['pettyCashReceiptContent', `/petty-cash/spends/${SPEND}/photos/1?`]] as const;
@@ -460,6 +467,25 @@ test('without a session nothing reaches a payment requests route', async () => {
 });
 
 // --- each route ------------------------------------------------------------------
+
+test('a payments report states its period and names its grouping, never defaulted (ADR-0306)', async () => {
+  const db = fakeDb(CFO);
+  const response = await paymentRequests(get('/report?from=2026-12-01&to=2027-01-01&by=cost_centre'), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', rows: [] });
+  assert.deepEqual(db.calls[0]!.args, ['2026-12-01', '2027-01-01', 'cost_centre']);
+  for (const path of ['/report?from=2026-12-01&to=2027-01-01', '/report?from=2026-12-01&to=2027-01-01&by=payee',
+                      '/report?to=2027-01-01&by=supplier', '/report?from=2026-02-30&to=2027-01-01&by=supplier',
+                      '/dashboard/x', '/alerts/x']) {
+    const none = fakeDb(CFO);
+    const refused = await paymentRequests(get(path), deps(none));
+    assert.ok(refused.status === 400 || refused.status === 404, `${path}: ${refused.status}`);
+    assert.deepEqual(none.calls, [], path);
+  }
+  const posted = fakeDb(CFO);
+  assert.equal((await paymentRequests(post('/alerts', {}), deps(posted))).status, 404, 'the alerts are only read');
+  assert.deepEqual(posted.calls, []);
+});
 
 test('raising passes every field in its place, and nothing else', async () => {
   const db = fakeDb(ACCOUNTANT);

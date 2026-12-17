@@ -72,6 +72,7 @@ import { DeliveryBoard, DriverPerformance, DriverRoutes, MyDeliveries, PickingSh
 import { ChangeNew, ChangePage, ChangesList } from './screens/PaymentChanges.tsx';
 import { StatementNew, StatementPage, StatementsList } from './screens/SupplierStatements.tsx';
 import { RecurringList, RecurringNew, RecurringPage } from './screens/RecurringPayments.tsx';
+import { ExpenseAlerts, PaymentsDashboard } from './screens/PaymentsDashboard.tsx';
 import { PayablesCalendar } from './screens/PayablesCalendar.tsx';
 import { SpendLists } from './screens/SpendLists.tsx';
 import { Budgets } from './screens/Budgets.tsx';
@@ -989,6 +990,8 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'recurring_payment_new': return <RecurringNew ctx={ctx} />;
       case 'recurring_payment': return <RecurringPage ctx={ctx} recurringPaymentId={route.recurringPaymentId} />;
       case 'payables_calendar': return <PayablesCalendar ctx={ctx} />;
+      case 'payments_dashboard': return <PaymentsDashboard ctx={ctx} />;
+      case 'expense_alerts': return <ExpenseAlerts ctx={ctx} />;
       case 'spend_lists': return <SpendLists ctx={ctx} />;
       case 'budgets': return <Budgets ctx={ctx} />;
     }

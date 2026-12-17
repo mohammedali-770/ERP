@@ -380,6 +380,8 @@ export const NAVIGATION: readonly NavGroup[] = [
         id: 'payment_requests', labelKey: 'payment_requests', capability: 'finance.payment_requests', action: 'read',
         alsoReads: ['finance.supplier_invoices', 'procurement.suppliers'],
         subs: [
+          { hash: '#payment_requests/dashboard', labelKey: 'nav_payments_dashboard' },
+          { hash: '#payment_requests/alerts', labelKey: 'alerts_title' },
           { hash: '#payment_requests/changes', labelKey: 'pch_title' },
           { hash: '#payment_requests/statements', labelKey: 'stm_open' },
           { hash: '#payment_requests/recurring', labelKey: 'rec_title' },
@@ -391,7 +393,6 @@ export const NAVIGATION: readonly NavGroup[] = [
       // Wave 5, step 6 (gap 48).
       // A box is kept at a facility (0220): its keeper reads it there, finance organisation-wide.
       { id: 'petty_cash', labelKey: 'nav_petty_cash', capability: 'finance.petty_cash', action: 'read' },
-      { id: 'payments_dashboard', labelKey: 'nav_payments_dashboard', capability: 'finance.payment_requests', action: 'read', planned: true },
     ],
   },
   {

@@ -136,7 +136,7 @@ test('the launcher\'s search finds applications by name or description and scree
   assert.deepEqual(found('ledger').screens.map((s) => s.entry.id), ['general_ledger']);
   assert.equal(found('ledger').screens[0]?.app.id, 'finance');
   assert.ok(found('الرواتب').screens.some((s) => s.entry.id === 'payroll'), 'found by its Arabic name');
-  assert.ok(found('payments').apps.some((a) => a.id === 'payments'));
+  assert.ok(found('finance').apps.some((a) => a.id === 'finance'), 'an application with a Soon screen is found by its name');
   assert.equal(found('accounting').screens.length, 0, 'a screen is not found by its application\'s name alone');
   assert.deepEqual(found('  '), { apps: [], screens: [] }, 'an empty search finds nothing; the tiles show');
   assert.deepEqual(found('zzzz'), { apps: [], screens: [] });
