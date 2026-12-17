@@ -67,3 +67,13 @@ history, on the same right.
   (a menu sync), exactly one. db:check's `till-sales-match-their-imports` asks each its own way.
 - The field names of `search_menu_items`' answer are not published; the edge reads the likely
   ones, and the first night on staging must confirm them, as for ADR-0121, ADR-0140 and ADR-0141.
+
+## Console addendum (2026-12-17)
+
+The Lazywait page gains a "Menu from Lazywait" section for each connected brand: each night's
+read, how many items Lazywait listed, how many were new or changed and how many became till
+products, a failure in 0240's words, a note when the latest read stopped at Lazywait's 100, and
+a link to Till sales, Products, where the new products wait among the unmapped. It offers no
+write and holds no timer. The products list shows each product's menu price, VAT included, from
+whole halalas without a float, and a dash where the menu states none
+(`apps/console/test/lazywait.test.ts`).

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type {
-  Failure, Item, LazywaitBranchesAnswer, LazywaitPullRow, LazywaitRawMaterialRow, LazywaitRawMaterialSyncRow,
+  Failure, Item, LazywaitBranchesAnswer, LazywaitMenuSyncRow, LazywaitPullRow, LazywaitRawMaterialRow, LazywaitRawMaterialSyncRow,
   LazywaitStaffLineRow, LazywaitStaffSyncRow, LazywaitStatusRow, LazywaitSupplierLineRow, LazywaitSupplierSyncRow,
 } from '../api.ts';
 import type { Ctx } from '../context.ts';
@@ -8,7 +8,7 @@ import { shortId } from '../format.ts';
 import { formIds } from '../ids.ts';
 import { localName, t, type Key } from '../i18n.ts';
 import {
-  addProblem, holdsReview, RAW_MATERIAL_KINDS, rawReasonText, rawStateText, reviewBody, suggestBaseUnit, suggestItemCode,
+  addProblem, holdsReview, menuReasonText, RAW_MATERIAL_KINDS, rawReasonText, rawStateText, reviewBody, suggestBaseUnit, suggestItemCode,
   type RawMaterialChoice,
 } from '../lazywait.ts';
 import {
@@ -173,6 +173,12 @@ export function LazywaitConnection({ ctx }: { ctx: Ctx }) {
           <p className="muted">{t(lang, 'lw_rm_hint')}</p>
           {rows.filter((r) => r.status === 'connected').map((r) => (
             <LazywaitRawMaterials key={r.brand_id} ctx={ctx} brandId={r.brand_id}
+              brand={rows.length > 1 ? localName(lang, { name_en: r.brand_name_en, name_ar: r.brand_name_ar }) : null} />
+          ))}
+          <h2>{t(lang, 'lw_menu')}</h2>
+          <p className="muted">{t(lang, 'lw_menu_hint')}</p>
+          {rows.filter((r) => r.status === 'connected').map((r) => (
+            <LazywaitMenu key={r.brand_id} ctx={ctx} brandId={r.brand_id}
               brand={rows.length > 1 ? localName(lang, { name_en: r.brand_name_en, name_ar: r.brand_name_ar }) : null} />
           ))}
         </>
@@ -766,6 +772,80 @@ function LazywaitSupplierLines({ ctx, syncId }: { ctx: Ctx; syncId: string }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+// --- the menu (0240, ADR-0146) -------------------------------------------------------
+
+/**
+ * What each night's read of one brand's menu did: how many items Lazywait listed, how many were
+ * new or changed, and how many became till products ready to map. Read only; nothing is set here.
+ */
+function LazywaitMenu({ ctx, brandId, brand }: { ctx: Ctx; brandId: string; brand: string | null }) {
+  const { api, lang } = ctx;
+  const [rows, setRows] = useState<readonly LazywaitMenuSyncRow[] | null>(null);
+  const [next, setNext] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const seq = useRef(0);
+
+  const load = useCallback(async (before: string | null) => {
+    const mine = ++seq.current;
+    const answer = await api.lazywaitMenuSyncs(brandId, before);
+    if (mine !== seq.current) return;
+    if (answer.ok) {
+      setRows((r) => (before === null || r === null ? answer.value.syncs : [...r, ...answer.value.syncs]));
+      setNext(answer.value.next_before);
+      setFailure(null);
+    } else if (!ctx.onFailure(answer)) {
+      setFailure(answer);
+    }
+  }, [api, brandId]);
+
+  useEffect(() => {
+    setRows(null);
+    void load(null);
+    return () => {
+      seq.current++;
+    };
+  }, [load]);
+
+  const last = rows?.[0];
+  return (
+    <>
+      {brand !== null ? <h3>{brand}</h3> : null}
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {rows === null && failure === null ? <Loading lang={lang} /> : null}
+      {rows !== null && rows.length === 0 ? <p className="muted">{t(lang, 'lw_menu_none')}</p> : null}
+      {last !== undefined && last.outcome === 'synced' && last.capped ? <Notice tone="info" text={t(lang, 'lw_menu_capped')} /> : null}
+      {rows !== null && rows.length > 0 ? (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t(lang, 'lw_staff_read_at')}</th><th>{t(lang, 'lw_outcome')}</th><th>{t(lang, 'lw_staff_listed')}</th>
+              <th>{t(lang, 'lw_menu_new')}</th><th>{t(lang, 'lw_menu_changed')}</th><th>{t(lang, 'lw_menu_products')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.sync_id}>
+                <td>{formatRiyadh(lang, r.recorded_at)}</td>
+                <td className={r.outcome === 'failed' ? 'negative' : undefined}>
+                  {supplierOutcomeText(lang, r.outcome)}
+                  {r.reason !== null ? <div className="muted">{menuReasonText(lang, r.reason)}</div> : null}
+                </td>
+                <td>{r.outcome === 'failed' ? '—' : r.item_count}</td>
+                <td>{r.outcome === 'failed' ? '—' : r.new_count}</td>
+                <td>{r.outcome === 'failed' ? '—' : r.changed_count}</td>
+                <td>{r.outcome === 'failed' ? '—' : r.products_added}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {next !== null ? <button type="button" onClick={() => void load(next)}>{t(lang, 'more')}</button> : null}
+      {rows !== null && rows.some((r) => r.products_added > 0)
+        ? <p><a href="#till_sales/products">{t(lang, 'lw_menu_map')}</a></p> : null}
+    </>
   );
 }
 

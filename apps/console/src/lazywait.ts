@@ -459,3 +459,21 @@ export function rawReasonText(lang: Lang, reason: string | null): string {
   const key = RAW_REASON_KEY[reason];
   return key === undefined ? reason : t(lang, key);
 }
+
+// --- the menu (0240, ADR-0146) ------------------------------------------------------
+
+const MENU_REASON_KEY: Readonly<Record<string, Key>> = {
+  signed_out: 'lw_reason_signed_out',
+  lazywait_unreachable: 'lw_reason_unreachable',
+  lazywait_refused: 'lw_reason_refused',
+  lazywait_answer_unreadable: 'lw_reason_unreadable',
+};
+
+/** Every reason 0240 records for a failed night, worded. */
+export const MENU_REASONS: readonly string[] = Object.keys(MENU_REASON_KEY);
+
+export function menuReasonText(lang: Lang, reason: string | null): string {
+  if (reason === null) return '';
+  const key = MENU_REASON_KEY[reason];
+  return key === undefined ? reason : t(lang, key);
+}

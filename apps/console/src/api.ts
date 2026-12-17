@@ -2657,11 +2657,16 @@ export interface TillProductRow {
   readonly brand_id: string;
   readonly code: string;
   readonly name: string;
-  readonly first_decision_id: string;
+  /** The import that first named it, or null where Lazywait's menu did (ADR-0146). */
+  readonly first_decision_id: string | null;
   readonly first_seen_at: string;
   readonly mapping_decision_id: string | null;
   readonly mapping_effective_from: string | null;
   readonly mapping_line_count: number | null;
+  readonly first_menu_sync_id: string | null;
+  /** Its Lazywait menu price, VAT included, in whole halalas; null where the menu states none. */
+  readonly menu_price_minor: number | null;
+  readonly menu_category_name: string | null;
 }
 
 export interface TillProductPage {
@@ -2950,6 +2955,28 @@ export interface LazywaitRawMaterialSyncRow {
 
 export interface LazywaitRawMaterialSyncPage {
   readonly syncs: readonly LazywaitRawMaterialSyncRow[];
+  readonly next_before: string | null;
+}
+
+/** One night's read of one brand's menu (erp.lazywait_menu_syncs(), ADR-0146), newest first. */
+export interface LazywaitMenuSyncRow {
+  readonly seq: string;
+  readonly sync_id: string;
+  readonly outcome: 'synced' | 'failed';
+  readonly reason: string | null;
+  readonly item_count: number;
+  /** A search answered its full 100, so some menu items may wait for their first sale. */
+  readonly capped: boolean;
+  readonly new_count: number;
+  readonly changed_count: number;
+  readonly products_added: number;
+  readonly actor_id: string;
+  readonly started_at: string;
+  readonly recorded_at: string;
+}
+
+export interface LazywaitMenuSyncPage {
+  readonly syncs: readonly LazywaitMenuSyncRow[];
   readonly next_before: string | null;
 }
 
@@ -5095,6 +5122,7 @@ export interface Api {
   lazywaitSupplierLines(syncId: string): Promise<Answer<readonly LazywaitSupplierLineRow[]>>;
   lazywaitRawMaterials(brandId: string): Promise<Answer<readonly LazywaitRawMaterialRow[]>>;
   lazywaitRawMaterialSyncs(brandId: string, before?: string | null): Promise<Answer<LazywaitRawMaterialSyncPage>>;
+  lazywaitMenuSyncs(brandId: string, before?: string | null): Promise<Answer<LazywaitMenuSyncPage>>;
   reviewLazywaitRawMaterial(lazywaitRawMaterialId: string, input: ReviewRawMaterialInput): Promise<Answer<{ decision_id: string }>>;
   cashPurchases(query: CashPurchaseQuery): Promise<Answer<readonly CashPurchaseRow[]>>;
   getCashPurchase(facilityId: string, decisionId: string): Promise<Answer<CashPurchase>>;
@@ -5729,6 +5757,9 @@ export function createApi(config: ApiConfig): Api {
     lazywaitRawMaterialSyncs: (brandId, before = null) =>
       call('GET', `/lazywait/raw-material-syncs${query({ brand_id: brandId, before, limit: 30 })}`, undefined,
         (b) => ({ syncs: b['syncs'] as LazywaitRawMaterialSyncRow[], next_before: text(b['next_before']) })),
+    lazywaitMenuSyncs: (brandId, before = null) =>
+      call('GET', `/lazywait/menu-syncs${query({ brand_id: brandId, before, limit: 30 })}`, undefined,
+        (b) => ({ syncs: b['syncs'] as LazywaitMenuSyncRow[], next_before: text(b['next_before']) })),
     reviewLazywaitRawMaterial: (id, input) =>
       call('POST', `/lazywait/raw-materials/${encodeURIComponent(id)}/review`, input, decision),
 
