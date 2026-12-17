@@ -976,6 +976,29 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'maintenance-bill-guard-triggers-exist',
+    title: 'erp.maintenance_contractor_bill and its voiding refuse any change and any delete, TRUNCATE included',
+    because:
+      'ADR-0115: a contractor\'s bill and its voiding are written once — only because 0107\'s triggers ' +
+      'say so, binding the owner too. A consistent seed passes with any of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.maintenance_contractor_bill'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.maintenance_contractor_bill_guard()'::regprocedure),
+                  ('erp.maintenance_contractor_bill'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.maintenance_contractor_bill_guard()'::regprocedure),
+                  ('erp.maintenance_contractor_bill_void'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.maintenance_contractor_bill_guard()'::regprocedure),
+                  ('erp.maintenance_contractor_bill_void'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.maintenance_contractor_bill_guard()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'maintenance-job-part-guard-triggers-exist',
     title: 'erp.maintenance_job_part refuses any change and any delete, TRUNCATE included',
     because:
@@ -1586,6 +1609,24 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
                          where x.maintenance_asset_id = d.maintenance_asset_id and x.seq > d.seq
                            and x.recorded_at < (select r.recorded_at from erp.maintenance_job_decision r
                                                  where r.decision_id = j.reported_decision_id))`,
+  },
+  {
+    id: 'maintenance-bills-hold-together',
+    title: 'every contractor bill is at its job\'s facility, and no contractor has two standing bills of one number',
+    because:
+      'ADR-0115 §3: 0107 refuses a second standing bill of one number under that number\'s lock, which no ' +
+      'key states, since a voided bill frees its number; and a bill is kept at its job\'s facility, which ' +
+      'its reads are gated on. Asked of the seed and again after the probes.',
+    sql: `select 'bill ' || b.bill_id || ' is not at its job''s facility' as violation
+          from erp.maintenance_contractor_bill b
+          join erp.maintenance_job j on j.maintenance_job_id = b.maintenance_job_id
+          where b.facility_id <> j.facility_id
+          union all
+          select 'contractor ' || b.supplier_id || ' has ' || count(*) || ' standing bills numbered ' || b.number_key
+          from erp.maintenance_contractor_bill b
+          where not exists (select 1 from erp.maintenance_contractor_bill_void v where v.bill_id = b.bill_id)
+          group by b.supplier_id, b.number_key
+          having count(*) > 1`,
   },
   {
     id: 'maintenance-job-parts-match-their-stock',
@@ -3196,17 +3237,19 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
       'the stamps; these are the rules no key states: the header is its record\'s, the state its latest ' +
       'decision\'s, the subtotal the sum of its lines, a matched invoice differs nowhere and a pending one ' +
       'somewhere, its order was approved or closed, and no supplier has two standing invoices of one number. ' +
+      'An invoice on a contractor\'s bill (0108) is that bill as billed, has no lines, is checked against the ' +
+      'bill\'s amount, stands alone on its bill, and its bill is not voided under it. ' +
       'Asked of the seed and again after the probes, which record invoices through the route.',
     sql: `select 'invoice ' || i.number || ' is not its record' as violation
           from erp.supplier_invoice i
           join erp.supplier_invoice_decision r on r.decision_id = i.recorded_decision_id
-          where (r.supplier_id, r.purchase_order_id, r.number, r.number_key, r.invoice_date, r.due_date, r.currency,
-                 r.vat_rate_bp, r.subtotal_minor, r.vat_minor, r.total_minor, r.expected_vat_minor, r.vat_differs,
-                 r.total_differs, r.actor_id, r.decided_at)
+          where (r.supplier_id, r.purchase_order_id, r.maintenance_contractor_bill_id, r.number, r.number_key,
+                 r.invoice_date, r.due_date, r.currency, r.vat_rate_bp, r.subtotal_minor, r.vat_minor, r.total_minor,
+                 r.expected_vat_minor, r.vat_differs, r.total_differs, r.bill_differs, r.actor_id, r.decided_at)
                 is distinct from
-                (i.supplier_id, i.purchase_order_id, i.number, i.number_key, i.invoice_date, i.due_date, i.currency,
-                 i.vat_rate_bp, i.subtotal_minor, i.vat_minor, i.total_minor, i.expected_vat_minor, i.vat_differs,
-                 i.total_differs, i.recorded_by, i.recorded_at)
+                (i.supplier_id, i.purchase_order_id, i.maintenance_contractor_bill_id, i.number, i.number_key,
+                 i.invoice_date, i.due_date, i.currency, i.vat_rate_bp, i.subtotal_minor, i.vat_minor, i.total_minor,
+                 i.expected_vat_minor, i.vat_differs, i.total_differs, i.bill_differs, i.recorded_by, i.recorded_at)
           union all
           select 'invoice ' || i.number || ' is not in the state of its latest decision'
           from erp.supplier_invoice i
@@ -3217,14 +3260,15 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           union all
           select 'invoice ' || i.number || ' is ' || i.subtotal_minor || ' before VAT, not the sum of its lines'
           from erp.supplier_invoice i
-          where i.subtotal_minor <> (select coalesce(sum(l.amount_minor), 0) from erp.supplier_invoice_line l
-                                      where l.supplier_invoice_id = i.supplier_invoice_id)
-             or not exists (select 1 from erp.supplier_invoice_line l where l.supplier_invoice_id = i.supplier_invoice_id)
+          where i.purchase_order_id is not null
+            and (i.subtotal_minor <> (select coalesce(sum(l.amount_minor), 0) from erp.supplier_invoice_line l
+                                       where l.supplier_invoice_id = i.supplier_invoice_id)
+                 or not exists (select 1 from erp.supplier_invoice_line l where l.supplier_invoice_id = i.supplier_invoice_id))
           union all
           select 'invoice ' || i.number || ' is ' || r.state || ' as recorded, against its own check'
           from erp.supplier_invoice i
           join erp.supplier_invoice_decision r on r.decision_id = i.recorded_decision_id
-          where (r.state = 'pending') <> (i.vat_differs or i.total_differs or exists (
+          where (r.state = 'pending') <> (i.vat_differs or i.total_differs or coalesce(i.bill_differs, false) or exists (
                   select 1 from erp.supplier_invoice_line l
                    where l.supplier_invoice_id = i.supplier_invoice_id and (l.price_differs or l.quantity_differs)))
              or i.expected_vat_minor <> round(i.subtotal_minor * i.vat_rate_bp / 10000.0)
@@ -3245,6 +3289,26 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           from erp.supplier_invoice i
           where i.state not in ('rejected', 'voided')
           group by i.supplier_id, i.number_key
+          having count(*) > 1
+          union all
+          select 'invoice ' || i.number || ' stands on bill ' || b.bill_number || ' but is not that bill as billed'
+          from erp.supplier_invoice i
+          join erp.maintenance_contractor_bill b on b.bill_id = i.maintenance_contractor_bill_id
+          where i.number <> b.bill_number or i.number_key <> b.number_key or i.invoice_date <> b.billed_on
+             or i.bill_differs <> (i.total_minor <> b.amount_minor) or i.subtotal_minor <> i.total_minor - i.vat_minor
+             or i.total_differs
+             or exists (select 1 from erp.supplier_invoice_line l where l.supplier_invoice_id = i.supplier_invoice_id)
+          union all
+          select 'bill ' || b.bill_number || ' is voided with invoice ' || i.number || ' standing on it'
+          from erp.supplier_invoice i
+          join erp.maintenance_contractor_bill b on b.bill_id = i.maintenance_contractor_bill_id
+          join erp.maintenance_contractor_bill_void v on v.bill_id = b.bill_id
+          where i.state not in ('rejected', 'voided')
+          union all
+          select 'bill ' || i.maintenance_contractor_bill_id || ' has two standing invoices'
+          from erp.supplier_invoice i
+          where i.maintenance_contractor_bill_id is not null and i.state not in ('rejected', 'voided')
+          group by i.maintenance_contractor_bill_id
           having count(*) > 1`,
   },
   {

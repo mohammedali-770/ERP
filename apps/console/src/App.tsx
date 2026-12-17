@@ -47,6 +47,7 @@ import { tillSalesRights } from './till-sales.ts';
 import { lazywaitRights, signInReturnHash } from './lazywait.ts';
 import { supplierInvoiceRights } from './supplier-invoices.ts';
 import { InvoiceNew, InvoicePage, InvoicesList } from './screens/SupplierInvoices.tsx';
+import { BillsToInvoice, InvoiceOnBill } from './screens/InvoiceOnBill.tsx';
 import { paymentRequestRights } from './payment-requests.ts';
 import { maintenanceRights } from './maintenance.ts';
 import { deliveryRights } from './deliveries.ts';
@@ -850,6 +851,8 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'invoices': return <InvoicesList ctx={ctx} />;
       case 'invoice_new': return <InvoiceNew ctx={ctx} />;
       case 'invoice': return <InvoicePage ctx={ctx} supplierInvoiceId={route.supplierInvoiceId} />;
+      case 'invoice_bills': return <BillsToInvoice ctx={ctx} />;
+      case 'invoice_on_bill': return <InvoiceOnBill ctx={ctx} billId={route.billId} />;
     }
   }
   if (navIdOf(route) === 'payment_requests') {

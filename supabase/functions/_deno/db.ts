@@ -49,7 +49,7 @@ import type {
   BranchClosing, BranchTransfer, BranchTransferLine, BranchUsageRow, ClosingCountDue, TillDeduction, TransferBranch, WastePhotoRow,
 } from '../_shared/branch-stock-db.ts';
 import type {
-  MaintenanceAssetRow, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
+  MaintenanceAssetRow, MaintenanceBillCopy, MaintenanceBillRow, MaintenanceBillToInvoiceRow, MaintenanceContractor, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
 } from '../_shared/maintenance-db.ts';
 import type {
   DeliveryBoardRow, DriverPerformanceRow, DriverRouteRow, MyDeliveryRow, PickingLine,
@@ -1146,7 +1146,7 @@ export function makeDb(sql: Sql): Db {
       select supplier_invoice_id, seq::text as seq, number, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
              purchase_order_id, purchase_order_number, facility_id, invoice_date::text as invoice_date,
              due_date::text as due_date, currency, subtotal_minor, vat_minor, total_minor, differs, state, recorded_by,
-             recorded_at
+             recorded_at, maintenance_contractor_bill_id, maintenance_job_id, maintenance_job_title
         from erp.supplier_invoices(${actor}::uuid, ${q.state}::text, ${q.supplierId}::uuid, ${q.beforeSeq}::bigint,
                                    ${q.limit}::integer)`
     ).map((r) => withMinor<SupplierInvoiceRow>('erp.supplier_invoices', r, ['subtotal_minor', 'vat_minor', 'total_minor']))),
@@ -1156,10 +1156,11 @@ export function makeDb(sql: Sql): Db {
                purchase_order_id, purchase_order_number, facility_id, invoice_date::text as invoice_date,
                due_date::text as due_date, currency, vat_rate_bp, subtotal_minor, vat_minor, total_minor,
                expected_vat_minor, vat_differs, total_differs, state, recorded_by, recorded_at, as_of_decision_id,
-               lines, history
+               lines, history, maintenance_contractor_bill_id, maintenance_job_id, maintenance_job_title,
+               bill_amount_minor, bill_differs
           from erp.get_supplier_invoice(${actor}::uuid, ${supplierInvoiceId}::uuid)`;
       return withMinor<Record<string, unknown>>('erp.get_supplier_invoice', row ?? {},
-        ['subtotal_minor', 'vat_minor', 'total_minor', 'expected_vat_minor']);
+        ['subtotal_minor', 'vat_minor', 'total_minor', 'expected_vat_minor', 'bill_amount_minor']);
     }),
     purchaseOrdersToInvoice: (actor, supplierId) => run(async () => (await sql`
       select purchase_order_id, number, facility_id, supplier_id, supplier_code, supplier_name_en, supplier_name_ar,
@@ -1487,6 +1488,46 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.branchOrderId}::uuid, ${i.kind}::text,
         ${i.position?.latitude ?? null}::numeric, ${i.position?.longitude ?? null}::numeric,
         ${i.position?.accuracy_m ?? null}::numeric, ${actor}::uuid, now())`;
+    }),
+    // 0107 (ADR-0115). Days and moments as text; an amount through withMinor(), a safe integer or refused.
+    maintenanceJobBills: (actor, maintenanceJobId) => run(async () => (await sql`
+      select bill_id, supplier_id, supplier_code, supplier_name_en, supplier_name_ar, bill_number,
+             billed_on::text as billed_on, amount_minor, currency, work_done, copy_type, copy_bytes,
+             recorded_by, recorded_at::text as recorded_at, voided, void_reason, voided_by, voided_at::text as voided_at
+        from erp.maintenance_job_bills(${actor}::uuid, ${maintenanceJobId}::uuid)`
+    ).map((r) => withMinor<MaintenanceBillRow>('erp.maintenance_job_bills', r, ['amount_minor']))),
+    maintenanceBillCopy: (actor, billId) => run(async () => {
+      const [row] = await sql`
+        select bill_id, maintenance_job_id, copy_type, encode(copy_content, 'hex') as content_hex, copy_sha256
+          from erp.maintenance_bill_copy(${actor}::uuid, ${billId}::uuid)`;
+      return {
+        bill_id: row!['bill_id'], maintenance_job_id: row!['maintenance_job_id'], copy_type: row!['copy_type'],
+        copy_content: fromHex(row!['content_hex'] as string), copy_sha256: row!['copy_sha256'],
+      } as MaintenanceBillCopy;
+    }),
+    maintenanceContractors: (actor) => run(async () => (await sql`
+      select supplier_id, code, name_en, name_ar from erp.maintenance_contractors(${actor}::uuid)`
+    ) as unknown as MaintenanceContractor[]),
+    recordMaintenanceBill: (actor, i) => run(async () => {
+      await sql`select erp.record_maintenance_bill(
+        ${i.billId}::uuid, ${i.maintenanceJobId}::uuid, ${i.supplierId}::uuid, ${i.billNumber}::text, ${i.billedOn}::date,
+        ${i.amountMinor}::bigint, ${i.workDone}::text, ${i.copyType}::text,
+        decode(${i.copyContent === null ? null : toHex(i.copyContent)}::text, 'hex'), ${actor}::uuid, now())`;
+    }),
+    voidMaintenanceBill: (actor, i) => run(async () => {
+      await sql`select erp.void_maintenance_bill(${i.billId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0108 (ADR-0116). Finance's side of a bill: organisation-wide, amounts through withMinor().
+    maintenanceBillsToInvoice: (actor) => run(async () => (await sql`
+      select bill_id, maintenance_job_id, job_title, facility_id, facility_code, supplier_id, supplier_code,
+             supplier_name_en, supplier_name_ar, bill_number, billed_on::text as billed_on, amount_minor, currency,
+             work_done, copy_type, recorded_at::text as recorded_at
+        from erp.maintenance_bills_to_invoice(${actor}::uuid)`
+    ).map((r) => withMinor<MaintenanceBillToInvoiceRow>('erp.maintenance_bills_to_invoice', r, ['amount_minor']))),
+    recordSupplierInvoiceForBill: (actor, i) => run(async () => {
+      await sql`select erp.record_supplier_invoice_for_bill(
+        ${i.decisionId}::uuid, ${i.supplierInvoiceId}::uuid, ${i.billId}::uuid, ${i.dueDate}::date, ${i.vatRateBp}::integer,
+        ${i.vatMinor}::bigint, ${i.totalMinor}::bigint, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
   };
 }

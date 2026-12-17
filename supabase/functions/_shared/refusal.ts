@@ -86,7 +86,8 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         maintenance_job_decision_pkey, maintenance_schedule_decision_pkey,
  *                         maintenance_license_decision_pkey,
  *                         maintenance_asset_decision_pkey,
- *                         maintenance_license_copy_pkey,
+ *                         maintenance_license_copy_pkey, maintenance_contractor_bill_pkey,
+ *                         maintenance_contractor_bill_void_pkey,
  *                         driver_route_decision_pkey, delivery_decision_pkey — RAISED by that log's
  *                         assert_*_decision_is_new(), or re-raised whole by its import:
  *                         a retry of a write that already succeeded. The console reads the
@@ -170,7 +171,7 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'maintenance_job_decision_pkey', 'maintenance_schedule_decision_pkey', 'maintenance_license_decision_pkey',
   'maintenance_asset_decision_pkey',
   // 0105: a license's scanned copy (ADR-0112's scanned copy addendum).
-  'maintenance_license_copy_pkey',
+  'maintenance_license_copy_pkey', 'maintenance_contractor_bill_pkey', 'maintenance_contractor_bill_void_pkey',
   // 0080: a driver's usual route and a delivery (ADR-0090).
   'driver_route_decision_pkey', 'delivery_decision_pkey',
   // 0120: Lazywait's connection and branch logs, and the pull log (ADR-0120).

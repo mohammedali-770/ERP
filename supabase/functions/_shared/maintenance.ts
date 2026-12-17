@@ -81,6 +81,18 @@
  * job's facility's stock. The job is the path and names the facility, so no body names one; its
  * lines are ./stock.ts's, carrying on only a pack and a quantity as decimal text, since every line
  * goes out; override_reason is 0020's, null for none. A retry is 409 on stock_decision_pkey.
+ *
+ *   GET   /maintenance/contractors                erp.maintenance_contractors(): active suppliers, for the supervisor
+ *   GET   /maintenance/jobs/{id}/bills            erp.maintenance_job_bills(): for whoever reads the job, no bytes
+ *   GET   /maintenance/bills/{bill_id}/copy       erp.maintenance_bill_copy(), whole as base64
+ *   POST  /maintenance/jobs/{id}/bills            erp.record_maintenance_bill() (0107)
+ *   POST  /maintenance/bills/{bill_id}/void       erp.void_maintenance_bill()
+ * A CONTRACTOR'S BILL (owner answers Q2, Q7; ADR-0115) is recorded on its job by the supervisor:
+ * its bill_id minted by the console, the job in the path, the contractor a supplier's uuid, the
+ * number and what was done as text, billed_on calendar text, amount_minor whole halalas in a JSON
+ * integer, never text or a fraction; copy_type and copy_base64 both stated, null for no copy, of 1
+ * byte to 2 MiB. A void names the bill in the path and states why. A retry is 409 on
+ * maintenance_contractor_bill_pkey or maintenance_contractor_bill_void_pkey.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
@@ -153,6 +165,21 @@ function copyBytes(source: Source, field: string): Uint8Array {
   return bytes;
 }
 
+/** A whole number of halalas, more than nothing, as a JSON number. */
+function amountMinor(source: Source, field: string): number {
+  const v = source[field];
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 1) throw new Malformed(field);
+  return v;
+}
+
+/** A bill's copy: its type and bytes both stated, or both null; missing is a 400, never read as none. */
+function billCopy(source: Source): { copyType: string | null; copyContent: Uint8Array | null } {
+  if (!('copy_type' in source)) throw new Malformed('copy_type');
+  if (!('copy_base64' in source)) throw new Malformed('copy_base64');
+  if (source['copy_type'] === null && source['copy_base64'] === null) return { copyType: null, copyContent: null };
+  return { copyType: text(source, 'copy_type', 32), copyContent: copyBytes(source, 'copy_base64') };
+}
+
 /** GET /maintenance/licenses/{id}/copies[/{copy_id}]. A copy is read only under its own license. */
 async function readCopies(path: string[], actor: string, deps: Deps): Promise<Reply> {
   const maintenanceLicenseId = uuid({ maintenance_license_id: path[1] }, 'maintenance_license_id');
@@ -171,6 +198,13 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   const db = deps.db;
   if (path.length === 1 && path[0] === 'technicians') {
     return ok({ technicians: await db.maintenanceTechnicians(actor) });
+  }
+  if (path.length === 1 && path[0] === 'contractors') {
+    return ok({ contractors: await db.maintenanceContractors(actor) });
+  }
+  if (path.length === 3 && path[0] === 'bills' && path[2] === 'copy') {
+    const c = await db.maintenanceBillCopy(actor, uuid({ bill_id: path[1] }, 'bill_id'));
+    return ok({ copy: { bill_id: c.bill_id, copy_type: c.copy_type, sha256: c.copy_sha256, content_base64: base64Of(c.copy_content) } });
   }
   if (path[0] === 'assets') {
     if (path.length === 1) {
@@ -221,6 +255,10 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   if (path.length === 3 && path[2] === 'parts' && path[1] !== 'mine') {
     const maintenanceJobId = uuid({ maintenance_job_id: path[1] }, 'maintenance_job_id');
     return ok({ parts: await db.maintenanceJobParts(actor, maintenanceJobId) });
+  }
+  if (path.length === 3 && path[2] === 'bills' && path[1] !== 'mine') {
+    const maintenanceJobId = uuid({ maintenance_job_id: path[1] }, 'maintenance_job_id');
+    return ok({ bills: await db.maintenanceJobBills(actor, maintenanceJobId) });
   }
   return noSuchRoute;
 }
@@ -308,7 +346,25 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   if (path[0] === 'schedules') return schedule(request, path, actor, deps);
   if (path[0] === 'licenses') return license(request, path, actor, deps);
   if (path[0] === 'assets') return asset(request, path, actor, deps);
+  if (path[0] === 'bills') {
+    if (path.length !== 3 || path[2] !== 'void') return noSuchRoute;
+    const billId = uuid({ bill_id: path[1] }, 'bill_id');
+    const b = await form(request);
+    await db.voidMaintenanceBill(actor, { billId, reason: text(b, 'reason', 500) });
+    return ok({ bill_id: billId });
+  }
   if (path[0] !== 'jobs') return noSuchRoute;
+  if (path.length === 3 && path[2] === 'bills' && path[1] !== 'mine') {
+    const maintenanceJobId = uuid({ maintenance_job_id: path[1] }, 'maintenance_job_id');
+    const b = await form(request, COPY_BODY_LIMIT);
+    const billId = uuid(b, 'bill_id');
+    await db.recordMaintenanceBill(actor, {
+      billId, maintenanceJobId, supplierId: uuid(b, 'supplier_id'), billNumber: text(b, 'bill_number', 64),
+      billedOn: day(b, 'billed_on'), amountMinor: amountMinor(b, 'amount_minor'), workDone: text(b, 'work_done', 2000),
+      ...billCopy(b),
+    });
+    return ok({ bill_id: billId, maintenance_job_id: maintenanceJobId });
+  }
   if (path.length === 1) {
     const b = await form(request);
     const decisionId = uuid(b, 'decision_id');

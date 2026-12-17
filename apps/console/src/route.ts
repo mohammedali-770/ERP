@@ -41,6 +41,8 @@ export type Route =
   | { readonly screen: 'invoices' }
   | { readonly screen: 'invoice_new' }
   | { readonly screen: 'invoice'; readonly supplierInvoiceId: string }
+  | { readonly screen: 'invoice_bills' }
+  | { readonly screen: 'invoice_on_bill'; readonly billId: string }
   | { readonly screen: 'payment_requests' }
   | { readonly screen: 'payment_request_new' }
   | { readonly screen: 'payment_request'; readonly paymentRequestId: string }
@@ -199,6 +201,12 @@ export function parseRoute(hash: string): Route {
   if (path[0] === 'supplier_invoices') {
     if (path.length === 1) return { screen: 'invoices' };
     if (path.length === 2 && path[1] === 'new') return { screen: 'invoice_new' };
+    // 0108 (ADR-0116): a contractor's bill waiting for its invoice.
+    if (path.length === 2 && path[1] === 'bills') return { screen: 'invoice_bills' };
+    const bill = path[2];
+    if (path.length === 3 && path[1] === 'bills' && bill !== undefined && UUID.test(bill)) {
+      return { screen: 'invoice_on_bill', billId: bill.toLowerCase() };
+    }
     const id = path[1];
     if (path.length === 2 && id !== undefined && UUID.test(id)) return { screen: 'invoice', supplierInvoiceId: id.toLowerCase() };
     return unknown;
@@ -465,6 +473,8 @@ export function formatRoute(route: Route): string {
     case 'invoices': return '#supplier_invoices';
     case 'invoice_new': return '#supplier_invoices/new';
     case 'invoice': return `#supplier_invoices/${route.supplierInvoiceId}`;
+    case 'invoice_bills': return '#supplier_invoices/bills';
+    case 'invoice_on_bill': return `#supplier_invoices/bills/${route.billId}`;
     case 'payment_requests': return '#payment_requests';
     case 'payment_request_new': return '#payment_requests/new';
     case 'payment_request': return `#payment_requests/${route.paymentRequestId}`;
@@ -553,7 +563,8 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'roles' || route.screen === 'role_new' || route.screen === 'role') return 'roles';
   if (route.screen === 'users' || route.screen === 'user') return 'users';
   if (route.screen === 'costing' || route.screen === 'costing_item') return 'costing';
-  if (route.screen === 'invoices' || route.screen === 'invoice_new' || route.screen === 'invoice') return 'supplier_invoices';
+  if (route.screen === 'invoices' || route.screen === 'invoice_new' || route.screen === 'invoice'
+      || route.screen === 'invoice_bills' || route.screen === 'invoice_on_bill') return 'supplier_invoices';
   if (route.screen === 'payment_requests' || route.screen === 'payment_request_new' || route.screen === 'payment_request'
       || route.screen === 'payment_changes' || route.screen === 'payment_change_new' || route.screen === 'payment_change'
       || route.screen === 'supplier_statements' || route.screen === 'supplier_statement_new'

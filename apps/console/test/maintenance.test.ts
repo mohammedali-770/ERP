@@ -12,6 +12,7 @@ import {
   statedReason, workBody, ASSET_CODE, ASSET_KINDS, assetBody, assetHoldsDecision, assetProblem, retireAssetBody, LICENSE_KINDS, licenseBody, licenseHoldsDecision, licenseProblem, MAX_RENEW_LEAD_DAYS, retireLicenseBody,
   COPIES_PER_VERSION, COPY_MAX_BYTES, COPY_TYPES, copyAdmitted, copyBody, copyUrl, holdsCopy, prepareCopy, sniffCopyType,
   holdsPart, partsBody, partsOffered,
+  billBody, billProblem, billsOffered, holdsBill, holdsVoid, MAX_BILL_NUMBER, MAX_WORK_DONE,
 } from '../src/maintenance.ts';
 import { stockLines } from '../src/stock.ts';
 import { isDay } from '../src/branch-order-reports.ts';
@@ -242,7 +243,9 @@ test('CONTROL: a job page holds its other forms while one has a request out or i
   assert.match(SCREEN, /const page: PageHooks = \{ started: \(\) => setBanner\(null\), doubt: \(on\) => setHeld\(\(n\) => n \+ \(on \? 1 : -1\)\), held: held > 0 \};/);
   assert.equal([...SCREEN.matchAll(/jobHoldsDecision\(seen, ids\.decision_id\), undefined, page\);/g)].length, 3, 'every decision form reports to the page');
   assert.match(SCREEN, /holdsPart\(seen, ids\.decision_id\), undefined, page\);/, 'and so does handing over parts');
-  assert.equal([...SCREEN.matchAll(/page=\{page\}/g)].length, 5);
+  assert.match(SCREEN, /holdsBill\(seen, ids\.bill_id\), undefined, page\);/, 'and recording a bill');
+  assert.match(SCREEN, /holdsVoid\(seen, bill\.bill_id\), undefined, page\);/, 'and voiding one');
+  assert.equal([...SCREEN.matchAll(/page=\{page\}/g)].length, 8);
 });
 
 // --- preventive schedules (0102, ADR-0111) ---------------------------------------------
@@ -689,4 +692,82 @@ test('0106\'s refusal is worded in both languages', () => {
     const m = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: 'maintenance_job_part_job_is_open', detail: null, field: null });
     assert.notEqual(m.text, generic, lang);
   }
+});
+
+// --- contractor bills (0107, ADR-0115; owner answers Q2 and Q7) ---------------------------
+
+const BILLS = read('supabase/migrations/20261216010700_maintenance_contractor_bills.sql');
+const BILL = '01936f00-0000-7000-8000-0000000fa0a1';
+const CONTRACTOR = '01936f00-0000-7000-8000-000000005103';
+const BFIELDS = { supplierId: CONTRACTOR, billNumber: ' INV-77 ', billedOn: '2026-12-16', amount: '575.5', workDone: ' New thermostat. ' };
+
+test('a bill is offered to the supervisor on any job not cancelled', () => {
+  for (const state of JOB_STATES) {
+    assert.equal(billsOffered({ state }, true), state !== 'cancelled', state);
+    assert.equal(billsOffered({ state }, false), false, state);
+  }
+  assert.match(BILLS, /if j\.state = 'cancelled' then/, 'the one state 0107 refuses');
+});
+
+test('CONTROL: a bill is checked as 0107 checks it, and its riyals become halalas by their digits', () => {
+  const today = '2026-12-17';
+  assert.equal(billProblem(BFIELDS, today), null);
+  assert.equal(billProblem({ ...BFIELDS, supplierId: '' }, today), 'contractor');
+  assert.equal(billProblem({ ...BFIELDS, billNumber: ' -/ ' }, today), 'number');
+  assert.equal(billProblem({ ...BFIELDS, billNumber: 'ف١٢' }, today), null, 'an Arabic number has letters and digits');
+  assert.equal(billProblem({ ...BFIELDS, billNumber: 'x'.repeat(MAX_BILL_NUMBER + 1) }, today), 'number');
+  assert.equal(billProblem({ ...BFIELDS, billedOn: '' }, today), 'day');
+  assert.equal(billProblem({ ...BFIELDS, billedOn: '2026-12-18' }, today), 'future');
+  for (const amount of ['0', '0.00', '1.234', '1,5', 'abc', '']) assert.equal(billProblem({ ...BFIELDS, amount }, today), 'amount', amount);
+  assert.equal(billProblem({ ...BFIELDS, workDone: ' ' }, today), 'work');
+  assert.equal(billProblem({ ...BFIELDS, workDone: 'x'.repeat(MAX_WORK_DONE + 1) }, today), 'work');
+  assert.match(BILLS, new RegExp(`length\\(btrim\\(bill_number\\)\\) between 1 and ${MAX_BILL_NUMBER}`));
+  assert.match(BILLS, new RegExp(`length\\(btrim\\(work_done\\)\\) between 1 and ${MAX_WORK_DONE}`));
+  const body = billBody({ bill_id: BILL }, BFIELDS, null);
+  assert.deepEqual(body, {
+    bill_id: BILL, supplier_id: CONTRACTOR, bill_number: 'INV-77', billed_on: '2026-12-16', amount_minor: 57550,
+    work_done: 'New thermostat.', copy_type: null, copy_base64: null,
+  });
+  assert.equal(billBody({ bill_id: BILL }, { ...BFIELDS, amount: '0.29' }, null).amount_minor, 29, '0.29 riyals is 29 halalas');
+  const pdf = billBody({ bill_id: BILL }, BFIELDS, { ok: true, contentType: 'application/pdf', base64: 'JVBERi0=', bytes: 5 });
+  assert.deepEqual([pdf.copy_type, pdf.copy_base64], ['application/pdf', 'JVBERi0=']);
+});
+
+test('CONTROL: a bill names its job only in the path and no actor; a void names its bill only in the path', async () => {
+  const f = fake();
+  const a = api(f);
+  await a.recordMaintenanceBill(JOB, billBody({ bill_id: BILL }, BFIELDS, null));
+  await a.voidMaintenanceBill(BILL, { reason: 'Entered twice.' });
+  await a.maintenanceJobBills(JOB);
+  await a.maintenanceBillCopy(BILL);
+  await a.maintenanceContractors();
+  assert.deepEqual(f.sent.map((s) => `${s.method} ${path(s.url)}`), [
+    `POST /maintenance/jobs/${JOB}/bills`, `POST /maintenance/bills/${BILL}/void`, `GET /maintenance/jobs/${JOB}/bills`,
+    `GET /maintenance/bills/${BILL}/copy`, 'GET /maintenance/contractors',
+  ]);
+  for (const s of f.sent) assert.doesNotMatch(JSON.stringify(s.body ?? {}), /actor|maintenance_job_id|facility_id|voided/);
+  assert.deepEqual(f.sent[1]!.body, { reason: 'Entered twice.' });
+});
+
+test('a lost bill or void is known by the job\'s bills read again', () => {
+  const row = { bill_id: BILL, voided: false };
+  assert.equal(holdsBill([row], BILL), true);
+  assert.equal(holdsBill([row], JOB), false);
+  assert.equal(holdsVoid([row], BILL), false);
+  assert.equal(holdsVoid([{ ...row, voided: true }], BILL), true);
+});
+
+test('every constraint 0107 raises for a person to act on is worded in both languages, and its retry keys are not', () => {
+  const owners = new Set(['maintenance_job_exists', 'maintenance_contractor_bill_pkey', 'maintenance_contractor_bill_void_pkey',
+    'maintenance_bill_is_fixed', 'maintenance_bill_exists']);
+  const raised = [...new Set([...BILLS.matchAll(/constraint = '(\w+)'/g)].map((m) => m[1]!))].filter((c) => !owners.has(c));
+  assert.ok(raised.length >= 8, raised.join(', '));
+  for (const lang of ['en', 'ar'] as const) {
+    const generic = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: null, detail: null, field: null }).text;
+    for (const c of raised) {
+      const m = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: c, detail: null, field: null });
+      assert.notEqual(m.text, generic, `${lang}: ${c}`);
+    }
+  }
+  assert.doesNotMatch(read('apps/console/src/messages.ts'), /maintenance_contractor_bill(_void)?_pkey:/, 'a native collision is no "already saved"');
 });

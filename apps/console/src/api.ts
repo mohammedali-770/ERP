@@ -3283,8 +3283,9 @@ export interface SupplierInvoiceRow {
   readonly supplier_code: string;
   readonly supplier_name_en: string;
   readonly supplier_name_ar: string;
-  readonly purchase_order_id: string;
-  readonly purchase_order_number: string;
+  /** Null for an invoice on a contractor's bill (0108, ADR-0116). */
+  readonly purchase_order_id: string | null;
+  readonly purchase_order_number: string | null;
   readonly facility_id: string;
   readonly invoice_date: string;
   readonly due_date: string;
@@ -3296,6 +3297,10 @@ export interface SupplierInvoiceRow {
   readonly state: string;
   readonly recorded_by: string;
   readonly recorded_at: string;
+  /** The contractor's bill and its job, where it stands on one instead of an order (0108). */
+  readonly maintenance_contractor_bill_id: string | null;
+  readonly maintenance_job_id: string | null;
+  readonly maintenance_job_title: string | null;
 }
 
 export interface SupplierInvoiceLine {
@@ -3332,8 +3337,9 @@ export interface SupplierInvoice {
   readonly supplier_code: string;
   readonly supplier_name_en: string;
   readonly supplier_name_ar: string;
-  readonly purchase_order_id: string;
-  readonly purchase_order_number: string;
+  /** Null for an invoice on a contractor's bill (0108, ADR-0116). */
+  readonly purchase_order_id: string | null;
+  readonly purchase_order_number: string | null;
   readonly facility_id: string;
   readonly invoice_date: string;
   readonly due_date: string;
@@ -3351,6 +3357,46 @@ export interface SupplierInvoice {
   readonly as_of_decision_id: string;
   readonly lines: readonly SupplierInvoiceLine[];
   readonly history: readonly SupplierInvoiceDecision[];
+  /** 0108: the bill it stands on, its job and its amount; whether the total printed is not that amount. */
+  readonly maintenance_contractor_bill_id: string | null;
+  readonly maintenance_job_id: string | null;
+  readonly maintenance_job_title: string | null;
+  readonly bill_amount_minor: number | null;
+  readonly bill_differs: boolean | null;
+}
+
+/** A contractor's bill waiting for a supplier invoice (0108's erp.maintenance_bills_to_invoice()). */
+export interface BillToInvoice {
+  readonly bill_id: string;
+  readonly maintenance_job_id: string;
+  readonly job_title: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly bill_number: string;
+  readonly billed_on: string;
+  /** Whole halalas, with VAT. */
+  readonly amount_minor: number;
+  readonly currency: string;
+  readonly work_done: string;
+  readonly copy_type: string | null;
+  readonly recorded_at: string;
+}
+
+/** An invoice on a bill (0108): the bill is the path; its supplier, number and day are the bill's. */
+export interface RecordInvoiceOnBillInput {
+  readonly decision_id: string;
+  readonly supplier_invoice_id: string;
+  /** 'YYYY-MM-DD', or null for the contractor's terms after the day billed. */
+  readonly due_date: string | null;
+  /** Basis points: 1500 is 15%. */
+  readonly vat_rate_bp: number;
+  readonly vat_minor: number;
+  readonly total_minor: number;
+  readonly reason: string;
 }
 
 export interface SupplierInvoiceQuery {
@@ -3984,6 +4030,57 @@ export interface MaintenanceJobPart {
   readonly reversed: boolean;
 }
 
+/** A contractor's bill on a job, without its copy's bytes (erp.maintenance_job_bills(), 0107, ADR-0115). */
+export interface MaintenanceBill {
+  readonly bill_id: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly bill_number: string;
+  readonly billed_on: string;
+  /** Whole halalas, with VAT. */
+  readonly amount_minor: number;
+  readonly currency: string;
+  readonly work_done: string;
+  readonly copy_type: string | null;
+  readonly copy_bytes: number | null;
+  readonly recorded_by: string;
+  readonly recorded_at: string;
+  readonly voided: boolean;
+  readonly void_reason: string | null;
+  readonly voided_by: string | null;
+  readonly voided_at: string | null;
+}
+
+/** One bill's copy, whole. */
+export interface MaintenanceBillCopy {
+  readonly bill_id: string;
+  readonly copy_type: string;
+  readonly sha256: string;
+  readonly content_base64: string;
+}
+
+/** A contractor the supervisor may name: an active supplier. */
+export interface MaintenanceContractor {
+  readonly supplier_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+}
+
+/** A contractor's bill recorded on a job; its copy's type and bytes both, or both null. */
+export interface RecordMaintenanceBillInput {
+  readonly bill_id: string;
+  readonly supplier_id: string;
+  readonly bill_number: string;
+  readonly billed_on: string;
+  readonly amount_minor: number;
+  readonly work_done: string;
+  readonly copy_type: string | null;
+  readonly copy_base64: string | null;
+}
+
 /** Parts handed over for a job: a stock decision's id, each line a pack and a quantity; every line goes out. */
 export interface IssueMaintenancePartsInput {
   readonly decision_id: string;
@@ -4410,6 +4507,8 @@ export interface Api {
   approveSupplierInvoice(supplierInvoiceId: string, input: DecideSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
   rejectSupplierInvoice(supplierInvoiceId: string, input: DecideSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
   voidSupplierInvoice(supplierInvoiceId: string, input: DecideSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
+  billsToInvoice(): Promise<Answer<BillToInvoice[]>>;
+  recordInvoiceOnBill(billId: string, input: RecordInvoiceOnBillInput): Promise<Answer<{ decision_id: string }>>;
   paymentRequests(query: PaymentRequestQuery): Promise<Answer<{ requests: readonly PaymentRequestRow[]; next_before: string | null }>>;
   getPaymentRequest(paymentRequestId: string): Promise<Answer<PaymentRequest>>;
   invoicesToPay(): Promise<Answer<readonly InvoiceToPay[]>>;
@@ -4471,6 +4570,12 @@ export interface Api {
   unassignDelivery(branchOrderId: string, input: UnassignDeliveryInput): Promise<Answer<{ decision_id: string }>>;
   markLoaded(branchOrderId: string, input: MarkLoadedInput): Promise<Answer<{ decision_id: string }>>;
   markDelivered(branchOrderId: string, input: MarkDeliveredInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0107: a job's contractor bills, one bill's copy, the contractors, and a bill recorded or voided. */
+  maintenanceJobBills(maintenanceJobId: string): Promise<Answer<readonly MaintenanceBill[]>>;
+  maintenanceBillCopy(billId: string): Promise<Answer<MaintenanceBillCopy>>;
+  maintenanceContractors(): Promise<Answer<readonly MaintenanceContractor[]>>;
+  recordMaintenanceBill(maintenanceJobId: string, input: RecordMaintenanceBillInput): Promise<Answer<{ bill_id: string }>>;
+  voidMaintenanceBill(billId: string, input: { readonly reason: string }): Promise<Answer<{ bill_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -4994,6 +5099,9 @@ export function createApi(config: ApiConfig): Api {
     approveSupplierInvoice: (id, input) => call('POST', `/supplier-invoices/${encodeURIComponent(id)}/approve`, input, decision),
     rejectSupplierInvoice: (id, input) => call('POST', `/supplier-invoices/${encodeURIComponent(id)}/reject`, input, decision),
     voidSupplierInvoice: (id, input) => call('POST', `/supplier-invoices/${encodeURIComponent(id)}/void`, input, decision),
+    billsToInvoice: () => call('GET', '/supplier-invoices/bills', undefined, (b) => b['bills'] as BillToInvoice[]),
+    recordInvoiceOnBill: (billId, input) =>
+      call('POST', `/supplier-invoices/bills/${encodeURIComponent(billId)}`, input, decision),
     paymentRequests: (q) =>
       call('GET', `/payment-requests${query({ state: q.state, before: q.before, limit: q.limit })}`, undefined,
         (b) => ({ requests: b['requests'] as PaymentRequestRow[], next_before: text(b['next_before']) })),
@@ -5090,5 +5198,15 @@ export function createApi(config: ApiConfig): Api {
     unassignDelivery: (id, input) => call('POST', `/deliveries/orders/${encodeURIComponent(id)}/unassign`, input, decision),
     markLoaded: (id, input) => call('POST', `/deliveries/orders/${encodeURIComponent(id)}/loaded`, input, decision),
     markDelivered: (id, input) => call('POST', `/deliveries/orders/${encodeURIComponent(id)}/delivered`, input, decision),
+    maintenanceJobBills: (id) =>
+      call('GET', `/maintenance/jobs/${encodeURIComponent(id)}/bills`, undefined, (b) => b['bills'] as MaintenanceBill[]),
+    maintenanceBillCopy: (id) =>
+      call('GET', `/maintenance/bills/${encodeURIComponent(id)}/copy`, undefined, (b) => b['copy'] as MaintenanceBillCopy),
+    maintenanceContractors: () =>
+      call('GET', '/maintenance/contractors', undefined, (b) => b['contractors'] as MaintenanceContractor[]),
+    recordMaintenanceBill: (id, input) =>
+      call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/bills`, input, (b) => ({ bill_id: b['bill_id'] as string })),
+    voidMaintenanceBill: (id, input) =>
+      call('POST', `/maintenance/bills/${encodeURIComponent(id)}/void`, input, (b) => ({ bill_id: b['bill_id'] as string })),
   };
 }

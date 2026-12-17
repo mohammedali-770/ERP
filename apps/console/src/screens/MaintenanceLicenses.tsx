@@ -520,7 +520,7 @@ function LicenseCopies({ ctx, license, onDone, page }: { ctx: Ctx; license: Main
  * longest side as JPEG, which also leaves behind what the camera wrote into it; a PDF is sent as
  * scanned. Either is then checked as 0105 will check it.
  */
-async function readCopy(file: File): Promise<PreparedCopy> {
+export async function readCopy(file: File): Promise<PreparedCopy> {
   if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
     return prepareCopy(new Uint8Array(await file.arrayBuffer()));
   }
