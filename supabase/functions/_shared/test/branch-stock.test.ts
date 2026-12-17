@@ -712,6 +712,11 @@ test('a switch refused, or retried, is answered in 0076\'s words', async () => {
   const r1 = await branchStock(post(`/till-deductions/${BRANCH}`, SWITCH), deps(ahead));
   assert.equal(r1.status, 422);
   assert.equal((await json(r1))['constraint'], 'till_deduction_starts_ahead');
+  const stale = fakeDb(ADMIN, new Refusal('23001', 'the till sales switch at BR-001 has changed since it was read',
+    'till_deduction_stale', null, null));
+  const r3 = await branchStock(post(`/till-deductions/${BRANCH}`, SWITCH), deps(stale));
+  assert.equal(r3.status, 409);
+  assert.equal((await json(r3))['status'], 'stale', 'so the console reads the switches again');
   const retry = fakeDb(ADMIN, new Refusal('23505', 'decision is already recorded', 'till_deduction_decision_pkey', null, null));
   const r2 = await branchStock(post(`/till-deductions/${BRANCH}`, SWITCH), deps(retry));
   assert.equal(r2.status, 409);

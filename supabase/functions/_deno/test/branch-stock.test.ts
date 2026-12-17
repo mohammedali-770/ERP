@@ -251,6 +251,9 @@ Deno.test('closing times and branch stock, as erp_edge, through the routers and 
         const earlier = await through(branchStock, 'branch-stock', 'POST', `/till-deductions/${BRANCH_ONE}`,
           { decision_id: id(), starts_on: '2026-01-01', expected_decision_id: decision, reason: note });
         equal([earlier.http, earlier.body.constraint], [422, 'till_deduction_starts_ahead'], 'no day before the branch\'s own');
+        const stale = await through(branchStock, 'branch-stock', 'POST', `/till-deductions/${BRANCH_ONE}`,
+          { decision_id: id(), starts_on: today, expected_decision_id: null, reason: note });
+        equal([stale.http, stale.body.status, stale.body.constraint], [409, 'stale', 'till_deduction_stale'], 'a stale stamp');
         const off = await through(branchStock, 'branch-stock', 'POST', `/till-deductions/${BRANCH_ONE}`,
           { decision_id: id(), starts_on: null, expected_decision_id: decision, reason: note });
         equal(off.http, 200, 'stopped');

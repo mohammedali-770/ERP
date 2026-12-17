@@ -99,7 +99,7 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         (item_stale, supplier_stale, supplier_item_stale, facility_stale,
  *                         stock_minimum_stale, purchase_limit_stale, replenishment_source_stale,
  *                         order_cutoff_stale, par_level_stale, branch_order_stale, lot_rule_stale,
- *                         stock_cost_stale, branch_closing_stale).
+ *                         stock_cost_stale, branch_closing_stale, till_deduction_stale).
  *   403 forbidden         23001 with no constraint: erp.assert_permitted() refused — the
  *                         capability is hidden or closed, or the person may not act here.
  *                         Every other 23001 a route reachable here raises names a
@@ -173,7 +173,7 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
 const STALE: ReadonlySet<string> = new Set([
   'item_stale', 'supplier_stale', 'supplier_item_stale', 'facility_stale', 'stock_minimum_stale', 'purchase_limit_stale',
   'replenishment_source_stale', 'order_cutoff_stale', 'par_level_stale', 'branch_order_stale', 'lot_rule_stale',
-  'stock_cost_stale', 'branch_closing_stale', 'notification_choice_is_current', 'maintenance_schedule_stale',
+  'stock_cost_stale', 'branch_closing_stale', 'till_deduction_stale', 'notification_choice_is_current', 'maintenance_schedule_stale',
   'maintenance_license_stale',
   'maintenance_asset_stale',
 ]);
