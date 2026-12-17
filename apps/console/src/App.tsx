@@ -71,6 +71,8 @@ import { cashPurchaseRights } from './cash-purchases.ts';
 import { CashPurchaseNew, CashPurchasePage, CashPurchasesList, StockDay } from './screens/CashPurchases.tsx';
 import { ChangeLog } from './screens/ChangeLog.tsx';
 import { RoleNew, RolePage, RolesList } from './screens/Roles.tsx';
+import { CapabilitiesList, CapabilityPage } from './screens/Capabilities.tsx';
+import { capabilitiesRights } from './capabilities.ts';
 import { PeopleList, PersonPage } from './screens/People.tsx';
 import { rolesRights } from './roles.ts';
 import { changeLogSources, type ChangeLogSource } from './change-log.ts';
@@ -680,6 +682,14 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
   }
   // Identity administration (0060, ADR-0070): read and changed organisation-wide, wherever the
   // person is working, as every route there asks with no facility.
+  // The capability switches (0172, ADR-0130 §6): organisation-wide, wherever the person is working.
+  if (navIdOf(route) === 'capabilities') {
+    if (!capabilitiesRights(ctx.viewer).sees) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'capabilities': return <CapabilitiesList ctx={ctx} />;
+      case 'capability': return <CapabilityPage ctx={ctx} capabilityKey={route.capabilityKey} />;
+    }
+  }
   if (navIdOf(route) === 'roles' || navIdOf(route) === 'users') {
     if (!rolesRights(ctx.viewer).sees) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
     switch (route.screen) {

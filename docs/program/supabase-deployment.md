@@ -110,6 +110,51 @@ the migration of real data, which is its own approved plan and not this document
 
 ## Staging, as built (2026-10-15)
 
+> **Since 2026-12-17 this project holds the first release's real data**
+> ([ADR-0130](../adr/ADR-0130-first-release-on-the-staging-project.md)). `Deploy to staging`
+> now runs in one of two modes: `update`, which applies only the migrations `main` has that the
+> project has not, by `supabase db push`, never seeding or resetting; and `clean-start`, run
+> once with the phrase `erase first-taste-erp-staging`, which resets with no seed and is then
+> removed from the workflow before any real data is entered. After the clean start, 7 below
+> no longer applies: there is no synthetic administrator, and the first administrator is
+> bootstrapped by the owner. Where this section says the run resets or seeds, read it as true
+> only of runs before the clean start.
+>
+> **After the clean start**, in `psql` as `postgres` (5 below says how to connect), the owner
+> sets up the organisation and the first administrator, once each. Nothing here is stored in
+> the repository: the names, the tax number and the PIN are typed at the prompt.
+>
+> 1. The organisation (0170). Codes are capital letters, digits or hyphens; the tax number is
+>    the fifteen-digit VAT number, or `null`:
+>
+>    ```
+>    select * from erp.set_up_organisation(
+>      'FT', '<company, English>', '<company, Arabic>',
+>      'FT-LE1', '<legal entity, English>', '<legal entity, Arabic>', '<VAT number or null>',
+>      'SPICY', 'Spicy Meal', '<brand, Arabic>',
+>      'OU-CENTRAL', '<operating unit, English>', '<operating unit, Arabic>');
+>    ```
+>
+> 2. The first administrator (0011's `erp.bootstrap_administrator()`), with the owner's own
+>    employee number and names, noting the person id it is given:
+>
+>    ```
+>    select gen_random_uuid() as person_id \gset
+>    select erp.bootstrap_administrator(gen_random_uuid(), :'person_id', '<employee number>',
+>      '<name, English>', '<name, Arabic>', 'First administrator, clean start (ADR-0130).');
+>    ```
+>
+> 3. Their PIN, as 7 below sets one, with `:'person_id'` in place of the synthetic
+>    administrator's id, both as the person and as the actor.
+>
+> 4. Sign in to the console as that administrator and open **Modules** (Set-up menu). Every
+>    module starts hidden. Switch on, organisation-wide, the release's modules (ADR-0130 §6),
+>    facilities first and stock before production; the page says what must come first. Each
+>    switch asks why, and is kept with your name.
+>
+> Everything after that (facilities, people, roles, items, suppliers) is done in the console
+> by that administrator, or by the imports and Lazywait pulls.
+
 On the owner's instruction, staging exists ahead of the schedule at the top of this
 document: `first-taste-erp-staging`, ref `olrqvewevfndvqwwkner`, `eu-central-1`, in the
 same organisation as the live projects (ADR-0018's addendum of 2026-10-15). It was
@@ -246,6 +291,12 @@ What the owner sets, and never in a file:
    address, a preview's say, comma-separated after it. Each entry must be an exact
    origin, and no wildcard is accepted, so a preview's own address is refused unless it
    is named. Until it is set, the functions answer no browser.
+10. **`SIGN_IN_SOURCE_KEY`**, the third edge function secret, set **before the first
+   `update` run that carries 0171** (ADR-0130 §5): at least 32 random characters, for
+   example `openssl rand -base64 48`, kept in the password manager. The sign-in function
+   keys a hash of the caller's address with it, so the log never holds the address itself.
+   Until it is set, sign-in answers 503 and nobody can sign in; the other functions are
+   unaffected. Changing it later restarts every address's count of failures.
 
 The CLI bundles the functions in its own edge-runtime image, from `deno.json`'s import
 map; `deno.lock` binds CI's `deno check --frozen`, not that bundle. The pgTAP suites (§4)

@@ -17,6 +17,7 @@
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
+import { testSource } from './source.ts';
 import postgres from 'postgres';
 import { connect, makeDb } from '../db.ts';
 import { home } from '../../_shared/home.ts';
@@ -66,7 +67,7 @@ type Row = Record<string, any>;
 Deno.test('as erp_edge, a branch cashier is shown their branch\'s orders, and nothing elsewhere', () => asErpEdge(async (url) => {
   const db = connect(url);
   try {
-    const signedIn = await db.signIn('1001', '100001');
+    const signedIn = await db.signIn('1001', '100001', testSource());
     assert(signedIn.status === 'ok', 'the seeded cashier signs in');
     const deps = { db, allowedOrigins: new Set<string>() };
     const atBranch = await home(call(signedIn.token, `?facility_id=${BRANCH_ONE}`), deps);
@@ -93,7 +94,7 @@ Deno.test('the warehouse manager\'s home, as erp_edge, through the router and th
       await tx`select erp.set_pin(${crypto.randomUUID()}::uuid, ${MANAGER}::uuid, '100904', 'Integration test.', ${ADMIN}::uuid, now())`;
       const db = makeDb(tx);
       const deps = { db, allowedOrigins: new Set<string>() };
-      const manager = await db.signIn('1004', '100904');
+      const manager = await db.signIn('1004', '100904', testSource());
       assert(manager.status === 'ok', 'the warehouse manager signs in');
       const ask = async (query: string) => {
         try {

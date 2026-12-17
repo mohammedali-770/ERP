@@ -23,6 +23,7 @@
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
+import { testSource } from './source.ts';
 import postgres from 'postgres';
 import { connect, makeDb } from '../db.ts';
 import { paymentRequests } from '../../_shared/payment-requests.ts';
@@ -87,7 +88,7 @@ const HQ_CENTRE = '01936f00-0000-7000-8000-0000000c5641';
 Deno.test('as erp_edge, a branch cashier reads no payment request and raises none', () => asErpEdge(async (url) => {
   const db = connect(url);
   try {
-    const signedIn = await db.signIn('1001', '100001');
+    const signedIn = await db.signIn('1001', '100001', testSource());
     assert(signedIn.status === 'ok', 'the seeded cashier signs in');
     const deps = { db, allowedOrigins: new Set<string>() };
     const read = await paymentRequests(call(signedIn.token, 'GET', ''), deps);
@@ -121,9 +122,9 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
                  '[{"line_no": 1, "quantity": "10", "price_minor": 40000}]'::jsonb, 'Integration test.',
                  ${ACCOUNTANT}::uuid, now())`;
       const db = makeDb(tx);
-      const cfo = await db.signIn('1050', '100950');
+      const cfo = await db.signIn('1050', '100950', testSource());
       assert(cfo.status === 'ok', 'the CFO signs in');
-      const accountant = await db.signIn('1007', '100907');
+      const accountant = await db.signIn('1007', '100907', testSource());
       assert(accountant.status === 'ok', 'the accountant signs in');
       const as = (token: string) => async (method: string, path: string, body?: unknown) => {
         try {

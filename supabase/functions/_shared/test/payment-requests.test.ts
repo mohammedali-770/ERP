@@ -26,6 +26,7 @@ import { Refusal } from '../refusal.ts';
 import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import type { PaymentRequestRow, PaymentRequestsDb } from '../payment-requests-db.ts';
 import type { RolesDb } from '../roles-db.ts';
+import type { CapabilitiesDb } from '../capabilities-db.ts';
 import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
 import { maintenanceNotUsed } from './maintenance-not-used.ts';
@@ -121,6 +122,9 @@ const stockAlertsNotUsed = notUsed<StockAlertsDb>('stock alerts', {
 });
 
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
+const capabilitiesNotUsed = notUsed<CapabilitiesDb>('capabilities', {
+  listCapabilities: true, capabilityHistory: true, setCapabilityState: true,
+});
 const rolesNotUsed = notUsed<RolesDb>('roles', {
   listRoles: true, roleHistory: true, createRole: true, renameRole: true, changeRolePermissions: true, retireRole: true,
   listPeople: true, grantRole: true, revokeRole: true,
@@ -188,6 +192,7 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     ...branchStockNotUsed,
     ...messagesNotUsed,
     ...rolesNotUsed,
+    ...capabilitiesNotUsed,
     ...cashPurchasesNotUsed,
     ...supplierInvoicesNotUsed,
     paymentRequests: record('paymentRequests') as PaymentRequestsDb['paymentRequests'],

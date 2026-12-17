@@ -95,6 +95,15 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   role_is_held: 'rule_role_is_held',
   role_is_retired: 'rule_role_is_retired',
   role_exists: 'rule_no_role',
+  // 0172's, for the capability switches (ADR-0130 §6). Not capability_decision_pkey, as above.
+  capability_exists: 'rule_no_capability',
+  capability_stale: 'rule_capability_stale',
+  capability_state_unchanged: 'rule_capability_unchanged',
+  capability_needs_its_dependencies: 'rule_capability_needs',
+  capability_is_needed: 'rule_capability_needed',
+  capability_is_protected: 'rule_capability_protected',
+  capability_facility_is_open: 'rule_capability_facility',
+  capability_state_is_known: 'rule_capability_state',
   person_role_unchanged: 'rule_person_role_unchanged',
   item_code_key: 'rule_code_taken',
   item_code_is_canonical: 'rule_code_canonical',
@@ -838,6 +847,7 @@ export function signInMessage(lang: Lang, r: SignInResult, formatTime: (iso: str
         : `${t(lang, 'signin_wrong_pin')} ${t(lang, 'signin_attempts_left', { n: r.attempts_left })}`;
     case 'locked': return t(lang, 'signin_locked', { time: formatTime(r.locked_until) });
     case 'disabled': return t(lang, 'signin_account_disabled');
+    case 'throttled': return t(lang, 'signin_throttled');
     case 'malformed': return t(lang, 'signin_malformed');
   }
 }

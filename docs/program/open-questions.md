@@ -692,6 +692,14 @@ Options, which combine:
   partition is a reviewed, owner-approved migration, as history rewriting is.
 - Record malformed attempts as a counter rather than one row each.
 
+**Answered 2026-12-17 by the owner** (first release, ADR-0130 §5): limit attempts per
+source address at the edge **and** record a keyed hash of that address in the log. Built
+as 0171: the sign-in function hashes the first `X-Forwarded-For` address with HMAC-SHA-256
+under `SIGN_IN_SOURCE_KEY`, and `erp.sign_in()` records the hash on every attempt and,
+after 20 failed attempts from one source in 15 minutes, records `throttled` and checks no
+PIN until the window passes. Device and log retention (the other two options) stay open
+for later; a malformed attempt is still one row.
+
 Related: IAM-008, SEC-006, IAM-P02, ADR-0025, ADR-0022 §2.
 
 ---

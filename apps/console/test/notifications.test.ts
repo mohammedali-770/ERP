@@ -5,7 +5,7 @@ import { createApi, type Fetch, type Notification, type ViewerFacility } from '.
 import { asKey } from '../src/i18n.ts';
 import { itemIsVisible } from '../src/navigation.ts';
 import {
-  badge, BELL, BRANCH_ORDER_NOTIFICATION_KINDS, bellVisible, kindKey, kindVars, MAX_MARK, markOf, NOTIFICATION_KINDS, openTarget,
+  badge, BELL, BRANCH_ORDER_NOTIFICATION_KINDS, bellVisible, DELIVERY_NOTIFICATION_KINDS, kindKey, kindVars, MAX_MARK, markOf, NOTIFICATION_KINDS, openTarget,
   unreadIds,
 } from '../src/notifications.ts';
 import { t } from '../src/i18n.ts';
@@ -22,7 +22,7 @@ const MINIMUMS = read('supabase/migrations/20261007000200_stock_minimums.sql');
 const MIGRATIONS = readdirSync(new URL('supabase/migrations/', root)).filter((f) => f.endsWith('.sql')).sort()
   .map((f) => read(`supabase/migrations/${f}`)).join('\n');
 const ALERTS = read('supabase/migrations/20261216001000_branch_order_alerts.sql');
-const BELL_CALENDAR = read('supabase/migrations/20261216009600_calendar_on_the_bell.sql');
+const BELL_LATEST = read('supabase/migrations/20261217009000_delivery_loaded_on_the_bell.sql');
 const EDGE = read('supabase/functions/_shared/notifications.ts');
 const APP = read('apps/console/src/App.tsx');
 const SCREEN = read('apps/console/src/screens/Notifications.tsx');
@@ -203,6 +203,26 @@ test('a branch order notification names the order by number and both sides by co
   assert.match(SCREEN, /t\(lang, kind, kindVars\(n, lang\)\)/, 'the page words every kind through kindVars');
 });
 
+test('W6: an order loaded is told at its branch, opens its order as a branch order line does, and names no driver', () => {
+  assert.deepEqual([...DELIVERY_NOTIFICATION_KINDS], ['delivery_loaded']);
+  assert.match(BELL_LATEST, /'calendar_answered',\s+'delivery_loaded'\)\)/, '0190 widens 0096\'s kinds by the load alone');
+  assert.match(BELL_LATEST, /left join erp\.recurring_payment rp/, '0150\'s outer joins are kept');
+  const loaded = orderNote({ kind: 'delivery_loaded' });
+  const branch = facility(BRANCH, 'BR-1', 'branch');
+  const route = { screen: 'branch_order', branchOrderId: ORDER };
+  assert.deepEqual(openTarget(loaded, BRANCH, [...FACILITIES, branch]), { kind: 'here', route }, 'at the branch told');
+  assert.deepEqual(openTarget(loaded, null, FACILITIES), { kind: 'here', route }, 'organisation-wide');
+  assert.deepEqual(openTarget(orderNote({ kind: 'delivery_loaded', branch_order: null }), BRANCH, [branch]),
+    { kind: 'none', reason: 'unsupported' }, 'CONTROL: an order that could not be read offers nothing');
+  const vars = kindVars(loaded);
+  for (const lang of ['en', 'ar'] as const) {
+    const words = t(lang, kindKey('delivery_loaded')!, vars);
+    assert.match(words, /WH-1-BO-20261005-0001/, `${lang} names the order`);
+    assert.match(words, /WH-1/, `${lang} names where it comes from`);
+    assert.doesNotMatch(words, /\{\w+\}/, `${lang} fills every placeholder`);
+  }
+});
+
 test('switching to open asks first while a form holds lines, as the picker does, and marks read only once it has gone', () => {
   const workAt = APP.slice(APP.indexOf('workAt: (id, r) =>'), APP.indexOf('setLeaveGuard: guard.set'));
   assert.match(workAt, /if \(!guard\.allows\(\)\) return false;/);
@@ -265,8 +285,8 @@ test('every kind the database knows has words, and the bell\'s route parses and 
   assert.equal(checks.length, 2, '0021 declares it, 0022 widens it');
   const kindsOf = (check: RegExpMatchArray) => [...check[1]!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!);
   const latest = [...MIGRATIONS.matchAll(/constraint notification_kind_is_known\s+check \(kind in \(([^)]*)\)\)/g)].at(-1)!;
-  assert.deepEqual(kindsOf(latest), kindsOf([...BELL_CALENDAR.matchAll(/constraint notification_kind_is_known\s+check \(kind in \(([^)]*)\)\)/g)][0]!),
-    'the latest check is 0096\'s, until a later module widens it');
+  assert.deepEqual(kindsOf(latest), kindsOf([...BELL_LATEST.matchAll(/constraint notification_kind_is_known\s+check \(kind in \(([^)]*)\)\)/g)][0]!),
+    'the latest check is 0190\'s, until a later module widens it');
   assert.ok(ALERTS.includes('notification_kind_is_known'), '0032 widened it before');
   assert.deepEqual([...kindsOf(latest)].sort(), [...NOTIFICATION_KINDS].sort(), 'every kind, the lot kinds (0030) included, has words');
   for (const k of NOTIFICATION_KINDS) assert.notEqual(asKey(`notif_${k}`), null, k);

@@ -26,6 +26,7 @@ import { Refusal } from '../refusal.ts';
 import type { CostingDb } from '../costing-db.ts';
 import type { PreferencesDb } from '../preferences-db.ts';
 import type { RolesDb } from '../roles-db.ts';
+import type { CapabilitiesDb } from '../capabilities-db.ts';
 import type { ChangeLogDb } from '../change-log-db.ts';
 import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import type { PaymentRequestsDb } from '../payment-requests-db.ts';
@@ -99,6 +100,9 @@ const USAGE_ROW: TillUsageRow = {
 type Call = { method: string; actor: string; args: unknown[] };
 
 const preferencesNotUsed = notUsed<PreferencesDb>('preferences', { myPreferences: true, saveMyPreference: true });
+const capabilitiesNotUsed = notUsed<CapabilitiesDb>('capabilities', {
+  listCapabilities: true, capabilityHistory: true, setCapabilityState: true,
+});
 const rolesNotUsed = notUsed<RolesDb>('roles', {
   listRoles: true, roleHistory: true, createRole: true, renameRole: true, changeRolePermissions: true,
   retireRole: true, listPeople: true, grantRole: true, revokeRole: true,
@@ -204,6 +208,7 @@ function fakeDb(person: string | null, override: Partial<TillSalesDb> = {}): Db 
     ...paymentRequestsNotUsed,
     ...preferencesNotUsed,
     ...rolesNotUsed,
+    ...capabilitiesNotUsed,
     ...suppliersNotUsed,
     ...transferPricesNotUsed,
     ...facilitiesNotUsed,
