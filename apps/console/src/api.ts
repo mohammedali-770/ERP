@@ -2604,6 +2604,105 @@ export interface TillUsageRow {
   readonly difference_base_quantity: string;
 }
 
+// --- the Lazywait connection (0120, ADR-0120) -------------------------------------
+
+/** One brand's connection to Lazywait (erp.lazywait_status()). Never a token. */
+export interface LazywaitStatusRow {
+  readonly brand_id: string;
+  readonly brand_name_en: string;
+  readonly brand_name_ar: string;
+  readonly status: 'connected' | 'disconnected';
+  readonly client_id: string | null;
+  readonly connected_by: string | null;
+  readonly connected_by_name_en: string | null;
+  readonly connected_by_name_ar: string | null;
+  readonly connected_at: string | null;
+  readonly as_of_decision_id: string | null;
+}
+
+/** Where the administrator signs in at Lazywait, for a client the edge registered. */
+export interface LazywaitConnectStart {
+  readonly client_id: string;
+  readonly authorize_url: string;
+}
+
+export interface LazywaitConnectStartInput {
+  readonly redirect_uri: string;
+  readonly state: string;
+  readonly code_challenge: string;
+}
+
+export interface LazywaitConnectInput {
+  readonly decision_id: string;
+  readonly brand_id: string;
+  readonly client_id: string;
+  readonly code: string;
+  readonly code_verifier: string;
+  readonly redirect_uri: string;
+}
+
+export interface LazywaitDisconnectInput {
+  readonly decision_id: string;
+  readonly brand_id: string;
+}
+
+/** A branch as Lazywait lists it now. */
+export interface LazywaitLiveBranch {
+  readonly lazywait_branch_id: string;
+  readonly name_en: string;
+  readonly name_ar: string | null;
+}
+
+/** A Lazywait branch decided so far (erp.lazywait_branches()). */
+export interface LazywaitDecidedRow {
+  readonly lazywait_branch_id: string;
+  readonly name_en: string;
+  readonly name_ar: string | null;
+  readonly facility_id: string | null;
+  readonly facility_code: string | null;
+  readonly facility_name_en: string | null;
+  readonly facility_name_ar: string | null;
+  readonly as_of_decision_id: string;
+  readonly decided_at: string;
+}
+
+export interface LazywaitBranchesAnswer {
+  /** Whether the brand is connected: Lazywait's list is read only then. */
+  readonly connected: boolean;
+  readonly lazywait: readonly LazywaitLiveBranch[];
+  readonly decided: readonly LazywaitDecidedRow[];
+}
+
+/** A branch matched (facility_id) or left out on purpose (null), stated against the decision read. */
+export interface SetLazywaitBranchInput {
+  readonly decision_id: string;
+  readonly brand_id: string;
+  readonly name_en: string;
+  readonly name_ar: string | null;
+  readonly facility_id: string | null;
+  readonly expected_decision_id: string | null;
+}
+
+/** One night's pull of one day (erp.lazywait_pulls()), newest first. */
+export interface LazywaitPullRow {
+  readonly seq: string;
+  readonly pull_id: string;
+  readonly sales_day: string;
+  readonly outcome: string;
+  readonly import_decision_id: string | null;
+  readonly reason: string | null;
+  readonly branch_count: number;
+  readonly left_out_count: number;
+  readonly actor_id: string;
+  readonly started_at: string;
+  readonly recorded_at: string;
+}
+
+export interface LazywaitPullPage {
+  readonly pulls: readonly LazywaitPullRow[];
+  readonly next_before: string | null;
+}
+
 // --- cash purchases (0034, module 15) ------------------------------------------
 
 /** One line of a cash purchase as sent: a pack, a quantity as decimal text, what was paid in whole halalas, and the label's expiry where the item expires. */
@@ -4088,6 +4187,15 @@ export interface Api {
   tillSalesByBranch(period: TillPeriod): Promise<Answer<readonly TillBranchRow[]>>;
   tillSalesByProduct(branchId: string, period: TillPeriod): Promise<Answer<readonly TillProductSalesRow[]>>;
   tillSalesUsage(branchId: string, period: TillPeriod): Promise<Answer<readonly TillUsageRow[]>>;
+  /** Organisation-wide, all of them (ADR-0120): no facility is ever sent, and no token ever answered. */
+  lazywaitStatus(): Promise<Answer<readonly LazywaitStatusRow[]>>;
+  lazywaitConnectStart(input: LazywaitConnectStartInput): Promise<Answer<LazywaitConnectStart>>;
+  lazywaitConnect(input: LazywaitConnectInput): Promise<Answer<{ decision_id: string; branch_count: number }>>;
+  lazywaitDisconnect(input: LazywaitDisconnectInput): Promise<Answer<{ decision_id: string }>>;
+  lazywaitBranches(brandId: string): Promise<Answer<LazywaitBranchesAnswer>>;
+  /** The Lazywait branch is the one the path names. */
+  setLazywaitBranch(lazywaitBranchId: string, input: SetLazywaitBranchInput): Promise<Answer<{ decision_id: string }>>;
+  lazywaitPulls(brandId: string, before?: string | null): Promise<Answer<LazywaitPullPage>>;
   cashPurchases(query: CashPurchaseQuery): Promise<Answer<readonly CashPurchaseRow[]>>;
   getCashPurchase(facilityId: string, decisionId: string): Promise<Answer<CashPurchase>>;
   /** The day is stated, never "today": the console's Riyadh day, sent as 'YYYY-MM-DD'. */
@@ -4624,6 +4732,17 @@ export function createApi(config: ApiConfig): Api {
     tillSalesUsage: (branchId, p) =>
       call('GET', `/till-sales/branches/${encodeURIComponent(branchId)}/usage${query({ from: p.from, to: p.to })}`, undefined,
         (b) => b['usage'] as TillUsageRow[]),
+    lazywaitStatus: () => call('GET', '/lazywait/status', undefined, (b) => b['brands'] as LazywaitStatusRow[]),
+    lazywaitConnectStart: (input) => call('POST', '/lazywait/connect/start', input, asIs<LazywaitConnectStart>),
+    lazywaitConnect: (input) => call('POST', '/lazywait/connect', input,
+      (b) => ({ decision_id: String(b['decision_id']), branch_count: Number(b['branch_count']) })),
+    lazywaitDisconnect: (input) => call('POST', '/lazywait/disconnect', input, decision),
+    lazywaitBranches: (brandId) => call('GET', `/lazywait/branches${query({ brand_id: brandId })}`, undefined,
+      (b) => ({ connected: b['connected'] === true, lazywait: b['lazywait'] as LazywaitLiveBranch[], decided: b['decided'] as LazywaitDecidedRow[] })),
+    setLazywaitBranch: (id, input) => call('POST', `/lazywait/branches/${encodeURIComponent(id)}`, input, decision),
+    lazywaitPulls: (brandId, before = null) =>
+      call('GET', `/lazywait/pulls${query({ brand_id: brandId, before, limit: 30 })}`, undefined,
+        (b) => ({ pulls: b['pulls'] as LazywaitPullRow[], next_before: text(b['next_before']) })),
 
     cashPurchases: (q) =>
       call('GET', `/cash-purchases${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`, undefined,
