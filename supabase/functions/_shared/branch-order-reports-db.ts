@@ -1,6 +1,6 @@
 /**
  * What the branch-order-reports function asks the database: 0027's two reports, one method
- * each (module 12, step 2).
+ * each (module 12, step 2), and 0077's branch scorecard (ADR-0080's step 5 addendum).
  *
  * As ./branch-orders-db.ts: every method takes the actor FIRST and as its own argument,
  * never inside a query object. The only caller is ./branch-order-reports.ts, which passes
@@ -67,6 +67,35 @@ export interface BranchTotalRow {
   readonly currency: string;
 }
 
+/** One branch's stock figures, side by side, as erp.branch_scorecard() reads them (0077, W3-G). */
+export interface ScorecardRow {
+  readonly branch_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  /** 'open' or 'closed': a closed branch keeps its row for the days it traded. */
+  readonly status: string;
+  /** Business days of the period that have closed under a closing time. */
+  readonly days_closed: number;
+  /** Closing counts made on those days. */
+  readonly closing_counts: number;
+  /** Whole halalas at the transfer price (W3-H): waste, damage and expiry, net of reversals. */
+  readonly written_off_minor: number;
+  /** Whole halalas: usage between closing counts that nothing recorded explains. */
+  readonly unexplained_minor: number;
+  /** Whole halalas, at each order line's own price: short and damaged on deliveries. */
+  readonly shortfall_minor: number;
+  /** Items counted at nothing because no pack of theirs had a transfer price. */
+  readonly unpriced_items: number;
+  readonly currency: string;
+}
+
+/** A period organisation-wide: the scorecard names no facility (W3-I). */
+export interface ScorecardPeriod {
+  readonly from: string;
+  readonly to: string;
+}
+
 export interface ReportPeriod {
   /** Where the report is read from: a warehouse or factory, or null for the organisation. */
   readonly facilityId: string | null;
@@ -84,4 +113,5 @@ export interface ItemSummaryQuery extends ReportPeriod {
 export interface BranchOrderReportsDb {
   branchOrderItemSummary(actor: string, query: ItemSummaryQuery): Promise<readonly ItemSummaryRow[]>;
   branchOrderBranchTotals(actor: string, query: ReportPeriod): Promise<readonly BranchTotalRow[]>;
+  branchScorecard(actor: string, query: ScorecardPeriod): Promise<readonly ScorecardRow[]>;
 }
