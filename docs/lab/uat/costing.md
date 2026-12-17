@@ -187,6 +187,21 @@ answered as already recorded.
 | 9.2 | Open the rice | Its history reads in the console's language: «تحديد تكلفة», «صادر · هدر», «متوسط التكلفة», «سعر أمر الشراء» |
 | 9.3 | Switch back | Every label is back in the participant's own language, and nothing on the page has changed |
 
+## Part 10 · What a recipe costs, and what was used past it (step 1b)
+
+Added on 2026-12-17 with 0130. Unlike Parts 1 to 9, these figures were checked by pgTAP 1300
+and the edge's end-to-end test, not yet in a browser: the team runs this part once in a
+browser before the session and corrects any wording here that differs.
+
+| # | Task | Passes when |
+|---|---|---|
+| 10.1 | Choose the factory under "Where you are working", open Stock value, and look at the views offered | Five: Now, On a day, Losses, **Recipe costs** and **Usage in money**. At the central warehouse there are only the first three |
+| 10.2 | Open Recipe costs | One row, the chicken strips: one batch is 1 Tray; Batch cost "2 of 2 ingredients have no cost"; cost per base unit "No cost"; Branch price "No branch price"; food cost "—". "1 recipes use an ingredient with no cost here, so they have no cost yet." |
+| 10.3 | Say why the strips have no cost | Neither chicken nor frying oil has a cost at the factory, and a recipe with an ingredient that has none is not costed at nothing (C3) |
+| 10.4 | Open the chicken from Now, set a cost of 20 per Kilogram with a reason, and open Recipe costs again | Batch cost "1 of 2 ingredients have no cost": the oil still has none |
+| 10.5 | Open Usage in money, for this month | "No batch was made here in this month." |
+| 10.6 | Say what food cost is a percentage of | The cost of a pack over what a branch is charged for that pack (the owner's answer of 2026-12-17); up to 30% is marked healthy, up to 40% worth a look, above that high |
+
 ---
 
 ## Sign-off
