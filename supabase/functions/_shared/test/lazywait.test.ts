@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import type { Db, SessionAnswer } from '../db.ts';
 import type { Deps } from '../http.ts';
 import type { LazywaitDb, LazywaitStatusRow, PullDay, PullTarget } from '../lazywait-db.ts';
-import { lazywait, pullBrand, riyadhYesterday, sameSecret, syncStaffBrand, syncSuppliersBrand, uuidv7, type LazywaitConfig } from '../lazywait.ts';
-import { employeeOf, halalas, ONLY_TOOLS, supplierOf, termsDays, type Fetch } from '../lazywait-mcp.ts';
+import {
+  lazywait, pullBrand, riyadhYesterday, sameSecret, syncRawMaterialsBrand, syncStaffBrand, syncSuppliersBrand, uuidv7,
+  type LazywaitConfig,
+} from '../lazywait.ts';
+import { employeeOf, halalas, ONLY_TOOLS, rawMaterialOf, supplierOf, termsDays, type Fetch } from '../lazywait-mcp.ts';
 import { open, seal, sealKey } from '../lazywait-seal.ts';
 import { Refusal } from '../refusal.ts';
 
@@ -46,6 +49,8 @@ function fakeDb(targets: PullTarget[], override: Partial<LazywaitDb> = {}): Lazy
     lazywaitStaffSyncs: [], lazywaitStaffLines: [],
     syncLazywaitSuppliers: { outcome: 'synced', added: 0, linked: 0, retired: 0, reinstated: 0, skipped: 0 },
     lazywaitSupplierSyncs: [], lazywaitSupplierLines: [],
+    syncLazywaitRawMaterials: { outcome: 'synced', new: 0, changed: 0, gone: 0, back: 0 },
+    lazywaitRawMaterialSyncs: [], lazywaitRawMaterials: [],
   };
   return new Proxy({ calls } as LazywaitDb & { calls: Call[] }, {
     get: (t, name) => {
@@ -70,7 +75,8 @@ interface Lazywait {
 
 /** Lazywait's MCP and OAuth, as the evaluation saw them answer (ADR-0120). */
 function fakeLazywait(items: Record<string, unknown[]>,
-                      opts: { tokenStatus?: number; mcpStatus?: number; staff?: unknown[]; suppliers?: unknown[] } = {}): Lazywait {
+                      opts: { tokenStatus?: number; mcpStatus?: number; staff?: unknown[]; suppliers?: unknown[];
+                              stock?: unknown[] } = {}): Lazywait {
   const tools: string[] = [];
   const tokenForms: URLSearchParams[] = [];
   const bearer: string[] = [];
@@ -107,6 +113,14 @@ function fakeLazywait(items: Record<string, unknown[]>,
       if (name === 'list_suppliers') {
         if ((m.params!['arguments'] as Record<string, unknown>)['approval_status'] !== 'active') throw new Error('not active');
         const pages = (opts.suppliers ?? [{ suppliers: [], next_cursor: null }]) as unknown[];
+        const page = (m.params!['arguments'] as Record<string, unknown>)['cursor'];
+        const structured = pages[page === undefined ? 0 : Number(page)];
+        return Response.json({ jsonrpc: '2.0', id: m.id, result: { structuredContent: structured } });
+      }
+      // get_stock_levels: pages of opts.stock; it must ask for raw materials only.
+      if (name === 'get_stock_levels') {
+        if ((m.params!['arguments'] as Record<string, unknown>)['level'] !== 'raw_material') throw new Error('not raw');
+        const pages = (opts.stock ?? [{ stock_levels: [], next_cursor: null }]) as unknown[];
         const page = (m.params!['arguments'] as Record<string, unknown>)['cursor'];
         const structured = pages[page === undefined ? 0 : Number(page)];
         return Response.json({ jsonrpc: '2.0', id: m.id, result: { structuredContent: structured } });
@@ -574,4 +588,113 @@ test('the supplier syncs and their lines are read as the token\'s person', async
     [['lazywaitSupplierSyncs', ACCOUNTANT], ['lazywaitSupplierLines', ACCOUNTANT]]);
   r = await lazywait(await config(db, lw))(get('/supplier-syncs/not-a-uuid/lines'), deps(ACCOUNTANT));
   assert.equal(r.status, 400);
+});
+
+// --- the raw-material review list (ADR-0141) --------------------------------------------
+
+const FLOUR_AT_A = { raw_material_id: 'rm_flour', name: 'Flour', name_ar: 'طحين', unit: 'kg', level: 'raw_material',
+                     branch_id: 'lwA', quantity: 12.5, alert_level: 5 };
+const FLOUR_AT_B = { ...FLOUR_AT_A, branch_id: 'lwB', quantity: 3 };
+
+test('the night reads the raw materials last, page by page, one row per raw material, ids, names and unit only', async () => {
+  const lw = fakeLazywait({}, { stock: [
+    { stock_levels: [FLOUR_AT_A, { source_id: 7, name_en: 'Oil', unit: { name: 'L' }, quantity: 1 }], next_cursor: '1' },
+    { stock_levels: [FLOUR_AT_B, { id: 'x', level: 'addon', name: 'Cheese' }], next_cursor: null },
+  ] });
+  const db = fakeDb([await target(FRESH)]);
+  const r = await lazywait(await config(db, lw))(post('/pull', {}, { 'x-lazywait-pull-secret': SECRET }), deps(null));
+  assert.equal(r.status, 200);
+  const body = await json(r);
+  assert.equal(body['raw_materials'][0]['outcome'], 'synced');
+  const methods = db.calls.map((c) => c.method);
+  assert.ok(methods.indexOf('syncLazywaitSuppliers') < methods.indexOf('syncLazywaitRawMaterials'), 'suppliers, then raw materials');
+  const sent = db.calls.find((c) => c.method === 'syncLazywaitRawMaterials')!.args[0] as Record<string, unknown>;
+  assert.deepEqual(sent['materials'], [
+    { lazywait_raw_material_id: 'rm_flour', name_en: 'Flour', name_ar: 'طحين', unit_name: 'kg' },
+    { lazywait_raw_material_id: '7', name_en: 'Oil', name_ar: null, unit_name: 'L' },
+  ]);
+  assert.doesNotMatch(JSON.stringify(sent), /quantity|12\.5|lwA/, 'no quantity or place crosses');
+  assert.equal(lw.tools.filter((t) => t === 'get_stock_levels').length, 2);
+});
+
+test('CONTROL: a raw-material page that cannot be read sends nothing, and the night is recorded failed', async () => {
+  const lw = fakeLazywait({}, { stock: [{ stock_levels: [FLOUR_AT_A], next_cursor: '1' }, { nothing: true }] });
+  const db = fakeDb([]);
+  const result = await syncRawMaterialsBrand(await config(db, lw), await target(FRESH));
+  assert.deepEqual(result, { brand_id: BRAND, outcome: 'failed', reason: 'lazywait_answer_unreadable' });
+  assert.ok(!db.calls.some((c) => c.method === 'syncLazywaitRawMaterials'));
+  const failed = db.calls.find((c) => c.method === 'recordLazywaitRawMaterialFailure')!.args[0] as Record<string, string>;
+  assert.equal(failed['reason'], 'lazywait_answer_unreadable');
+});
+
+test('a raw-material list past 200 pages is too_many_raw_materials', async () => {
+  const pages = Array.from({ length: 201 }, (_, p) => ({
+    stock_levels: [{ raw_material_id: `r${p}`, name: 'x' }], next_cursor: String(p + 1) }));
+  const db = fakeDb([]);
+  const result = await syncRawMaterialsBrand(await config(db, fakeLazywait({}, { stock: pages })), await target(FRESH));
+  assert.equal(result.reason, 'too_many_raw_materials');
+});
+
+test('a raw material is read by its id, and a row of another level is left out', () => {
+  assert.deepEqual(rawMaterialOf({ source_id: 'a-1', name: '  Salt ', uom: 'g' }),
+    { lazywait_raw_material_id: 'a-1', name_en: 'Salt', name_ar: null, unit_name: 'g' });
+  assert.equal(rawMaterialOf({ id: 'a-1', level: 'item' }), null);
+  assert.throws(() => rawMaterialOf({ name: 'no id' }));
+  assert.throws(() => rawMaterialOf({ raw_material_id: 'has space' }));
+});
+
+const REVIEW = '01936f00-0000-7000-8000-0000000fc010';
+const ITEM_ID = '01936f00-0000-7000-8000-0000000fc011';
+
+test('a review is the token\'s person\'s; only an added item\'s fields pass, and only a link or an addition names an item', async () => {
+  const db = fakeDb([]);
+  const lw = fakeLazywait({});
+  const added = {
+    decision_id: REVIEW, brand_id: BRAND, expected_decision_id: null, outcome: 'added', item_id: ITEM_ID,
+    code: 'LW-FLOUR', item_kind: 'raw_ingredient', base_unit_key: 'kg', name_en: 'Flour', name_ar: 'طحين',
+    pack_unit_key: 'sack', pack_factor: '25', reason: null, actor_id: ACCOUNTANT,
+  };
+  let r = await lazywait(await config(db, lw))(post('/raw-materials/rm_flour/review', added), deps(ADMIN));
+  assert.equal(r.status, 200);
+  assert.deepEqual(db.calls[0], { method: 'reviewLazywaitRawMaterial', args: [ADMIN, {
+    decisionId: REVIEW, brandId: BRAND, lazywaitRawMaterialId: 'rm_flour', expectedDecisionId: null, outcome: 'added',
+    itemId: ITEM_ID, reason: null,
+    item: { code: 'LW-FLOUR', itemKind: 'raw_ingredient', baseUnitKey: 'kg', nameEn: 'Flour', nameAr: 'طحين',
+            packUnitKey: 'sack', packFactor: '25' },
+  }] });
+  r = await lazywait(await config(db, lw))(post('/raw-materials/rm_flour/review',
+    { ...added, outcome: 'skipped', expected_decision_id: D1 }), deps(ADMIN));
+  assert.equal(r.status, 200);
+  const skipped = db.calls[1]!.args[1] as Record<string, unknown>;
+  assert.equal(skipped['itemId'], null);
+  assert.equal(skipped['item'], null);
+  assert.equal(skipped['expectedDecisionId'], D1);
+});
+
+test('CONTROL: a review missing its stamp or reason, a factor as a number or an unknown outcome is a 400', async () => {
+  const db = fakeDb([]);
+  const lw = fakeLazywait({});
+  const body = { decision_id: REVIEW, brand_id: BRAND, expected_decision_id: null, outcome: 'skipped', reason: null };
+  const { expected_decision_id: _e, ...noStamp } = body;
+  const { reason: _r, ...noReason } = body;
+  for (const b of [noStamp, noReason, { ...body, outcome: 'deleted' },
+                   { ...body, outcome: 'added', item_id: ITEM_ID, code: 'A', item_kind: 'raw_ingredient',
+                     base_unit_key: 'kg', name_en: 'A', name_ar: 'ا', pack_unit_key: 'sack', pack_factor: 25 }]) {
+    const r = await lazywait(await config(db, lw))(post('/raw-materials/rm_flour/review', b), deps(ADMIN));
+    assert.equal(r.status, 400, JSON.stringify(b));
+  }
+  const r = await lazywait(await config(db, lw))(post('/raw-materials/has%20space/review', body), deps(ADMIN));
+  assert.equal(r.status, 400);
+  assert.equal(db.calls.length, 0);
+});
+
+test('the review list and the raw-material syncs are read as the token\'s person', async () => {
+  const db = fakeDb([]);
+  const lw = fakeLazywait({});
+  let r = await lazywait(await config(db, lw))(get(`/raw-materials?brand_id=${BRAND}`), deps(ACCOUNTANT));
+  assert.equal(r.status, 200);
+  r = await lazywait(await config(db, lw))(get(`/raw-material-syncs?brand_id=${BRAND}`), deps(ACCOUNTANT));
+  assert.equal(r.status, 200);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]),
+    [['lazywaitRawMaterials', ACCOUNTANT], ['lazywaitRawMaterialSyncs', ACCOUNTANT]]);
 });

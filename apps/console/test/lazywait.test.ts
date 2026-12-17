@@ -12,8 +12,11 @@ import {
   newPkce, NO_LAZYWAIT_RIGHTS, outcomeText, PENDING_KEY, PULL_OUTCOMES, PULL_REASONS, reasonText, redirectUriOf, savePending,
   signInReturnHash, STAFF_OUTCOMES, STAFF_REASONS, staffOutcomeText, staffReasonText, suggestBranch, SUPPLIER_OUTCOMES,
   SUPPLIER_REASONS, supplierOutcomeText, supplierReasonText, takeSignInReturn,
+  addProblem, holdsReview, ITEM_CODE, PACK_FACTOR, RAW_MATERIAL_KINDS, RAW_REASONS, RAW_STATES, rawReasonText, rawStateText,
+  reviewBody, suggestBaseUnit, suggestItemCode,
   type StorageLike,
 } from '../src/lazywait.ts';
+import type { LazywaitRawMaterialRow, ViewerUnit } from '../src/api.ts';
 import { toViewer } from '../src/viewer.ts';
 
 const root = new URL('../../../', import.meta.url);
@@ -310,7 +313,124 @@ test('every reason and outcome 0200 records, for a night or a line, is worded in
 });
 
 test('CONTROL: the supplier history holds no timer and offers no write: suppliers are changed by the night alone', () => {
-  const suppliers = SCREEN.slice(SCREEN.indexOf('function LazywaitSuppliers('));
+  const suppliers = SCREEN.slice(SCREEN.indexOf('function LazywaitSuppliers('), SCREEN.indexOf('// --- raw materials (0210'));
   assert.ok(suppliers.length > 0);
   assert.doesNotMatch(suppliers, /setInterval|setTimeout|useWrite|api\.(?!lazywaitSupplier)/);
+});
+
+// --- raw materials (0210, ADR-0141) -------------------------------------------------
+
+const RAW_MIGRATION = read('supabase/migrations/20261218001000_lazywait_raw_materials.sql');
+const FLOUR: LazywaitRawMaterialRow = {
+  lazywait_raw_material_id: 'rm_flour', name_en: 'Flour (white) 1st', name_ar: 'طحين', unit_name: 'KG', listed: true,
+  state: 'pending', decision_id: null, item_id: null, item_code: null, item_name_en: null, item_name_ar: null,
+  decided_by: null, decided_at: null,
+};
+const UNITS = [
+  { unit_key: 'kg', dimension: 'mass', name_en: 'Kilogram', name_ar: 'كيلوغرام', symbol_en: 'kg', symbol_ar: 'كغ' },
+  { unit_key: 'sack', dimension: 'pack', name_en: 'Sack', name_ar: 'شوال', symbol_en: 'sack', symbol_ar: 'شوال' },
+] as unknown as ViewerUnit[];
+const ADD = { kind: 'add' as const, itemId: D2, code: ' rm-flour ', itemKind: 'raw_ingredient', baseUnitKey: 'kg',
+              nameEn: ' Flour ', nameAr: 'طحين', packUnitKey: 'sack', packFactor: '25' };
+
+test('the kinds a raw material is added as, the code pattern and the pack size are 0210\'s, 0012\'s and the edge\'s', () => {
+  const kinds = /p_item_kind not in \(([^)]+)\)/.exec(RAW_MIGRATION);
+  assert.ok(kinds);
+  assert.deepEqual([...kinds[1]!.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]), [...RAW_MATERIAL_KINDS]);
+  const items = read('supabase/migrations/20261002000200_items_and_units.sql');
+  assert.ok(items.includes(`code ~ '${ITEM_CODE.source}'`), 'item_code_is_canonical');
+  const edge = read('supabase/functions/_shared/lazywait.ts');
+  assert.ok(edge.includes(`const FACTOR = /${PACK_FACTOR.source.replaceAll('\\', '\\')}/;`), 'the edge\'s FACTOR');
+});
+
+test('a code and a storage unit are suggested from Lazywait\'s names, and the keeper may change both', () => {
+  assert.equal(suggestItemCode(FLOUR), 'RM-FLOUR-WHITE-1ST');
+  assert.ok(ITEM_CODE.test(suggestItemCode({ ...FLOUR, name_en: 'A very long raw material name indeed' })));
+  assert.equal(suggestItemCode({ ...FLOUR, name_en: null }), 'RM-RM-FLOUR');
+  assert.equal(suggestBaseUnit('KG', UNITS), 'kg');
+  assert.equal(suggestBaseUnit('شوال', UNITS), 'sack');
+  assert.equal(suggestBaseUnit('tray', UNITS), '');
+  assert.equal(suggestBaseUnit(null, UNITS), '');
+});
+
+test('CONTROL: an addition is checked before sending: a pack with its size or none, never the storage unit, never nothing', () => {
+  assert.equal(addProblem(ADD), null);
+  assert.equal(addProblem({ ...ADD, packUnitKey: '', packFactor: '' }), null);
+  assert.equal(addProblem({ ...ADD, code: 'has space' }), 'rule_code_canonical');
+  assert.equal(addProblem({ ...ADD, itemKind: 'finished_product' }), 'lw_rm_choose_kind');
+  assert.equal(addProblem({ ...ADD, baseUnitKey: '' }), 'lw_rm_choose_unit');
+  assert.equal(addProblem({ ...ADD, nameAr: ' ' }), 'lw_rm_names');
+  assert.equal(addProblem({ ...ADD, packFactor: '' }), 'lw_rm_pack_whole');
+  assert.equal(addProblem({ ...ADD, packUnitKey: '' }), 'lw_rm_pack_whole');
+  assert.equal(addProblem({ ...ADD, packUnitKey: 'kg' }), 'lw_rm_pack_bad');
+  assert.equal(addProblem({ ...ADD, packFactor: '0.000' }), 'lw_rm_pack_bad');
+  assert.equal(addProblem({ ...ADD, packFactor: '2,5' }), 'lw_rm_pack_bad');
+  assert.equal(addProblem({ ...ADD, packFactor: '2.1234567' }), 'lw_rm_pack_bad');
+});
+
+test('CONTROL: a review states the stamp the list read and only what its choice names; it names no actor', () => {
+  const added = reviewBody({ decision_id: D }, BRAND, FLOUR, ADD, '  ');
+  assert.deepEqual(added, {
+    decision_id: D, brand_id: BRAND, expected_decision_id: null, reason: null, outcome: 'added', item_id: D2,
+    code: 'RM-FLOUR', item_kind: 'raw_ingredient', base_unit_key: 'kg', name_en: 'Flour', name_ar: 'طحين',
+    pack_unit_key: 'sack', pack_factor: '25',
+  });
+  const noPack = reviewBody({ decision_id: D }, BRAND, FLOUR, { ...ADD, packUnitKey: '', packFactor: '' }, '') as Record<string, unknown>;
+  assert.deepEqual([noPack['pack_unit_key'], noPack['pack_factor']], [null, null]);
+  const reviewed = { ...FLOUR, state: 'skipped' as const, decision_id: D2 };
+  assert.deepEqual(reviewBody({ decision_id: D }, BRAND, reviewed, { kind: 'reopen' }, 'wrong one'), {
+    decision_id: D, brand_id: BRAND, expected_decision_id: D2, reason: 'wrong one', outcome: 'reopened' });
+  assert.deepEqual(reviewBody({ decision_id: D }, BRAND, FLOUR, { kind: 'link', itemId: D2 }, ''), {
+    decision_id: D, brand_id: BRAND, expected_decision_id: null, reason: null, outcome: 'linked', item_id: D2 });
+  assert.deepEqual(Object.keys(reviewBody({ decision_id: D }, BRAND, FLOUR, { kind: 'skip' }, '')).sort(),
+    ['brand_id', 'decision_id', 'expected_decision_id', 'outcome', 'reason']);
+  assert.equal(holdsReview([{ ...FLOUR, decision_id: D }], D), true);
+  assert.equal(holdsReview([FLOUR], D), false);
+});
+
+test('the review list, its nights and a review go by their routes, the raw material in the path', async () => {
+  const sent: { line: string; body: unknown }[] = [];
+  const fetch: Fetch = async (url, init) => {
+    sent.push({ line: `${init?.method ?? 'GET'} ${url.replace('https://edge.test/functions/v1', '')}`,
+                body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
+    return new Response(JSON.stringify({ status: 'ok', raw_materials: [], syncs: [], next_before: null, decision_id: D }), { status: 200 });
+  };
+  const api = createApi({ base: 'https://edge.test/functions/v1', fetch, token: () => 'tok' });
+  await api.lazywaitRawMaterials(BRAND);
+  await api.lazywaitRawMaterialSyncs(BRAND);
+  await api.reviewLazywaitRawMaterial('rm_flour', reviewBody({ decision_id: D }, BRAND, FLOUR, { kind: 'skip' }, ''));
+  assert.deepEqual(sent.map((s) => s.line), [`GET /lazywait/raw-materials?brand_id=${BRAND}`,
+    `GET /lazywait/raw-material-syncs?brand_id=${BRAND}&limit=30`, 'POST /lazywait/raw-materials/rm_flour/review']);
+  assert.doesNotMatch(JSON.stringify(sent), /facility_id|actor/);
+});
+
+test('every state, every night\'s reason and every refusal of 0210\'s review is worded in both languages', () => {
+  const check = (name: string) => {
+    const m = new RegExp(`constraint ${name}\\s+check \\(\\w+ in \\(([^)]+)\\)\\)`).exec(RAW_MIGRATION);
+    assert.ok(m, name);
+    return [...m[1]!.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]!);
+  };
+  assert.deepEqual([...RAW_REASONS].sort(), [...check('lazywait_raw_material_sync_reason_is_known')].sort());
+  const outcomes = check('lazywait_raw_material_decision_outcome_is_known').filter((o) => o !== 'reopened');
+  assert.deepEqual([...RAW_STATES].sort(), ['pending', ...outcomes].sort());
+  const routeOwn = [...RAW_MIGRATION.matchAll(/constraint = '([a-z_]+)'/g)].map((x) => x[1]!)
+    .filter((c) => !c.endsWith('_pkey') && c !== 'lazywait_raw_material_review_stale' && c !== 'lazywait_connection_stale'
+            && c !== 'lazywait_raw_materials_are_a_list' && c !== 'lazywait_raw_material_sync_reason_is_known'
+            && c !== 'lazywait_raw_material_syncs_page_is_bounded');
+  assert.ok(routeOwn.length >= 5);
+  for (const lang of ['en', 'ar'] as const) {
+    for (const r of RAW_REASONS) assert.notEqual(rawReasonText(lang, r), r, `${lang} ${r}`);
+    for (const st of RAW_STATES) assert.notEqual(rawStateText(lang, st), st, `${lang} ${st}`);
+    for (const c of [...new Set(routeOwn), 'ux_item_active_name_en', 'ux_item_active_name_ar']) {
+      const m = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'x', constraint: c, detail: null, field: null });
+      assert.notEqual(m.text, STRINGS[lang].refusal_refused, `${lang}: ${c} has words of its own`);
+    }
+  }
+});
+
+test('CONTROL: the review list holds no timer, and offers a review only where items may be changed', () => {
+  const raw = SCREEN.slice(SCREEN.indexOf('// --- raw materials (0210'));
+  assert.doesNotMatch(raw, /setInterval|setTimeout/);
+  assert.match(raw, /\{ctx\.writable\s*\? <RawMaterialForm/);
+  assert.match(raw, /holdsReview\(seen, ids\.decision_id\)/);
 });
