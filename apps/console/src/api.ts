@@ -2493,6 +2493,42 @@ export interface ClearLotRuleInput {
   readonly reason: string;
 }
 
+/** One decision about an item's barcode, newest first (0300's erp.item_barcode_history(), ADR-0300). */
+export interface ItemBarcodeDecision {
+  readonly decision_id: string;
+  readonly seq: string;
+  readonly kind: 'barcode_set' | 'barcode_cleared';
+  readonly barcode: string | null;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly recorded_at: string;
+  /** The decision the barcode stands on now: a set in force, or the clearing that left none. */
+  readonly is_current: boolean;
+}
+
+/** A barcode set: the item is named in the path, never here; no facility, since a barcode is the item's. */
+export interface SetItemBarcodeInput {
+  readonly decision_id: string;
+  readonly barcode: string;
+  /** The newest decision the history marks, or null where the item never had one. */
+  readonly expected_decision_id: string | null;
+  readonly reason: string;
+}
+
+/** A barcode cleared: against the barcode in force, never null. */
+export interface ClearItemBarcodeInput {
+  readonly decision_id: string;
+  readonly expected_decision_id: string;
+  readonly reason: string;
+}
+
+/** What a scan named (0300 B3): the item, and what of it matched. */
+export interface ScanMatch {
+  readonly item_id: string;
+  readonly matched_by: 'barcode' | 'item_code' | 'lot_code';
+}
+
 /** One batch's yield check (0036's erp.production_yield(), GET /production/yield; ADR-0044). */
 export interface YieldRow {
   readonly batch_id: string;
@@ -5301,6 +5337,11 @@ export interface Api {
   lotTrace(facilityId: string, lotId: string): Promise<Answer<readonly LotTraceRow[]>>;
   /** Every decision about one item's lot rule, newest first. */
   lotRuleHistory(facilityId: string | null, itemId: string): Promise<Answer<readonly LotRuleDecision[]>>;
+  itemBarcodeHistory(facilityId: string | null, itemId: string): Promise<Answer<readonly ItemBarcodeDecision[]>>;
+  setItemBarcode(itemId: string, input: SetItemBarcodeInput): Promise<Answer<{ decision_id: string }>>;
+  clearItemBarcode(itemId: string, input: ClearItemBarcodeInput): Promise<Answer<{ decision_id: string }>>;
+  /** What was scanned or typed, read at the facility worked at: its barcode, code or lot code. */
+  findItemByScan(facilityId: string | null, code: string): Promise<Answer<ScanMatch>>;
   setLotRule(itemId: string, input: SetLotRuleInput): Promise<Answer<{ decision_id: string }>>;
   clearLotRule(itemId: string, input: ClearLotRuleInput): Promise<Answer<{ decision_id: string }>>;
   changeLog(query: ChangeLogQuery): Promise<Answer<readonly ChangeLogRow[]>>;
@@ -5962,6 +6003,13 @@ export function createApi(config: ApiConfig): Api {
         (b) => b['decisions'] as LotRuleDecision[]),
     setLotRule: (itemId, input) => call('POST', `/lots/rules/${encodeURIComponent(itemId)}`, input, decision),
     clearLotRule: (itemId, input) => call('POST', `/lots/rules/${encodeURIComponent(itemId)}/clear`, input, decision),
+    itemBarcodeHistory: (facilityId, itemId) =>
+      call('GET', `/items/${encodeURIComponent(itemId)}/barcode${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['decisions'] as ItemBarcodeDecision[]),
+    setItemBarcode: (itemId, input) => call('POST', `/items/${encodeURIComponent(itemId)}/barcode`, input, decision),
+    clearItemBarcode: (itemId, input) => call('POST', `/items/${encodeURIComponent(itemId)}/barcode/clear`, input, decision),
+    findItemByScan: (facilityId, code) =>
+      call('GET', `/items/scan${query({ facility_id: facilityId, code })}`, undefined, (b) => b['match'] as ScanMatch),
 
     changeLog: (q) =>
       call('GET', `/change-log${query({

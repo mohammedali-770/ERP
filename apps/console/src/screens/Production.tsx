@@ -25,6 +25,7 @@ import { MomentFields } from './StockEntry.tsx';
 import { useFacilityStatus } from './StockList.tsx';
 import { FailureNotice, Field, InDoubt, Loading, Notice, ReasonField } from './ui.tsx';
 import { useWrite } from './useWrite.tsx';
+import { itemByScan, ScanButton } from './Scan.tsx';
 
 type Banner = { tone: 'ok' | 'info'; text: string } | null;
 
@@ -111,11 +112,21 @@ export function ItemFinder({ ctx, kinds, activeOnly, actionKey, onPick }: {
   const [failure, setFailure] = useState<Failure | null>(null);
   const seq = useRef(0);
 
-  async function find() {
-    const q = search.trim();
+  async function find(typed = search) {
+    const q = typed.trim();
     if (q === '') return;
     const mine = ++seq.current;
-    const answer = await api.listItems({ facilityId: ctx.facilityId, status: activeOnly ? 'active' : 'all', search: q, limit: 50 });
+    // A scan first (ADR-0300 B3): a handheld scanner types its code and presses Enter, and the
+    // camera hands its code here. Nothing matched is a name to search, as before.
+    const at = ctx.facilityId;
+    const scanned = await itemByScan(ctx, at, q);
+    if (mine !== seq.current) return;
+    if (scanned !== null && kinds.has(scanned.item_kind) && (!activeOnly || scanned.status === 'active')) {
+      setFound([scanned]);
+      setFailure(null);
+      return;
+    }
+    const answer = await api.listItems({ facilityId: at, status: activeOnly ? 'active' : 'all', search: q, limit: 50 });
     if (mine !== seq.current) return;
     if (answer.ok) {
       setFound(answer.value.items.filter((i) => kinds.has(i.item_kind)));
@@ -137,6 +148,7 @@ export function ItemFinder({ ctx, kinds, activeOnly, actionKey, onPick }: {
         />
       </Field>
       <button type="button" className="small" onClick={() => void find()}>{t(lang, 'search')}</button>
+      <ScanButton ctx={ctx} onCode={(code) => { setSearch(code); void find(code); }} />
       {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
       {found !== null && found.length === 0 ? <p className="muted">{t(lang, 'no_items_match')}</p> : null}
       {found !== null && found.length > 0 ? (

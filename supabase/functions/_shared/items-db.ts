@@ -106,6 +106,30 @@ export interface ImportSummary {
   readonly unchanged: number;
 }
 
+export interface SetItemBarcode {
+  readonly decisionId: string;
+  readonly itemId: string;
+  /** As typed or scanned; 0300 trims it and holds it to 3 to 60 printable characters. */
+  readonly barcode: string;
+  /** The stamp the form read, or null where the item has never had a barcode. */
+  readonly expectedDecisionId: string | null;
+  readonly reason: string;
+}
+
+export interface ClearItemBarcode {
+  readonly decisionId: string;
+  readonly itemId: string;
+  /** The barcode in force the form read: never null, since a barcode cleared is one that was set. */
+  readonly expectedDecisionId: string;
+  readonly reason: string;
+}
+
+/** What a scan names (0300 B3): the item, and whether its barcode, its code or a lot code matched. */
+export interface ScanMatch {
+  readonly item_id: string;
+  readonly matched_by: 'barcode' | 'item_code' | 'lot_code';
+}
+
 export interface ItemsDb {
   listItems(actor: string, query: ItemQuery): Promise<readonly Item[]>;
   getItem(actor: string, facilityId: string | null, itemId: string): Promise<Item>;
@@ -116,4 +140,9 @@ export interface ItemsDb {
   addItemUnit(actor: string, input: AddItemUnit): Promise<void>;
   retireItemUnit(actor: string, input: RetireItemUnit): Promise<void>;
   importItems(actor: string, reason: string, rows: readonly Record<string, unknown>[]): Promise<ImportSummary>;
+  /** Every decision about one item's barcode, newest first: the read that confirms a retry (0300). */
+  itemBarcodeHistory(actor: string, facilityId: string | null, itemId: string): Promise<readonly Record<string, unknown>[]>;
+  setItemBarcode(actor: string, input: SetItemBarcode): Promise<void>;
+  clearItemBarcode(actor: string, input: ClearItemBarcode): Promise<void>;
+  findItemByScan(actor: string, facilityId: string | null, code: string): Promise<ScanMatch>;
 }
