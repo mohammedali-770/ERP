@@ -16,7 +16,8 @@
  * Requirements: AST-004 · AST-005 · EMP-009 · PRG-014
  */
 import type {
-  AssignMaintenanceJobInput, DecideMaintenanceJobInput, MaintenanceJob, ReportMaintenanceJobInput, WorkMaintenanceJobInput,
+  AssignMaintenanceJobInput, DecideMaintenanceJobInput, MaintenanceJob, MaintenanceSchedule, ReportMaintenanceJobInput,
+  RetireMaintenanceScheduleInput, SetMaintenanceScheduleInput, WorkMaintenanceJobInput,
 } from './api.ts';
 import { holds, stateOf, type NavItem, type Viewer } from './navigation.ts';
 
@@ -154,4 +155,82 @@ export function decideJobBody(ids: { decision_id: string }, step: 'close' | 'reo
 /** Whether a job read after a lost answer holds the decision in doubt. */
 export function jobHoldsDecision(seen: unknown, decisionId: string): boolean {
   return ((seen as MaintenanceJob | null)?.history ?? []).some((h) => h.decision_id === decisionId);
+}
+
+// --- preventive schedules (0102, ADR-0111) ----------------------------------------------
+
+/**
+ * A schedule is the supervisor's: made AT the facility worked at, since 0102 keeps it there for
+ * good, and changed or retired wherever the supervisor reads it. A due schedule raises its job
+ * when maintenance is read (the owner's answer, 2026-12-17): nothing here raises anything.
+ */
+
+/** 0102's bounds: every_days 1 to 3660, lead_days 0 to 365 and fewer than every_days. */
+export const MAX_EVERY_DAYS = 3660;
+export const MAX_LEAD_DAYS = 365;
+
+/** Whole days as typed: digits only, no sign, no fraction, no exponent. */
+const WHOLE = /^\d{1,4}$/;
+
+export interface ScheduleFields {
+  readonly title: string;
+  readonly description: string;
+  readonly category: string;
+  readonly priority: string;
+  readonly everyDays: string;
+  readonly leadDays: string;
+  readonly nextDue: string;
+  readonly reason: string;
+}
+
+export type ScheduleProblem = 'mnt_sched_bad_every' | 'mnt_sched_bad_lead' | 'mnt_sched_bad_next_due' | null;
+
+/** What 0102 would refuse in the numbers and the day, said before sending. `today` is Riyadh's. */
+export function scheduleProblem(f: Pick<ScheduleFields, 'everyDays' | 'leadDays' | 'nextDue'>, today: string,
+                                isDay: (s: string) => boolean): ScheduleProblem {
+  const every = f.everyDays.trim();
+  const lead = f.leadDays.trim();
+  if (!WHOLE.test(every) || Number(every) < 1 || Number(every) > MAX_EVERY_DAYS) return 'mnt_sched_bad_every';
+  if (!WHOLE.test(lead) || Number(lead) > MAX_LEAD_DAYS || Number(lead) >= Number(every)) return 'mnt_sched_bad_lead';
+  const due = f.nextDue.trim();
+  // Calendar text compares as the calendar does.
+  if (!isDay(due) || due < today) return 'mnt_sched_bad_next_due';
+  return null;
+}
+
+/**
+ * A schedule set: its ids minted when the form opened; the facility it is kept at (worked at
+ * for a new one, its own for a change); the stamp read, null for a new one; whole days as JSON
+ * integers; a reason or null.
+ */
+export function scheduleBody(ids: { decision_id: string }, facilityId: string, expected: string | null,
+                             f: ScheduleFields): SetMaintenanceScheduleInput {
+  return {
+    decision_id: ids.decision_id,
+    facility_id: facilityId,
+    title: f.title.trim(),
+    description: f.description.trim(),
+    category: f.category,
+    priority: f.priority,
+    every_days: Number(f.everyDays.trim()),
+    lead_days: Number(f.leadDays.trim()),
+    next_due: f.nextDue.trim(),
+    expected_decision_id: expected,
+    reason: statedReason(f.reason),
+  };
+}
+
+/** A schedule retired, against the stamp read, saying why. */
+export function retireScheduleBody(ids: { decision_id: string }, expected: string, reason: string): RetireMaintenanceScheduleInput {
+  return { decision_id: ids.decision_id, expected_decision_id: expected, reason: reason.trim() };
+}
+
+/** Whether a schedule read after a lost answer holds the decision in doubt. */
+export function scheduleHoldsDecision(seen: unknown, decisionId: string): boolean {
+  return ((seen as MaintenanceSchedule | null)?.history ?? []).some((h) => h.decision_id === decisionId);
+}
+
+/** A new schedule is offered to whoever supervises, AT a facility: 0102 keeps it there for good. */
+export function setsNewSchedule(rights: MaintenanceRights, facilityId: string | null): boolean {
+  return rights.supervises && facilityId !== null;
 }

@@ -8,8 +8,10 @@ import { formatRoute, navIdOf, parseRoute, type Route } from '../src/route.ts';
 import {
   assignBody, decideJobBody, JOB_CATEGORIES, JOB_PRIORITIES, JOB_STATES, jobActions, jobHoldsDecision, MAINTENANCE_JOBS,
   MAINTENANCE_WORK, MAX_DESCRIPTION, MAX_REASON, MAX_RESOLUTION, MAX_TITLE, maintenanceRights, NO_MAINTENANCE_RIGHTS, reportBody,
+  MAX_EVERY_DAYS, MAX_LEAD_DAYS, retireScheduleBody, scheduleBody, scheduleHoldsDecision, scheduleProblem, setsNewSchedule,
   statedReason, workBody,
 } from '../src/maintenance.ts';
+import { isDay } from '../src/branch-order-reports.ts';
 
 const root = new URL('../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
@@ -17,6 +19,8 @@ const MIGRATION = read('supabase/migrations/20261216010000_maintenance_jobs.sql'
 const EDGE = read('supabase/functions/_shared/maintenance.ts');
 const SCREEN = read('apps/console/src/screens/Maintenance.tsx');
 const APP = read('apps/console/src/App.tsx');
+const SCHEDULES = read('supabase/migrations/20261216010200_maintenance_schedules.sql');
+const SCHEDULE_SCREEN = read('apps/console/src/screens/MaintenanceSchedules.tsx');
 
 const JOB = '01936f00-0000-7000-8000-0000000fa051';
 const D = '01936f00-0000-7000-8000-0000000fa001';
@@ -229,4 +233,114 @@ test('CONTROL: a job page holds its other forms while one has a request out or i
   assert.match(SCREEN, /const page: PageHooks = \{ started: \(\) => setBanner\(null\), doubt: \(on\) => setHeld\(\(n\) => n \+ \(on \? 1 : -1\)\), held: held > 0 \};/);
   assert.equal([...SCREEN.matchAll(/jobHoldsDecision\(seen, ids\.decision_id\), undefined, page\);/g)].length, 3, 'every decision form reports to the page');
   assert.equal([...SCREEN.matchAll(/page=\{page\}/g)].length, 3);
+});
+
+// --- preventive schedules (0102, ADR-0111) ---------------------------------------------
+
+const SCHEDULE = '01936f00-0000-7000-8000-0000000fa071';
+const STAMP = '01936f00-0000-7000-8000-0000000fa081';
+const FIELDS = {
+  title: ' Clean the fryers ', description: ' Drain and scrub. ', category: 'equipment', priority: 'normal',
+  everyDays: ' 30 ', leadDays: '3', nextDue: '2026-12-30', reason: ' ',
+};
+
+test('CONTROL: a schedule is the path; its days go as JSON integers, its stamp and reason stated, and no actor or kind', async () => {
+  const f = fake();
+  const a = api(f);
+  await a.setMaintenanceSchedule(SCHEDULE, scheduleBody({ decision_id: D }, FACILITY, null, FIELDS));
+  await a.setMaintenanceSchedule(SCHEDULE, scheduleBody({ decision_id: D }, FACILITY, STAMP, { ...FIELDS, reason: 'Twice a month now.' }));
+  await a.retireMaintenanceSchedule(SCHEDULE, retireScheduleBody({ decision_id: D }, STAMP, ' Fryers replaced. '));
+  await a.maintenanceSchedules(null);
+  await a.maintenanceSchedules(FACILITY);
+  await a.getMaintenanceSchedule(SCHEDULE);
+  assert.deepEqual(f.sent.map((s) => `${s.method} ${path(s.url)}`), [
+    `POST /maintenance/schedules/${SCHEDULE}`, `POST /maintenance/schedules/${SCHEDULE}`, `POST /maintenance/schedules/${SCHEDULE}/retire`,
+    'GET /maintenance/schedules', `GET /maintenance/schedules?facility_id=${FACILITY}`, `GET /maintenance/schedules/${SCHEDULE}`,
+  ]);
+  assert.deepEqual(f.sent[0]!.body, {
+    decision_id: D, facility_id: FACILITY, title: 'Clean the fryers', description: 'Drain and scrub.', category: 'equipment',
+    priority: 'normal', every_days: 30, lead_days: 3, next_due: '2026-12-30', expected_decision_id: null, reason: null,
+  });
+  assert.equal((f.sent[1]!.body as Record<string, unknown>)['expected_decision_id'], STAMP);
+  assert.deepEqual(f.sent[2]!.body, { decision_id: D, expected_decision_id: STAMP, reason: 'Fryers replaced.' });
+  for (const s of f.sent) {
+    assert.ok(!keys(s.body).some((k) => ['actor_id', 'person_id', 'kind', 'status', 'set_by', 'maintenance_schedule_id'].includes(k)),
+      `${s.url} names nothing the path or the token says`);
+  }
+});
+
+test('the days and the next due day are checked as 0102 checks them, before sending', () => {
+  const today = '2026-12-17';
+  const p = (everyDays: string, leadDays: string, nextDue = today) => scheduleProblem({ everyDays, leadDays, nextDue }, today, isDay);
+  assert.equal(p('30', '3'), null);
+  assert.equal(p('1', '0'), null);
+  assert.equal(p(String(MAX_EVERY_DAYS), String(MAX_LEAD_DAYS)), null);
+  for (const every of ['0', '', '3661', '1.5', '-3', '1e2', ' ']) assert.equal(p(every, '0'), 'mnt_sched_bad_every', every);
+  for (const lead of ['30', '31', '366', '', '1.5', '-1']) assert.equal(p(lead === '366' ? '3000' : '30', lead), 'mnt_sched_bad_lead', lead);
+  assert.equal(p('7', '7'), 'mnt_sched_bad_lead', 'raised no fewer days ahead than it repeats');
+  for (const due of ['2026-12-16', '2026-02-30', '', '17/12/2026']) assert.equal(p('30', '3', due), 'mnt_sched_bad_next_due', due);
+  // 0102's own words.
+  assert.match(SCHEDULES, new RegExp(`every_days between 1 and ${MAX_EVERY_DAYS}`));
+  assert.match(SCHEDULES, new RegExp(`lead_days between 0 and ${MAX_LEAD_DAYS} and lead_days < every_days`));
+  assert.match(SCHEDULES, /p_next_due < erp\.maintenance_today\(\)/);
+});
+
+test('a new schedule is offered only to the supervisor, at a facility; a change or a retirement against the stamp read', () => {
+  const supervisor = rights(viewer(['read', 'write', 'approve'], []));
+  assert.equal(setsNewSchedule(supervisor, FACILITY), true);
+  assert.equal(setsNewSchedule(supervisor, null), false, 'organisation-wide: 0102 keeps a schedule at its facility');
+  assert.equal(setsNewSchedule(rights(viewer(['read', 'write'], [])), FACILITY), false, 'a reporter sets none');
+  assert.equal(setsNewSchedule(rights(viewer(['read', 'write', 'approve'], [], 'pilot', true)), FACILITY), false, 'nor in a preview');
+  assert.equal(setsNewSchedule(NO_MAINTENANCE_RIGHTS, FACILITY), false);
+  assert.match(SCHEDULE_SCREEN, /if \(!setsNewSchedule\(ctx\.maintenance, facilityId\) \|\| facilityId === null\) return/);
+  assert.match(SCHEDULE_SCREEN, /const body = scheduleBody\(ids, facilityId, null, f\);/, 'a new one states no stamp');
+  assert.match(SCHEDULE_SCREEN, /const body = scheduleBody\(ids, schedule\.facility_id, schedule\.as_of_decision_id, f\);/,
+    'a change keeps its facility and states the stamp read');
+  assert.match(SCHEDULE_SCREEN, /const body = retireScheduleBody\(ids, schedule\.as_of_decision_id, reason\);/);
+  assert.match(SCHEDULE_SCREEN, /const changes = ctx\.maintenance\.supervises && schedule\.status === 'active';/);
+  assert.doesNotMatch(SCHEDULE_SCREEN, /actor_id:|person_id:|kind:/);
+  assert.equal([...SCHEDULE_SCREEN.matchAll(/scheduleHoldsDecision\(seen, ids\.decision_id\), undefined, page\);/g)].length, 2,
+    'both forms report to the page, so one in doubt holds the other');
+});
+
+test('a schedule read after a lost answer is known by its own decision', () => {
+  const seen = { history: [{ decision_id: STAMP }, { decision_id: D }] };
+  assert.equal(scheduleHoldsDecision(seen, D), true);
+  assert.equal(scheduleHoldsDecision({ history: [{ decision_id: STAMP }] }, D), false);
+  assert.equal(scheduleHoldsDecision(null, D), false);
+});
+
+test('the schedule routes round-trip and belong to the jobs\' door', () => {
+  for (const r of [{ screen: 'maintenance_schedules' }, { screen: 'maintenance_schedule_new' },
+    { screen: 'maintenance_schedule', maintenanceScheduleId: SCHEDULE }] as Route[]) {
+    assert.deepEqual(parseRoute(formatRoute(r)), r);
+    assert.equal(navIdOf(r), 'maintenance');
+  }
+  assert.equal(parseRoute('#maintenance/schedules/not-an-id').screen, 'unknown');
+  assert.equal(parseRoute(`#maintenance/schedules/${SCHEDULE}/retire`).screen, 'unknown');
+});
+
+test('every word the schedule screens use, and every 0102 refusal, is in both languages', () => {
+  const i18n = read('apps/console/src/i18n.ts');
+  const kinds = SCHEDULES.match(/check \(kind in \(([^)]*)\)\)/)![1]!.split(',').map((x) => x.trim().replace(/^'|'$/g, ''));
+  for (const k of [...kinds.map((x) => `mnt_kind_${x}`), 'mnt_sched_bad_every', 'mnt_sched_bad_lead', 'mnt_sched_bad_next_due',
+    ...[...SCHEDULE_SCREEN.matchAll(/t\(lang, '(\w+)'/g)].map((m) => m[1]!)]) {
+    assert.equal([...i18n.matchAll(new RegExp(`^  ${k}: `, 'gm'))].length, 2, k);
+  }
+  const owners = new Set(['maintenance_schedule_never_deleted', 'maintenance_schedule_pkey', 'maintenance_schedule_decision_pkey',
+    'facility_exists']);
+  const raised = [...new Set([...SCHEDULES.matchAll(/constraint = '(\w+)'/g)].map((m) => m[1]!))].filter((c) => !owners.has(c));
+  assert.ok(raised.length >= 12, raised.join(', '));
+  for (const lang of ['en', 'ar'] as const) {
+    const generic = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: null, detail: null, field: null }).text;
+    for (const c of raised) {
+      const m = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: c, detail: null, field: null });
+      assert.notEqual(m.text, generic, `${lang}: ${c}`);
+    }
+  }
+  const messages = read('apps/console/src/messages.ts');
+  assert.doesNotMatch(messages, /maintenance_schedule_decision_pkey:|maintenance_schedule_pkey:/);
+  for (const c of [...messages.matchAll(/^\s+(maintenance_schedule_\w+): '/gm)].map((m) => m[1]!)) {
+    assert.ok(SCHEDULES.includes(`constraint = '${c}'`) || SCHEDULES.includes(`constraint ${c}`), `${c} is one 0102 raises`);
+  }
 });

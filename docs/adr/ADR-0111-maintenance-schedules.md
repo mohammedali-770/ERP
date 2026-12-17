@@ -106,3 +106,21 @@ actor the token's person:
 
 Verified by `supabase/functions/_shared/test/maintenance.test.ts` and
 `supabase/functions/_deno/test/maintenance.test.ts`.
+
+## Addendum, 2026-12-17: the console's repeating work
+
+"Maintenance jobs" links **Repeating work** (`#maintenance/schedules`), under the same right:
+the schedules where the person works, or organisation-wide, soonest due first, each with the last
+job it raised. Opening the page may raise a job now due, as every maintenance read may.
+
+- **Set up repeating work** (`#maintenance/schedules/new`) is offered only to whoever holds
+  approve where the capability admits new work, and only AT a facility: 0102 keeps a schedule at
+  its facility for good. Its ids are minted when the form opens; Retry resends what was sent, and
+  Start over reads the schedule by its id before minting new ones.
+- A schedule's page offers **Change** and **Retire** to the supervisor while it is active. A
+  change keeps its facility and states the decision the page read; a retirement states it and why.
+  The two forms share the console's write lifecycle and hold each other while one is in doubt.
+- The days are typed as whole numbers and checked against 0102's bounds, and the next due day
+  against Riyadh's today, before anything is sent; they go as JSON integers.
+
+Verified by `apps/console/test/maintenance.test.ts` and `write.test.ts`.
