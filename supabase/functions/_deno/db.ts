@@ -1744,6 +1744,43 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.set_scheduling_rules(${i.decisionId}::uuid,
         ${sql.json(i.facts as unknown as postgres.JSONValue)}::jsonb, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
     }),
+    // 0324 (ADR-0325). Staff schedules, loaded from the plan file and changed a day at a time.
+    staffSchedules: (actor, personId) => run(async () => await sql`
+      select schedule_id, name, kind, start_on::text as start_on, end_on::text as end_on, version, status, draft, source_file,
+             created_by_en, created_by_ar, created_at, people, shifts, as_of_decision_id
+        from erp.staff_schedules(${actor}::uuid, ${personId}::uuid)`),
+    staffSchedule: (actor, scheduleId) => run(async () => {
+      const [row] = await sql`select erp.staff_schedule(${actor}::uuid, ${scheduleId}::uuid) as s`;
+      return row!['s'] as Record<string, unknown>;
+    }),
+    staffScheduleChanges: (actor, scheduleId) => run(async () => await sql`
+      select version, kind, from_file, when_text, text, job, person_id, employee_number, day::text as day, before, after, reason,
+             actor_en, actor_ar, decided_at
+        from erp.staff_schedule_changes(${actor}::uuid, ${scheduleId}::uuid)`),
+    loadStaffSchedule: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.load_staff_schedule(${i.decisionId}::uuid, ${i.scheduleId}::uuid,
+        ${sql.json(i.plan as unknown as postgres.JSONValue)}::jsonb, ${actor}::uuid, now()) as v`;
+      return row!['v'] as number;
+    }),
+    setStaffScheduleDay: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.set_staff_schedule_day(${i.decisionId}::uuid, ${i.scheduleId}::uuid, ${i.job}::text,
+        ${i.personId}::uuid, ${i.day}::date, ${sql.json(i.shifts as unknown as postgres.JSONValue)}::jsonb, ${i.reason}::text,
+        ${i.expectedDecisionId}::uuid, ${actor}::uuid, now()) as v`;
+      return row!['v'] as number;
+    }),
+    setStaffSchedulePerson: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.set_staff_schedule_person(${i.decisionId}::uuid, ${i.scheduleId}::uuid, ${i.job}::text,
+        ${i.personId}::uuid, ${i.on}::boolean, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now()) as v`;
+      return row!['v'] as number;
+    }),
+    setStaffScheduleSettings: (actor, i) => run(async () => {
+      await sql`select erp.set_staff_schedule_settings(${i.decisionId}::uuid, ${i.scheduleId}::uuid,
+        ${sql.json(i.settings as unknown as postgres.JSONValue)}::jsonb, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    setStaffScheduleStatus: (actor, i) => run(async () => {
+      await sql`select erp.set_staff_schedule_status(${i.decisionId}::uuid, ${i.scheduleId}::uuid, ${i.putAway}::boolean,
+        ${i.reason}::text, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
     // 0056 (ADR-0066). The two lists every payment names, kept by the accountant.
     expenseCategories: (actor) => run(async () => (await sql`
       select expense_category_id, code, name_en, name_ar, status, as_of_decision_id

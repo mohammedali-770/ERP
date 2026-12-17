@@ -103,8 +103,11 @@ export function PrintSheet({ lang, doc }: { lang: Lang; doc: PrintDoc }) {
  * for. The document's title becomes the page's for the print, so "Save as PDF" suggests
  * a name that says what the file is.
  */
-export function usePrint(lang: Lang): { print: (build: () => PrintDoc | null) => void; sheet: ReactElement | null } {
-  const [job, setJob] = useState<{ doc: PrintDoc; lang: Lang; n: number } | null>(null);
+export function usePrint(lang: Lang): {
+  print: (build: () => PrintDoc | readonly PrintDoc[] | null, as?: Lang) => void; sheet: ReactElement | null;
+} {
+  // One document, or a book of them, each on its own page (a staff schedule, ADR-0325).
+  const [job, setJob] = useState<{ docs: readonly PrintDoc[]; lang: Lang; n: number } | null>(null);
   // The last job the print window was opened for, so one press opens one window however
   // often the effect runs (React's development mode runs it, cleans it up and runs it again).
   const opened = useRef(0);
@@ -118,7 +121,7 @@ export function usePrint(lang: Lang): { print: (build: () => PrintDoc | null) =>
       document.title = title;
     };
     body.classList.add(PRINTING);
-    document.title = printTitle(job.doc);
+    document.title = printTitle(job.docs[0]!);
     window.addEventListener('afterprint', done, { once: true });
     // The logo is the top bar's, so it is cached; it is still decoded before the window
     // opens, or a first print could go out without it.
@@ -137,11 +140,14 @@ export function usePrint(lang: Lang): { print: (build: () => PrintDoc | null) =>
   }, [job]);
 
   return {
-    print: (build) => {
-      const doc = build();
-      if (doc !== null) setJob((j) => ({ doc, lang, n: (j?.n ?? 0) + 1 }));
+    print: (build, as) => {
+      const built = build();
+      if (built === null) return;
+      const docs: readonly PrintDoc[] = Array.isArray(built) ? built : [built as PrintDoc];
+      if (docs.length > 0) setJob((j) => ({ docs, lang: as ?? lang, n: (j?.n ?? 0) + 1 }));
     },
-    sheet: job === null ? null : createPortal(<div className="print-root"><PrintSheet lang={job.lang} doc={job.doc} /></div>, document.body),
+    sheet: job === null ? null : createPortal(
+      <div className="print-root">{job.docs.map((doc, i) => <PrintSheet key={i} lang={job.lang} doc={doc} />)}</div>, document.body),
   };
 }
 

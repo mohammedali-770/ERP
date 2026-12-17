@@ -444,6 +444,8 @@ export const NAVIGATION: readonly NavGroup[] = [
       // Waves 9 and 10 (gaps 50, 56, 57, 77).
       { id: 'staff', labelKey: 'nav_staff_list', capability: 'hr.staff', action: 'read' },
       { id: 'scheduling', labelKey: 'nav_scheduling', capability: 'hr.scheduling', action: 'read' },
+      // Schedules ride on scheduling's own right (0324, ADR-0325): the administrator's.
+      { id: 'staff_schedules', labelKey: 'nav_staff_schedules', capability: 'hr.scheduling', action: 'read' },
       { id: 'attendance', labelKey: 'nav_attendance', capability: 'hr.attendance', action: 'read', planned: true },
       { id: 'leave', labelKey: 'nav_leave', capability: 'hr.leave', action: 'read', planned: true },
       { id: 'payroll', labelKey: 'payroll', capability: 'hr.payroll', action: 'read', planned: true },

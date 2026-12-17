@@ -394,6 +394,18 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     tips: [['Anything left empty stays "not recorded": nothing is worked out or guessed, and the facts check changes nothing.',
       'ما يُترك فارغًا يبقى "غير مسجل": لا يُستنتج شيء ولا يُخمَّن، وفحص البيانات لا يغيّر شيئًا.']],
   },
+  staff_schedules: {
+    what: ['Who works where on which day, as the Spicy Meal staff app keeps it: loaded from your own plan file exactly as it is, then changed one person\'s day at a time.',
+      'من يعمل أين وفي أي يوم كما يحفظه تطبيق موظفي سبايسي ميل: يُحمَّل من ملف خطتك كما هو تمامًا، ثم يُغيَّر يوم شخص واحد في كل مرة.'],
+    steps: [
+      ['Use **Load a plan file**, choose the .json file, say what each unknown place is (and, for the call centre, who each name is), check the preview, then **Load**.',
+        'استخدم **تحميل ملف خطة**، واختر ملف ‎.json‎، وحدّد ما هو كل مكان غير معروف (ومن هو كل اسم لمركز الاتصال)، وراجع المعاينة ثم **تحميل**.'],
+      ['Open a schedule and read it **By person**, **By branch** or **One person**; press a day to change it, with a reason.', 'افتح جدولًا واقرأه **حسب الشخص** أو **حسب الفرع** أو **شخص واحد**؛ واضغط على يوم لتغييره مع ذكر السبب.'],
+      ['**Print** one page per person, one per branch, or everyone week by week, in English or Arabic.', '**اطبع** صفحة لكل شخص، أو لكل فرع، أو الجميع أسبوعًا بأسبوع، بالعربية أو الإنجليزية.'],
+    ],
+    tips: [['**Worth a look** only points at gaps; nothing is changed. Every change raises the version and is kept in **History**; a schedule is put away, never deleted.',
+      '**يستحق النظر** يشير إلى النواقص فقط ولا يغيّر شيئًا. كل تغيير يرفع النسخة ويُحفظ في **السجل**؛ ويُحفظ الجدول جانبًا ولا يُحذف أبدًا.']],
+  },
   financial_statements: {
     what: ['Profit and loss for a period, and the balance sheet at a month\'s end, drawn from the books.',
       'قائمة الدخل لفترة، والميزانية في نهاية شهر، من الدفاتر.'],

@@ -13,6 +13,21 @@
  *   POST  /staff/scheduling/people/{person_id}   erp.set_staff_facts()
  *   POST  /staff/scheduling/places/{place_ref}   erp.set_workplace_facts()   (f:<uuid> or w:<name>, URL-encoded)
  *   POST  /staff/scheduling/rules        erp.set_scheduling_rules()
+ *   GET   /staff/schedules[?person_id=]  erp.staff_schedules()        (0324; ADR-0325)
+ *   GET   /staff/schedules/{id}          erp.staff_schedule()
+ *   GET   /staff/schedules/{id}/changes  erp.staff_schedule_changes()
+ *   POST  /staff/schedules/{id}          erp.load_staff_schedule()     (a plan file, stated whole)
+ *   POST  /staff/schedules/{id}/day      erp.set_staff_schedule_day()
+ *   POST  /staff/schedules/{id}/people   erp.set_staff_schedule_person()
+ *   POST  /staff/schedules/{id}/settings erp.set_staff_schedule_settings()
+ *   POST  /staff/schedules/{id}/status   erp.set_staff_schedule_status()
+ *
+ *   A SCHEDULE is the schedule's path. A plan states `decision_id` and `plan`, an object holding
+ *   every field 0324 names; only those pass, and what each holds is 0324's to refuse by name. Each
+ *   change states `decision_id` and `expected_decision_id`, the stamp the schedule was read with;
+ *   a day states `job`, `person_id`, `day` as calendar text, `shifts` as a list and `reason` as text
+ *   or `null`; a person `job`, `person_id` and `on` as a JSON boolean; settings `name`, `support`
+ *   and `hide_off`; a status `put_away` as a JSON boolean and `reason` as text or `null`.
  *
  *   SCHEDULING FACTS are stated whole: `decision_id`, `expected_decision_id` (`null` where none
  *   were ever set) and `facts`, an object holding every field its kind names, `null` for not
@@ -152,10 +167,90 @@ async function scheduling(request: Request, path: readonly string[], actor: stri
   return ok({ decision_id: decisionId });
 }
 
+/** The fields a plan file states (0324). */
+export const PLAN_FIELDS = ['name', 'kind', 'file_name', 'source_updated', 'version', 'start_on', 'end_on', 'places', 'support',
+  'people', 'days', 'changes'] as const;
+export const SETTINGS_FIELDS = ['name', 'support', 'hide_off'] as const;
+/** A plan of 120 days, 400 people and their notes in Arabic: 8 MiB. */
+export const PLAN_FORM_LIMIT = 8 * 1024 * 1024;
+
+/** An object stating every field named, carrying on only those. */
+function statedObject(source: Source, field: string, fields: readonly string[]): Record<string, unknown> {
+  const v = source[field];
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new Malformed(field);
+  const f = v as Source;
+  const out: Record<string, unknown> = {};
+  for (const k of fields) {
+    if (!(k in f)) throw new Malformed(`${field}.${k}`);
+    out[k] = f[k];
+  }
+  return out;
+}
+
+function statedBoolean(source: Source, field: string): boolean {
+  const v = source[field];
+  if (typeof v !== 'boolean') throw new Malformed(field);
+  return v;
+}
+
+const JOBS = ['cashier', 'support', 'agent'] as const;
+function job(source: Source): string {
+  const v = source['job'];
+  if (typeof v !== 'string' || !(JOBS as readonly string[]).includes(v)) throw new Malformed('job');
+  return v;
+}
+
+async function schedules(request: Request, path: readonly string[], actor: string, deps: Deps): Promise<Reply> {
+  if (request.method === 'GET') {
+    if (path.length === 0) {
+      const q = Object.fromEntries(new URL(request.url).searchParams) as Source;
+      const personId = q['person_id'] === undefined ? null : uuid(q, 'person_id');
+      return ok({ schedules: await deps.db.staffSchedules(actor, personId) });
+    }
+    const scheduleId = uuid({ schedule_id: path[0] }, 'schedule_id');
+    if (path.length === 1) return ok({ schedule: await deps.db.staffSchedule(actor, scheduleId) });
+    if (path.length === 2 && path[1] === 'changes') return ok({ changes: await deps.db.staffScheduleChanges(actor, scheduleId) });
+    return noSuchRoute;
+  }
+  if (path.length < 1 || path.length > 2) return noSuchRoute;
+  const scheduleId = uuid({ schedule_id: path[0] }, 'schedule_id');
+  if (path.length === 1) {
+    const b = await form(request, PLAN_FORM_LIMIT);
+    const decisionId = uuid(b, 'decision_id');
+    const version = await deps.db.loadStaffSchedule(actor, { decisionId, scheduleId, plan: statedObject(b, 'plan', PLAN_FIELDS) });
+    return ok({ decision_id: decisionId, version });
+  }
+  const step = path[1];
+  if (step !== 'day' && step !== 'people' && step !== 'settings' && step !== 'status') return noSuchRoute;
+  const b = await form(request, step === 'settings' ? 64 * 1024 : undefined);
+  const decisionId = uuid(b, 'decision_id');
+  const expectedDecisionId = uuid(b, 'expected_decision_id');
+  const base = { decisionId, scheduleId, expectedDecisionId };
+  if (step === 'day') {
+    if (!Array.isArray(b['shifts'])) throw new Malformed('shifts');
+    const version = await deps.db.setStaffScheduleDay(actor, {
+      ...base, job: job(b), personId: uuid(b, 'person_id'), day: day(b, 'day'),
+      shifts: b['shifts'] as readonly unknown[], reason: statedText(b, 'reason', 300),
+    });
+    return ok({ decision_id: decisionId, version });
+  }
+  if (step === 'people') {
+    const version = await deps.db.setStaffSchedulePerson(actor, { ...base, job: job(b), personId: uuid(b, 'person_id'), on: statedBoolean(b, 'on') });
+    return ok({ decision_id: decisionId, version });
+  }
+  if (step === 'settings') {
+    await deps.db.setStaffScheduleSettings(actor, { ...base, settings: statedObject(b, 'settings', SETTINGS_FIELDS) });
+  } else {
+    await deps.db.setStaffScheduleStatus(actor, { ...base, putAway: statedBoolean(b, 'put_away'), reason: statedText(b, 'reason', 300) });
+  }
+  return ok({ decision_id: decisionId });
+}
+
 async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply> {
   const path = routeOf(request, 'staff');
   const actor = s.personId;
   if (path[0] === 'scheduling') return scheduling(request, path.slice(1), actor, deps);
+  if (path[0] === 'schedules') return schedules(request, path.slice(1), actor, deps);
 
   if (request.method === 'GET') {
     if (path.length === 0) return ok({ staff: await deps.db.staffList(actor) });

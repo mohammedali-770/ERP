@@ -140,6 +140,8 @@ export type Route =
   | { readonly screen: 'auditor_export' }
   | { readonly screen: 'staff' }
   | { readonly screen: 'scheduling' }
+  | { readonly screen: 'staff_schedules' }
+  | { readonly screen: 'staff_schedule'; readonly staffScheduleId: string }
   | { readonly screen: 'settings' }
   | { readonly screen: 'help' }
   | { readonly screen: 'cash_purchases' }
@@ -448,6 +450,13 @@ export function parseRoute(hash: string): Route {
   if (path[0] === 'auditor_export') return path.length === 1 ? { screen: 'auditor_export' } : unknown;
   if (path[0] === 'staff') return path.length === 1 ? { screen: 'staff' } : unknown;
   if (path[0] === 'scheduling') return path.length === 1 ? { screen: 'scheduling' } : unknown;
+  // A staff schedule is the organisation's (0324, ADR-0325), named by its id.
+  if (path[0] === 'staff_schedules') {
+    if (path.length === 1) return { screen: 'staff_schedules' };
+    const sid = path[1];
+    if (path.length === 2 && sid !== undefined && UUID.test(sid)) return { screen: 'staff_schedule', staffScheduleId: sid.toLowerCase() };
+    return unknown;
+  }
   if (path[0] === 'settings') return path.length === 1 ? { screen: 'settings' } : unknown;
   if (path[0] === 'help') return path.length === 1 ? { screen: 'help' } : unknown;
   // Roles and the people holding them are the organisation's (0060, ADR-0070): a role's page
@@ -661,6 +670,8 @@ export function formatRoute(route: Route): string {
     case 'auditor_export': return '#auditor_export';
     case 'staff': return '#staff';
     case 'scheduling': return '#scheduling';
+    case 'staff_schedules': return '#staff_schedules';
+    case 'staff_schedule': return `#staff_schedules/${route.staffScheduleId}`;
     case 'settings': return '#settings';
     case 'help': return '#help';
     case 'cash_purchases': return '#cash_purchases';
@@ -720,6 +731,7 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'auditor_export') return 'auditor_export';
   if (route.screen === 'staff') return 'staff';
   if (route.screen === 'scheduling') return 'scheduling';
+  if (route.screen === 'staff_schedules' || route.screen === 'staff_schedule') return 'staff_schedules';
   if (route.screen === 'settings') return 'settings';
   if (route.screen === 'help') return 'help';
   if (route.screen === 'purchase_limits') return 'purchase_limits';

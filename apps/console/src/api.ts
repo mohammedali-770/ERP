@@ -4794,6 +4794,117 @@ export interface SetSchedulingFacts {
   readonly facts: Readonly<Record<string, unknown>>;
 }
 
+/** 0324: a staff schedule as listed (ADR-0325). */
+export interface StaffScheduleRow {
+  readonly schedule_id: string;
+  readonly name: string;
+  readonly kind: 'branch' | 'call_centre';
+  readonly start_on: string;
+  readonly end_on: string;
+  readonly version: number;
+  readonly status: 'active' | 'put_away';
+  readonly draft: boolean;
+  readonly source_file: string | null;
+  readonly created_by_en: string;
+  readonly created_by_ar: string;
+  readonly created_at: string;
+  readonly people: number;
+  readonly shifts: number;
+  readonly as_of_decision_id: string;
+}
+
+export type StaffScheduleJob = 'cashier' | 'support' | 'agent';
+export type StaffShiftKind = 'day' | 'evening' | 'full' | 'standby' | 'as_support';
+
+/** One shift of one day, as 0324 writes it: a place `f:<facility>` or `w:<workplace>`, times 'HH:MM'. */
+export interface StaffShift {
+  readonly kind: StaffShiftKind;
+  readonly place: string | null;
+  readonly from: string | null;
+  readonly to: string | null;
+  readonly note: string | null;
+}
+
+/** 0324: one schedule whole. */
+export interface StaffSchedule {
+  readonly schedule_id: string;
+  readonly name: string;
+  readonly kind: 'branch' | 'call_centre';
+  readonly start_on: string;
+  readonly end_on: string;
+  readonly version: number;
+  readonly status: 'active' | 'put_away';
+  readonly draft: boolean;
+  readonly source_file: string | null;
+  readonly source_updated: string | null;
+  readonly support: readonly string[];
+  readonly hide_off: readonly string[];
+  readonly created_at: string;
+  readonly as_of_decision_id: string;
+  readonly places: readonly {
+    readonly place_ref: string; readonly two_shifts: boolean | null; readonly label_en: string; readonly label_ar: string;
+    readonly is_facility: boolean;
+  }[];
+  readonly people: readonly {
+    readonly job: StaffScheduleJob; readonly person_id: string; readonly employee_number: string; readonly full_name_en: string;
+    readonly full_name_ar: string; readonly status: 'active' | 'suspended' | 'terminated'; readonly last_day: string | null;
+    readonly hours: string | null; readonly label: string | null; readonly roles: readonly string[];
+  }[];
+  /** Only days holding a shift; a day not listed is a day off. */
+  readonly days: readonly { readonly job: StaffScheduleJob; readonly person_id: string; readonly day: string; readonly shifts: readonly StaffShift[] }[];
+}
+
+/** 0324: one change, newest first: this system's decisions, then the plan file's own log. */
+export interface StaffScheduleChangeRow {
+  readonly version: number;
+  readonly kind: 'loaded' | 'day_changed' | 'person_added' | 'person_removed' | 'settings_changed' | 'put_away' | 'brought_back' | 'from_file';
+  readonly from_file: boolean;
+  readonly when_text: string | null;
+  readonly text: string | null;
+  readonly job: StaffScheduleJob | null;
+  readonly person_id: string | null;
+  readonly employee_number: string | null;
+  readonly day: string | null;
+  readonly before: unknown;
+  readonly after: unknown;
+  readonly reason: string | null;
+  readonly actor_en: string | null;
+  readonly actor_ar: string | null;
+  readonly decided_at: string | null;
+}
+
+/** 0324's plan, stated whole: what the console read from the plan file. */
+export interface StaffSchedulePlan {
+  readonly name: string;
+  readonly kind: 'branch' | 'call_centre';
+  readonly file_name: string | null;
+  readonly source_updated: string | null;
+  readonly version: number;
+  readonly start_on: string;
+  readonly end_on: string;
+  readonly places: readonly { readonly place: string; readonly two_shifts: boolean | null }[];
+  readonly support: readonly string[];
+  readonly people: readonly { readonly job: StaffScheduleJob; readonly person_id: string; readonly hours: number | null; readonly label: string | null }[];
+  readonly days: readonly { readonly job: StaffScheduleJob; readonly person_id: string; readonly day: string; readonly shifts: readonly StaffShift[] }[];
+  readonly changes: readonly { readonly version: number; readonly when: string | null; readonly text: string; readonly cells: number | null }[];
+}
+
+export interface LoadStaffScheduleInput { readonly decision_id: string; readonly schedule_id: string; readonly plan: StaffSchedulePlan }
+export interface SetStaffScheduleDayInput {
+  readonly decision_id: string; readonly expected_decision_id: string; readonly job: StaffScheduleJob; readonly person_id: string;
+  readonly day: string; readonly shifts: readonly StaffShift[]; readonly reason: string | null;
+}
+export interface SetStaffSchedulePersonInput {
+  readonly decision_id: string; readonly expected_decision_id: string; readonly job: StaffScheduleJob; readonly person_id: string; readonly on: boolean;
+}
+export interface SetStaffScheduleSettingsInput {
+  readonly decision_id: string; readonly expected_decision_id: string;
+  readonly settings: { readonly name: string; readonly support: readonly string[]; readonly hide_off: readonly string[] };
+}
+export interface SetStaffScheduleStatusInput {
+  readonly decision_id: string; readonly expected_decision_id: string; readonly put_away: boolean; readonly reason: string | null;
+}
+
 /** 0321: one change to a person, their details' or their own, newest first. */
 export interface StaffHistoryRow {
   readonly decision_id: string;
@@ -6150,6 +6261,14 @@ export interface Api {
   setStaffFacts(personId: string, input: SetSchedulingFacts): Promise<Answer<{ decision_id: string }>>;
   setWorkplaceFacts(placeRef: string, input: SetSchedulingFacts): Promise<Answer<{ decision_id: string }>>;
   setSchedulingRules(input: SetSchedulingFacts): Promise<Answer<{ decision_id: string }>>;
+  staffSchedules(personId?: string): Promise<Answer<readonly StaffScheduleRow[]>>;
+  staffSchedule(scheduleId: string): Promise<Answer<StaffSchedule>>;
+  staffScheduleChanges(scheduleId: string): Promise<Answer<readonly StaffScheduleChangeRow[]>>;
+  loadStaffSchedule(input: LoadStaffScheduleInput): Promise<Answer<{ decision_id: string; version: number }>>;
+  setStaffScheduleDay(scheduleId: string, input: SetStaffScheduleDayInput): Promise<Answer<{ decision_id: string; version: number }>>;
+  setStaffSchedulePerson(scheduleId: string, input: SetStaffSchedulePersonInput): Promise<Answer<{ decision_id: string; version: number }>>;
+  setStaffScheduleSettings(scheduleId: string, input: SetStaffScheduleSettingsInput): Promise<Answer<{ decision_id: string }>>;
+  setStaffScheduleStatus(scheduleId: string, input: SetStaffScheduleStatusInput): Promise<Answer<{ decision_id: string }>>;
   setGlAccount(glAccountId: string, body: { decision_id: string; code: string; account_type: GlAccountRow['account_type'];
     statement_group: string; name_en: string; name_ar: string; expected_decision_id: string | null; reason: string | null }):
     Promise<Answer<{ decision_id: string }>>;
@@ -6937,6 +7056,20 @@ export function createApi(config: ApiConfig): Api {
     setStaffFacts: (personId, input) => call('POST', `/staff/scheduling/people/${encodeURIComponent(personId)}`, input, decision),
     setWorkplaceFacts: (placeRef, input) => call('POST', `/staff/scheduling/places/${encodeURIComponent(placeRef)}`, input, decision),
     setSchedulingRules: (input) => call('POST', '/staff/scheduling/rules', input, decision),
+    staffSchedules: (personId) => call('GET', `/staff/schedules${query({ person_id: personId })}`, undefined,
+      (b) => b['schedules'] as StaffScheduleRow[]),
+    staffSchedule: (scheduleId) => call('GET', `/staff/schedules/${encodeURIComponent(scheduleId)}`, undefined,
+      (b) => b['schedule'] as StaffSchedule),
+    staffScheduleChanges: (scheduleId) => call('GET', `/staff/schedules/${encodeURIComponent(scheduleId)}/changes`, undefined,
+      (b) => b['changes'] as StaffScheduleChangeRow[]),
+    loadStaffSchedule: ({ schedule_id, ...body }) => call('POST', `/staff/schedules/${encodeURIComponent(schedule_id)}`, body,
+      (b) => ({ decision_id: String(b['decision_id']), version: Number(b['version']) })),
+    setStaffScheduleDay: (scheduleId, input) => call('POST', `/staff/schedules/${encodeURIComponent(scheduleId)}/day`, input,
+      (b) => ({ decision_id: String(b['decision_id']), version: Number(b['version']) })),
+    setStaffSchedulePerson: (scheduleId, input) => call('POST', `/staff/schedules/${encodeURIComponent(scheduleId)}/people`, input,
+      (b) => ({ decision_id: String(b['decision_id']), version: Number(b['version']) })),
+    setStaffScheduleSettings: (scheduleId, input) => call('POST', `/staff/schedules/${encodeURIComponent(scheduleId)}/settings`, input, decision),
+    setStaffScheduleStatus: (scheduleId, input) => call('POST', `/staff/schedules/${encodeURIComponent(scheduleId)}/status`, input, decision),
     glExportLines: (from, to) =>
       call('GET', `/books/export${query({ from, to })}`, undefined, (b) => b['lines'] as GlExportLineRow[]),
     glAccountLines: (glAccountId, from, to) =>

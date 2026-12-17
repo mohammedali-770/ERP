@@ -148,6 +148,35 @@ Deno.test('every staff route, as erp_edge, through the router and the driver, ro
         equal([refused.http, refused.body.status], [403, 'forbidden'], 'the cashier reads no facts');
       });
 
+      await t.step('a schedule is loaded, read whole, a day changed against its stamp, and its history read (0324)', async () => {
+        const sid = id();
+        const plan = { name: 'Week 1', kind: 'call_centre', file_name: 'plan.json', source_updated: null, version: 2,
+          start_on: '2031-01-05', end_on: '2031-01-11', places: [], support: [],
+          people: [{ job: 'agent', person_id: CASHIER_TWO, hours: null, label: 'Two' }],
+          days: [{ job: 'agent', person_id: CASHIER_TWO, day: '2031-01-05',
+                   shifts: [{ kind: 'day', place: null, from: '08:00', to: '16:00', note: null }] }],
+          changes: [{ version: 2, when: null, text: 'From the file', cells: null }] };
+        const loaded = await a('POST', `/schedules/${sid}`, { decision_id: id(), plan });
+        equal([loaded.http, loaded.body['version']], [200, 2], 'loaded at the file\'s version');
+        const again = await a('POST', `/schedules/${id()}`, { decision_id: id(), plan });
+        equal([again.http >= 400, again.body['constraint'] ?? again.body['rule']], [true, 'staff_schedule_overlaps'],
+          'a second schedule for the same days is refused by name');
+        const s = (await a('GET', `/schedules/${sid}`)).body['schedule'];
+        equal([s['version'], s['days'].length, s['days'][0]['shifts'][0]['from']], [2, 1, '08:00'], 'read whole');
+        const changed = await a('POST', `/schedules/${sid}/day`, { decision_id: id(), expected_decision_id: s['as_of_decision_id'],
+          job: 'agent', person_id: CASHIER_TWO, day: '2031-01-05', shifts: [], reason: 'swap' });
+        equal([changed.http, changed.body['version']], [200, 3], 'a day changed raises the version');
+        const late = await a('POST', `/schedules/${sid}/day`, { decision_id: id(), expected_decision_id: s['as_of_decision_id'],
+          job: 'agent', person_id: CASHIER_TWO, day: '2031-01-06', shifts: [], reason: null });
+        equal([late.http, late.body['status']], [409, 'stale'], 'a change against an old stamp is stale');
+        const changes = (await a('GET', `/schedules/${sid}/changes`)).body['changes'] as Row[];
+        equal(changes.map((c) => c['kind']), ['day_changed', 'loaded', 'from_file'], 'the history, newest first');
+        const list = (await a('GET', `/schedules?person_id=${CASHIER_TWO}`)).body['schedules'] as Row[];
+        equal(list.some((r) => r['schedule_id'] === sid), true, 'listed for its person');
+        const refused = await through(cashier.token, 'GET', '/schedules');
+        equal([refused.http, refused.body.status], [403, 'forbidden'], 'the cashier reads no schedule');
+      });
+
       await t.step('the cashier is refused every route', async () => {
         for (const answer of [
           await through(cashier.token, 'GET', ''),
