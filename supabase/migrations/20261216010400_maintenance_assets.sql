@@ -464,7 +464,9 @@ $$;
 -- ---------------------------------------------------------------------------
 
 -- The assets at a facility, or organisation-wide, for someone who reads jobs there: active first,
--- by code, each with how many of its jobs are open and the last one reported.
+-- by code, each with how many of its jobs are open and the last one reported. Only jobs reported
+-- where the reader may read jobs are counted or named: after a move, the jobs reported at the old
+-- facility stay there, as get_maintenance_asset() leaves them out.
 create or replace function erp.maintenance_assets(p_actor_id uuid, p_facility_id uuid)
 returns table (
   maintenance_asset_id uuid, facility_id uuid, facility_code text, facility_name_en text, facility_name_ar text,
@@ -483,7 +485,8 @@ begin
          a.plate_number, a.make_model, a.status,
          (select count(*)::integer from erp.maintenance_job_asset ja
             join erp.maintenance_job j on j.maintenance_job_id = ja.maintenance_job_id
-           where ja.maintenance_asset_id = a.maintenance_asset_id and j.state not in ('closed', 'cancelled')),
+           where ja.maintenance_asset_id = a.maintenance_asset_id and j.state not in ('closed', 'cancelled')
+             and erp.permission_granted(p_actor_id, 'maintenance.jobs', 'read', j.facility_id)),
          l.maintenance_job_id, l.state, l.reported_at, a.as_of_decision_id
     from erp.maintenance_asset a
     join erp.facility f on f.facility_id = a.facility_id
@@ -491,6 +494,7 @@ begin
       select j.maintenance_job_id, j.state, j.reported_at from erp.maintenance_job_asset ja
         join erp.maintenance_job j on j.maintenance_job_id = ja.maintenance_job_id
        where ja.maintenance_asset_id = a.maintenance_asset_id
+         and erp.permission_granted(p_actor_id, 'maintenance.jobs', 'read', j.facility_id)
        order by j.reported_at desc, j.maintenance_job_id desc limit 1) l on true
    where p_facility_id is null or a.facility_id = p_facility_id
    order by a.status, a.code;

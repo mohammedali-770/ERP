@@ -15,7 +15,7 @@
 -- Fixture ids are …0ea5NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(34);
+select plan(35);
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -177,6 +177,12 @@ select is(pg_temp.after($$select jsonb_array_length(jobs)::text from erp.get_mai
   $$select pg_temp.report('ea502', 'ea552', 'ea073')$$,
   $$select pg_temp.set('ea503', 'ea073', pg_temp.stamp('ea073'), '401', 'vehicle', 'VAN-01', 'Van one')$$),
   '0', 'CONTROL: once moved, a branch reads the van but not the warehouse''s jobs about it (IAM-006)');
+select is(pg_temp.after($$select open_jobs || ' ' || coalesce(last_job_state, '-')
+                            from erp.maintenance_assets(pg_temp.u('901'), pg_temp.u('401'))
+                           where maintenance_asset_id = pg_temp.u('ea073')$$,
+  $$select pg_temp.report('ea502', 'ea552', 'ea073')$$,
+  $$select pg_temp.set('ea503', 'ea073', pg_temp.stamp('ea073'), '401', 'vehicle', 'VAN-01', 'Van one')$$),
+  '0 -', 'CONTROL: nor does its list count or name them (IAM-006)');
 
 -- ---------------------------------------------------------------------------
 -- Retiring, reads and guards
