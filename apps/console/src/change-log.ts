@@ -94,7 +94,7 @@ export const KINDS: Readonly<Record<ChangeLogSource, readonly string[]>> = {
   transfer_price: ['price_set', 'price_withdrawn'],
   facility: ['facility_recorded', 'facility_created', 'facility_amended', 'facility_located', 'facility_status_changed'],
   stock: ['count', 'adjustment', 'waste', 'damage', 'expiry', 'reversal', 'receipt', 'dispatch', 'return', 'production', 'supplier_return',
-    'transfer_out', 'transfer_in', 'transfer_back'],
+    'transfer_out', 'transfer_in', 'transfer_back', 'delivery_in'],
   stock_minimum: ['minimum_set', 'minimum_cleared'],
   purchase_order: ['order_raised', 'order_approved', 'order_rejected', 'order_cancelled', 'order_closed'],
   purchase_limit: ['limit_set', 'limit_cleared'],

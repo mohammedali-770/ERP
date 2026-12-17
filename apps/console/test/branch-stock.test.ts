@@ -410,7 +410,7 @@ test('every refusal 0073 raises is worded in both languages, and every word the 
   for (const key of [...TRANSFER_SCREEN.matchAll(/t\(lang, '(\w+)'/g)].map((m) => m[1]!)) {
     for (const lang of ['en', 'ar'] as const) assert.ok((STRINGS[lang] as Record<string, string>)[key], `${key} (${lang})`);
   }
-  for (const k of ['transfer_out', 'transfer_in', 'transfer_back']) {
+  for (const k of ['transfer_out', 'transfer_in', 'transfer_back', 'delivery_in']) {
     for (const lang of ['en', 'ar'] as const) assert.ok((STRINGS[lang] as Record<string, string>)[`stock_kind_${k}`], `${k} (${lang})`);
   }
 });

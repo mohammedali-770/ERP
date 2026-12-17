@@ -1527,6 +1527,81 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
                                                  and x.direction = 'out')`,
   },
   {
+    id: 'branch-deliveries-match-their-receipts',
+    title: 'every delivery into a branch is its receipt\'s, holds what arrived usable, and goes with its receipt',
+    because:
+      'ADR-0080 step 3a: when a branch records a branch order\'s receipt, what arrived usable — each ' +
+      'line sent less short less damaged — goes into its stock as a delivery_in under the id worked ' +
+      'out from the receipt\'s, so usage between two counts counts what came in. A delivery with no ' +
+      'receipt means a way in that skipped 0074\'s route; a receipt at a branch that held stock when ' +
+      'it was recorded and brought something usable has its delivery; a reversal of the receipt ' +
+      'reverses the delivery, and a delivery is reversed by nothing else. What arrives carries the ' +
+      'earliest expiry its dispatch took. No table binds them, so these are the sums no key states. ' +
+      'Asked again after the probes.',
+    sql: `with receipt as (
+            select r.decision_id, r.branch_order_id, r.branch_id, r.recorded_at,
+                   erp.branch_delivery_id(r.decision_id) as delivery_id,
+                   (select x.stock_decision_id from erp.branch_order_decision x
+                     where x.branch_order_id = r.branch_order_id and x.kind = 'order_dispatched' and x.seq < r.seq
+                     order by x.seq desc limit 1) as dispatch_id
+            from erp.branch_order_decision r
+            where r.kind = 'order_received'
+          ),
+          usable as (
+            select rc.decision_id, l.item_unit_id, trim_scale(l.quantity - l.short_quantity - l.damaged_quantity) as quantity
+            from receipt rc
+            join erp.branch_order_receipt_line l on l.decision_id = rc.decision_id
+            where l.quantity - l.short_quantity - l.damaged_quantity > 0
+          )
+          select 'stock decision ' || d.decision_id || ' is a delivery of no receipt' as violation
+          from erp.stock_decision d
+          where d.kind = 'delivery_in'
+            and not exists (select 1 from receipt rc where rc.delivery_id = d.decision_id and rc.branch_id = d.facility_id)
+          union all
+          select 'receipt ' || rc.decision_id || ' at a branch holding stock brought something usable and put nothing in'
+          from receipt rc
+          where exists (select 1 from usable u where u.decision_id = rc.decision_id)
+            and erp.branch_closing_at(rc.branch_id, rc.recorded_at) is not null
+            and not exists (select 1 from erp.stock_decision d where d.decision_id = rc.delivery_id)
+          union all
+          select 'delivery of receipt ' || rc.decision_id || ' does not hold what arrived usable'
+          from receipt rc
+          join erp.stock_decision d on d.decision_id = rc.delivery_id
+          where exists (
+            (select u.item_unit_id, u.quantity from usable u where u.decision_id = rc.decision_id
+             except
+             select e.item_unit_id, e.quantity from erp.stock_ledger e where e.decision_id = d.decision_id and e.direction = 'in')
+            union all
+            (select e.item_unit_id, e.quantity from erp.stock_ledger e where e.decision_id = d.decision_id
+             except
+             select u.item_unit_id, u.quantity from usable u where u.decision_id = rc.decision_id))
+          union all
+          select 'receipt reversal ' || v.decision_id || ' does not reverse the delivery of ' || v.reverses_decision_id
+          from erp.branch_order_decision v
+          where v.kind = 'receipt_reversed'
+            and (exists (select 1 from erp.stock_decision d where d.decision_id = erp.branch_delivery_id(v.reverses_decision_id))
+                 <> exists (select 1 from erp.stock_decision s
+                             where s.decision_id = erp.branch_delivery_id(v.decision_id) and s.kind = 'reversal'
+                               and s.reverses_decision_id = erp.branch_delivery_id(v.reverses_decision_id)))
+          union all
+          select 'reversal ' || s.decision_id || ' of a delivery is not its receipt''s reversal'
+          from erp.stock_decision s
+          join erp.stock_decision d on d.decision_id = s.reverses_decision_id and d.kind = 'delivery_in'
+          where not exists (select 1 from erp.branch_order_decision v
+                             where v.kind = 'receipt_reversed' and erp.branch_delivery_id(v.decision_id) = s.decision_id
+                               and erp.branch_delivery_id(v.reverses_decision_id) = d.decision_id)
+          union all
+          select 'lot ' || l.code || ' arrived by branch order expiring ' || coalesce(l.expires_on::text, 'never')
+                 || ', not its dispatch''s earliest'
+          from erp.stock_lot l
+          join erp.stock_ledger e on e.entry_id = l.begun_by_entry_id and e.kind = 'delivery_in'
+          join receipt rc on rc.delivery_id = e.decision_id
+          where l.expires_on is distinct from (select min(s.expires_on) from erp.stock_lot_ledger x
+                                                join erp.stock_lot s on s.lot_id = x.lot_id
+                                               where x.decision_id = rc.dispatch_id and x.item_id = e.item_id
+                                                 and x.direction = 'out')`,
+  },
+  {
     id: 'stock-balances-match-their-ledger',
     title: 'every stock balance equals its ledger, and none went below zero unless overridden',
     because:
@@ -1631,11 +1706,11 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           from erp.stock_decision d join erp.facility f on f.facility_id = d.facility_id
           where f.facility_type = 'branch'
             and d.kind not in ('count', 'adjustment', 'waste', 'damage', 'expiry', 'reversal',
-                               'transfer_out', 'transfer_in', 'transfer_back')
+                               'transfer_out', 'transfer_in', 'transfer_back', 'delivery_in')
           union all
           select 'decision ' || d.decision_id || ' is a ' || d.kind || ' at ' || f.code || ', a ' || f.facility_type
           from erp.stock_decision d join erp.facility f on f.facility_id = d.facility_id
-          where f.facility_type <> 'branch' and d.kind in ('transfer_out', 'transfer_in', 'transfer_back')
+          where f.facility_type <> 'branch' and d.kind in ('transfer_out', 'transfer_in', 'transfer_back', 'delivery_in')
           union all
           select 'decision ' || d.decision_id || ' is at ' || f.code || ', a ' || f.facility_type
           from erp.stock_decision d join erp.facility f on f.facility_id = d.facility_id
@@ -1649,7 +1724,7 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           select 'reversal ' || d.decision_id || ' reverses a ' || t.kind
           from erp.stock_decision d join erp.stock_decision t on t.decision_id = d.reverses_decision_id
           where t.kind not in ('adjustment', 'waste', 'damage', 'expiry', 'receipt', 'dispatch', 'return', 'production',
-                               'supplier_return')
+                               'supplier_return', 'delivery_in')
           union all
           select 'reversal ' || d.decision_id || ' does not mirror ' || d.reverses_decision_id || ' whole'
           from erp.stock_decision d
