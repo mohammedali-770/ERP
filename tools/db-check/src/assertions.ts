@@ -1396,7 +1396,7 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
       'projections, so a delivery that drifted from its decisions would send a driver to a stop nobody gave ' +
       'them. Keys bind the stamps; these are the rules no key states: a route is its driver\'s latest ' +
       'decision and has the stops it counts; a delivery is in its latest decision\'s state, its driver, day ' +
-      'and stop are its latest assignment\'s, its times are its loaded and delivered decisions\', only the ' +
+      'and stop are its latest assignment\'s, its times are its loaded and delivered decisions\' (a load taken back by an unloading no longer counts, W5), only the ' +
       'driver it was given to marked it, and only an order going out was given. Asked of the seed and again ' +
       'after the probes, which move a delivery through the routes.',
     sql: `select 'driver route of ' || r.driver_id || ' is not its latest decision' as violation
@@ -1426,7 +1426,11 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           select 'delivery of ' || x.branch_order_id || ' does not keep the moments it was loaded and delivered'
           from erp.delivery x
           where x.loaded_at is distinct from (select d.decided_at from erp.delivery_decision d
-                                               where d.branch_order_id = x.branch_order_id and d.kind = 'delivery_loaded')
+                                               where d.branch_order_id = x.branch_order_id and d.kind = 'delivery_loaded'
+                                                 and not exists (select 1 from erp.delivery_decision u
+                                                                  where u.branch_order_id = d.branch_order_id
+                                                                    and u.kind = 'delivery_unloaded' and u.seq > d.seq)
+                                               order by d.seq desc limit 1)
              or x.delivered_at is distinct from (select d.decided_at from erp.delivery_decision d
                                                   where d.branch_order_id = x.branch_order_id and d.kind = 'delivery_delivered')
           union all

@@ -84,7 +84,7 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   if (path.length !== 1) return noSuchRoute;
   switch (path[0]) {
     case 'routes':
-      return ok({ drivers: await db.driverRoutes(actor) });
+      return ok({ drivers: await db.driverRoutes(actor, optionalUuid(q, 'facility_id')) });
     case 'board':
       return ok({ orders: await db.deliveryBoard(actor, optionalUuid(q, 'facility_id'), day(q, 'run_date')) });
     case 'picking':

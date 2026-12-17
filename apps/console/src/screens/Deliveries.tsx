@@ -16,7 +16,7 @@ import type { Ctx } from '../context.ts';
 import {
   addStop, assignBody, boardActions, boardFacility, boardHoldsDecision, boardOrder, boardPlace, branchesToAdd, deliveredBody,
   deliveredShare, loadedBody, MAX_NOTE, MAX_ROUTE_STOPS, moveStop, removeStop, routeBody, routeHoldsDecision, sameRoute, setsRoutes,
-  stopOf, stopOrder, stopSteps, stopsHoldStep, unassignBody, type BoardPlace, type StopStep,
+  stopOf, stopOrder, stopSteps, stopsHoldStep, unassignBody, unloadReasonOf, type BoardPlace, type StopStep,
 } from '../deliveries.ts';
 import { formIds } from '../ids.ts';
 import { label, localName, t, type Key, type Lang } from '../i18n.ts';
@@ -61,15 +61,17 @@ function useHeld(setBanner: (b: Banner) => void): PageHooks {
   return { started: () => setBanner(null), doubt: (on) => setHeld((n) => n + (on ? 1 : -1)), held: held > 0 };
 }
 
-/** The drivers, for a choice: read once per page, on its opening. */
-function useDrivers(ctx: Ctx): { drivers: readonly DriverRouteRow[] | null; failure: Failure | null; reload: () => void } {
+/** The drivers, for a choice: read once per page and place, where the page reads (0081). */
+function useDrivers(ctx: Ctx, facilityId: string | null): {
+  drivers: readonly DriverRouteRow[] | null; failure: Failure | null; reload: () => void;
+} {
   const { api, onFailure } = ctx;
   const [drivers, setDrivers] = useState<readonly DriverRouteRow[] | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [ask, setAsk] = useState(0);
   useEffect(() => {
     let live = true;
-    void api.driverRoutes().then((answer) => {
+    void api.driverRoutes(facilityId).then((answer) => {
       if (!live) return;
       if (answer.ok) {
         setDrivers(answer.value);
@@ -79,7 +81,7 @@ function useDrivers(ctx: Ctx): { drivers: readonly DriverRouteRow[] | null; fail
     return () => {
       live = false;
     };
-  }, [api, onFailure, ask]);
+  }, [api, onFailure, facilityId, ask]);
   return { drivers, failure, reload: () => setAsk((n) => n + 1) };
 }
 
@@ -114,7 +116,7 @@ export function DeliveryBoard({ ctx }: { ctx: Ctx }) {
   const [failure, setFailure] = useState<Failure | null>(null);
   const [banner, setBanner] = useState<Banner>(null);
   const page = useHeld(setBanner);
-  const { drivers } = useDrivers(ctx);
+  const { drivers, failure: driversFailure } = useDrivers(ctx, facility);
   const seq = useRef(0);
 
   const load = useCallback(async () => {
@@ -154,6 +156,7 @@ export function DeliveryBoard({ ctx }: { ctx: Ctx }) {
           </Field>
           {banner ? <Notice tone={banner.tone} text={banner.text} /> : null}
           {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+          {driversFailure ? <FailureNotice lang={lang} failure={driversFailure} /> : null}
           {rows === null ? (failure ? null : <Loading lang={lang} />) : rows.length === 0 ? <p className="muted">{t(lang, 'dlv_board_none')}</p> : (
             <table className="table">
               <thead>
@@ -199,6 +202,7 @@ function BoardRow({ ctx, row, place, day, drivers, onDone, page }: {
       <td>
         {actions.assign ? <AssignDelivery ctx={ctx} row={row} place={place} day={day} drivers={drivers} onDone={onDone} page={page} /> : null}
         {actions.unassign ? <UnassignDelivery ctx={ctx} row={row} place={place} day={day} onDone={onDone} page={page} /> : null}
+        {actions.unload ? <UnloadDelivery ctx={ctx} row={row} place={place} day={day} onDone={onDone} page={page} /> : null}
       </td>
     </tr>
   );
@@ -292,12 +296,58 @@ function UnassignDelivery({ ctx, row, place, day, onDone, page }: {
   );
 }
 
+/** A loaded order taken back from its driver, saying why (0081's erp.unassign_delivery(), W5). */
+function UnloadDelivery({ ctx, row, place, day, onDone, page }: {
+  ctx: Ctx; row: DeliveryBoardRow; place: BoardPlace; day: string; onDone: Done; page: PageHooks;
+}) {
+  const { api, lang } = ctx;
+  const [open, setOpen] = useState(false);
+  const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const facility = boardFacility(place);
+  const w = useWrite(ctx, () => api.deliveryBoard(facility, day), onDone, () => {
+    setIds(formIds(['decision_id'] as const));
+    setOpen(false);
+    setReason('');
+  }, (seen) => boardHoldsDecision(seen, row.branch_order_id, ids.decision_id), undefined, page);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    page.started?.();
+    const r = unloadReasonOf(reason);
+    if (!r.ok) return setProblem(t(lang, 'dlv_unload_reason_needed'));
+    setProblem(null);
+    const id = row.branch_order_id;
+    const body = unassignBody(ids, { place, note: r.value });
+    void w.run(() => api.unassignDelivery(id, body));
+  }
+
+  if (!open) {
+    return <button type="button" disabled={page.held === true} onClick={() => setOpen(true)}>{t(lang, 'dlv_unload')}</button>;
+  }
+  return (
+    <form className="inline-form compact" onSubmit={submit}>
+      {problem ? <Notice tone="error" text={problem} /> : null}
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        <Field label={t(lang, 'dlv_unload_reason')} hint={t(lang, 'dlv_unload_reason_hint')}>
+          <input type="text" required maxLength={MAX_NOTE} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <button type="submit" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'dlv_unload')}</button>
+        <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
+  );
+}
+
 // --- usual routes ------------------------------------------------------------------------
 
 /** Each driver's usual route (0080's erp.driver_routes()), changed organisation-wide only (W4). */
 export function DriverRoutes({ ctx }: { ctx: Ctx }) {
   const { lang } = ctx;
-  const { drivers, failure, reload } = useDrivers(ctx);
+  const { drivers, failure, reload } = useDrivers(ctx, null);
   const [banner, setBanner] = useState<Banner>(null);
   const page = useHeld(setBanner);
   const changes = setsRoutes(ctx.deliveries, ctx.facilityId);
@@ -329,7 +379,7 @@ function RouteCard({ ctx, driver, changes, onDone, page }: {
   const [stops, setStops] = useState<readonly string[]>(() => driver.stops.map((s) => s.branch_id));
   const [adding, setAdding] = useState('');
   const [note, setNote] = useState('');
-  const w = useWrite(ctx, () => api.driverRoutes(), onDone, () => {
+  const w = useWrite(ctx, () => api.driverRoutes(null), onDone, () => {
     setIds(formIds(['decision_id'] as const));
     setOpen(false);
     setNote('');
@@ -413,7 +463,7 @@ export function PickingSheet({ ctx }: { ctx: Ctx }) {
   const { api, lang, onFailure } = ctx;
   const facility = workingFacility(ctx.data.facilities, ctx.facilityId);
   const place = boardPlace(ctx.facilityId, facility);
-  const { drivers, failure: driversFailure } = useDrivers(ctx);
+  const { drivers, failure: driversFailure } = useDrivers(ctx, boardFacility(place));
   const [driverId, setDriverId] = useState('');
   const [day, setDay] = useState(() => dayIn(new Date()));
   const [rows, setRows] = useState<readonly PickingLine[] | null>(null);
@@ -574,7 +624,7 @@ export function DriverPerformance({ ctx }: { ctx: Ctx }) {
  */
 export function MyDeliveries({ ctx }: { ctx: Ctx }) {
   const { api, lang, onFailure } = ctx;
-  const [day] = useState(() => dayIn(new Date()));
+  const [day, setDay] = useState(() => dayIn(new Date()));
   const [stops, setStops] = useState<readonly MyDeliveryRow[] | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [banner, setBanner] = useState<Banner>(null);
@@ -603,12 +653,23 @@ export function MyDeliveries({ ctx }: { ctx: Ctx }) {
     void load();
   };
 
+  // Refresh reads Riyadh's today again, so a page left open past midnight shows the new day's
+  // stops; it is held while a write is out or in doubt, which keeps the day that write read.
+  function refresh() {
+    setBanner(null);
+    const today = dayIn(new Date());
+    if (today !== day) {
+      setStops(null);
+      setDay(today);
+    } else void load();
+  }
+
   return (
     <section>
       <header className="page-header">
         <h1>{t(lang, 'my_deliveries')}</h1>
         <span className="actions">
-          <button type="button" disabled={page.held === true} onClick={() => { setBanner(null); void load(); }}>{t(lang, 'dlv_refresh')}</button>
+          <button type="button" disabled={page.held === true} onClick={refresh}>{t(lang, 'dlv_refresh')}</button>
         </span>
       </header>
       <p className="muted">{t(lang, 'dlv_mine_hint', { day })}</p>
