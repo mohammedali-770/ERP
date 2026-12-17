@@ -636,6 +636,13 @@ try {
        ${id('000000000907')}, now())`, 'payment_change_decision_pkey'],
     ['decide_payment_change (reversal)', (d) => `select erp.decide_payment_change(${d}, ${id('0000000d5202')},
        'change_approved', 'db-check retry probe', ${id('000000000950')}, now())`, 'payment_change_decision_pkey'],
+    // 0054's route: the supplier of INV-PAY sends a statement listing it, typed in by the
+    // accountant (…d5401).
+    ['record_supplier_statement', (d) => `select erp.record_supplier_statement(${d}, ${id('0000000d5401')},
+       (select supplier_id from erp.purchase_order where purchase_order_id = ${id('0000000d0801')}),
+       (now() at time zone 'Asia/Riyadh')::date, (now() at time zone 'Asia/Riyadh')::date - 30,
+       (now() at time zone 'Asia/Riyadh')::date, 1495, '[{"number": "INV-PAY", "amount_minor": 1495}]'::jsonb,
+       'db-check retry probe', ${id('000000000907')}, now())`, 'supplier_statement_decision_pkey'],
     // 0070's route, and 0020's at a branch. BR-002, which has no closing time, given one at 23:00
     // from none; then two kilograms of rice taken in at BR-001 by its own branch worker, dated by
     // its 02:00 closing time. The stock route answers on stock_decision_pkey wherever it acts.
