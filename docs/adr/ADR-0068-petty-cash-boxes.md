@@ -112,6 +112,9 @@ rights and the fakes, and one more function would be one more deploy.
   its way (`cash` or `bank_transfer`) and its reference.
 - **Reads.** The box's spends are read from a stated day, never defaulted. A receipt's bytes are read
   only when asked for, by its place 1 to 3 under its spend.
+- **What a spend names.** The keeper reads no payment requests, so 0056's lists are not theirs:
+  `/boxes/{id}/spend-lists` (`erp.petty_cash_spend_lists()`) answers the active categories, and the
+  active cost centres of the organisation or the box's facility, to whoever reads the box.
 - **Voiding** is the accountant's, saying why; the keeper voids nothing.
 - **Retries** are 409 `already_recorded` on `petty_cash_box_decision_pkey`,
   `petty_cash_top_up_decision_pkey`, `petty_cash_spend_pkey` or `petty_cash_spend_void_pkey`.

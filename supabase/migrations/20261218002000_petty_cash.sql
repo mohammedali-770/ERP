@@ -1112,6 +1112,35 @@ begin
 end;
 $$;
 
+-- What a keeper may name on a spend from their box: the active expense categories, and the active
+-- cost centres of the organisation or the box's facility (P3). The keeper reads no payment
+-- requests, so 0056's lists are not theirs to read.
+create or replace function erp.petty_cash_spend_lists(p_actor_id uuid, p_box_id uuid)
+returns table (list text, id uuid, code text, name_en text, name_ar text)
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+#variable_conflict use_column
+declare
+  b erp.petty_cash_box;
+begin
+  b := erp.assert_petty_cash_box_reads(p_actor_id, p_box_id);
+  perform erp.assert_permitted(p_actor_id, 'finance.petty_cash', 'read', b.facility_id);
+  return query
+  select 'category', c.expense_category_id, c.code, c.name_en, c.name_ar
+    from erp.expense_category c where c.status = 'active'
+  union all
+  select 'cost_centre', k.cost_centre_id, k.code, k.name_en, k.name_ar
+    from erp.cost_centre k where k.status = 'active' and (k.facility_id is null or k.facility_id = b.facility_id)
+  order by 1, 3;
+end;
+$$;
+
+comment on function erp.petty_cash_spend_lists(uuid, uuid) is
+  'ADR-0068 P3. The active categories, and the cost centres of the organisation or the box''s facility, a spend from the box may name.';
+
 -- Who may keep a box at a facility: the active people holding petty cash write there (P1), for
 -- the accountant choosing a keeper. Asked as a proposal is: payment requests and petty cash
 -- write, organisation-wide.
@@ -1280,6 +1309,7 @@ grant execute on function
   erp.get_petty_cash_box(uuid, uuid, date),
   erp.petty_cash_top_ups(uuid),
   erp.petty_cash_keepers(uuid, uuid),
+  erp.petty_cash_spend_lists(uuid, uuid),
   erp.petty_cash_receipts(uuid, uuid),
   erp.petty_cash_receipt_content(uuid, uuid, integer)
 to erp_app;

@@ -433,6 +433,8 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         const handed = await byAccountant('POST', `/petty-cash/top-ups/${waiting.top_up_id}/handed-over`,
           { decision_id: id(), handed_on: riyadhDay(), way: 'cash', reference: null, reason: null });
         equal(handed.http, 200, 'handed over in cash');
+        const lists = (await byKeeper('GET', `/petty-cash/boxes/${box}/spend-lists`)).body.lists as Row[];
+        assert(lists.some((l) => l.id === RENT_CATEGORY) && lists.some((l) => l.id === HQ_CENTRE), 'its keeper reads what a spend names');
         const jpeg = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46));
         const spend = id();
         const spent = {

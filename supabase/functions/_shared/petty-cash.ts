@@ -4,6 +4,7 @@
  *   GET   /payment-requests/petty-cash/boxes                        erp.petty_cash_boxes(), organisation-wide
  *   GET   /payment-requests/petty-cash/boxes/at/{facility_id}       erp.petty_cash_boxes(), at one facility
  *   GET   /payment-requests/petty-cash/boxes/{box_id}?from=         erp.get_petty_cash_box()
+ *   GET   /payment-requests/petty-cash/boxes/{box_id}/spend-lists   erp.petty_cash_spend_lists()
  *   GET   /payment-requests/petty-cash/keepers/{facility_id}        erp.petty_cash_keepers()
  *   POST  /payment-requests/petty-cash/boxes                        erp.propose_petty_cash_box()
  *   POST  /payment-requests/petty-cash/boxes/{id}/approve           erp.decide_petty_cash_box(), box_approved
@@ -141,6 +142,9 @@ export async function readPettyCash(q: Source, path: string[], actor: string, de
     if (path.length === 2) {
       const boxId = uuid({ box_id: path[1] }, 'box_id');
       return ok({ box: await db.getPettyCashBox(actor, boxId, day(q, 'from')) });
+    }
+    if (path.length === 3 && path[2] === 'spend-lists') {
+      return ok({ lists: await db.pettyCashSpendLists(actor, uuid({ box_id: path[1] }, 'box_id')) });
     }
     return noSuchRoute;
   }

@@ -165,7 +165,8 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     if (method === 'supplierStatements') return [];
     if (method === 'getSupplierStatement') return { supplier_statement_id: STATEMENT, lines: [] };
     if (method === 'paymentProofs') return [];
-    if (method === 'pettyCashBoxes' || method === 'pettyCashTopUps' || method === 'pettyCashReceipts' || method === 'pettyCashKeepers') return [];
+    if (method === 'pettyCashBoxes' || method === 'pettyCashTopUps' || method === 'pettyCashReceipts' || method === 'pettyCashKeepers'
+        || method === 'pettyCashSpendLists') return [];
     if (method === 'getPettyCashBox') return { box_id: BOX, spends: [], top_ups: [], history: [] };
     if (method === 'pettyCashReceiptContent') {
       return { content_type: 'image/jpeg', content: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]) };
@@ -256,6 +257,7 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     raisePettyCashTopUp: record('raisePettyCashTopUp') as PaymentRequestsDb['raisePettyCashTopUp'],
     decidePettyCashTopUp: record('decidePettyCashTopUp') as PaymentRequestsDb['decidePettyCashTopUp'],
     pettyCashKeepers: record('pettyCashKeepers') as PaymentRequestsDb['pettyCashKeepers'],
+    pettyCashSpendLists: record('pettyCashSpendLists') as PaymentRequestsDb['pettyCashSpendLists'],
   };
 }
 
@@ -401,7 +403,7 @@ test('every payment requests read asks as the signed-in person, and never at a f
                  ['budgets', '/budgets?month=2027-01-01'], ['getBudget', `/budgets/${BUDGET}?`],
                  ['paymentRequestBudget', `/${REQUEST}/budget?`],
                  ['pettyCashBoxes', '/petty-cash/boxes?'], ['getPettyCashBox', `/petty-cash/boxes/${BOX}?from=2026-12-01`],
-                 ['pettyCashTopUps', '/petty-cash/top-ups?'], ['pettyCashReceipts', `/petty-cash/spends/${SPEND}/photos?`],
+                 ['pettyCashTopUps', '/petty-cash/top-ups?'], ['pettyCashSpendLists', `/petty-cash/boxes/${BOX}/spend-lists?`], ['pettyCashReceipts', `/petty-cash/spends/${SPEND}/photos?`],
                  ['pettyCashReceiptContent', `/petty-cash/spends/${SPEND}/photos/1?`]] as const;
   for (const [method, path] of reads) {
     const db = fakeDb(CFO);

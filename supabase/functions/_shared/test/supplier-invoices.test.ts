@@ -148,7 +148,7 @@ const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   budgets: true, getBudget: true, paymentRequestBudget: true, proposeBudget: true, decideBudget: true,
   pettyCashBoxes: true, getPettyCashBox: true, proposePettyCashBox: true, decidePettyCashBox: true, recordPettyCashSpend: true,
   voidPettyCashSpend: true, pettyCashReceipts: true, pettyCashReceiptContent: true, pettyCashTopUps: true,
-  raisePettyCashTopUp: true, decidePettyCashTopUp: true, pettyCashKeepers: true,
+  raisePettyCashTopUp: true, decidePettyCashTopUp: true, pettyCashKeepers: true, pettyCashSpendLists: true,
 });
 
 /** A supplier invoices database that records every call, signed in as `person`. */

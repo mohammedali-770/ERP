@@ -15,7 +15,7 @@
 -- Fixture ids are …0f20NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(33);
+select plan(35);
 
 create function pg_temp.u(p text) returns uuid language sql immutable as $f$
   select case when p is null then null else ('01936f00-0000-7000-8000-' || lpad(p, 12, '0'))::uuid end
@@ -223,6 +223,12 @@ select ok((select bool_or(k.person_id = pg_temp.u('901')) from erp.petty_cash_ke
   'the accountant is offered the BR-001 cashier as a keeper there');
 select is(pg_temp.refusal($$select * from erp.petty_cash_keepers(pg_temp.u('901'), pg_temp.u('401'))$$),
   '23001 -', 'CONTROL: a keeper is not offered the list of keepers');
+select is(pg_temp.after($$select string_agg(distinct l.list, ',' order by l.list)
+                            from erp.petty_cash_spend_lists(pg_temp.u('901'), pg_temp.u('f2051')) l$$, pg_temp.propose('f2001')),
+  'category,cost_centre', 'its keeper reads the categories and cost centres a spend may name');
+select is(pg_temp.refusal(pg_temp.propose('f2001'),
+  $$select * from erp.petty_cash_spend_lists(pg_temp.u('903'), pg_temp.u('f2051'))$$),
+  'P0002 petty_cash_box_exists', 'another branch''s keeper reads none of its lists');
 
 select * from finish();
 rollback;

@@ -496,6 +496,15 @@ export interface PettyCashKeeperRow {
   readonly full_name_ar: string;
 }
 
+/** An active category or cost centre a spend from a box may name (0220). */
+export interface PettyCashSpendListRow {
+  readonly list: 'category' | 'cost_centre';
+  readonly id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+}
+
 /** A top-up waiting for a decision or to be handed over (0220). */
 export interface PettyCashTopUpRow {
   readonly top_up_id: string;
@@ -633,6 +642,8 @@ export interface PaymentRequestsDb {
   pettyCashTopUps(actor: string): Promise<readonly PettyCashTopUpRow[]>;
   /** Who may keep a box at a facility, for whoever proposes one. */
   pettyCashKeepers(actor: string, facilityId: string): Promise<readonly PettyCashKeeperRow[]>;
+  /** What a spend from the box may name, for its keeper. */
+  pettyCashSpendLists(actor: string, boxId: string): Promise<readonly PettyCashSpendListRow[]>;
   raisePettyCashTopUp(actor: string, input: RaisePettyCashTopUp): Promise<void>;
   decidePettyCashTopUp(actor: string, input: DecidePettyCashTopUp): Promise<void>;
 }
