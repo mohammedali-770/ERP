@@ -5195,6 +5195,101 @@ export interface BankImportResult {
 }
 
 /** 0318: a fixed asset, as erp.fixed_assets() lists it, booked when read. */
+/** 0326: a customer who buys on credit, with what it owes on the day asked (ADR-0327). */
+export interface CustomerRow {
+  readonly customer_id: string;
+  readonly name: string;
+  readonly vat_number: string | null;
+  readonly cr_number: string | null;
+  readonly address: string | null;
+  readonly credit_days: number | null;
+  readonly credit_limit_minor: number | null;
+  readonly active: boolean;
+  readonly owed_minor: number;
+  readonly overdue_minor: number;
+  readonly unapplied_minor: number;
+  readonly open_invoices: number;
+  readonly as_of_decision_id: string;
+}
+
+/** 0326: an invoice or credit note recorded for a customer, with what is still owed on it. */
+export interface CustomerInvoiceRow {
+  readonly customer_invoice_id: string;
+  readonly number: string;
+  readonly kind: 'invoice' | 'credit';
+  readonly credit_of: string | null;
+  readonly credit_of_number: string | null;
+  readonly einvoice_no: string | null;
+  readonly customer_id: string;
+  readonly customer_name: string;
+  readonly invoice_date: string;
+  readonly due_date: string;
+  readonly branch_id: string | null;
+  readonly branch_code: string | null;
+  readonly gl_account_id: string;
+  readonly account_code: string;
+  readonly account_en: string;
+  readonly account_ar: string;
+  readonly subtotal_minor: number;
+  readonly vat_minor: number;
+  readonly total_minor: number;
+  readonly credited_minor: number;
+  readonly received_minor: number;
+  readonly open_minor: number;
+  readonly notes: string | null;
+  readonly status: 'issued' | 'cancelled';
+  readonly created_en: string;
+  readonly created_ar: string;
+  readonly created_at: string;
+  readonly cancel_reason: string | null;
+  readonly cancelled_at: string | null;
+}
+
+export interface CustomerInvoiceLineRow {
+  readonly line_no: number;
+  readonly description: string;
+  readonly quantity: string;
+  readonly unit_price_minor: number;
+  readonly vat_rate_bp: number;
+  readonly amount_minor: number;
+  readonly vat_minor: number;
+}
+
+/** 0326: money received from a customer, with what is not yet set against an invoice. */
+export interface CustomerReceiptRow {
+  readonly customer_receipt_id: string;
+  readonly number: string;
+  readonly customer_id: string;
+  readonly customer_name: string;
+  readonly receipt_date: string;
+  readonly amount_minor: number;
+  readonly gl_account_id: string;
+  readonly account_code: string;
+  readonly account_en: string;
+  readonly account_ar: string;
+  readonly reference: string | null;
+  readonly notes: string | null;
+  readonly status: 'posted' | 'cancelled';
+  readonly unapplied_minor: number;
+  readonly created_en: string;
+  readonly created_ar: string;
+  readonly created_at: string;
+  readonly cancel_reason: string | null;
+  readonly cancelled_at: string | null;
+}
+
+export interface CustomerAllocationRow {
+  readonly customer_receipt_id: string;
+  readonly receipt_number: string;
+  readonly receipt_date: string;
+  readonly receipt_status: 'posted' | 'cancelled';
+  readonly customer_invoice_id: string;
+  readonly invoice_number: string;
+  readonly invoice_date: string;
+  readonly amount_minor: number;
+  readonly chosen: boolean;
+}
+
 export interface FixedAssetRow {
   readonly fixed_asset_id: string;
   readonly code: string;
@@ -6317,6 +6412,18 @@ export interface Api {
     proceeds_account_id: string | null; reason: string; expected_decision_id: string }): Promise<Answer<{ decision_id: string }>>;
   cancelFixedAsset(fixedAssetId: string, body: { decision_id: string; reason: string; expected_decision_id: string }):
     Promise<Answer<{ decision_id: string }>>;
+  customers(day: string): Promise<Answer<readonly CustomerRow[]>>;
+  setCustomer(customerId: string, body: import('./customers.ts').CustomerBody): Promise<Answer<{ decision_id: string }>>;
+  customerInvoices(customerId: string | null): Promise<Answer<readonly CustomerInvoiceRow[]>>;
+  customerInvoiceLines(invoiceId: string): Promise<Answer<readonly CustomerInvoiceLineRow[]>>;
+  customerInvoiceAllocations(invoiceId: string): Promise<Answer<readonly CustomerAllocationRow[]>>;
+  recordCustomerInvoice(invoiceId: string, body: import('./customers.ts').InvoiceBody): Promise<Answer<{ number: string }>>;
+  recordCustomerCredit(invoiceId: string, creditId: string, body: import('./customers.ts').CreditBody):
+    Promise<Answer<{ number: string }>>;
+  cancelCustomerInvoice(invoiceId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
+  customerReceipts(customerId: string | null): Promise<Answer<readonly CustomerReceiptRow[]>>;
+  recordCustomerReceipt(receiptId: string, body: import('./customers.ts').ReceiptBody): Promise<Answer<{ number: string }>>;
+  cancelCustomerReceipt(receiptId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
   setSecondApprovalLimit(body: { decision_id: string; limit_minor: number | null; expected_decision_id: string | null;
     reason: string | null }): Promise<Answer<{ decision_id: string }>>;
   secondApprovals(): Promise<Answer<readonly SecondApprovalRow[]>>;
@@ -7121,6 +7228,25 @@ export function createApi(config: ApiConfig): Api {
     changeFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}/change`, body, decision),
     disposeFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}/dispose`, body, decision),
     cancelFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}/cancel`, body, decision),
+    customers: (day) => call('GET', `/books/customers${query({ day })}`, undefined, (b) => b['customers'] as CustomerRow[]),
+    setCustomer: (id, body) => call('POST', `/books/customers/${encodeURIComponent(id)}`, body, decision),
+    customerInvoices: (customerId) => call('GET', `/books/customer-invoices${customerId === null ? '' : query({ customer: customerId })}`,
+      undefined, (b) => b['invoices'] as CustomerInvoiceRow[]),
+    customerInvoiceLines: (id) =>
+      call('GET', `/books/customer-invoices/${encodeURIComponent(id)}/lines`, undefined, (b) => b['lines'] as CustomerInvoiceLineRow[]),
+    customerInvoiceAllocations: (id) => call('GET', `/books/customer-invoices/${encodeURIComponent(id)}/allocations`, undefined,
+      (b) => b['allocations'] as CustomerAllocationRow[]),
+    recordCustomerInvoice: (id, body) =>
+      call('POST', `/books/customer-invoices/${encodeURIComponent(id)}`, body, (b) => ({ number: String(b['number']) })),
+    recordCustomerCredit: (id, creditId, body) =>
+      call('POST', `/books/customer-invoices/${encodeURIComponent(id)}/credits/${encodeURIComponent(creditId)}`, body,
+        (b) => ({ number: String(b['number']) })),
+    cancelCustomerInvoice: (id, body) => call('POST', `/books/customer-invoices/${encodeURIComponent(id)}/cancel`, body, decision),
+    customerReceipts: (customerId) => call('GET', `/books/customer-receipts${customerId === null ? '' : query({ customer: customerId })}`,
+      undefined, (b) => b['receipts'] as CustomerReceiptRow[]),
+    recordCustomerReceipt: (id, body) =>
+      call('POST', `/books/customer-receipts/${encodeURIComponent(id)}`, body, (b) => ({ number: String(b['number']) })),
+    cancelCustomerReceipt: (id, body) => call('POST', `/books/customer-receipts/${encodeURIComponent(id)}/cancel`, body, decision),
     decideGlPeriod: (month, step, body) =>
       call('POST', `/books/periods/${encodeURIComponent(month)}/${step}`, body, decision),
     setSecondApprovalLimit: (body) => call('POST', '/payment-requests/second-approval-limit', body, decision),

@@ -14,4 +14,7 @@ export const booksNotUsed = notUsed<BooksDb>('books', {
   bankLines: true, bankLineMatches: true, bankLineSuggestions: true, bankReconciliation: true, bankImports: true,
   glExportLines: true,
   importBankStatement: true, matchBankLine: true, undoBankMatch: true, setBankLineAside: true, voidBankLine: true,
+  customers: true, customerHistory: true, setCustomer: true, customerInvoices: true, customerInvoiceLines: true,
+  customerReceipts: true, customerAllocations: true, recordCustomerInvoice: true, recordCustomerCredit: true,
+  recordCustomerReceipt: true, cancelCustomerRecord: true,
 });

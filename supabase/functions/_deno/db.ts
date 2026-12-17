@@ -1685,6 +1685,73 @@ export function makeDb(sql: Sql): Db {
     voidBankLine: (actor, i) => run(async () => {
       await sql`select erp.void_bank_line(${i.decisionId}::uuid, ${i.lineId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    // 0326 (ADR-0327). Customers who buy on credit: invoices, credit notes, money received.
+    customers: (actor, d) => run(async () => (await sql`
+      select customer_id, name, vat_number, cr_number, address, credit_days, credit_limit_minor, active, owed_minor,
+             overdue_minor, unapplied_minor, open_invoices, as_of_decision_id
+        from erp.customers(${actor}::uuid, ${d}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.customers', row,
+      ['credit_limit_minor', 'owed_minor', 'overdue_minor', 'unapplied_minor']))),
+    customerHistory: (actor, id) => run(async () => (await sql`
+      select decision_id, kind, name, vat_number, cr_number, address, credit_days, credit_limit_minor, active, actor_id,
+             actor_en, actor_ar, decided_at::text as decided_at
+        from erp.customer_history(${actor}::uuid, ${id}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.customer_history', row, ['credit_limit_minor']))),
+    setCustomer: (actor, i) => run(async () => {
+      await sql`select erp.set_customer(
+        ${i.decisionId}::uuid, ${i.customerId}::uuid, ${i.name}::text, ${i.vatNumber}::text, ${i.crNumber}::text,
+        ${i.address}::text, ${i.creditDays}::integer, ${i.creditLimitMinor}::bigint, ${i.active}::boolean,
+        ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    customerInvoices: (actor, customer) => run(async () => (await sql`
+      select customer_invoice_id, number, kind, credit_of, credit_of_number, einvoice_no, customer_id, customer_name,
+             invoice_date::text as invoice_date, due_date::text as due_date, branch_id, branch_code, branch_en, branch_ar,
+             gl_account_id, account_code, account_en, account_ar, subtotal_minor, vat_minor, total_minor, credited_minor,
+             received_minor, open_minor, notes, status, created_by, created_en, created_ar, created_at::text as created_at,
+             cancel_reason, cancelled_at::text as cancelled_at
+        from erp.customer_invoices(${actor}::uuid, ${customer}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.customer_invoices', row,
+      ['subtotal_minor', 'vat_minor', 'total_minor', 'credited_minor', 'received_minor', 'open_minor']))),
+    customerInvoiceLines: (actor, id) => run(async () => (await sql`
+      select line_no, description, quantity, unit_price_minor, vat_rate_bp, amount_minor, vat_minor
+        from erp.customer_invoice_lines(${actor}::uuid, ${id}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.customer_invoice_lines', row,
+      ['unit_price_minor', 'amount_minor', 'vat_minor']))),
+    customerReceipts: (actor, customer) => run(async () => (await sql`
+      select customer_receipt_id, number, customer_id, customer_name, receipt_date::text as receipt_date, amount_minor,
+             gl_account_id, account_code, account_en, account_ar, reference, notes, status, unapplied_minor, created_by,
+             created_en, created_ar, created_at::text as created_at, cancel_reason, cancelled_at::text as cancelled_at
+        from erp.customer_receipts(${actor}::uuid, ${customer}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.customer_receipts', row, ['amount_minor', 'unapplied_minor']))),
+    customerAllocations: (actor, of) => run(async () => (await sql`
+      select customer_receipt_id, receipt_number, receipt_date::text as receipt_date, receipt_status, customer_invoice_id,
+             invoice_number, invoice_date::text as invoice_date, amount_minor, chosen, allocated_at::text as allocated_at
+        from erp.customer_allocations(${actor}::uuid, ${of.invoiceId}::uuid, ${of.receiptId}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.customer_allocations', row, ['amount_minor']))),
+    recordCustomerInvoice: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.record_customer_invoice(
+        ${i.invoiceId}::uuid, ${i.customerId}::uuid, ${i.invoiceDate}::date, ${i.dueDate}::date, ${i.branchId}::uuid,
+        ${i.glAccountId}::uuid, ${i.einvoiceNo}::text, ${i.notes}::text, ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb,
+        ${actor}::uuid, now()) as number`;
+      return row!.number as string;
+    }),
+    recordCustomerCredit: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.record_customer_credit(
+        ${i.creditId}::uuid, ${i.invoiceId}::uuid, ${i.creditDate}::date, ${i.einvoiceNo}::text, ${i.reason}::text,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${actor}::uuid, now()) as number`;
+      return row!.number as string;
+    }),
+    recordCustomerReceipt: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.record_customer_receipt(
+        ${i.receiptId}::uuid, ${i.customerId}::uuid, ${i.receiptDate}::date, ${i.amountMinor}::bigint, ${i.glAccountId}::uuid,
+        ${i.reference}::text, ${i.notes}::text, ${sql.json(i.allocations as unknown as postgres.JSONValue)}::jsonb,
+        ${actor}::uuid, now()) as number`;
+      return row!.number as string;
+    }),
+    cancelCustomerRecord: (actor, i) => run(async () => {
+      await sql`select erp.cancel_customer_record(
+        ${i.decisionId}::uuid, ${i.invoiceId}::uuid, ${i.receiptId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
     // 0321 (ADR-0322). The staff list: details beside each person, and the file import.
     staffList: (actor) => run(async () => await sql`
       select person_id, employee_number, full_name_en, full_name_ar, status, facility_id, facility_code, facility_en, facility_ar,

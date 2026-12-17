@@ -34,6 +34,7 @@
  *   POST  /books/bank/lines/{id}/aside         erp.set_bank_line_aside()
  *   POST  /books/bank/lines/{id}/void          erp.void_bank_line()
  *   POST  /books/bank/matches/{id}/undo        erp.undo_bank_match()
+ *   …     /books/customers, /books/customer-invoices, /books/customer-receipts   (ADR-0327; ./customers.ts)
  *
  *   A JOURNAL LINE carries on only its account, `debit_minor` and `credit_minor` as whole JSON
  *   numbers (one more than nothing, the other nothing), `branch_id`, `supplier_id` and
@@ -83,6 +84,7 @@ import type { Session } from './handlers.ts';
 import { day } from './branch-order-reports.ts';
 import { form, Malformed, noSuchRoute, ok, routeOf, shaped, text, UUID, uuid, type Source } from './fields.ts';
 import type { BankRowInput, JournalLineInput } from './books-db.ts';
+import { customerInvoices, customerReceipts, customers } from './customers.ts';
 
 /** A uuid or null, which must be stated: absent is never read as null. */
 function statedUuid(source: Source, field: string): string | null {
@@ -393,6 +395,9 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   if (path[0] === 'periods') return periods(request, path, actor, deps);
   if (path[0] === 'fixed-assets') return fixedAssets(request, path, actor, deps);
   if (path[0] === 'bank') return bank(request, path, actor, deps);
+  if (path[0] === 'customers') return customers(request, path, actor, deps);
+  if (path[0] === 'customer-invoices') return customerInvoices(request, path, actor, deps);
+  if (path[0] === 'customer-receipts') return customerReceipts(request, path, actor, deps);
   if (path[0] !== 'accounts') return noSuchRoute;
 
   if (request.method === 'GET') {

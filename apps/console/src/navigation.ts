@@ -370,7 +370,8 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'financial_statements', labelKey: 'nav_financial_statements', capability: 'finance.ledger', action: 'read' },
       // 0319: the bank statement imported and matched to the payments made, on the books' own right (ADR-0320).
       { id: 'bank_reconciliation', labelKey: 'nav_bank_reconciliation', capability: 'finance.ledger', action: 'read' },
-      { id: 'customers', labelKey: 'nav_customers', capability: 'finance.customers', action: 'read', planned: true },
+      // 0326: customers who buy on credit, their invoices, credit notes and money received (ADR-0327).
+      { id: 'customers', labelKey: 'nav_customers', capability: 'finance.customers', action: 'read' },
       // 0318: the fixed asset register, depreciated by the books month by month (ADR-0319).
       { id: 'fixed_assets', labelKey: 'nav_fixed_assets', capability: 'finance.ledger', action: 'read' },
       { id: 'vat_return', labelKey: 'nav_vat_return', capability: 'finance.ledger', action: 'read' },
