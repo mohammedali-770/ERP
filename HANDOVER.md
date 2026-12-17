@@ -561,7 +561,8 @@ This is what the owner has accepted and expects.
    after a big change.
 5. Then, one feature at a time and only as the owner directs. Ask first which branch the
    next step goes on (§0, rule 6). Then:
-   - module 14's switch-on, once its pack is signed;
+   - module 14 has no switch-on of its own: lots go on with stock and items, and the
+     stock switch-on waits on the lots pack too (ADR-0037's switch-on addendum);
    - module 13's switch-on, once its pack is signed;
    - module 12's switch-on, once its pack is signed;
    - module 10's bell producers, by PR #105 (question 4 answered 2026-12-16);
