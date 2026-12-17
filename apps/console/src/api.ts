@@ -2901,6 +2901,55 @@ export interface LossRow {
   readonly unpriced_base_quantity: string;
 }
 
+/**
+ * What one item with a recipe in force costs to make at a factory, against one pack a branch is
+ * charged in, as erp.recipe_costs() answers it (0130, ADR-0042's step 1b addendum). Halalas are
+ * whole numbers; a cost per base unit and a percentage are decimal TEXT; null where a recipe
+ * line has no cost, or the item no price.
+ */
+export interface RecipeCostRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly recipe_id: string;
+  readonly yield_unit_key: string;
+  readonly yield_quantity: string;
+  readonly yield_base: string;
+  readonly line_count: number;
+  readonly lines_without_cost: number;
+  readonly batch_cost_minor: number | null;
+  readonly unit_cost: string | null;
+  readonly price_unit_id: string | null;
+  readonly price_unit_key: string | null;
+  readonly price_factor: string | null;
+  readonly price_minor: number | null;
+  readonly pack_cost_minor: number | null;
+  readonly food_cost_percent: string | null;
+}
+
+/**
+ * One ingredient a factory's standing batches used in a period, beside what their recipes
+ * expected, valued at today's average, as erp.production_usage_cost() answers it (0130).
+ */
+export interface UsageCostRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly batch_count: number;
+  readonly expected: string;
+  readonly used: string;
+  readonly difference: string;
+  readonly unit_cost: string | null;
+  readonly expected_value_minor: number | null;
+  readonly used_value_minor: number | null;
+  readonly difference_value_minor: number | null;
+}
+
 /** One item's stock at one facility at the end of a day, as known now: erp.stock_value_on() (0040). */
 export interface ValueOnRow {
   readonly facility_id: string;
@@ -3658,6 +3707,32 @@ export interface RetireMaintenanceAssetInput {
   readonly reason: string;
 }
 
+/** One line of a part handed over for a job (erp.maintenance_job_parts(), 0106, ADR-0114). */
+export interface MaintenanceJobPart {
+  readonly stock_decision_id: string;
+  readonly line_no: number;
+  readonly item_id: string;
+  readonly item_code: string;
+  readonly item_name_en: string;
+  readonly item_name_ar: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  /** Decimal text, as 0020 keeps it. */
+  readonly quantity: string;
+  readonly issued_by: string;
+  readonly issued_at: string;
+  /** Taken back into stock by 0020's reversal. */
+  readonly reversed: boolean;
+}
+
+/** Parts handed over for a job: a stock decision's id, each line a pack and a quantity; every line goes out. */
+export interface IssueMaintenancePartsInput {
+  readonly decision_id: string;
+  readonly lines: readonly { readonly item_unit_id: string; readonly quantity: string }[];
+  /** 0020's D1: why stock may go below zero, null for no override. */
+  readonly override_reason: string | null;
+}
+
 /** A payment change asked (0052): an adjustment names its invoice, kind and halalas; a payment taken back, its request. */
 export type RequestPaymentChangeInput = {
   readonly decision_id: string;
@@ -3952,6 +4027,10 @@ export interface Api {
   stockLosses(facilityId: string | null, from: string, to: string): Promise<Answer<readonly LossRow[]>>;
   /** The value at the end of a stated calendar day, never "today" by the edge's clock; `null` organisation-wide. */
   stockValueOn(facilityId: string | null, day: string): Promise<Answer<readonly ValueOnRow[]>>;
+  /** What each item with a recipe costs to make at one factory, and its food cost: 0130 reads it nowhere else. */
+  recipeCosts(facilityId: string): Promise<Answer<readonly RecipeCostRow[]>>;
+  /** What one factory's batches used past their recipes in a period of two calendar days, valued now. */
+  productionUsageCost(facilityId: string, from: string, to: string): Promise<Answer<readonly UsageCostRow[]>>;
   /** The lots of one item at a warehouse or factory, emptied ones too where `heldOnly` is false. */
   stockLots(facilityId: string, itemId: string, heldOnly: boolean): Promise<Answer<readonly LotRow[]>>;
   /** One lot's story at the facility it is at: 0029 reads it nowhere else. */
@@ -4025,6 +4104,9 @@ export interface Api {
   getMaintenanceAsset(maintenanceAssetId: string): Promise<Answer<MaintenanceAsset>>;
   setMaintenanceAsset(maintenanceAssetId: string, input: SetMaintenanceAssetInput): Promise<Answer<{ decision_id: string }>>;
   retireMaintenanceAsset(maintenanceAssetId: string, input: RetireMaintenanceAssetInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0106: a job's spare parts, and parts handed over for it from the facility's stock. */
+  maintenanceJobParts(maintenanceJobId: string): Promise<Answer<readonly MaintenanceJobPart[]>>;
+  issueMaintenanceParts(maintenanceJobId: string, input: IssueMaintenancePartsInput): Promise<Answer<{ decision_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -4482,6 +4564,10 @@ export function createApi(config: ApiConfig): Api {
     setStockCost: (input) => call('POST', '/costing/costs', input, decision),
     stockLosses: (facilityId, from, to) =>
       call('GET', `/costing/losses${query({ facility_id: facilityId, from, to })}`, undefined, (b) => b['losses'] as LossRow[]),
+    recipeCosts: (facilityId) =>
+      call('GET', `/costing/recipes${query({ facility_id: facilityId })}`, undefined, (b) => b['recipes'] as RecipeCostRow[]),
+    productionUsageCost: (facilityId, from, to) =>
+      call('GET', `/costing/usage${query({ facility_id: facilityId, from, to })}`, undefined, (b) => b['usage'] as UsageCostRow[]),
     stockValueOn: (facilityId, day) =>
       call('GET', `/costing/on${query({ facility_id: facilityId, day })}`, undefined, (b) => b['values'] as ValueOnRow[]),
     stockLots: (facilityId, itemId, heldOnly) =>
@@ -4597,5 +4683,9 @@ export function createApi(config: ApiConfig): Api {
     setMaintenanceAsset: (id, input) => call('POST', `/maintenance/assets/${encodeURIComponent(id)}`, input, decision),
     retireMaintenanceAsset: (id, input) =>
       call('POST', `/maintenance/assets/${encodeURIComponent(id)}/retire`, input, decision),
+    maintenanceJobParts: (id) =>
+      call('GET', `/maintenance/jobs/${encodeURIComponent(id)}/parts`, undefined, (b) => b['parts'] as MaintenanceJobPart[]),
+    issueMaintenanceParts: (id, input) =>
+      call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/parts`, input, decision),
   };
 }

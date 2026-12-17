@@ -148,6 +148,7 @@ function fakeDb(person: string | null, override: Partial<CostingDb> = {}): Db & 
     if (method === 'stockCostHistory') return [];
     if (method === 'stockLosses') return [LOSS_ROW];
     if (method === 'stockValueOn') return [VALUE_ON_ROW];
+    if (method === 'recipeCosts' || method === 'productionUsageCost') return [];
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -188,6 +189,8 @@ function fakeDb(person: string | null, override: Partial<CostingDb> = {}): Db & 
     setStockCost: record('setStockCost') as CostingDb['setStockCost'],
     stockLosses: record('stockLosses') as CostingDb['stockLosses'],
     stockValueOn: record('stockValueOn') as CostingDb['stockValueOn'],
+    recipeCosts: record('recipeCosts') as CostingDb['recipeCosts'],
+    productionUsageCost: record('productionUsageCost') as CostingDb['productionUsageCost'],
   };
 }
 
@@ -228,7 +231,8 @@ test('CONTROL: a cost is set as the signed-in person, whatever the request names
 
 test('every costing read asks as the signed-in person, at the facility asked', async () => {
   for (const [method, path] of [['stockValuation', ''], ['stockCostHistory', `/items/${ITEM}`],
-    ['stockLosses', '/losses?from=2026-12-01&to=2027-01-01&'], ['stockValueOn', '/on?day=2026-12-15&']] as const) {
+    ['stockLosses', '/losses?from=2026-12-01&to=2027-01-01&'], ['stockValueOn', '/on?day=2026-12-15&'],
+    ['recipeCosts', '/recipes'], ['productionUsageCost', '/usage?from=2026-12-01&to=2027-01-01&']] as const) {
     const db = fakeDb(ACCOUNTANT);
     const response = await costing(get(`${path}${path.endsWith('&') ? '' : '?'}facility_id=${WAREHOUSE}&actor_id=${MANAGER}`), deps(db));
     assert.equal(response.status, 200, path);
@@ -435,4 +439,27 @@ test('the value on a day passes its day as calendar text and its facility, and n
   }
   const extra = await costing(get('/losses/x?from=2026-12-01&to=2027-01-01'), deps(fakeDb(ACCOUNTANT)));
   assert.equal(extra.status, 404);
+});
+
+// --- recipe costs and usage in money (0130) ----------------------------------
+
+test('recipe costs and usage are asked at the facility named, and usage for the two days stated', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  assert.equal((await costing(get(`/recipes?facility_id=${WAREHOUSE}`), deps(db))).status, 200);
+  assert.equal((await costing(get(`/usage?facility_id=${WAREHOUSE}&from=2026-12-01&to=2027-01-01`), deps(db))).status, 200);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [
+    ['recipeCosts', [WAREHOUSE]],
+    ['productionUsageCost', [{ facilityId: WAREHOUSE, from: '2026-12-01', to: '2027-01-01' }]],
+  ]);
+});
+
+test('a usage period is never defaulted: a missing, moment-shaped or impossible day is a 400 naming it', async () => {
+  for (const [query, field] of [['from=2026-12-01', 'to'], ['to=2027-01-01', 'from'],
+    ['from=2026-12-01T00:00:00Z&to=2027-01-01', 'from'], ['from=2026-12-01&to=2026-02-30', 'to']] as const) {
+    const db = fakeDb(ACCOUNTANT);
+    const response = await costing(get(`/usage?facility_id=${WAREHOUSE}&${query}`), deps(db));
+    assert.equal(response.status, 400, query);
+    assert.match(JSON.stringify(await json(response)), new RegExp(field), query);
+    assert.equal(db.calls.length, 0, `${query} reached the database`);
+  }
 });

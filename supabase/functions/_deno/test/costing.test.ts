@@ -28,6 +28,9 @@ const ADMIN = '01936f00-0000-7000-8000-000000000900';
 const ACCOUNTANT = '01936f00-0000-7000-8000-000000000907';
 const MANAGER = '01936f00-0000-7000-8000-000000000904';
 const WAREHOUSE = '01936f00-0000-7000-8000-000000000403';
+const FACTORY = '01936f00-0000-7000-8000-000000000404';
+/** SF-CHK-STRIPS, made at FA-001 by recipe …6602 (0088). */
+const STRIPS = '01936f00-0000-7000-8000-000000004102';
 /** RM-RICE, by the kilogram and the 5 kg bag (0040). */
 const RICE = '01936f00-0000-7000-8000-000000004111';
 const KG = '01936f00-0000-7000-8000-000000004225';
@@ -188,6 +191,21 @@ Deno.test('every costing route, as erp_edge, through the router and the driver, 
           [[56000, true]], 'what the cost card left');
         const bad = await viaCosting('GET', `/on?facility_id=${WAREHOUSE}&day=${today}T00:00`);
         equal([bad.http, bad.body.field], [400, 'day'], 'a moment is not a day');
+      });
+
+      await t.step('0130: the strips\' recipe cost at the factory, uncosted as the seed leaves it, and usage', async () => {
+        const recipes = await viaCosting('GET', `/recipes?facility_id=${FACTORY}`);
+        equal(recipes.http, 200, 'recipe costs read');
+        equal((recipes.body.recipes as Row[]).filter((r) => r.item_id === STRIPS)
+          .map((r) => [r.line_count, r.lines_without_cost, r.batch_cost_minor, r.unit_cost, r.food_cost_percent]),
+          [[2, 2, null, null, null]], 'neither ingredient has a cost at FA-001, so the recipe has none (C3)');
+        const atWarehouse = await viaCosting('GET', `/recipes?facility_id=${WAREHOUSE}`);
+        equal([atWarehouse.http, atWarehouse.body.constraint], [422, 'production_at_a_factory'], 'a recipe is costed at a factory');
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date());
+        const usage = await viaCosting('GET', `/usage?facility_id=${FACTORY}&from=${today}&to=${today}`);
+        equal([usage.http, usage.body.constraint], [422, 'production_period'], 'a period is at least a day');
+        const none = await viaCosting('GET', `/usage?facility_id=${FACTORY}&from=2026-01-01&to=2026-02-01`);
+        equal([none.http, none.body.usage], [200, []], 'no batch was made then');
       });
 
       throw new Rollback();
