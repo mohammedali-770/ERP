@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createApi, type Fetch, type PayablesCalendarLine } from '../src/api.ts';
+import { t } from '../src/i18n.ts';
 import { failureMessage } from '../src/messages.ts';
 import { formatRoute, navIdOf, parseRoute, type Route } from '../src/route.ts';
 import { NO_PAYMENT_REQUEST_RIGHTS, requestSubject } from '../src/payment-requests.ts';
@@ -161,4 +162,14 @@ test('the routes round-trip and belong to the payment requests entry', () => {
     assert.equal(navIdOf(r), 'payment_requests');
   }
   assert.equal(parseRoute('#payment_requests/recurring/not-an-id').screen, 'unknown');
+});
+
+test('the page says a request is raised as many days ahead as 0323 raises it (ADR-0324)', () => {
+  const ahead = read('supabase/migrations/20261219502300_recurring_payments_raised_ahead.sql');
+  const days = /function erp\.recurring_payment_lead_days\(\)[\s\S]*?as \$\$ select (\d+) \$\$/.exec(ahead)?.[1];
+  assert.equal(days, '60');
+  assert.match(t('en', 'rec_hint'), new RegExp(`\\b${days} days before each due day`));
+  assert.match(t('en', 'rec_requests_none'), new RegExp(`\\b${days} days before`));
+  assert.match(t('ar', 'rec_hint'), /بستين يومًا/);
+  assert.match(t('ar', 'rec_requests_none'), /بستين يومًا/);
 });

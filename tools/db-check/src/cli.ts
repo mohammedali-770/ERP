@@ -597,6 +597,12 @@ try {
        'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
     ['clear_lot_rule', (d) => `select erp.clear_lot_rule(${d}, ${id('000000004110')}, ${decisionOf('set_lot_rule')},
        'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
+    // 0300's two write routes (Spicy Meal merge): the administrator gives the frying oil a
+    // barcode, then clears it from that decision.
+    ['set_item_barcode', (d) => `select erp.set_item_barcode(${d}, ${id('000000004110')}, '6281000000017', null,
+       'db-check retry probe', ${admin}, now())`, 'item_barcode_decision_pkey'],
+    ['clear_item_barcode', (d) => `select erp.clear_item_barcode(${d}, ${id('000000004110')}, ${decisionOf('set_item_barcode')},
+       'db-check retry probe', ${admin}, now())`, 'item_barcode_decision_pkey'],
     // 0030's import, against 0070's seed: the warehouse manager imports WH-001's gloves, which
     // no other probe moves, as 4 cartons and 3 loose boxes. An import is a count, so it answers
     // on stock_decision_pkey, before any line is read.
@@ -729,8 +735,20 @@ try {
      'supplier_invoice_decision_pkey'],
     ['raise_payment_request', (d) => `select erp.raise_payment_request(${d}, ${id('0000000d5101')}, ${id('0000000d5002')},
        1000, null, 'db-check retry probe', ${id('0000000c5621')}, ${id('0000000c5641')}, ${id('000000000907')}, now())`, 'payment_request_decision_pkey'],
+    // 0303's write route: the accountant splits the waiting request between CC-HQ and CC-FOH-01.
+    ['set_payment_split', (d) => `select erp.set_payment_split(${d}, ${id('0000000d5101')},
+       jsonb_build_array(jsonb_build_object('cost_centre_id', ${id('0000000c5641')}, 'amount_minor', 600),
+                         jsonb_build_object('cost_centre_id', ${id('000000000601')}, 'amount_minor', 400)),
+       null, 'db-check retry probe', ${id('000000000907')}, now())`, 'payment_split_decision_pkey'],
     ['decide_payment_request', (d) => `select erp.decide_payment_request(${d}, ${id('0000000d5101')}, 'request_approved', false,
        'db-check retry probe', ${id('000000000950')}, now())`, 'payment_request_decision_pkey'],
+    // 0305's two write routes: the accountant pays 100 halalas of the approved request as a part,
+    // then voids it as typed twice; the part id is the retried one.
+    ['record_payment_part', (d) => `select erp.record_payment_part(${d}, ${id('0000000d5101')}, 100,
+       (now() at time zone 'Asia/Riyadh')::date, 'cash', null, 'db-check retry probe', ${id('000000000907')}, now())`,
+     'payment_part_pkey'],
+    ['void_payment_part', () => `select erp.void_payment_part(${decisionOf('record_payment_part')},
+       'db-check retry probe', ${id('000000000907')}, now())`, 'payment_part_void_pkey'],
     ['mark_payment_request_paid', (d) => `select erp.mark_payment_request_paid(${d}, ${id('0000000d5101')},
        (now() at time zone 'Asia/Riyadh')::date, 'bank_transfer', 'TRX-RETRY', 'db-check retry probe',
        ${id('000000000907')}, now())`, 'payment_request_decision_pkey'],
@@ -749,6 +767,38 @@ try {
        ${id('0000000c5641')}, 100000, null, 'db-check retry probe', ${id('000000000907')}, now())`, 'budget_decision_pkey'],
     ['decide_budget', (d) => `select erp.decide_budget(${d}, ${id('0000000d5901')}, 'budget_approved',
        ${decisionOf('propose_budget')}, 'db-check retry probe', ${id('000000000950')}, now())`, 'budget_decision_pkey'],
+    // 0309's write route: the CFO sets the warehouse's purchase budget for a month two years ahead.
+    ['set_purchase_budget', (d) => `select erp.set_purchase_budget(${d},
+       (date_trunc('month', (now() at time zone 'Asia/Riyadh')) + interval '2 years')::date, 'warehouse', 100000, null,
+       'db-check retry probe', ${id('000000000950')}, now())`, 'purchase_budget_decision_pkey'],
+    // 0331's write route: the CFO sets the company's other expenses for a year ahead.
+    ['set_gl_budget', (d) => `select erp.set_gl_budget(${d}, extract(year from now())::integer + 1, null,
+       (select a.gl_account_id from erp.gl_account a where a.sys_key = 'OTHER_EXPENSE'),
+       '[100, null, null, null, null, null, null, null, null, null, null, null]'::jsonb, null,
+       'db-check retry probe', ${id('000000000950')}, now())`, 'gl_budget_decision_pkey'],
+    // 0220's six write routes. The accountant proposes box PC-PROBE at BR-001 (…e2001), kept by
+    // the seed's branch worker …0901, and the CFO approves it; its first top-up (…e2002) is
+    // raised, approved and handed over; the keeper spends 10.00 riyals with one receipt photo,
+    // the spend's id the retried one; and the accountant voids it, whose key is that id too.
+    ['propose_petty_cash_box', (d) => `select erp.propose_petty_cash_box(${d}, ${id('0000000e2001')}, ${id('000000000401')},
+       'PC-PROBE', 'db-check probe box', ${id('000000000901')}, 50000, 5000, null, 'db-check retry probe',
+       ${id('000000000907')}, now())`, 'petty_cash_box_decision_pkey'],
+    ['decide_petty_cash_box', (d) => `select erp.decide_petty_cash_box(${d}, ${id('0000000e2001')}, 'box_approved',
+       ${decisionOf('propose_petty_cash_box')}, 'db-check retry probe', ${id('000000000950')}, now())`,
+     'petty_cash_box_decision_pkey'],
+    ['raise_petty_cash_top_up', (d) => `select erp.raise_petty_cash_top_up(${d}, ${id('0000000e2002')}, ${id('0000000e2001')},
+       ${id('000000000907')}, now())`, 'petty_cash_top_up_decision_pkey'],
+    ['decide_petty_cash_top_up (approve)', (d) => `select erp.decide_petty_cash_top_up(${d}, ${id('0000000e2002')},
+       'top_up_approved', null, null, null, null, ${id('000000000950')}, now())`, 'petty_cash_top_up_decision_pkey'],
+    ['decide_petty_cash_top_up (hand over)', (d) => `select erp.decide_petty_cash_top_up(${d}, ${id('0000000e2002')},
+       'top_up_handed_over', (now() at time zone 'Asia/Riyadh')::date, 'cash', null, null, ${id('000000000907')}, now())`,
+     'petty_cash_top_up_decision_pkey'],
+    ['record_petty_cash_spend', (d) => `select erp.record_petty_cash_spend(${d}, ${id('0000000e2001')}, 1000,
+       (now() at time zone 'Asia/Riyadh')::date, ${id('0000000c5621')}, ${id('0000000c5641')}, 'db-check retry probe',
+       array['image/jpeg'], array['\\xffd8ffe000104a464946'::bytea], ${id('000000000901')}, now())`,
+     'petty_cash_spend_pkey'],
+    ['void_petty_cash_spend', () => `select erp.void_petty_cash_spend(${decisionOf('record_petty_cash_spend')},
+       'db-check retry probe', ${id('000000000907')}, now())`, 'petty_cash_spend_void_pkey'],
     // 0052's two write routes. The accountant asks for 100 halalas off INV-PAY as a discount and
     // the CFO approves it, so its amount to pay is 1,395; then asks for the payment just marked
     // to be taken back, which the CFO approves, so …d5101 is approved again and still asks
@@ -794,6 +844,12 @@ try {
     ['retire_cost_centre', (d) => `select erp.retire_cost_centre(${d}, ${id('0000000d5602')},
        ${decisionOf('set_cost_centre')}, 'db-check retry probe', ${id('000000000907')}, now())`,
      'cost_centre_decision_pkey'],
+    // 0304's route: the accountant imports a one-row file adding CC-DBIMPORT; the import id is
+    // the retried one.
+    ['import_cost_centres', (d) => `select erp.import_cost_centres(${d}, 'db-check.csv',
+       jsonb_build_array(jsonb_build_object('line', 2, 'code', 'CC-DBIMPORT', 'name_en', 'db-check import',
+                                            'name_ar', 'استيراد الفحص')),
+       'db-check retry probe', ${id('000000000907')}, now())`, 'cost_centre_import_log_pkey'],
     // 0070's route, and 0020's at a branch. BR-002, which has no closing time, given one at 23:00
     // from none; then two kilograms of rice taken in at BR-001 by its own branch worker, dated by
     // its 02:00 closing time. The stock route answers on stock_decision_pkey wherever it acts.
@@ -920,7 +976,7 @@ try {
     // 0104's three write routes. The supervisor registers BR-001's mixer (…da004), a cashier there
     // reports a problem about it (job …da005), then the supervisor retires it against its stamp.
     ['set_maintenance_asset', (d) => `select erp.set_maintenance_asset(${d}, ${id('0000000da004')},
-       ${id('000000000401')}, 'equipment', 'DBCHECK-MIX', 'Mixer', null, null, null, null, null, null,
+       ${id('000000000401')}, 'equipment', 'DBCHECK-MIX', 'Mixer', null, null, null, null, null, null, null,
        ${id('0000000ea001')}, now())`,
      'maintenance_asset_decision_pkey'],
     ['report_maintenance_job_about_asset', (d) => `select erp.report_maintenance_job_about_asset(${d},
@@ -1212,13 +1268,19 @@ try {
   console.log('');
   {
     // D1: two outward adjustments, each within the 108 l of frying oil held, together beyond
-    // it. The second must wait and then be refused; read before the first committed, it
-    // took the oil to -12 with nobody's override.
+    // it. The second must wait and read the book with the first in: since 0311 (owner Q4, the
+    // Spicy Meal ERP's rule) it is recorded below zero, but only WITH the warning. Read before
+    // the first committed, it took the oil to -12 with nobody's override and no warning.
     const take = (d: string) => adjust(d, 'adjustment', 'null', lines(['000000004223', '60', 'out']));
     const [first, second] = await overlap(take('0000000d0601'), take('0000000d0602'), 'stock_negative');
-    report(first.status === 0 && raisedAs(second.stderr, '23001', 'stock_would_go_negative'),
-      'post_stock: two withdrawals that together overdraw an item — the second waits, and is refused',
-      `post_stock: the second of two overdrawing withdrawals was answered "${errorOf(second)}"` +
+    const [onHand, warned] = cluster.sql(`select b.on_hand, d.override_reason = erp.stock_below_zero_warning()
+                                       from erp.stock_decision d
+                                       join erp.item_unit u on u.item_unit_id = ${id('000000004223')}
+                                       join erp.stock_balance b on b.facility_id = d.facility_id and b.item_id = u.item_id
+                                      where d.decision_id = ${id('0000000d0602')}`).trim().split('|');
+    report(first.status === 0 && second.status === 0 && Number(onHand) < 0 && warned === 't',
+      'post_stock: two withdrawals that together overdraw an item — the second waits, and goes below zero only with the warning',
+      `post_stock: the second of two overdrawing withdrawals was answered "${errorOf(second)}", leaving ${onHand} with warning ${warned}` +
         (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
   }
   {
@@ -1996,6 +2058,62 @@ try {
       `mark_conversation_read: a message written while its conversation was read left ${standing} unread line(s)` +
         (sent.status === 0 ? '' : `; the message failed: ${errorOf(sent)}`) +
         (marked.status === 0 ? '' : `; the mark failed: ${errorOf(marked)}`));
+  }
+
+  {
+    // THE BOOKS (0333). A journal posted while its month is being closed: the month's check on
+    // every entry takes the period lock shared, which erp.close_gl_month() holds for good, so the
+    // posting waits for the close, reads the month closed, and is refused by name. Without it
+    // the posting read the month open, the close committed, and the month held an entry posted
+    // after it was closed (found in review). The CFO writes and posts at once, today; the
+    // accountant closes this month, and opens it again after, saying why.
+    const today = `(now() at time zone 'Asia/Riyadh')::date`;
+    const [closed, posted] = await overlap(
+      `select erp.close_gl_month(${id('0000000f3321')}, date_trunc('month', ${today})::date, true, null,
+        ${id('000000000907')}, now())`,
+      `select erp.write_gl_journal(${id('0000000f3322')}, ${id('0000000f3323')}, ${today}, 'db-check month probe',
+        jsonb_build_array(
+          jsonb_build_object('gl_account_id', erp.gl_account_for('OTHER_EXPENSE'), 'debit_minor', 100),
+          jsonb_build_object('gl_account_id', erp.gl_account_for('CASH_HQ'), 'credit_minor', 100)),
+        ${id('000000000950')}, now())`,
+      'gl_month');
+    report(closed.status === 0 && /ERROR:\s+23001:/.test(posted.stderr)
+        && /CONSTRAINT NAME:\s+gl_month_closed(\s|$)/m.test(posted.stderr),
+      'close_gl_month: a journal posted while its month is closed waits for the close, and is refused',
+      `close_gl_month: a journal posted while its month was closed was answered "${errorOf(posted)}"` +
+        (closed.status === 0 ? '' : `; the close failed too: ${errorOf(closed)}`));
+    cluster.sql(`select erp.close_gl_month(${id('0000000f3324')}, date_trunc('month', ${today})::date, false,
+      'db-check month probe', ${id('000000000907')}, now())`);
+  }
+
+  {
+    // CUSTOMERS (0333). An invoice cancelled while money received is set against it: a receipt
+    // sets money against the customer's invoices under the customer's lock, which the
+    // cancellation now takes first, so the receipt waits, finds the invoice cancelled, and sets
+    // nothing against it. Without it the receipt read the invoice issued, and money stood
+    // against an invoice that was then cancelled (found in review). A customer and an invoice of
+    // the probe's own; the CFO cancels while the accountant records 10 riyals received.
+    const today = `(now() at time zone 'Asia/Riyadh')::date`;
+    cluster.sql(`select erp.set_customer(${id('0000000f3330')}, ${id('0000000f3331')}, 'DB check customer', null, null, null,
+      30, 100000, true, null, ${id('000000000907')}, now())`);
+    cluster.sql(`select erp.record_customer_invoice(${id('0000000f3332')}, ${id('0000000f3331')}, ${today} - 10, null,
+      ${id('000000000401')}, null, null, null,
+      '[{"description": "Lunch boxes", "quantity": "1", "unit_price_minor": 5000, "vat_rate_bp": 0}]'::jsonb,
+      ${id('000000000907')}, now())`);
+    const [cancelled, received] = await overlap(
+      `select erp.cancel_customer_record(${id('0000000f3333')}, ${id('0000000f3332')}, null, 'db-check customer probe',
+        ${id('000000000950')}, now())`,
+      `select erp.record_customer_receipt(${id('0000000f3334')}, ${id('0000000f3331')}, ${today}, 1000,
+        erp.gl_account_for('CASH_HQ'), null, null, '[]'::jsonb, ${id('000000000907')}, now())`,
+      'customer_cancel');
+    const against = cluster.sql(`select count(*) from erp.customer_allocation a
+      join erp.customer_receipt r on r.customer_receipt_id = a.customer_receipt_id and r.status = 'posted'
+      join erp.customer_invoice i on i.customer_invoice_id = a.customer_invoice_id and i.status = 'cancelled'`).trim();
+    report(cancelled.status === 0 && received.status === 0 && against === '0',
+      'cancel_customer_record: money received while an invoice is cancelled is set against nothing cancelled',
+      `cancel_customer_record: ${against} allocation(s) stand against a cancelled invoice` +
+        (cancelled.status === 0 ? '' : `; the cancellation failed: ${errorOf(cancelled)}`) +
+        (received.status === 0 ? '' : `; the receipt failed: ${errorOf(received)}`));
   }
 
   // And the ledger's rules again, over everything the probes above posted through the

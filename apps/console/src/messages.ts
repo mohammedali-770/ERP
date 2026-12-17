@@ -15,6 +15,9 @@
 import type { Failure, SignInResult } from './api.ts';
 import type { ImportProblem } from './csv.ts';
 import { label, t, type Key, type Lang } from './i18n.ts';
+import { COST_CENTRE_LINE_REASONS } from './cost-centre-import.ts';
+import { rowFailures } from './bank.ts';
+import { STAFF_LINE_REASONS } from './staff.ts';
 
 export interface Message {
   readonly text: string;
@@ -52,10 +55,16 @@ export const OPENING_LINE_REASONS: ReadonlyArray<{ readonly re: RegExp; readonly
 
 /** One of 0030's failing lines in the reader's language, or as written when unknown. */
 export function openingLine(lang: Lang, raw: string): string {
+  return fileLine(lang, raw, OPENING_LINE_REASONS);
+}
+
+/** A file's failing line ('line <n>: <reason>') in the reader's language, or as written when unknown. */
+export function fileLine(lang: Lang, raw: string,
+                         reasons: ReadonlyArray<{ readonly re: RegExp; readonly key: Key; readonly vars: readonly string[] }>): string {
   const m = /^line (.+?): (.*)$/.exec(raw);
   if (m === null) return raw;
   const [, line, reason] = m as unknown as [string, string, string];
-  for (const r of OPENING_LINE_REASONS) {
+  for (const r of reasons) {
     const hit = r.re.exec(reason);
     if (hit === null) continue;
     const vars: Record<string, string> = { line };
@@ -187,6 +196,85 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   stock_count_moment_taken: 'rule_stock_count_moment',
   // 0030's: an opening file whose lines failed. Its detail names each line.
   opening_stock_import_refused: 'rule_opening_refused',
+  // 0304's (ADR-0304). Not cost_centre_import_log_pkey: a retry's answer.
+  cost_centre_import_refused: 'rule_cc_import_refused',
+  // 0321's (ADR-0322). Not staff_import_log_pkey nor staff_profile_decision_pkey: a retry's answer.
+  staff_import_refused: 'rule_staff_import_refused',
+  staff_import_shape: 'rule_staff_import_shape',
+  staff_import_file_name_is_canonical: 'rule_staff_import_shape',
+  staff_person_exists: 'rule_staff_no_person',
+  staff_job_title_is_canonical: 'staff_problem_too_long',
+  staff_department_is_canonical: 'staff_problem_too_long',
+  staff_workplace_is_canonical: 'staff_problem_too_long',
+  staff_note_is_canonical: 'staff_problem_note_too_long',
+  staff_profile_stale: 'rule_staff_stale',
+  // 0322's (ADR-0323). Not the three decision pkeys: a retry's answer.
+  staff_facts_shape: 'rule_sch_facts_shape',
+  workplace_facts_shape: 'rule_sch_facts_shape',
+  scheduling_rules_shape: 'rule_sch_facts_shape',
+  scheduling_place_unknown: 'rule_sch_place_unknown',
+  staff_facts_stale: 'rule_sch_stale',
+  workplace_facts_stale: 'rule_sch_stale',
+  scheduling_rules_stale: 'rule_sch_stale',
+  staff_schedule_shape: 'rule_ss_shape',
+  staff_schedule_stale: 'rule_ss_stale',
+  staff_schedule_put_away: 'rule_ss_put_away',
+  staff_schedule_exists: 'rule_ss_exists',
+  staff_schedule_overlaps: 'rule_ss_overlaps',
+  staff_schedule_in_use: 'rule_ss_in_use',
+  // 0326: customers, their invoices, credit notes and money received (ADR-0327).
+  customer_name_is_canonical: 'cu_problem_name',
+  customer_name_is_unique: 'rule_cu_name_taken',
+  customer_vat_number_is_saudi: 'cu_problem_vat',
+  customer_cr_number_is_canonical: 'cu_problem_cr',
+  customer_address_is_canonical: 'cu_problem_address',
+  customer_credit_days_are_bounded: 'cu_problem_days',
+  customer_credit_limit_is_minor_units: 'cu_problem_limit',
+  customer_decision_shape: 'rule_cu_shape',
+  customer_stale: 'rule_cu_stale',
+  customer_is_kept: 'rule_cu_kept',
+  customer_record_is_fixed: 'rule_cu_kept',
+  customer_is_active: 'rule_cu_inactive',
+  customer_invoice_day_is_stated: 'cu_problem_day',
+  customer_invoice_due_after_day: 'cu_problem_due',
+  customer_invoice_branch_exists: 'rule_cu_branch',
+  customer_invoice_account_is_income: 'rule_cu_income',
+  customer_einvoice_no_is_canonical: 'cu_problem_einvoice',
+  customer_einvoice_no_is_unique: 'rule_cu_einvoice_taken',
+  customer_invoice_notes_are_canonical: 'cu_problem_notes',
+  customer_invoice_lines_are_bounded: 'cu_problem_lines',
+  customer_invoice_line_shape: 'cu_problem_price',
+  customer_invoice_line_description_is_canonical: 'cu_problem_description',
+  customer_invoice_line_quantity_is_bounded: 'cu_problem_quantity',
+  customer_invoice_subtotal_is_something: 'cu_problem_price',
+  customer_invoice_exists: 'rule_cu_missing',
+  customer_credit_on_issued_invoice: 'rule_cu_credit_issued',
+  customer_credit_day_after_invoice: 'cu_problem_day',
+  customer_credit_within_open: 'cu_problem_over_open',
+  customer_exists: 'rule_cu_missing',
+  customer_receipt_day_is_stated: 'cu_problem_day',
+  customer_receipt_amount_is_something: 'cu_problem_amount',
+  customer_receipt_account_is_cash: 'cu_problem_account',
+  customer_receipt_reference_is_canonical: 'cu_problem_reference',
+  customer_receipt_notes_are_canonical: 'cu_problem_notes',
+  customer_allocation_shape: 'cu_problem_allocation',
+  customer_allocation_invoice_is_theirs: 'rule_cu_not_theirs',
+  customer_allocation_within_open: 'cu_problem_over_open',
+  customer_allocation_within_receipt: 'cu_problem_over_receipt',
+  customer_cancel_names_one: 'rule_cu_shape',
+  customer_cancel_reason_is_canonical: 'cu_problem_reason',
+  customer_invoice_cannot_cancel: 'rule_cu_cannot_cancel',
+  customer_receipt_exists: 'rule_cu_missing',
+  customer_receipt_cannot_cancel: 'rule_cu_already_cancelled',
+  customer_day_is_stated: 'cu_problem_day',
+  staff_schedule_person_missing: 'rule_ss_person_missing',
+  staff_schedule_person_present: 'rule_ss_person_present',
+  staff_schedule_person_inactive: 'rule_ss_person_inactive',
+  staff_schedule_person_has_shifts: 'rule_ss_person_has_shifts',
+  staff_schedule_person_has_history: 'rule_ss_person_has_history',
+  cost_centre_import_shape: 'rule_cc_import_shape',
+  cost_centre_import_file_name_is_canonical: 'rule_cc_import_shape',
+  cost_centre_import_reason_is_canonical: 'rule_spend_reason',
   opening_lots_item_holds_stock: 'rule_opening_lots_held',
   stock_reversal_counted_since: 'rule_stock_counted_since',
   stock_decision_is_not_reversible: 'rule_stock_not_reversible',
@@ -554,6 +642,192 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   budget_self_approval: 'rule_bud_self_approval',
   budget_decision_kind_is_known: 'rule_bud_kind',
   budget_pkey: 'rule_bud_set_once',
+  // 0303's, for a payment split. Not payment_split_decision_pkey (a retry, answered as one) nor
+  // payment_split_share_written_once (the owner's).
+  payment_split_stale: 'rule_split_stale',
+  payment_split_while_requested: 'rule_split_while_requested',
+  payment_split_parts_are_stated: 'rule_split_parts',
+  payment_split_reason_is_canonical: 'rule_split_reason',
+  payment_split_nothing_to_clear: 'rule_split_nothing_to_clear',
+  payment_split_two_to_thirty: 'rule_split_parts',
+  payment_split_part_is_stated: 'rule_split_part',
+  payment_split_share_more_than_nothing: 'rule_split_part',
+  payment_split_share_centre_once: 'rule_split_centre_once',
+  payment_split_adds_up: 'rule_split_adds_up',
+  // 0305's, for a payment paid in parts. Not payment_part_pkey or payment_part_void_pkey
+  // (retries, answered as ones) nor payment_part_is_kept / payment_part_is_fixed (the owner's).
+  payment_part_exists: 'rule_part_exists',
+  payment_part_more_than_left: 'rule_part_more_than_left',
+  payment_part_more_than_nothing: 'rule_part_amount',
+  payment_part_paid_on_is_stated: 'rule_part_paid_on',
+  payment_part_method_is_known: 'rule_part_method',
+  payment_part_reference_is_canonical: 'rule_part_reference',
+  payment_part_reason_is_canonical: 'rule_part_reason',
+  payment_part_void_reason_is_canonical: 'rule_part_reason',
+  payment_part_still_open: 'rule_part_still_open',
+  payment_second_approval_waiting: 'rule_second_waiting',
+  payment_second_approval_refused: 'rule_second_refused',
+  payment_second_approval_not_waiting: 'rule_second_not_waiting',
+  payment_second_approval_self: 'rule_second_self',
+  payment_second_approval_kind_is_known: 'rule_second_kind',
+  payment_second_approval_reason_is_canonical: 'rule_second_reason',
+  payment_second_approval_limit_is_minor_units: 'rule_second_limit',
+  payment_second_approval_limit_stale: 'rule_second_limit_stale',
+  // 0313's, for the chart of accounts. Not its decision pkey (a retry, answered as one), nor
+  // gl_account_never_deleted (the owner's).
+  gl_account_stale: 'rule_gla_stale',
+  gl_period_is_bounded: 'rule_gl_period',
+  gl_account_is_switched_off: 'rule_gla_off',
+  gl_account_fixed: 'rule_gla_fixed',
+  gl_account_code_is_canonical: 'rule_gla_code',
+  gl_account_code_is_unique: 'rule_gla_code_taken',
+  gl_account_unchanged: 'rule_gla_unchanged',
+  gl_account_is_the_books_own: 'rule_gla_books_own',
+  gl_account_switch_is_stated: 'rule_gla_switch',
+  gl_account_missing: 'rule_gla_missing',
+  gl_account_reason_is_canonical: 'rule_gla_reason',
+  gl_account_group_fits_its_type: 'rule_gla_group',
+  gl_account_name_en_is_canonical: 'rule_gla_name',
+  gl_account_name_ar_is_canonical: 'rule_gla_name',
+  gl_account_type_is_known: 'rule_gla_type',
+  // 0317's, for journals and month close. Not their decision pkeys (a retry), nor gl_journal_is_fixed,
+  // gl_journal_is_kept and gl_journal_line_is_written_once (the owner's).
+  gl_journal_balances: 'rule_jv_balances',
+  gl_journal_day_is_stated: 'rule_jv_day',
+  gl_journal_decided_by_another: 'rule_jv_another',
+  gl_journal_decision_kind_is_known: 'rule_jv_kind',
+  gl_journal_exists: 'rule_jv_missing',
+  gl_journal_pkey: 'rule_jv_exists',
+  gl_journal_line_account_is_active: 'rule_jv_account',
+  gl_journal_line_branch_exists: 'rule_jv_branch',
+  gl_journal_line_is_a_debit_or_a_credit: 'rule_jv_one_side',
+  gl_journal_lines_are_bounded: 'rule_jv_lines',
+  gl_journal_memo_is_canonical: 'rule_jv_memo',
+  gl_journal_not_reversible: 'rule_jv_not_reversible',
+  gl_journal_not_waiting: 'rule_jv_not_waiting',
+  gl_journal_reason_is_canonical: 'rule_jv_reason',
+  gl_journal_returned_says_why: 'rule_jv_returned_why',
+  gl_journal_reversed_says_why: 'rule_jv_reversed_why',
+  gl_journal_withdrawn_by_its_writer: 'rule_jv_writer',
+  gl_month_closed: 'rule_jv_month_closed',
+  // 0318: the fixed asset register (ADR-0319).
+  fixed_asset_name_is_canonical: 'fa_problem_name',
+  fixed_asset_life_is_bounded: 'fa_problem_life',
+  fixed_asset_salvage_is_minor_units: 'fa_problem_salvage',
+  fixed_asset_invoice_no_is_canonical: 'fa_problem_invoice',
+  fixed_asset_notes_are_canonical: 'fa_problem_notes',
+  fixed_asset_cost_is_something: 'fa_problem_cost',
+  fixed_asset_vat_is_minor_units: 'fa_problem_vat',
+  fixed_asset_proceeds_are_minor_units: 'fa_problem_cost',
+  fixed_asset_reason_is_canonical: 'fa_problem_reason',
+  fixed_asset_supplier_exists: 'fa_problem_supplier',
+  fixed_asset_salvage_below_cost: 'rule_fixed_asset_salvage_below_cost',
+  fixed_asset_opening_within_cost: 'rule_fixed_asset_opening_within_cost',
+  fixed_asset_funding_holds_together: 'rule_fixed_asset_funding_holds_together',
+  fixed_asset_account_is_cash: 'rule_fixed_asset_account_is_cash',
+  fixed_asset_not_in_use: 'rule_fixed_asset_not_in_use',
+  fixed_asset_day_is_stated: 'rule_fixed_asset_day_is_stated',
+  fixed_asset_disposal_day_is_stated: 'rule_fixed_asset_disposal_day_is_stated',
+  // 0319's, for the bank statement (ADR-0320).
+  bank_account_is_cash: 'rule_bank_account_is_cash',
+  bank_import_file_name_is_canonical: 'rule_bank_import_file_name_is_canonical',
+  bank_import_file_sha256_is_hex: 'rule_bank_import_file_sha256_is_hex',
+  bank_import_has_something_new: 'rule_bank_import_has_something_new',
+  bank_import_kept_reason_is_canonical: 'rule_bank_import_kept_reason_is_canonical',
+  bank_import_kept_says_why: 'rule_bank_import_kept_says_why',
+  bank_statement_rows_are_bounded: 'rule_bank_statement_rows_are_bounded',
+  bank_statement_rows_are_valid: 'rule_bank_statement_rows_are_valid',
+  bank_line_aside_is_stated: 'rule_bank_line_aside_is_stated',
+  bank_line_aside_unchanged: 'rule_bank_line_aside_unchanged',
+  bank_line_has_matches: 'rule_bank_line_has_matches',
+  bank_line_is_aside: 'rule_bank_line_is_aside',
+  bank_line_is_matched: 'rule_bank_line_is_matched',
+  bank_line_is_money_in: 'rule_bank_line_is_money_in',
+  bank_line_is_voided: 'rule_bank_line_is_voided',
+  bank_line_reason_is_canonical: 'rule_bank_line_reason_is_canonical',
+  bank_match_is_standing: 'rule_bank_match_is_standing',
+  bank_match_payment_is_free: 'rule_bank_match_payment_is_free',
+  bank_match_payment_stands: 'rule_bank_match_payment_stands',
+  bank_match_within_the_line: 'rule_bank_match_within_the_line',
+  bank_line_is_booked: 'rule_bank_line_is_booked',
+  bank_booking_account_is_active: 'rule_bank_booking_account_is_active',
+  bank_booking_account_is_the_bank: 'rule_bank_booking_account_is_the_bank',
+  bank_booking_note_is_canonical: 'rule_bank_booking_note_is_canonical',
+  bank_booking_is_standing: 'rule_bank_booking_is_standing',
+  bank_rule_contains_is_canonical: 'rule_bank_rule_contains_is_canonical',
+  bank_rule_direction_is_known: 'rule_bank_rule_direction_is_known',
+  bank_rule_stale: 'rule_bank_rule_stale',
+  vat_return_period_is_whole: 'rule_vat_return_period_is_whole',
+  vat_return_period_has_ended: 'rule_vat_return_period_has_ended',
+  vat_return_filed_on_is_bounded: 'rule_vat_return_filed_on_is_bounded',
+  vat_return_period_is_free: 'rule_vat_return_period_is_free',
+  vat_return_is_new: 'rule_vat_return_is_new',
+  vat_return_is_paid: 'rule_vat_return_is_paid',
+  vat_return_is_cancelled: 'rule_vat_return_is_cancelled',
+  vat_return_has_vat_to_pay: 'rule_vat_return_has_vat_to_pay',
+  vat_return_paid_on_is_bounded: 'rule_vat_return_paid_on_is_bounded',
+  vat_return_reference_is_canonical: 'rule_vat_return_reference_is_canonical',
+  vat_return_reason_is_canonical: 'rule_vat_return_reason_is_canonical',
+  vat_return_is_named: 'rule_vat_return_is_named',
+  vat_return_exists: 'rule_vat_return_exists',
+  books_check_month_is_bounded: 'rule_books_check_month_is_bounded',
+  gl_period_close_is_stated: 'rule_mc_stated',
+  gl_period_month_is_a_first: 'rule_mc_month',
+  gl_period_not_yet: 'rule_mc_not_yet',
+  gl_period_reason_is_canonical: 'rule_jv_reason',
+  gl_period_reopened_says_why: 'rule_mc_reopen_why',
+  gl_period_unchanged: 'rule_mc_unchanged',
+  purchase_budget_stale: 'rule_pbud_stale',
+  purchase_budget_unchanged: 'rule_pbud_unchanged',
+  purchase_budget_month_is_a_first: 'rule_pbud_month',
+  purchase_budget_area_is_known: 'rule_pbud_area',
+  purchase_budget_amount_is_minor_units: 'rule_pbud_amount',
+  purchase_budget_reason_is_canonical: 'rule_pbud_reason',
+  payment_second_approval_limit_unchanged: 'rule_second_limit_unchanged',
+  payment_second_approval_limit_reason_is_canonical: 'rule_second_reason',
+  payment_request_part_paid: 'rule_part_cancel_paid',
+  // 0220's, for petty cash. Not its decision, spend or void pkeys (retries, answered as one), nor
+  // petty_cash_box_fixed/_never_deleted, petty_cash_top_up_fixed/_never_deleted or petty_cash_record_is_* (the owner's).
+  petty_cash_box_at_an_open_facility: 'rule_pc_open_facility',
+  petty_cash_box_cap_within_float: 'rule_pc_cap_within_float',
+  petty_cash_box_code_is_canonical: 'rule_pc_code',
+  petty_cash_box_code_once: 'rule_pc_code_once',
+  petty_cash_box_decision_kind_is_known: 'rule_pc_kind',
+  petty_cash_box_exists: 'rule_pc_box_missing',
+  petty_cash_box_figures_hold: 'rule_pc_figures',
+  petty_cash_box_is_full: 'rule_pc_full',
+  petty_cash_box_keeper_may_keep_it: 'rule_pc_keeper',
+  petty_cash_box_name_is_canonical: 'rule_pc_name',
+  petty_cash_box_not_empty: 'rule_pc_not_empty',
+  petty_cash_box_not_in_use: 'rule_pc_in_use',
+  petty_cash_box_nothing_waiting: 'rule_pc_nothing_waiting',
+  petty_cash_box_pkey: 'rule_pc_box_once',
+  petty_cash_box_retired: 'rule_pc_retired',
+  petty_cash_box_self_approval: 'rule_pc_self_approval',
+  petty_cash_box_stale: 'rule_pc_stale',
+  petty_cash_box_unchanged: 'rule_pc_unchanged',
+  petty_cash_period_is_stated: 'rule_pc_period',
+  petty_cash_reason_is_stated: 'rule_pc_reason',
+  petty_cash_receipt_exists: 'rule_pc_receipt_missing',
+  petty_cash_receipt_is_a_photo: 'rule_pc_receipt_photo',
+  petty_cash_spend_amount_is_whole: 'rule_pc_amount',
+  petty_cash_spend_by_its_keeper: 'rule_pc_by_keeper',
+  petty_cash_spend_day_is_stated: 'rule_pc_day',
+  petty_cash_spend_description_is_canonical: 'rule_pc_description',
+  petty_cash_spend_exists: 'rule_pc_spend_missing',
+  petty_cash_spend_has_one_to_three_photos: 'rule_pc_photos',
+  petty_cash_spend_over_balance: 'rule_pc_over_balance',
+  petty_cash_spend_over_cap: 'rule_pc_over_cap',
+  petty_cash_top_up_decision_kind_is_known: 'rule_pc_top_up_kind',
+  petty_cash_top_up_decision_shape: 'rule_pc_top_up_shape',
+  petty_cash_top_up_exists: 'rule_pc_top_up_missing',
+  petty_cash_top_up_handed_on_is_stated: 'rule_pc_handed_on',
+  petty_cash_top_up_not_in_that_state: 'rule_pc_top_up_state',
+  petty_cash_top_up_one_standing: 'rule_pc_one_top_up',
+  petty_cash_top_up_pkey: 'rule_pc_top_up_once',
+  petty_cash_top_up_reference_is_canonical: 'rule_pc_reference',
+  petty_cash_top_up_self_approval: 'rule_pc_self_approval',
+  petty_cash_top_up_way_is_known: 'rule_pc_way',
   // 0052's, for payment changes. Not payment_change_decision_pkey; the guards are the owner's.
   payment_change_more_than_left: 'rule_pch_more_than_left',
   payment_change_invoice_not_payable: 'rule_pch_invoice_not_payable',
@@ -584,6 +858,16 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   lot_rule_stale: 'rule_lot_rule_stale',
   lot_rule_unchanged: 'rule_lot_rule_unchanged',
   lot_rule_not_set: 'rule_lot_rule_not_set',
+  // 0300's barcode routes and the scan (ADR-0300).
+  item_barcode_reason_is_stated: 'rule_reason_required',
+  item_barcode_stale: 'barcode_stale',
+  item_barcode_unchanged: 'rule_barcode_unchanged',
+  item_barcode_not_set: 'rule_barcode_not_set',
+  item_barcode_is_well_formed: 'rule_barcode',
+  item_barcode_is_one_items: 'rule_barcode_taken',
+  item_barcode_is_no_items_code: 'rule_barcode_is_a_code',
+  item_code_is_no_barcode: 'rule_code_is_a_barcode',
+  scan_matches_an_item: 'rule_scan_no_match',
   lot_rule_warning_days_is_valid: 'rule_lot_warning_days',
   lot_rule_shelf_life_is_valid: 'rule_lot_shelf_life',
   lot_rule_shelf_life_is_for_what_is_made: 'rule_lot_shelf_life_kind',
@@ -861,6 +1145,22 @@ export function failureMessage(lang: Lang, f: Failure): Message {
   // the rule's name stays, which is what a person quotes when they ask for help.
   if (f.constraint === 'opening_stock_import_refused' && rule !== undefined && f.detail !== null && f.detail !== '') {
     const lines = f.detail.split('\n').filter((l) => l !== '').map((l) => openingLine(lang, l));
+    return { text: t(lang, rule), detail: `[${f.constraint}]`, lines };
+  }
+  // A cost centre file's failing lines, the same way (0304).
+  if (f.constraint === 'cost_centre_import_refused' && rule !== undefined && f.detail !== null && f.detail !== '') {
+    const lines = f.detail.split('\n').filter((l) => l !== '').map((l) => fileLine(lang, l, COST_CENTRE_LINE_REASONS));
+    return { text: t(lang, rule), detail: `[${f.constraint}]`, lines };
+  }
+  // A staff file's failing lines, the same way (0321).
+  if (f.constraint === 'staff_import_refused' && rule !== undefined && f.detail !== null && f.detail !== '') {
+    const lines = f.detail.split('\n').filter((l) => l !== '').map((l) => fileLine(lang, l, STAFF_LINE_REASONS));
+    return { text: t(lang, rule), detail: `[${f.constraint}]`, lines };
+  }
+  // A bank statement's failing rows, the same way (0319).
+  if (f.constraint === 'bank_statement_rows_are_valid' && rule !== undefined && f.detail !== null && f.detail !== '') {
+    const lines = rowFailures(f.detail).map((r) => r.key === null ? (r.line === null ? r.reason : t(lang, 'bank_row', { line: r.line, reason: r.reason }))
+      : r.line === null ? t(lang, r.key) : t(lang, 'bank_row', { line: r.line, reason: t(lang, r.key) }));
     return { text: t(lang, rule), detail: `[${f.constraint}]`, lines };
   }
   // The database's words, then the rule's name: what a person quotes when they ask for help.

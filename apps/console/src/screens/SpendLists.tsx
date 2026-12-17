@@ -1,10 +1,16 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type {
-  Answer, CostCentreDepartmentRow, CostCentreRow, ExpenseCategoryRow, Failure, RetireListEntryInput, SetCostCentreInput,
+  Answer, CostCentreDepartmentRow, CostCentreImportRow, CostCentreRow, ImportCostCentresInput, ExpenseCategoryRow, Failure, RetireListEntryInput, SetCostCentreInput,
   SetExpenseCategoryInput,
 } from '../api.ts';
 import type { Ctx } from '../context.ts';
+import {
+  COST_CENTRE_COLUMNS, costCentreImportBody, MAX_COST_CENTRE_ROWS, prepareCostCentreImport,
+} from '../cost-centre-import.ts';
+import { decodeCsv, parseCsv, type ImportProblem } from '../csv.ts';
 import { formIds } from '../ids.ts';
+import { importProblem } from '../messages.ts';
+import { formatRiyadh } from '../transfer-prices.ts';
 import { localName, t, type Key, type Lang } from '../i18n.ts';
 import { isUnanswered, writeOutcome } from '../items.ts';
 import { MAX_REASON } from '../payment-requests.ts';
@@ -285,6 +291,162 @@ function CostCentreForm({ ctx, row, departments, onDone }: {
   );
 }
 
+// --- a cost centre file ------------------------------------------------------------------
+
+/** A file as read: its name and its rows. */
+interface ReadCentreFile {
+  readonly name: string;
+  readonly rows: readonly Readonly<Record<string, string | null>>[];
+}
+
+/**
+ * Cost centres from a CSV file (0304, ADR-0304), the Spicy Meal ERP's import: the file's shape
+ * checked here, every rule about a line the database's, which names each failing line and saves
+ * nothing unless all pass. As every form: the request is built once, at Import, and Retry sends
+ * exactly it; a new file is a new import with a new id, so choosing one is locked while a request
+ * is out or in doubt.
+ */
+function CostCentreImportForm({ ctx, onDone, onCancel }: {
+  ctx: Ctx; onDone: (message: string) => void; onCancel: () => void;
+}) {
+  const { api, lang, onFailure } = ctx;
+  const [ids, setIds] = useState(() => formIds(['import_id'] as const));
+  const [file, setFile] = useState<ReadCentreFile | null>(null);
+  const [problems, setProblems] = useState<readonly ImportProblem[]>([]);
+  const [notUtf8, setNotUtf8] = useState(false);
+  const [reason, setReason] = useState('');
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [inDoubt, setInDoubt] = useState(false);
+  // The request as first sent: Retry resends exactly this, never the fields as they are now.
+  const sent = useRef<ImportCostCentresInput | null>(null);
+  const out = useRef(false);
+  // Only the newest file chosen may set the rows: reading is asynchronous.
+  const choice = useRef(0);
+
+  async function choose(e: ChangeEvent<HTMLInputElement>) {
+    setFile(null);
+    setProblems([]);
+    setNotUtf8(false);
+    setFailure(null);
+    const mine = ++choice.current;
+    const chosen = e.target.files?.[0];
+    e.target.value = '';
+    if (chosen === undefined) return;
+    const bytes = new Uint8Array(await chosen.arrayBuffer());
+    if (mine !== choice.current) return;
+    const decoded = decodeCsv(bytes);
+    if (!decoded.ok) return setNotUtf8(true);
+    const prepared = prepareCostCentreImport(parseCsv(decoded.text));
+    if (!prepared.ok) return setProblems(prepared.problems);
+    setIds(formIds(['import_id'] as const));
+    setFile({ name: chosen.name, rows: prepared.rows });
+  }
+
+  async function send(body: ImportCostCentresInput) {
+    sent.current = body;
+    if (out.current) return;
+    out.current = true;
+    setBusy(true);
+    setFailure(null);
+    const answer = await api.importCostCentres(body);
+    out.current = false;
+    setBusy(false);
+    const outcome = writeOutcome(answer);
+    if (outcome === 'already') return onDone(t(lang, 'cc_import_already'));
+    if (answer.ok) {
+      const r = answer.value;
+      return onDone(t(lang, 'cc_import_done', { added: r.added, renamed: r.renamed, unchanged: r.unchanged }));
+    }
+    if (isUnanswered(answer)) setInDoubt(true);
+    else if (!onFailure(answer)) setFailure(answer);
+  }
+
+  /** Is the import listed? Then the lost attempt made it. If not, nothing was saved: a new id. */
+  async function startOver() {
+    setBusy(true);
+    const found = await api.costCentreImports();
+    setBusy(false);
+    if (!found.ok) {
+      if (!onFailure(found)) setFailure(found);
+    } else if (found.value.some((i) => i.import_id === ids.import_id)) {
+      onDone(t(lang, 'cc_import_already'));
+    } else {
+      setIds(formIds(['import_id'] as const));
+      sent.current = null;
+      setInDoubt(false);
+      setFailure(null);
+    }
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (file === null) return;
+    void send(costCentreImportBody(ids.import_id, file.name, file.rows, reason));
+  }
+
+  const problemText = (p: ImportProblem) => p.kind === 'too_many'
+    ? t(lang, 'cc_import_too_many', { rows: p.rows, max: MAX_COST_CENTRE_ROWS }) : importProblem(lang, p);
+
+  return (
+    <form className="form" onSubmit={submit}>
+      <h3>{t(lang, 'cc_import_title')}</h3>
+      <p className="muted">{t(lang, 'cc_import_hint', { columns: COST_CENTRE_COLUMNS.join(', '), max: MAX_COST_CENTRE_ROWS })}</p>
+      {notUtf8 ? <Notice tone="error" text={t(lang, 'import_not_utf8')} /> : null}
+      {problems.length > 0 ? <Notice tone="error" text={problemText(problems[0]!)} lines={problems.slice(1).map(problemText)} /> : null}
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {inDoubt && sent.current !== null
+        ? <InDoubt lang={lang} busy={busy} onRetry={() => void send(sent.current!)} onStartOver={() => void startOver()} /> : null}
+      <fieldset className="plain" disabled={inDoubt || busy}>
+        <Field label={t(lang, 'import_choose')}>
+          <input type="file" accept=".csv,text/csv" onChange={(e) => void choose(e)} />
+        </Field>
+        {file !== null ? (
+          <>
+            <p dir="auto">{t(lang, 'import_file', { name: file.name })}</p>
+            <p>{t(lang, 'import_rows', { n: file.rows.length })}</p>
+          </>
+        ) : null}
+        <Field label={t(lang, 'reason')} hint={t(lang, 'spend_reason_hint')}>
+          <input type="text" maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <button type="submit" className="primary" disabled={busy || file === null}>
+          {busy ? t(lang, 'saving') : t(lang, 'import_submit')}
+        </button>
+        <button type="button" onClick={onCancel}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
+  );
+}
+
+/** The files imported, newest first (0304). */
+function CostCentreImports({ lang, imports }: { lang: Lang; imports: readonly CostCentreImportRow[] }) {
+  return (
+    <>
+      <h3>{t(lang, 'cc_import_past')}</h3>
+      {imports.length === 0 ? <p className="muted">{t(lang, 'cc_import_none')}</p> : (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t(lang, 'cc_import_when')}</th><th>{t(lang, 'cc_import_file')}</th><th>{t(lang, 'cc_import_rows')}</th>
+              <th>{t(lang, 'cc_import_added')}</th><th>{t(lang, 'cc_import_renamed')}</th><th>{t(lang, 'cc_import_unchanged')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {imports.map((i) => (
+              <tr key={i.import_id}>
+                <td>{formatRiyadh(lang, i.decided_at)}</td>
+                <td dir="auto">{i.file_name}</td>
+                <td>{i.rows_read}</td><td>{i.added}</td><td>{i.renamed}</td><td>{i.unchanged}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
 // --- retiring either ---------------------------------------------------------------------
 
 /** Retire a category or a cost centre against the stamp read, saying why. Final. */
@@ -364,7 +526,8 @@ function RetireEntryForm({ ctx, retire, stampNow, expected, onDone }: {
 
 // --- the page ------------------------------------------------------------------------------
 
-type Open = { kind: 'category'; row: ExpenseCategoryRow | null } | { kind: 'centre'; row: CostCentreRow | null } | null;
+type Open = { kind: 'category'; row: ExpenseCategoryRow | null } | { kind: 'centre'; row: CostCentreRow | null }
+  | { kind: 'import' } | null;
 
 /**
  * Expense categories and cost centres (0056), organisation-wide: read with the payment
@@ -376,6 +539,7 @@ export function SpendLists({ ctx }: { ctx: Ctx }) {
   const [categories, setCategories] = useState<readonly ExpenseCategoryRow[] | null>(null);
   const [centres, setCentres] = useState<readonly CostCentreRow[] | null>(null);
   const [departments, setDepartments] = useState<readonly CostCentreDepartmentRow[]>([]);
+  const [imports, setImports] = useState<readonly CostCentreImportRow[] | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -384,13 +548,15 @@ export function SpendLists({ ctx }: { ctx: Ctx }) {
   useEffect(() => {
     if (!rights.reads) return;
     let live = true;
-    void Promise.all([api.expenseCategories(), api.costCentres(), api.costCentreDepartments()]).then(([c, cc, d]) => {
-      if (!live) return;
-      for (const a of [c, cc, d]) if (!a.ok && !onFailure(a)) setFailure(a);
-      if (c.ok) setCategories(c.value);
-      if (cc.ok) setCentres(cc.value);
-      if (d.ok) setDepartments(d.value);
-    });
+    void Promise.all([api.expenseCategories(), api.costCentres(), api.costCentreDepartments(), api.costCentreImports()])
+      .then(([c, cc, d, im]) => {
+        if (!live) return;
+        for (const a of [c, cc, d, im]) if (!a.ok && !onFailure(a)) setFailure(a);
+        if (c.ok) setCategories(c.value);
+        if (cc.ok) setCentres(cc.value);
+        if (d.ok) setDepartments(d.value);
+        if (im.ok) setImports(im.value);
+      });
     return () => {
       live = false;
     };
@@ -401,6 +567,12 @@ export function SpendLists({ ctx }: { ctx: Ctx }) {
   function done(already: boolean) {
     setOpen(null);
     setNotice(already ? t(lang, 'decision_already_recorded') : t(lang, 'saved'));
+    setReload((n) => n + 1);
+  }
+
+  function imported(message: string) {
+    setOpen(null);
+    setNotice(message);
     setReload((n) => n + 1);
   }
 
@@ -457,10 +629,15 @@ export function SpendLists({ ctx }: { ctx: Ctx }) {
 
       <header className="page-header">
         <h2>{t(lang, 'spend_cost_centres')}</h2>
-        {rights.keeps && open === null
-          ? <button type="button" onClick={() => setOpen({ kind: 'centre', row: null })}>{t(lang, 'spend_cost_centre_add')}</button> : null}
+        {rights.keeps && open === null ? (
+          <span className="actions">
+            <button type="button" onClick={() => setOpen({ kind: 'centre', row: null })}>{t(lang, 'spend_cost_centre_add')}</button>
+            <button type="button" onClick={() => setOpen({ kind: 'import' })}>{t(lang, 'cc_import_open')}</button>
+          </span>
+        ) : null}
       </header>
       {open?.kind === 'centre' && open.row === null ? <CostCentreForm ctx={ctx} row={null} departments={departments} onDone={done} /> : null}
+      {open?.kind === 'import' ? <CostCentreImportForm ctx={ctx} onDone={imported} onCancel={() => setOpen(null)} /> : null}
       {centres === null ? (failure ? null : <Loading lang={lang} />) : centres.length === 0 ? <p className="muted">{t(lang, 'spend_none')}</p> : (
         <table className="table">
           <thead>
@@ -502,6 +679,7 @@ export function SpendLists({ ctx }: { ctx: Ctx }) {
           <button type="button" onClick={() => setOpen(null)}>{t(lang, 'cancel')}</button>
         </>
       ) : null}
+      {imports !== null ? <CostCentreImports lang={lang} imports={imports} /> : null}
     </section>
   );
 }

@@ -938,6 +938,85 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'payment-split-guard-triggers-exist',
+    title: 'erp.payment_split_share refuses a change, a delete and TRUNCATE',
+    because:
+      'ADR-0303: a split\'s parts are written once with their decision, so a budget counts what was approved — ' +
+      'only because 0303\'s triggers say so, binding the owner too. The log is covered by ' +
+      'every-decision-log-is-append-only; the parts are not a log by name, so they are named here.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.payment_split_share'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.payment_split_share_is_kept()'::regprocedure),
+                  ('erp.payment_split_share'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.payment_split_share_is_kept()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
+    id: 'petty-cash-guard-triggers-exist',
+    title: 'erp.petty_cash_box, its top-ups, spends, receipts and voidings refuse a delete and every change their rules forbid, TRUNCATE included',
+    because:
+      'ADR-0068: a box keeps its facility, code and name and is retired never deleted; a top-up is fixed as ' +
+      'raised and moves only forward; a spend, its receipt photos and its voiding are written once and kept for ' +
+      'good — only because 0220\'s triggers say so, binding the owner too. The logs are covered by ' +
+      'every-decision-log-is-append-only; these are not logs by name, so they are named here. A consistent ' +
+      'seed passes with any gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.petty_cash_box'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.petty_cash_box_is_kept()'::regprocedure),
+                  ('erp.petty_cash_box'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.petty_cash_box_is_kept()'::regprocedure),
+                  ('erp.petty_cash_top_up'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.petty_cash_top_up_is_fixed()'::regprocedure),
+                  ('erp.petty_cash_top_up'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.petty_cash_top_up_is_fixed()'::regprocedure),
+                  ('erp.petty_cash_spend'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.petty_cash_record_is_kept()'::regprocedure),
+                  ('erp.petty_cash_spend'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.petty_cash_record_is_kept()'::regprocedure),
+                  ('erp.petty_cash_receipt'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.petty_cash_record_is_kept()'::regprocedure),
+                  ('erp.petty_cash_receipt'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.petty_cash_record_is_kept()'::regprocedure),
+                  ('erp.petty_cash_spend_void'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.petty_cash_record_is_kept()'::regprocedure),
+                  ('erp.petty_cash_spend_void'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.petty_cash_record_is_kept()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
+    id: 'payment-part-guard-triggers-exist',
+    title: 'erp.payment_part and erp.payment_part_void refuse every change and a delete, TRUNCATE included',
+    because:
+      'ADR-0305: a part of a payment and its voiding are written once and kept for good — only because ' +
+      '0305\'s triggers say so, binding the owner too. They are not logs by name, so they are named here. ' +
+      'A consistent seed passes with any gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.payment_part'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.payment_part_is_kept()'::regprocedure),
+                  ('erp.payment_part'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.payment_part_is_kept()'::regprocedure),
+                  ('erp.payment_part_void'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.payment_part_is_kept()'::regprocedure),
+                  ('erp.payment_part_void'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.payment_part_is_kept()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
+    id: 'payment-parts-hold-together',
+    title: 'every payment request\'s counting parts add up to no more than it, and to less unless it is paid',
+    because:
+      'ADR-0305: a part is never more than is left, and the part that pays the rest marks the request paid. ' +
+      'An approved request whose parts reached its amount, or any request whose parts passed it, was paid twice.',
+    sql: `select r.payment_request_id::text || ': parts ' || q.parts || ' of ' || r.amount_minor || ', ' || r.state as violation
+          from erp.payment_request r
+          cross join lateral (select erp.payment_request_parts_paid(r.payment_request_id, null) as parts) q
+          where q.parts > r.amount_minor
+             or (r.state = 'approved' and q.parts >= r.amount_minor)
+             or (r.state not in ('approved', 'paid') and q.parts > 0)`,
+  },
+  {
     id: 'maintenance-job-guard-triggers-exist',
     title: 'erp.maintenance_job refuses every change but its state moving on, TRUNCATE included',
     because:
@@ -1379,6 +1458,27 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'item-barcode-guard-triggers-exist',
+    title: 'erp.item_barcode carries its guards',
+    because:
+      'I-8, B-11, ADR-0300: an item\'s barcode row stays its item\'s and is cleared, never deleted — ' +
+      'only because 0300\'s triggers say so, binding the owner too. The log, item_barcode_decision, ' +
+      'is covered by every-decision-log-is-append-only; the projection is not a log by name, so it is ' +
+      'named here. A consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.item_barcode'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.item_barcode_is_fixed()'::regprocedure),
+                  ('erp.item_barcode'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.item_barcode_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'till-sales-guard-triggers-exist',
     title: 'erp.till_sales_day carries its guards, and a till product, an import\'s days and lines, and a mapping\'s lines refuse every change',
     because:
@@ -1768,9 +1868,9 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           from erp.maintenance_asset a
           join erp.maintenance_asset_decision d on d.decision_id = a.as_of_decision_id
           where (d.facility_id, d.asset_kind, d.code, d.name, d.plate_number, d.make_model, d.serial_number,
-                 d.in_service_on, d.status)
+                 d.in_service_on, d.driver_id, d.status)
                 is distinct from (a.facility_id, a.asset_kind, a.code, a.name, a.plate_number, a.make_model,
-                                  a.serial_number, a.in_service_on, a.status)
+                                  a.serial_number, a.in_service_on, a.driver_id, a.status)
              or exists (select 1 from erp.maintenance_asset_decision x
                          where x.maintenance_asset_id = a.maintenance_asset_id and x.seq > d.seq)
           union all
@@ -3123,6 +3223,30 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           where d.shelf_life_days is not null and i.item_kind not in ('semi_finished', 'finished_product')`,
   },
   {
+    id: 'item-barcodes-match-their-decisions',
+    title: 'every item barcode equals the latest decision about it, and none is another item\'s code',
+    because:
+      'I-8, as lot-rules-match-their-decisions holds it for 0029: each barcode must EQUAL its stamp, ' +
+      'empty once cleared, with no later decision about the same item, and every decision must be ' +
+      'about a row that exists. A scan reads the projection (ADR-0300 B3), so a drifted barcode ' +
+      'would add a line for an item nobody chose; and a barcode that is another item\'s code would ' +
+      'hide that item from a scan (B2).',
+    sql: `select 'barcode of ' || b.item_id as violation
+          from erp.item_barcode b
+          left join erp.item_barcode_decision d on d.decision_id = b.as_of_decision_id
+          where d.decision_id is null
+             or (d.item_id, d.barcode) is distinct from (b.item_id, b.barcode)
+             or exists (select 1 from erp.item_barcode_decision l where l.item_id = b.item_id and l.seq > d.seq)
+          union all
+          select 'decision ' || d.decision_id || ' names no barcode row'
+          from erp.item_barcode_decision d
+          where not exists (select 1 from erp.item_barcode b where b.item_id = d.item_id)
+          union all
+          select 'barcode of ' || b.item_id || ' is the code of ' || i.item_id
+          from erp.item_barcode b
+          join erp.item i on i.code = upper(b.barcode) and i.item_id <> b.item_id`,
+  },
+  {
     id: 'stock-lots-match-their-ledger',
     title: 'the lots hold the stock above zero, each lot equals its ledger, and nothing expired went to a branch or a batch',
     because:
@@ -3927,6 +4051,90 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
             and a.actor_id = (select p.actor_id from erp.budget_decision p
                                where p.budget_id = a.budget_id and p.kind = 'budget_proposed' and p.seq < a.seq
                                order by p.seq desc limit 1)`,
+  },
+  {
+    id: 'payment-splits-match-their-decisions',
+    title: 'every payment request\'s split is its latest split decision, and a set split\'s parts add up to the request exactly',
+    because:
+      'ADR-0303: a budget counts a split request\'s parts where they fall, so a split that drifted from its ' +
+      'decisions, or parts that did not add up, would count money nobody charged there. Asked of the seed and ' +
+      'again after the probes.',
+    sql: `select 'payment request ' || r.payment_request_id || ' is not its latest split decision' as violation
+          from erp.payment_request r
+          left join lateral (select d.decision_id, d.kind from erp.payment_split_decision d
+                              where d.payment_request_id = r.payment_request_id order by d.seq desc limit 1) l on true
+          where r.split_decision_id is distinct from (case when l.kind = 'split_set' then l.decision_id end)
+          union all
+          select 'split ' || d.decision_id || ' has ' || count(s.line_no) || ' parts adding up to ' ||
+                 coalesce(sum(s.amount_minor), 0) || ' of ' || r.amount_minor
+          from erp.payment_split_decision d
+          join erp.payment_request r on r.payment_request_id = d.payment_request_id
+          left join erp.payment_split_share s on s.decision_id = d.decision_id
+          where d.kind = 'split_set'
+          group by d.decision_id, r.amount_minor
+          having count(s.line_no) not between 2 and 30 or coalesce(sum(s.amount_minor), 0) <> r.amount_minor
+          union all
+          select 'cleared split ' || d.decision_id || ' has parts'
+          from erp.payment_split_decision d
+          where d.kind = 'split_cleared' and exists (select 1 from erp.payment_split_share s where s.decision_id = d.decision_id)`,
+  },
+  {
+    id: 'petty-cash-matches-its-decisions',
+    title: 'every petty cash box and top-up equals its latest decision, was approved by someone who did not ask, and every spend keeps one to three receipts',
+    because:
+      'I-8 and ADR-0068: the CFO approves every box and top-up the accountant asks for (the owner, 2026-12-17), ' +
+      'a keeper spends only from what is in the box and within its cap, and every spend shows its receipt. A box ' +
+      'that drifted from its decisions would let a keeper nobody approved spend. Keys bind the stamps; these are ' +
+      'the rules no key states. Asked of the seed and again after the probes.',
+    sql: `select 'petty cash box ' || b.box_id || ' is not its latest decision' as violation
+          from erp.petty_cash_box b
+          join erp.petty_cash_box_decision d on d.decision_id = b.as_of_decision_id
+          where (d.facility_id, d.code, d.name, d.approved_keeper_id, d.approved_float_minor, d.approved_cap_minor,
+                 d.proposed_keeper_id, d.proposed_float_minor, d.proposed_cap_minor, d.status)
+                is distinct from (b.facility_id, b.code, b.name, b.keeper_id, b.float_minor, b.cap_minor,
+                 b.proposed_keeper_id, b.proposed_float_minor, b.proposed_cap_minor, b.status)
+             or exists (select 1 from erp.petty_cash_box_decision l where l.box_id = b.box_id and l.seq > d.seq)
+          union all
+          select 'petty cash box ' || f.box_id || ' began with ' || f.kind
+          from erp.petty_cash_box_decision f
+          where f.seq = (select min(x.seq) from erp.petty_cash_box_decision x where x.box_id = f.box_id)
+            and f.kind <> 'box_proposed'
+          union all
+          select 'petty cash box decision ' || a.decision_id || ' was decided by whoever proposed it'
+          from erp.petty_cash_box_decision a
+          where a.kind in ('box_approved', 'box_rejected')
+            and a.actor_id = (select p.actor_id from erp.petty_cash_box_decision p
+                               where p.box_id = a.box_id and p.kind = 'box_proposed' and p.seq < a.seq
+                               order by p.seq desc limit 1)
+          union all
+          select 'top-up ' || t.top_up_id || ' is not its latest decision'
+          from erp.petty_cash_top_up t
+          join erp.petty_cash_top_up_decision d on d.decision_id = t.as_of_decision_id
+          where (d.box_id, d.state, d.amount_minor, d.handed_on, d.way, d.reference)
+                is distinct from (t.box_id, t.state, t.amount_minor, t.handed_on, t.way, t.reference)
+             or exists (select 1 from erp.petty_cash_top_up_decision l where l.top_up_id = t.top_up_id and l.seq > d.seq)
+             or not exists (select 1 from erp.petty_cash_top_up_decision r where r.top_up_id = t.top_up_id
+                              and r.kind = 'top_up_raised' and r.actor_id = t.requested_by and r.amount_minor = t.amount_minor)
+          union all
+          select 'top-up decision ' || a.decision_id || ' was decided by whoever raised it'
+          from erp.petty_cash_top_up_decision a
+          join erp.petty_cash_top_up t on t.top_up_id = a.top_up_id
+          where a.kind in ('top_up_approved', 'top_up_rejected') and a.actor_id = t.requested_by
+          union all
+          select 'petty cash spend ' || s.spend_id || ' has ' || (select count(*) from erp.petty_cash_receipt r
+                                                                where r.spend_id = s.spend_id) || ' receipts'
+          from erp.petty_cash_spend s
+          where (select count(*) from erp.petty_cash_receipt r where r.spend_id = s.spend_id) not between 1 and 3
+          union all
+          select 'petty cash spend ' || s.spend_id || ' was not recorded by its box''s keeper, within its cap'
+          from erp.petty_cash_spend s
+          where not exists (select 1 from erp.petty_cash_box_decision d
+                             where d.box_id = s.box_id and d.kind = 'box_approved' and d.keeper_id = s.recorded_by
+                               and d.cap_minor >= s.amount_minor)
+          union all
+          select 'petty cash box ' || b.box_id || ' holds less than nothing'
+          from erp.petty_cash_box b
+          where erp.petty_cash_balance(b.box_id) < 0`,
   },
   {
     id: 'calendar-matches-its-decisions',

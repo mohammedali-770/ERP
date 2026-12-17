@@ -2253,6 +2253,31 @@ export interface BranchScorecardRow {
   readonly currency: string;
 }
 
+/** One branch's 100-point score (0310, ADR-0310): the Spicy Meal ERP's, which the owner chose (Q4). */
+export interface BranchScoreRow {
+  readonly branch_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly status: string;
+  readonly orders: number;
+  readonly received_minor: number;
+  readonly written_off_minor: number;
+  /** Waste as a share of received, in tenths of a percent; null where nothing was received. */
+  readonly waste_permille: number | null;
+  readonly deliveries: number;
+  readonly deliveries_with_difference: number;
+  readonly closing_counts: number;
+  readonly counts_needed: number;
+  readonly rejected: number;
+  readonly lost_waste: number;
+  readonly lost_differences: number;
+  readonly lost_no_count: number;
+  readonly lost_rejected: number;
+  /** null: nothing happened at the branch, so it is not scored. */
+  readonly score: number | null;
+}
+
 /** The scorecard's period: organisation-wide, so it names no facility (W3-I). */
 export interface BranchScorecardQuery {
   readonly from: string;
@@ -2491,6 +2516,42 @@ export interface ClearLotRuleInput {
   readonly decision_id: string;
   readonly expected_decision_id: string;
   readonly reason: string;
+}
+
+/** One decision about an item's barcode, newest first (0300's erp.item_barcode_history(), ADR-0300). */
+export interface ItemBarcodeDecision {
+  readonly decision_id: string;
+  readonly seq: string;
+  readonly kind: 'barcode_set' | 'barcode_cleared';
+  readonly barcode: string | null;
+  readonly reason: string;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly recorded_at: string;
+  /** The decision the barcode stands on now: a set in force, or the clearing that left none. */
+  readonly is_current: boolean;
+}
+
+/** A barcode set: the item is named in the path, never here; no facility, since a barcode is the item's. */
+export interface SetItemBarcodeInput {
+  readonly decision_id: string;
+  readonly barcode: string;
+  /** The newest decision the history marks, or null where the item never had one. */
+  readonly expected_decision_id: string | null;
+  readonly reason: string;
+}
+
+/** A barcode cleared: against the barcode in force, never null. */
+export interface ClearItemBarcodeInput {
+  readonly decision_id: string;
+  readonly expected_decision_id: string;
+  readonly reason: string;
+}
+
+/** What a scan named (0300 B3): the item, and what of it matched. */
+export interface ScanMatch {
+  readonly item_id: string;
+  readonly matched_by: 'barcode' | 'item_code' | 'lot_code';
 }
 
 /** One batch's yield check (0036's erp.production_yield(), GET /production/yield; ADR-0044). */
@@ -3797,6 +3858,39 @@ export interface PossibleRepeat {
 }
 
 /** A payment made by hand, marked paid: its day, its way, its reference or null. Nothing is sent anywhere. */
+/** A part paid (0305): its id minted by the console; reference and reason stated, null for none. */
+export interface RecordPaymentPartInput {
+  readonly part_id: string;
+  readonly amount_minor: number;
+  readonly paid_on: string;
+  readonly method: string;
+  readonly reference: string | null;
+  readonly reason: string | null;
+}
+
+/** What a part left (0305). */
+export interface PaymentPartResult {
+  readonly part_id: string;
+  readonly paid_minor: number;
+  readonly left_minor: number;
+  readonly state: 'approved' | 'paid';
+}
+
+/** One part of a request, oldest first (0305). */
+export interface PaymentPartRow {
+  readonly part_id: string;
+  readonly amount_minor: number;
+  readonly paid_on: string;
+  readonly method: string;
+  readonly reference: string | null;
+  readonly reason: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly voided: boolean;
+  readonly void_reason: string | null;
+  readonly counts: boolean;
+}
+
 export interface MarkPaymentRequestPaidInput {
   readonly decision_id: string;
   readonly paid_on: string;
@@ -4140,6 +4234,44 @@ export interface CostCentreRow {
   readonly as_of_decision_id: string;
 }
 
+/** A cost centre file's row as sent (0304): cells as typed, the file's own line. */
+export interface CostCentreImportRowInput {
+  readonly line: number;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly facility_code: string | null;
+  readonly department_code: string | null;
+}
+
+export interface ImportCostCentresInput {
+  readonly import_id: string;
+  readonly file_name: string;
+  readonly rows: readonly CostCentreImportRowInput[];
+  readonly reason: string | null;
+}
+
+/** One cost centre import as erp.cost_centre_imports() lists it, newest first (0304). */
+export interface CostCentreImportRow {
+  readonly import_id: string;
+  readonly file_name: string;
+  readonly rows_read: number;
+  readonly added: number;
+  readonly renamed: number;
+  readonly unchanged: number;
+  readonly reason: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+}
+
+/** What an import did (0304). */
+export interface CostCentreImportResult {
+  readonly import_id: string;
+  readonly added: number;
+  readonly renamed: number;
+  readonly unchanged: number;
+}
+
 export interface CostCentreDepartmentRow {
   readonly department_id: string;
   readonly facility_id: string;
@@ -4248,6 +4380,25 @@ export interface PaymentRequestBudget {
   readonly over_minor: number | null;
 }
 
+/** One part of a payment request's split (0303): the cost centre that bears it, in whole halalas. */
+export interface PaymentSplitRow {
+  readonly split_decision_id: string;
+  readonly line_no: number;
+  readonly cost_centre_id: string;
+  readonly cost_centre_code: string;
+  readonly cost_centre_name_en: string;
+  readonly cost_centre_name_ar: string;
+  readonly amount_minor: number;
+}
+
+/** A split set, or cleared with no parts, against the split read: null where the request had none (0303). */
+export interface SetPaymentSplitInput {
+  readonly decision_id: string;
+  readonly shares: ReadonlyArray<{ readonly cost_centre_id: string; readonly amount_minor: number }>;
+  readonly expected_decision_id: string | null;
+  readonly reason: string | null;
+}
+
 /** A budget proposed: against the decision read, null for one not yet set; a reason null for none. */
 export interface ProposeBudgetInput {
   readonly decision_id: string;
@@ -4269,7 +4420,1133 @@ export interface DecideBudgetInput {
   readonly reason: string | null;
 }
 
+// --- petty cash (0220, ADR-0068) -------------------------------------------------------------
+
+/** One petty cash box as the list reads it: kept at a facility, its figures whole halalas. */
+export interface PettyCashBox {
+  readonly box_id: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly code: string;
+  readonly name: string;
+  /** In force; null until the CFO first approves. */
+  readonly keeper_id: string | null;
+  readonly keeper_name_en: string | null;
+  readonly keeper_name_ar: string | null;
+  readonly float_minor: number | null;
+  readonly cap_minor: number | null;
+  readonly balance_minor: number;
+  readonly proposed_keeper_id: string | null;
+  readonly proposed_float_minor: number | null;
+  readonly proposed_cap_minor: number | null;
+  readonly proposed_by: string | null;
+  readonly status: 'active' | 'retired';
+  readonly standing_top_up_id: string | null;
+  readonly standing_top_up_state: 'requested' | 'approved' | null;
+  readonly standing_top_up_minor: number | null;
+  readonly as_of_decision_id: string;
+}
+
+/** A spend as the box reads it. */
+export interface PettyCashSpend {
+  readonly spend_id: string;
+  readonly amount_minor: number;
+  readonly spent_on: string;
+  readonly expense_category_id: string;
+  readonly cost_centre_id: string;
+  readonly description: string;
+  readonly recorded_by: string;
+  readonly decided_at: string;
+  readonly photos: number;
+  readonly voided: boolean;
+  readonly void_reason: string | null;
+}
+
+/** A top-up as the box reads it. */
+export interface PettyCashBoxTopUp {
+  readonly top_up_id: string;
+  readonly amount_minor: number;
+  readonly state: 'requested' | 'approved' | 'rejected' | 'cancelled' | 'handed_over';
+  readonly requested_by: string;
+  readonly requested_at: string;
+  readonly handed_on: string | null;
+  readonly way: 'cash' | 'bank_transfer' | null;
+  readonly reference: string | null;
+  readonly as_of_decision_id: string;
+}
+
+/** One box whole: its history, its spends from a day, and its top-ups. */
+export interface PettyCashBoxPage {
+  readonly box_id: string;
+  readonly facility_id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly keeper_id: string | null;
+  readonly keeper_name_en: string | null;
+  readonly keeper_name_ar: string | null;
+  readonly float_minor: number | null;
+  readonly cap_minor: number | null;
+  readonly balance_minor: number;
+  /** Named, so whoever approves sees who will hold the cash. */
+  readonly proposed_keeper_id: string | null;
+  readonly proposed_keeper_name_en: string | null;
+  readonly proposed_keeper_name_ar: string | null;
+  readonly proposed_float_minor: number | null;
+  readonly proposed_cap_minor: number | null;
+  readonly proposed_by: string | null;
+  readonly status: 'active' | 'retired';
+  readonly as_of_decision_id: string;
+  readonly history: readonly {
+    readonly decision_id: string; readonly kind: string; readonly keeper_id: string | null;
+    readonly keeper_name_en: string | null; readonly keeper_name_ar: string | null; readonly float_minor: number | null;
+    readonly cap_minor: number | null; readonly reason: string | null; readonly actor_id: string; readonly decided_at: string;
+  }[];
+  readonly spends: readonly PettyCashSpend[];
+  readonly top_ups: readonly PettyCashBoxTopUp[];
+}
+
+/** A top-up waiting, across boxes. */
+export interface PettyCashTopUp {
+  readonly top_up_id: string;
+  readonly box_id: string;
+  readonly box_code: string;
+  readonly facility_code: string;
+  readonly amount_minor: number;
+  readonly state: 'requested' | 'approved';
+  readonly requested_by: string;
+  readonly requested_at: string;
+  readonly as_of_decision_id: string;
+}
+
+export interface PettyCashKeeper {
+  readonly person_id: string;
+  readonly employee_number: string | null;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
+}
+
+export interface PettyCashSpendList {
+  readonly list: 'category' | 'cost_centre';
+  readonly id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+}
+
+export interface PettyCashReceipt {
+  readonly seq: number;
+  readonly content_type: string;
+  readonly byte_size: number;
+  readonly sha256: string;
+}
+
+/** A box proposed: its place is box_facility_id, never facility_id; against the decision read, null for a new box. */
+export interface ProposePettyCashBoxInput {
+  readonly decision_id: string;
+  readonly box_id: string;
+  readonly box_facility_id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly keeper_id: string;
+  readonly float_minor: number;
+  readonly cap_minor: number;
+  readonly expected_decision_id: string | null;
+  readonly reason: string | null;
+}
+
+export type PettyCashBoxDecision = 'approve' | 'reject' | 'withdraw' | 'retire';
+
+/** A box decided: the kind and the box are the path. */
+export interface DecidePettyCashBoxInput {
+  readonly decision_id: string;
+  readonly expected_decision_id: string;
+  readonly reason: string | null;
+}
+
+/** A spend: one to three receipt photos, each its type as its bytes say and its bytes as base64. */
+export interface RecordPettyCashSpendInput {
+  readonly spend_id: string;
+  readonly box_id: string;
+  readonly amount_minor: number;
+  readonly spent_on: string;
+  readonly expense_category_id: string;
+  readonly cost_centre_id: string;
+  readonly description: string;
+  readonly photos: readonly { readonly content_type: string; readonly content_base64: string }[];
+}
+
+export interface RaisePettyCashTopUpInput {
+  readonly decision_id: string;
+  readonly top_up_id: string;
+  readonly box_id: string;
+}
+
+export type PettyCashTopUpDecision = 'approve' | 'reject' | 'cancel' | 'handed-over';
+
+/** A top-up decided: the kind and the top-up are the path; only handing over states its day, way and reference. */
+export type DecidePettyCashTopUpInput =
+  | { readonly decision_id: string; readonly reason: string | null }
+  | {
+    readonly decision_id: string; readonly handed_on: string; readonly way: 'cash' | 'bank_transfer';
+    readonly reference: string | null; readonly reason: string | null;
+  };
+
 /** One line of the payables calendar. */
+/** The payments dashboard's figures (0306, ADR-0306), on Riyadh's today. */
+export interface PaymentsOverview {
+  readonly today: string;
+  readonly overdue_count: number;
+  readonly overdue_minor: number;
+  readonly waiting_count: number;
+  readonly waiting_minor: number;
+  readonly due_7_count: number;
+  readonly due_7_minor: number;
+  readonly due_15_count: number;
+  readonly due_15_minor: number;
+  readonly due_30_count: number;
+  readonly due_30_minor: number;
+  readonly to_request_count: number;
+  readonly to_request_minor: number;
+  readonly month_due_minor: number;
+  readonly month_paid_minor: number;
+}
+
+export type PaymentsReportGroup = 'category' | 'cost_centre' | 'supplier';
+
+/** One group of a period (0306): what fell due, and what was paid in it (null for a cost centre). */
+export interface PaymentsBreakdownRow {
+  readonly group_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly requests: number;
+  readonly due_minor: number;
+  readonly paid_minor: number | null;
+}
+
+/** One expense alert (0306): a fact, or a possible worth a look. */
+export interface ExpenseAlertRow {
+  readonly kind: string;
+  readonly certainty: 'fact' | 'possible';
+  readonly day: string;
+  readonly payment_request_id: string | null;
+  readonly supplier_invoice_id: string | null;
+  readonly recurring_payment_id: string | null;
+  readonly cost_centre_id: string | null;
+  readonly code: string | null;
+  readonly name_en: string | null;
+  readonly name_ar: string | null;
+  readonly amount_minor: number;
+  readonly compare_minor: number | null;
+  readonly periods: number | null;
+  readonly days: number | null;
+}
+
+/** 0307 (ADR-0307): 7, 3 and 1 days before, the day, and overdue. */
+export type PaymentReminderStage = 'd7' | 'd3' | 'd1' | 'd0' | 'overdue';
+
+/** One payment reminder (0307): a request not yet paid, or an invoice with something still to request. */
+export interface PaymentReminderRow {
+  readonly subject: 'request' | 'invoice';
+  readonly subject_id: string;
+  readonly stage: PaymentReminderStage;
+  readonly due_on: string;
+  readonly days: number;
+  readonly amount_minor: number;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly invoice_number: string | null;
+  readonly recurring_title: string | null;
+  readonly request_state: string | null;
+  readonly seen: boolean;
+}
+
+/** 0309: one area of a month's purchase budgets. */
+export interface PurchaseBudgetRow {
+  readonly area: 'warehouse' | 'factory' | 'maintenance';
+  /** This month's own decision, the stamp to set against; null for none. */
+  readonly decision_id: string | null;
+  readonly budget_minor: number | null;
+  /** 'YYYY-MM-DD': the month the figure in force was set for. */
+  readonly budget_month: string | null;
+  readonly set_by: string | null;
+  readonly set_by_en: string | null;
+  readonly set_by_ar: string | null;
+  readonly set_at: string | null;
+  readonly spent_minor: number;
+  /** The month in progress alone, never maintenance. */
+  readonly on_order_minor: number | null;
+  readonly left_minor: number | null;
+}
+
+/** 0313: one account of the chart. */
+export interface GlAccountRow {
+  readonly gl_account_id: string;
+  readonly code: string;
+  /** The key the books post to; null for an account added by hand. */
+  readonly sys_key: string | null;
+  readonly account_type: 'asset' | 'liability' | 'equity' | 'income' | 'cost' | 'expense';
+  readonly statement_group: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly active: boolean;
+  readonly as_of_decision_id: string;
+}
+
+/** 0314: one account in a trial balance. */
+export interface TrialBalanceRow {
+  readonly gl_account_id: string;
+  readonly code: string;
+  readonly account_type: GlAccountRow['account_type'];
+  readonly statement_group: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly active: boolean;
+  readonly opening_minor: number;
+  readonly debit_minor: number;
+  readonly credit_minor: number;
+  readonly closing_minor: number;
+}
+
+/** 0321: one employee on the staff list, with their details where any were set. */
+export interface StaffRow {
+  readonly person_id: string;
+  readonly employee_number: string;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
+  readonly status: 'active' | 'suspended' | 'terminated';
+  readonly facility_id: string | null;
+  readonly facility_code: string | null;
+  readonly facility_en: string | null;
+  readonly facility_ar: string | null;
+  readonly job_title: string | null;
+  readonly department: string | null;
+  readonly workplace: string | null;
+  readonly note: string | null;
+  readonly last_day: string | null;
+  /** The details' stamp; null where none were ever set. */
+  readonly as_of_decision_id: string | null;
+}
+
+/** 0322: a person's scheduling facts, where any were recorded (ADR-0323). */
+export interface SchedulingPerson {
+  readonly person_id: string;
+  readonly employee_number: string;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
+  readonly status: 'active' | 'suspended' | 'terminated';
+  /** Where they work: f:<facility id> or w:<workplace>, or null. */
+  readonly home_ref: string | null;
+  readonly job_title: string | null;
+  readonly scheduling: 'scheduled' | 'office' | 'leave' | null;
+  readonly status_note: string | null;
+  readonly roles: readonly string[];
+  readonly shifts: readonly string[];
+  /** Decimal text, such as "8.5". */
+  readonly daily_hours: string | null;
+  readonly day_off: string | null;
+  readonly cannot_days: readonly string[];
+  readonly relief: 'no' | 'yes' | 'only' | null;
+  readonly preferred: readonly string[];
+  readonly covers: readonly string[];
+  readonly note: string | null;
+  readonly checked: boolean;
+  readonly checked_at: string | null;
+  readonly as_of_decision_id: string | null;
+}
+
+export type OpeningHours = { readonly open: string; readonly close: string } | { readonly closed: true };
+
+/** 0322: a place a schedule can name, with its facts. */
+export interface SchedulingPlace {
+  readonly place_ref: string;
+  readonly facility_code: string | null;
+  readonly label_en: string;
+  readonly label_ar: string;
+  readonly is_facility: boolean;
+  readonly facility_type: string | null;
+  readonly active_staff: number;
+  readonly shift_pattern: 'two' | 'evening' | null;
+  readonly day_start: string | null;
+  readonly day_end: string | null;
+  readonly eve_start: string | null;
+  readonly eve_end: string | null;
+  readonly hours: Readonly<Record<string, OpeningHours>>;
+  readonly needs: Readonly<Record<string, number>>;
+  readonly busy: Readonly<Record<string, number>>;
+  readonly support_rank: number | null;
+  readonly note: string | null;
+  readonly as_of_decision_id: string | null;
+}
+
+/** 0322: the company's scheduling rules; every field null where none were ever set. */
+export interface SchedulingRules {
+  readonly off_per_week: number | null;
+  readonly no_off_days: readonly string[];
+  readonly min_rest_hours: number | null;
+  readonly max_days_in_row: number | null;
+  readonly day_before_off: 'no' | 'yes' | null;
+  readonly fair_day: 'no' | 'yes' | null;
+  readonly double_shift: 'no' | 'same' | 'yes' | null;
+  readonly kitchen_as_cashier: 'no' | 'need_support' | 'yes' | null;
+  readonly day_start: string | null;
+  readonly day_end: string | null;
+  readonly eve_start: string | null;
+  readonly eve_end: string | null;
+  readonly full_start: string | null;
+  readonly full_end: string | null;
+  readonly cover_order: string | null;
+  readonly ramadan: string | null;
+  readonly other: string | null;
+  readonly as_of_decision_id: string | null;
+}
+
+/** 0322: one thing the facts check points at. */
+export interface SchedulingFinding {
+  readonly kind: string;
+  readonly person_id: string | null;
+  readonly employee_number: string | null;
+  readonly full_name_en: string | null;
+  readonly full_name_ar: string | null;
+  readonly place_ref: string | null;
+  readonly detail: readonly string[];
+}
+
+/** A write of scheduling facts: stated whole, against the stamp read. */
+export interface SetSchedulingFacts {
+  readonly decision_id: string;
+  readonly expected_decision_id: string | null;
+  readonly facts: Readonly<Record<string, unknown>>;
+}
+
+/** 0324: a staff schedule as listed (ADR-0325). */
+export interface StaffScheduleRow {
+  readonly schedule_id: string;
+  readonly name: string;
+  readonly kind: 'branch' | 'call_centre';
+  readonly start_on: string;
+  readonly end_on: string;
+  readonly version: number;
+  readonly status: 'active' | 'put_away';
+  readonly draft: boolean;
+  readonly source_file: string | null;
+  readonly created_by_en: string;
+  readonly created_by_ar: string;
+  readonly created_at: string;
+  readonly people: number;
+  readonly shifts: number;
+  readonly as_of_decision_id: string;
+}
+
+export type StaffScheduleJob = 'cashier' | 'support' | 'agent';
+export type StaffShiftKind = 'day' | 'evening' | 'full' | 'standby' | 'as_support';
+
+/** One shift of one day, as 0324 writes it: a place `f:<facility>` or `w:<workplace>`, times 'HH:MM'. */
+export interface StaffShift {
+  readonly kind: StaffShiftKind;
+  readonly place: string | null;
+  readonly from: string | null;
+  readonly to: string | null;
+  readonly note: string | null;
+}
+
+/** 0324: one schedule whole. */
+export interface StaffSchedule {
+  readonly schedule_id: string;
+  readonly name: string;
+  readonly kind: 'branch' | 'call_centre';
+  readonly start_on: string;
+  readonly end_on: string;
+  readonly version: number;
+  readonly status: 'active' | 'put_away';
+  readonly draft: boolean;
+  readonly source_file: string | null;
+  readonly source_updated: string | null;
+  readonly support: readonly string[];
+  readonly hide_off: readonly string[];
+  readonly created_at: string;
+  readonly as_of_decision_id: string;
+  /** 0325: how the builder made a draft; null for a schedule loaded from a plan file. */
+  readonly build?: unknown;
+  readonly places: readonly {
+    readonly place_ref: string; readonly two_shifts: boolean | null; readonly label_en: string; readonly label_ar: string;
+    readonly is_facility: boolean;
+  }[];
+  readonly people: readonly {
+    readonly job: StaffScheduleJob; readonly person_id: string; readonly employee_number: string; readonly full_name_en: string;
+    readonly full_name_ar: string; readonly status: 'active' | 'suspended' | 'terminated'; readonly last_day: string | null;
+    readonly hours: string | null; readonly label: string | null; readonly roles: readonly string[];
+  }[];
+  /** Only days holding a shift; a day not listed is a day off. */
+  readonly days: readonly { readonly job: StaffScheduleJob; readonly person_id: string; readonly day: string; readonly shifts: readonly StaffShift[] }[];
+}
+
+/** 0324: one change, newest first: this system's decisions, then the plan file's own log. */
+export interface StaffScheduleChangeRow {
+  readonly version: number;
+  readonly kind: 'loaded' | 'built' | 'started' | 'day_changed' | 'person_added' | 'person_removed' | 'settings_changed' | 'put_away' | 'brought_back' | 'from_file';
+  readonly from_file: boolean;
+  readonly when_text: string | null;
+  readonly text: string | null;
+  readonly job: StaffScheduleJob | null;
+  readonly person_id: string | null;
+  readonly employee_number: string | null;
+  readonly day: string | null;
+  readonly before: unknown;
+  readonly after: unknown;
+  readonly reason: string | null;
+  readonly actor_en: string | null;
+  readonly actor_ar: string | null;
+  readonly decided_at: string | null;
+}
+
+/** 0324's plan, stated whole: what the console read from the plan file. */
+export interface StaffSchedulePlan {
+  readonly name: string;
+  readonly kind: 'branch' | 'call_centre';
+  readonly file_name: string | null;
+  readonly source_updated: string | null;
+  readonly version: number;
+  readonly start_on: string;
+  readonly end_on: string;
+  readonly places: readonly { readonly place: string; readonly two_shifts: boolean | null }[];
+  readonly support: readonly string[];
+  readonly people: readonly { readonly job: StaffScheduleJob; readonly person_id: string; readonly hours: number | null; readonly label: string | null }[];
+  readonly days: readonly { readonly job: StaffScheduleJob; readonly person_id: string; readonly day: string; readonly shifts: readonly StaffShift[] }[];
+  readonly changes: readonly { readonly version: number; readonly when: string | null; readonly text: string; readonly cells: number | null }[];
+}
+
+export interface LoadStaffScheduleInput { readonly decision_id: string; readonly schedule_id: string; readonly plan: StaffSchedulePlan }
+/** 0325: a draft made by the schedule builder, with how it was built (ADR-0326). */
+export interface BuildStaffScheduleInput extends LoadStaffScheduleInput { readonly build: Readonly<Record<string, unknown>> }
+export interface StartStaffScheduleInput { readonly decision_id: string; readonly expected_decision_id: string }
+export interface SetStaffScheduleDayInput {
+  readonly decision_id: string; readonly expected_decision_id: string; readonly job: StaffScheduleJob; readonly person_id: string;
+  readonly day: string; readonly shifts: readonly StaffShift[]; readonly reason: string | null;
+}
+export interface SetStaffSchedulePersonInput {
+  readonly decision_id: string; readonly expected_decision_id: string; readonly job: StaffScheduleJob; readonly person_id: string; readonly on: boolean;
+}
+export interface SetStaffScheduleSettingsInput {
+  readonly decision_id: string; readonly expected_decision_id: string;
+  readonly settings: { readonly name: string; readonly support: readonly string[]; readonly hide_off: readonly string[] };
+}
+export interface SetStaffScheduleStatusInput {
+  readonly decision_id: string; readonly expected_decision_id: string; readonly put_away: boolean; readonly reason: string | null;
+}
+
+/** 0321: one change to a person, their details' or their own, newest first. */
+export interface StaffHistoryRow {
+  readonly decision_id: string;
+  readonly kind: string;
+  readonly job_title: string | null;
+  readonly department: string | null;
+  readonly workplace: string | null;
+  readonly note: string | null;
+  readonly last_day: string | null;
+  readonly status: string | null;
+  readonly role_key: string | null;
+  readonly reason: string | null;
+  readonly file_name: string | null;
+  readonly actor_id: string | null;
+  readonly actor_en: string | null;
+  readonly actor_ar: string | null;
+  readonly decided_at: string;
+}
+
+/** 0321: one staff file imported, newest first. */
+export interface StaffImportRow {
+  readonly import_id: string;
+  readonly file_name: string;
+  readonly rows_read: number;
+  readonly changed: number;
+  readonly actor_en: string;
+  readonly actor_ar: string;
+  readonly decided_at: string;
+}
+
+/** 0321: a person's details, stated whole against the stamp read. */
+export interface SetStaffProfileInput {
+  readonly decision_id: string;
+  readonly job_title: string | null;
+  readonly department: string | null;
+  readonly workplace: string | null;
+  readonly note: string | null;
+  readonly last_day: string | null;
+  readonly expected_decision_id: string | null;
+}
+
+/** 0321: a staff file, each row's details as text or null to keep what is there. */
+export interface ImportStaffInput {
+  readonly import_id: string;
+  readonly file_name: string;
+  readonly rows: readonly {
+    readonly line: number;
+    readonly employee_number: string;
+    readonly job_title: string | null;
+    readonly department: string | null;
+    readonly workplace: string | null;
+    readonly note: string | null;
+  }[];
+}
+
+export interface StaffImportResult {
+  readonly import_id: string;
+  readonly changed: number;
+  readonly unchanged: number;
+}
+
+/** 0320: one line of the books, as the auditor export reads it. Debit positive, credit negative. */
+export interface GlExportLineRow {
+  readonly entry_seq: number;
+  readonly entry_id: string;
+  readonly entry_date: string;
+  readonly source_kind: string;
+  readonly source_id: string;
+  readonly about: string;
+  readonly reverses_kind: string | null;
+  readonly reference: string | null;
+  readonly line_no: number;
+  readonly account_code: string;
+  readonly account_en: string;
+  readonly account_ar: string;
+  readonly account_type: GlAccountRow['account_type'];
+  readonly amount_minor: number;
+  readonly facility_code: string | null;
+  readonly branch_code: string | null;
+  readonly supplier_code: string | null;
+  readonly cost_centre_code: string | null;
+}
+
+/** 0314: one line of an account. */
+export interface GlLineRow {
+  readonly entry_id: string;
+  readonly seq: string;
+  readonly entry_date: string;
+  readonly source_kind: string;
+  readonly source_id: string;
+  readonly about: string;
+  readonly reverses_kind: string | null;
+  readonly line_no: number;
+  readonly amount_minor: number;
+  readonly facility_id: string | null;
+  readonly facility_code: string | null;
+  readonly facility_en: string | null;
+  readonly facility_ar: string | null;
+  readonly branch_id: string | null;
+  readonly branch_code: string | null;
+  readonly branch_en: string | null;
+  readonly branch_ar: string | null;
+  readonly supplier_id: string | null;
+  readonly supplier_code: string | null;
+  readonly supplier_en: string | null;
+  readonly supplier_ar: string | null;
+  /** 0315: the cost centre an expense line is booked to. */
+  readonly cost_centre_id: string | null;
+  readonly cost_centre_code: string | null;
+  readonly cost_centre_en: string | null;
+  readonly cost_centre_ar: string | null;
+}
+
+/** 0317: a journal written by hand, as erp.gl_journals() lists it. */
+export interface GlJournalRow {
+  readonly journal_id: string;
+  readonly number: string;
+  readonly entry_date: string;
+  readonly memo: string;
+  readonly state: 'written' | 'posted' | 'returned' | 'withdrawn';
+  readonly total_minor: number;
+  readonly written_by: string;
+  readonly written_by_en: string;
+  readonly written_by_ar: string;
+  readonly written_at: string;
+  readonly reverses_journal_id: string | null;
+  readonly reverses_number: string | null;
+  readonly reversed_by_journal_id: string | null;
+  readonly reversed_by_number: string | null;
+  readonly as_of_decision_id: string;
+  readonly decided_by: string;
+  readonly decided_by_en: string;
+  readonly decided_by_ar: string;
+  readonly decided_at: string;
+  readonly reason: string | null;
+}
+
+/** 0317: one line of a journal; a debit is more than nothing, a credit less. */
+export interface GlJournalLineRow {
+  readonly line_no: number;
+  readonly gl_account_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly amount_minor: number;
+  readonly branch_id: string | null;
+  readonly branch_code: string | null;
+  readonly branch_en: string | null;
+  readonly branch_ar: string | null;
+  readonly supplier_id: string | null;
+  readonly supplier_code: string | null;
+  readonly supplier_en: string | null;
+  readonly supplier_ar: string | null;
+  readonly cost_centre_id: string | null;
+  readonly cost_centre_code: string | null;
+  readonly cost_centre_en: string | null;
+  readonly cost_centre_ar: string | null;
+  readonly memo: string | null;
+}
+
+/** 0317: a month of the books, closed or open, and what still waits in it. */
+export interface GlPeriodRow {
+  readonly month: string;
+  readonly closed: boolean;
+  readonly current: boolean;
+  readonly as_of_decision_id: string | null;
+  readonly decided_by: string | null;
+  readonly decided_by_en: string | null;
+  readonly decided_by_ar: string | null;
+  readonly decided_at: string | null;
+  readonly reason: string | null;
+  readonly journals_waiting: number;
+}
+
+/** 0319: a bank statement line, as erp.bank_lines() lists it. */
+export interface BankLineRow {
+  readonly line_id: string;
+  readonly code: string;
+  readonly line_date: string;
+  readonly direction: 'out' | 'in';
+  readonly amount_minor: number;
+  readonly description: string;
+  readonly reference: string | null;
+  readonly beneficiary: string | null;
+  readonly balance_minor: number | null;
+  readonly import_id: string;
+  readonly import_row: number;
+  readonly kept: boolean;
+  readonly status: 'to_match' | 'partly' | 'matched' | 'aside' | 'money_in' | 'voided' | 'booked';
+  readonly matched_minor: number;
+  readonly rest_minor: number;
+  readonly aside_reason: string | null;
+  readonly void_reason: string | null;
+  readonly last_decision_id: string | null;
+  /** 0327: the booking standing, the account it is booked to and the rule that booked it, null where none. */
+  readonly booking_id: string | null;
+  readonly booked_account_id: string | null;
+  readonly booked_account_code: string | null;
+  readonly booked_account_en: string | null;
+  readonly booked_account_ar: string | null;
+  readonly booked_rule_id: string | null;
+  readonly booked_note: string | null;
+}
+
+/** 0327: a line's booking to an account, standing or taken back. */
+export interface BankBookingRow {
+  readonly booking_id: string;
+  readonly gl_account_id: string;
+  readonly account_code: string;
+  readonly account_en: string;
+  readonly account_ar: string;
+  readonly rule_id: string | null;
+  readonly rule_contains: string | null;
+  readonly note: string | null;
+  readonly booked_by_en: string;
+  readonly booked_by_ar: string;
+  readonly booked_at: string;
+  readonly undone: boolean;
+  readonly undo_decision_id: string | null;
+  readonly undo_reason: string | null;
+  readonly undone_by_en: string | null;
+  readonly undone_by_ar: string | null;
+  readonly undone_at: string | null;
+}
+
+/** 0328: a period's VAT as the books hold it, and the return standing over it, if any. */
+export interface VatFiguresRow {
+  readonly output_minor: number;
+  readonly input_minor: number;
+  readonly net_minor: number;
+  readonly entries: number;
+  readonly vat_return_id: string | null;
+}
+
+/** 0328: an entry behind a period's VAT. */
+export interface VatEntryRow {
+  readonly entry_id: string;
+  readonly entry_date: string;
+  readonly source_kind: string;
+  readonly about: string | null;
+  readonly reverses_kind: string | null;
+  readonly side: 'output' | 'input';
+  readonly vat_minor: number;
+}
+
+/** 0329: one check of the books before a month is closed (ADR-0330). */
+/** 0330 (ADR-0331): one branch's results in the period, in the Spicy Meal ERP's columns; no branch is `null`. */
+/** 0332 (ADR-0333): one month of results, as erp.gl_month_results() gives it. */
+export interface MonthResultRow {
+  readonly month: string;
+  readonly sales_minor: number;
+  readonly other_income_minor: number;
+  readonly cost_minor: number;
+  readonly expenses_minor: number;
+}
+
+export interface BranchResultRow {
+  readonly branch_id: string | null;
+  readonly branch_code: string | null;
+  readonly branch_en: string | null;
+  readonly branch_ar: string | null;
+  readonly sales_minor: number;
+  readonly other_income_minor: number;
+  readonly food_minor: number;
+  readonly stock_change_minor: number;
+  readonly waste_minor: number;
+  readonly short_minor: number;
+  readonly maintenance_minor: number;
+  readonly depreciation_minor: number;
+  readonly other_minor: number;
+}
+
+/** 0330: cash at the start (`cash_opening`), opening balances, each of his classes, and cash at the end (`cash_closing`). */
+export interface CashFlowRow {
+  readonly flow_key: string;
+  readonly amount_minor: number;
+}
+
+/** 0330: a supplier's balance in the books on a day, debit positive: below nothing is what we owe. */
+export interface SupplierBalanceRow {
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_en: string;
+  readonly supplier_ar: string;
+  readonly net_minor: number;
+}
+
+/** 0331 (ADR-0332): an income, cost or expense account's year, its budget beside the books' actual. */
+export interface GlBudgetRow {
+  readonly gl_account_id: string;
+  readonly code: string;
+  readonly account_type: 'income' | 'cost' | 'expense';
+  readonly statement_group: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly active: boolean;
+  /** The stamp to set against: null where none was ever set. */
+  readonly decision_id: string | null;
+  /** January to December, halalas or null for no figure. */
+  readonly budget: readonly (number | null)[];
+  /** January to December, the books' movement, income turned round. */
+  readonly actual: readonly number[];
+}
+
+export interface BooksCheckRow {
+  readonly check_key: string;
+  readonly ok: boolean;
+  readonly info: boolean;
+  readonly item_count: number | null;
+  readonly amount_minor: number | null;
+  readonly due_on: string | null;
+}
+
+/** 0328: a VAT return recorded, with what became of it. */
+export interface VatReturnRow {
+  readonly vat_return_id: string;
+  readonly period_from: string;
+  readonly period_to: string;
+  readonly output_minor: number;
+  readonly input_minor: number;
+  readonly net_minor: number;
+  readonly filed_on: string;
+  readonly reference: string | null;
+  readonly filed_by_en: string;
+  readonly filed_by_ar: string;
+  readonly status: 'filed' | 'to_pay' | 'paid' | 'cancelled';
+  readonly paid_on: string | null;
+  readonly paid_account_code: string | null;
+  readonly paid_account_en: string | null;
+  readonly paid_account_ar: string | null;
+  readonly paid_reference: string | null;
+  readonly cancel_reason: string | null;
+  readonly last_decision_id: string;
+}
+
+/** 0327: a bank rule as it stands. */
+export interface BankRuleRow {
+  readonly rule_id: string;
+  readonly contains: string;
+  readonly direction: 'in' | 'out' | 'any';
+  readonly gl_account_id: string;
+  readonly account_code: string;
+  readonly account_en: string;
+  readonly account_ar: string;
+  readonly active: boolean;
+  readonly lines_booked: number;
+  readonly set_by_en: string;
+  readonly set_by_ar: string;
+  readonly set_at: string;
+  readonly as_of_decision_id: string;
+}
+
+/** 0319: a line's match, standing or undone. */
+export interface BankMatchRow {
+  readonly match_id: string;
+  readonly payment_kind: 'request_paid' | 'payment_part';
+  readonly payment_id: string;
+  readonly amount_minor: number;
+  readonly paid_on: string | null;
+  readonly reference: string | null;
+  readonly supplier_id: string | null;
+  readonly supplier_code: string | null;
+  readonly supplier_en: string | null;
+  readonly supplier_ar: string | null;
+  readonly payment_stands: boolean;
+  readonly matched_by_en: string;
+  readonly matched_by_ar: string;
+  readonly matched_at: string;
+  readonly undone: boolean;
+  readonly undo_reason: string | null;
+}
+
+/** 0319: a payment a line of money out may be, best first. */
+export interface BankSuggestionRow {
+  readonly payment_kind: 'request_paid' | 'payment_part';
+  readonly payment_id: string;
+  readonly payment_request_id: string;
+  readonly amount_minor: number;
+  readonly paid_on: string;
+  readonly reference: string | null;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_en: string;
+  readonly supplier_ar: string;
+  readonly score: number;
+  readonly same_amount: boolean;
+  readonly days_apart: number;
+  readonly same_reference: boolean;
+  readonly same_name: boolean;
+}
+
+/** 0319: a month of one bank account set beside the books. */
+export interface BankReconciliationRow {
+  readonly month: string;
+  readonly lines: number;
+  readonly money_in_minor: number;
+  readonly money_out_minor: number;
+  readonly statement_balance_minor: number | null;
+  readonly books_balance_minor: number;
+  readonly to_match: number;
+  readonly to_match_minor: number;
+  readonly aside_minor: number;
+  readonly matched_minor: number;
+  /** 0327: what is booked to an account, and how many lines of money in wait to be booked. */
+  readonly booked_minor: number;
+  readonly in_to_book: number;
+}
+
+/** 0319: a statement file imported. */
+export interface BankImportRow {
+  readonly import_id: string;
+  readonly gl_account_id: string;
+  readonly file_name: string;
+  readonly rows_total: number;
+  readonly imported: number;
+  readonly left_out: number;
+  readonly kept_reason: string | null;
+  readonly actor_en: string;
+  readonly actor_ar: string;
+  readonly decided_at: string;
+}
+
+/** 0319: the import's request, each row stated whole. */
+export interface ImportBankStatementInput {
+  readonly gl_account_id: string;
+  readonly file_name: string;
+  readonly file_sha256: string;
+  readonly kept_reason: string | null;
+  readonly rows: ReadonlyArray<{
+    readonly line: number; readonly date: string; readonly direction: 'out' | 'in'; readonly amount_minor: number;
+    readonly description: string; readonly reference: string | null; readonly beneficiary: string | null;
+    readonly balance_minor: number | null; readonly keep: boolean;
+  }>;
+}
+
+/** 0319: what an import did, row by row. */
+export interface BankImportResult {
+  readonly import_id: string;
+  readonly imported: number;
+  readonly left_out: number;
+  readonly rows: ReadonlyArray<{ readonly line: number; readonly outcome: 'imported' | 'duplicate' | 'kept' }>;
+}
+
+/** 0318: a fixed asset, as erp.fixed_assets() lists it, booked when read. */
+/** 0326: a customer who buys on credit, with what it owes on the day asked (ADR-0327). */
+export interface CustomerRow {
+  readonly customer_id: string;
+  readonly name: string;
+  readonly vat_number: string | null;
+  readonly cr_number: string | null;
+  readonly address: string | null;
+  readonly credit_days: number | null;
+  readonly credit_limit_minor: number | null;
+  readonly active: boolean;
+  readonly owed_minor: number;
+  readonly overdue_minor: number;
+  readonly unapplied_minor: number;
+  readonly open_invoices: number;
+  readonly as_of_decision_id: string;
+}
+
+/** 0326: an invoice or credit note recorded for a customer, with what is still owed on it. */
+export interface CustomerInvoiceRow {
+  readonly customer_invoice_id: string;
+  readonly number: string;
+  readonly kind: 'invoice' | 'credit';
+  readonly credit_of: string | null;
+  readonly credit_of_number: string | null;
+  readonly einvoice_no: string | null;
+  readonly customer_id: string;
+  readonly customer_name: string;
+  readonly invoice_date: string;
+  readonly due_date: string;
+  readonly branch_id: string | null;
+  readonly branch_code: string | null;
+  readonly gl_account_id: string;
+  readonly account_code: string;
+  readonly account_en: string;
+  readonly account_ar: string;
+  readonly subtotal_minor: number;
+  readonly vat_minor: number;
+  readonly total_minor: number;
+  readonly credited_minor: number;
+  readonly received_minor: number;
+  readonly open_minor: number;
+  readonly notes: string | null;
+  readonly status: 'issued' | 'cancelled';
+  readonly created_en: string;
+  readonly created_ar: string;
+  readonly created_at: string;
+  readonly cancel_reason: string | null;
+  readonly cancelled_at: string | null;
+}
+
+export interface CustomerInvoiceLineRow {
+  readonly line_no: number;
+  readonly description: string;
+  readonly quantity: string;
+  readonly unit_price_minor: number;
+  readonly vat_rate_bp: number;
+  readonly amount_minor: number;
+  readonly vat_minor: number;
+}
+
+/** 0326: money received from a customer, with what is not yet set against an invoice. */
+export interface CustomerReceiptRow {
+  readonly customer_receipt_id: string;
+  readonly number: string;
+  readonly customer_id: string;
+  readonly customer_name: string;
+  readonly receipt_date: string;
+  readonly amount_minor: number;
+  readonly gl_account_id: string;
+  readonly account_code: string;
+  readonly account_en: string;
+  readonly account_ar: string;
+  readonly reference: string | null;
+  readonly notes: string | null;
+  readonly status: 'posted' | 'cancelled';
+  readonly unapplied_minor: number;
+  readonly created_en: string;
+  readonly created_ar: string;
+  readonly created_at: string;
+  readonly cancel_reason: string | null;
+  readonly cancelled_at: string | null;
+}
+
+export interface CustomerAllocationRow {
+  readonly customer_receipt_id: string;
+  readonly receipt_number: string;
+  readonly receipt_date: string;
+  readonly receipt_status: 'posted' | 'cancelled';
+  readonly customer_invoice_id: string;
+  readonly invoice_number: string;
+  readonly invoice_date: string;
+  readonly amount_minor: number;
+  readonly chosen: boolean;
+}
+
+export interface FixedAssetRow {
+  readonly fixed_asset_id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly category: 'vehicles' | 'kitchen' | 'furniture' | 'it' | 'leasehold' | 'other';
+  readonly facility_id: string | null;
+  readonly facility_code: string | null;
+  readonly facility_en: string | null;
+  readonly facility_ar: string | null;
+  readonly acquired_on: string;
+  readonly cost_minor: number;
+  readonly vat_minor: number;
+  readonly salvage_minor: number;
+  readonly life_months: number;
+  readonly funding: 'paid' | 'supplier' | 'opening';
+  readonly paid_account_id: string | null;
+  readonly supplier_id: string | null;
+  readonly supplier_code: string | null;
+  readonly supplier_en: string | null;
+  readonly supplier_ar: string | null;
+  readonly opening_accum_minor: number;
+  readonly maintenance_asset_id: string | null;
+  readonly maintenance_asset_code: string | null;
+  readonly invoice_no: string | null;
+  readonly notes: string | null;
+  readonly status: 'in_use' | 'disposed' | 'cancelled';
+  readonly disposed_on: string | null;
+  readonly proceeds_minor: number | null;
+  readonly proceeds_account_id: string | null;
+  readonly reason: string | null;
+  readonly depreciated_minor: number;
+  readonly months_booked: number;
+  readonly book_value_minor: number;
+  readonly added_by: string;
+  readonly as_of_decision_id: string;
+}
+
+/** 0308: the limit above which an approved payment needs a second approval; null when none was ever set. */
+export interface SecondApprovalLimit {
+  readonly decision_id: string;
+  readonly limit_minor: number | null;
+  readonly actor_id: string;
+  readonly actor_name_en: string;
+  readonly actor_name_ar: string;
+  readonly decided_at: string;
+}
+
+/** A request whose latest approval needed a second approval (0308). */
+export interface SecondApprovalRow {
+  readonly payment_request_id: string;
+  readonly state: 'waiting' | 'given' | 'refused';
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly invoice_number: string | null;
+  readonly amount_minor: number;
+  readonly pay_by: string;
+  readonly limit_minor: number;
+  readonly total_minor: number;
+  readonly approved_by: string;
+  readonly approved_by_name_en: string;
+  readonly approved_by_name_ar: string;
+  readonly needed_at: string;
+  readonly answered_by: string | null;
+  readonly answered_by_name_en: string | null;
+  readonly answered_by_name_ar: string | null;
+  readonly answered_at: string | null;
+  readonly reason: string | null;
+}
+
 export interface PayablesCalendarLine {
   readonly due_on: string;
   readonly line_kind: 'invoice' | 'request' | 'recurring';
@@ -4569,6 +5846,10 @@ export interface MaintenanceAssetRow {
   readonly plate_number: string | null;
   readonly make_model: string | null;
   readonly status: 'active' | 'retired';
+  /** The vehicle's usual driver (0302), or null. */
+  readonly driver_id: string | null;
+  readonly driver_name_en: string | null;
+  readonly driver_name_ar: string | null;
   readonly open_jobs: number;
   readonly last_job_id: string | null;
   readonly last_job_state: string | null;
@@ -4587,6 +5868,7 @@ export interface MaintenanceAssetDecision {
   readonly make_model: string | null;
   readonly serial_number: string | null;
   readonly in_service_on: string | null;
+  readonly driver_id: string | null;
   readonly reason: string | null;
   readonly actor_id: string;
   readonly decided_at: string;
@@ -4617,6 +5899,9 @@ export interface MaintenanceAsset {
   readonly serial_number: string | null;
   readonly in_service_on: string | null;
   readonly status: 'active' | 'retired';
+  readonly driver_id: string | null;
+  readonly driver_name_en: string | null;
+  readonly driver_name_ar: string | null;
   readonly as_of_decision_id: string;
   readonly history: readonly MaintenanceAssetDecision[];
   readonly jobs: readonly MaintenanceAssetJob[];
@@ -4633,8 +5918,18 @@ export interface SetMaintenanceAssetInput {
   readonly make_model: string | null;
   readonly serial_number: string | null;
   readonly in_service_on: string | null;
+  /** The vehicle's usual driver, stated: null for none (0302). */
+  readonly driver_id: string | null;
   readonly expected_decision_id: string | null;
   readonly reason: string | null;
+}
+
+/** A driver a vehicle may be given to (0302). */
+export interface MaintenanceAssetDriver {
+  readonly driver_id: string;
+  readonly employee_number: string;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
 }
 
 /** An asset retired, against the stamp read, saying why. */
@@ -5088,6 +6383,8 @@ export interface Api {
   branchOrderBranchTotals(query: BranchOrderReportQuery): Promise<Answer<readonly BranchOrderTotalRow[]>>;
   /** 0077, organisation-wide: no facility is sent. */
   branchScorecard(query: BranchScorecardQuery): Promise<Answer<readonly BranchScorecardRow[]>>;
+  /** 0310: each branch's 100-point score. */
+  branchScores(query: BranchScorecardQuery): Promise<Answer<readonly BranchScoreRow[]>>;
   homeCards(query: HomeQuery): Promise<Answer<readonly HomeCard[]>>;
   /** 0044, organisation-wide, for a day stated as 'YYYY-MM-DD' (Riyadh's, as the console reads it). */
   managementFigures(day: string): Promise<Answer<readonly ManagementFigure[]>>;
@@ -5158,6 +6455,11 @@ export interface Api {
   lotTrace(facilityId: string, lotId: string): Promise<Answer<readonly LotTraceRow[]>>;
   /** Every decision about one item's lot rule, newest first. */
   lotRuleHistory(facilityId: string | null, itemId: string): Promise<Answer<readonly LotRuleDecision[]>>;
+  itemBarcodeHistory(facilityId: string | null, itemId: string): Promise<Answer<readonly ItemBarcodeDecision[]>>;
+  setItemBarcode(itemId: string, input: SetItemBarcodeInput): Promise<Answer<{ decision_id: string }>>;
+  clearItemBarcode(itemId: string, input: ClearItemBarcodeInput): Promise<Answer<{ decision_id: string }>>;
+  /** What was scanned or typed, read at the facility worked at: its barcode, code or lot code. */
+  findItemByScan(facilityId: string | null, code: string): Promise<Answer<ScanMatch>>;
   setLotRule(itemId: string, input: SetLotRuleInput): Promise<Answer<{ decision_id: string }>>;
   clearLotRule(itemId: string, input: ClearLotRuleInput): Promise<Answer<{ decision_id: string }>>;
   changeLog(query: ChangeLogQuery): Promise<Answer<readonly ChangeLogRow[]>>;
@@ -5198,6 +6500,10 @@ export interface Api {
   rejectPaymentRequest(paymentRequestId: string, input: DecidePaymentRequestInput): Promise<Answer<{ decision_id: string }>>;
   cancelPaymentRequest(paymentRequestId: string, input: DecidePaymentRequestInput): Promise<Answer<{ decision_id: string }>>;
   markPaymentRequestPaid(paymentRequestId: string, input: MarkPaymentRequestPaidInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0305: a part paid, its voiding, and a request's parts. */
+  recordPaymentPart(paymentRequestId: string, input: RecordPaymentPartInput): Promise<Answer<PaymentPartResult>>;
+  voidPaymentPart(paymentRequestId: string, partId: string, input: { reason: string }): Promise<Answer<{ part_id: string }>>;
+  paymentRequestParts(paymentRequestId: string): Promise<Answer<readonly PaymentPartRow[]>>;
   paymentChanges(query: PaymentChangeQuery): Promise<Answer<{ changes: readonly PaymentChangeRow[]; next_before: string | null }>>;
   getPaymentChange(paymentChangeId: string): Promise<Answer<PaymentChange>>;
   requestPaymentChange(input: RequestPaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
@@ -5213,6 +6519,130 @@ export interface Api {
   retireRecurringPayment(recurringPaymentId: string, input: RetireRecurringPaymentInput): Promise<Answer<{ decision_id: string }>>;
   /** From one day up to, not including, another. */
   payablesCalendar(from: string, to: string): Promise<Answer<readonly PayablesCalendarLine[]>>;
+  paymentsOverview(): Promise<Answer<PaymentsOverview>>;
+  /** From one day up to, not including, another, grouped. */
+  paymentsReport(from: string, to: string, by: PaymentsReportGroup): Promise<Answer<readonly PaymentsBreakdownRow[]>>;
+  expenseAlerts(): Promise<Answer<readonly ExpenseAlertRow[]>>;
+  /** 0307: what is due within 7 days or overdue, and the reader's own marks. */
+  paymentReminders(): Promise<Answer<readonly PaymentReminderRow[]>>;
+  markPaymentRemindersRead(items: readonly { subject_id: string; stage: PaymentReminderStage }[]): Promise<Answer<number>>;
+  /** 0309: purchase budgets, spent, on order and left. */
+  purchaseBudgets(month: string): Promise<Answer<readonly PurchaseBudgetRow[]>>;
+  setPurchaseBudget(body: { decision_id: string; month: string; area: PurchaseBudgetRow['area']; amount_minor: number | null;
+    expected_decision_id: string | null; reason: string | null }): Promise<Answer<{ decision_id: string }>>;
+  /** 0308: a second approval for large payments. */
+  secondApprovalLimit(): Promise<Answer<SecondApprovalLimit | null>>;
+  glAccounts(): Promise<Answer<readonly GlAccountRow[]>>;
+  glTrialBalance(from: string, to: string): Promise<Answer<readonly TrialBalanceRow[]>>;
+  glAccountLines(glAccountId: string, from: string, to: string): Promise<Answer<readonly GlLineRow[]>>;
+  glExportLines(from: string, to: string): Promise<Answer<readonly GlExportLineRow[]>>;
+  staffList(): Promise<Answer<readonly StaffRow[]>>;
+  staffHistory(personId: string): Promise<Answer<readonly StaffHistoryRow[]>>;
+  staffImports(): Promise<Answer<readonly StaffImportRow[]>>;
+  setStaffProfile(personId: string, input: SetStaffProfileInput): Promise<Answer<{ decision_id: string }>>;
+  importStaffProfiles(input: ImportStaffInput): Promise<Answer<StaffImportResult>>;
+  schedulingPeople(): Promise<Answer<readonly SchedulingPerson[]>>;
+  schedulingPlaces(): Promise<Answer<readonly SchedulingPlace[]>>;
+  schedulingRules(): Promise<Answer<SchedulingRules>>;
+  schedulingCheck(): Promise<Answer<readonly SchedulingFinding[]>>;
+  setStaffFacts(personId: string, input: SetSchedulingFacts): Promise<Answer<{ decision_id: string }>>;
+  setWorkplaceFacts(placeRef: string, input: SetSchedulingFacts): Promise<Answer<{ decision_id: string }>>;
+  setSchedulingRules(input: SetSchedulingFacts): Promise<Answer<{ decision_id: string }>>;
+  staffSchedules(personId?: string): Promise<Answer<readonly StaffScheduleRow[]>>;
+  staffSchedule(scheduleId: string): Promise<Answer<StaffSchedule>>;
+  staffScheduleChanges(scheduleId: string): Promise<Answer<readonly StaffScheduleChangeRow[]>>;
+  loadStaffSchedule(input: LoadStaffScheduleInput): Promise<Answer<{ decision_id: string; version: number }>>;
+  buildStaffSchedule(input: BuildStaffScheduleInput): Promise<Answer<{ decision_id: string; version: number }>>;
+  startStaffSchedule(scheduleId: string, input: StartStaffScheduleInput): Promise<Answer<{ decision_id: string; version: number }>>;
+  setStaffScheduleDay(scheduleId: string, input: SetStaffScheduleDayInput): Promise<Answer<{ decision_id: string; version: number }>>;
+  setStaffSchedulePerson(scheduleId: string, input: SetStaffSchedulePersonInput): Promise<Answer<{ decision_id: string; version: number }>>;
+  setStaffScheduleSettings(scheduleId: string, input: SetStaffScheduleSettingsInput): Promise<Answer<{ decision_id: string }>>;
+  setStaffScheduleStatus(scheduleId: string, input: SetStaffScheduleStatusInput): Promise<Answer<{ decision_id: string }>>;
+  setGlAccount(glAccountId: string, body: { decision_id: string; code: string; account_type: GlAccountRow['account_type'];
+    statement_group: string; name_en: string; name_ar: string; expected_decision_id: string | null; reason: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  glJournals(state: GlJournalRow['state'] | null): Promise<Answer<readonly GlJournalRow[]>>;
+  glJournalLines(journalId: string): Promise<Answer<readonly GlJournalLineRow[]>>;
+  writeGlJournal(journalId: string, body: { decision_id: string; entry_date: string; memo: string;
+    lines: ReadonlyArray<{ gl_account_id: string; debit_minor: number; credit_minor: number; branch_id: string | null;
+      supplier_id: string | null; cost_centre_id: string | null; memo: string | null }> }): Promise<Answer<{ decision_id: string }>>;
+  decideGlJournal(journalId: string, step: 'post' | 'return' | 'withdraw', body: { decision_id: string; reason: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  reverseGlJournal(journalId: string, body: { decision_id: string; reversal_id: string; entry_date: string; reason: string }):
+    Promise<Answer<{ decision_id: string }>>;
+  glPeriods(): Promise<Answer<readonly GlPeriodRow[]>>;
+  decideGlPeriod(month: string, step: 'close' | 'reopen', body: { decision_id: string; reason: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  switchGlAccount(glAccountId: string, body: { decision_id: string; active: boolean; expected_decision_id: string; reason: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  bankLines(glAccountId: string, from: string, to: string): Promise<Answer<readonly BankLineRow[]>>;
+  bankLineMatches(lineId: string): Promise<Answer<readonly BankMatchRow[]>>;
+  bankLineSuggestions(lineId: string): Promise<Answer<readonly BankSuggestionRow[]>>;
+  bankReconciliation(glAccountId: string, month: string): Promise<Answer<BankReconciliationRow | null>>;
+  bankImports(): Promise<Answer<readonly BankImportRow[]>>;
+  importBankStatement(importId: string, body: ImportBankStatementInput): Promise<Answer<BankImportResult>>;
+  matchBankLine(lineId: string, body: { decision_id: string; payment_kind: BankMatchRow['payment_kind']; payment_id: string }):
+    Promise<Answer<{ decision_id: string }>>;
+  undoBankMatch(matchId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
+  setBankLineAside(lineId: string, body: { decision_id: string; aside: boolean; reason: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  voidBankLine(lineId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
+  bankLineBookings(lineId: string): Promise<Answer<readonly BankBookingRow[]>>;
+  bankRules(): Promise<Answer<readonly BankRuleRow[]>>;
+  vatFigures(from: string, to: string): Promise<Answer<VatFiguresRow | null>>;
+  vatEntries(from: string, to: string): Promise<Answer<readonly VatEntryRow[]>>;
+  vatReturns(): Promise<Answer<readonly VatReturnRow[]>>;
+  booksCheck(month: string): Promise<Answer<readonly BooksCheckRow[]>>;
+  glBranchResults(from: string, to: string): Promise<Answer<readonly BranchResultRow[]>>;
+  glMonthResults(from: string, to: string): Promise<Answer<readonly MonthResultRow[]>>;
+  glBudgets(year: number, branchId: string | null): Promise<Answer<readonly GlBudgetRow[]>>;
+  setGlBudget(year: number, glAccountId: string, body: {
+    decision_id: string; branch_id: string | null; months: readonly (number | null)[]; expected_decision_id: string | null; reason: string | null;
+  }): Promise<Answer<{ decision_id: string }>>;
+  glCashFlow(from: string, to: string): Promise<Answer<readonly CashFlowRow[]>>;
+  glSupplierBalances(on: string): Promise<Answer<readonly SupplierBalanceRow[]>>;
+  fileVatReturn(vatReturnId: string, body: { decision_id: string; from: string; to: string; filed_on: string; reference: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  payVatReturn(vatReturnId: string, body: { decision_id: string; paid_on: string; gl_account_id: string; reference: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  cancelVatReturn(vatReturnId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
+  bookBankLine(lineId: string, body: { decision_id: string; gl_account_id: string; note: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  unbookBankLine(bookingId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
+  setBankRule(ruleId: string, body: {
+    decision_id: string; contains: string; direction: BankRuleRow['direction']; gl_account_id: string; active: boolean;
+    expected_decision_id: string | null;
+  }): Promise<Answer<{ decision_id: string }>>;
+  fixedAssets(): Promise<Answer<readonly FixedAssetRow[]>>;
+  addFixedAsset(fixedAssetId: string, body: { decision_id: string; name: string; category: FixedAssetRow['category'];
+    facility_id: string | null; acquired_on: string; cost_minor: number; vat_minor: number; salvage_minor: number; life_months: number;
+    funding: FixedAssetRow['funding']; paid_account_id: string | null; supplier_id: string | null; opening_accum_minor: number;
+    maintenance_asset_id: string | null; invoice_no: string | null; notes: string | null }): Promise<Answer<{ decision_id: string }>>;
+  changeFixedAsset(fixedAssetId: string, body: { decision_id: string; name: string; facility_id: string | null; salvage_minor: number;
+    life_months: number; maintenance_asset_id: string | null; invoice_no: string | null; notes: string | null;
+    expected_decision_id: string }): Promise<Answer<{ decision_id: string }>>;
+  disposeFixedAsset(fixedAssetId: string, body: { decision_id: string; disposed_on: string; proceeds_minor: number;
+    proceeds_account_id: string | null; reason: string; expected_decision_id: string }): Promise<Answer<{ decision_id: string }>>;
+  cancelFixedAsset(fixedAssetId: string, body: { decision_id: string; reason: string; expected_decision_id: string }):
+    Promise<Answer<{ decision_id: string }>>;
+  customers(day: string): Promise<Answer<readonly CustomerRow[]>>;
+  setCustomer(customerId: string, body: import('./customers.ts').CustomerBody): Promise<Answer<{ decision_id: string }>>;
+  customerInvoices(customerId: string | null): Promise<Answer<readonly CustomerInvoiceRow[]>>;
+  customerInvoiceLines(invoiceId: string): Promise<Answer<readonly CustomerInvoiceLineRow[]>>;
+  customerInvoiceAllocations(invoiceId: string): Promise<Answer<readonly CustomerAllocationRow[]>>;
+  recordCustomerInvoice(invoiceId: string, body: import('./customers.ts').InvoiceBody): Promise<Answer<{ number: string }>>;
+  recordCustomerCredit(invoiceId: string, creditId: string, body: import('./customers.ts').CreditBody):
+    Promise<Answer<{ number: string }>>;
+  cancelCustomerInvoice(invoiceId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
+  customerReceipts(customerId: string | null): Promise<Answer<readonly CustomerReceiptRow[]>>;
+  recordCustomerReceipt(receiptId: string, body: import('./customers.ts').ReceiptBody): Promise<Answer<{ number: string }>>;
+  cancelCustomerReceipt(receiptId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
+  setSecondApprovalLimit(body: { decision_id: string; limit_minor: number | null; expected_decision_id: string | null;
+    reason: string | null }): Promise<Answer<{ decision_id: string }>>;
+  secondApprovals(): Promise<Answer<readonly SecondApprovalRow[]>>;
+  secondApprovalOf(paymentRequestId: string): Promise<Answer<SecondApprovalRow | null>>;
+  decideSecondApproval(paymentRequestId: string, answer: 'give' | 'refuse', body: { decision_id: string; reason: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
   expenseCategories(): Promise<Answer<readonly ExpenseCategoryRow[]>>;
   setExpenseCategory(input: SetExpenseCategoryInput): Promise<Answer<{ decision_id: string }>>;
   retireExpenseCategory(expenseCategoryId: string, input: RetireListEntryInput): Promise<Answer<{ decision_id: string }>>;
@@ -5220,6 +6650,9 @@ export interface Api {
   costCentreDepartments(): Promise<Answer<readonly CostCentreDepartmentRow[]>>;
   setCostCentre(input: SetCostCentreInput): Promise<Answer<{ decision_id: string }>>;
   retireCostCentre(costCentreId: string, input: RetireListEntryInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0304: a file's rows whole, all or nothing; every failing line named in the refusal. */
+  importCostCentres(input: ImportCostCentresInput): Promise<Answer<CostCentreImportResult>>;
+  costCentreImports(): Promise<Answer<readonly CostCentreImportRow[]>>;
   supplierInvoiceCopies(supplierInvoiceId: string): Promise<Answer<readonly PayablesDocumentRow[]>>;
   supplierInvoiceCopy(supplierInvoiceId: string, copyId: string): Promise<Answer<PayablesDocument>>;
   addSupplierInvoiceCopy(supplierInvoiceId: string, input: AddSupplierInvoiceCopyInput): Promise<Answer<{ copy_id: string }>>;
@@ -5229,8 +6662,25 @@ export interface Api {
   /** A month, named by its first day. */
   budgets(month: string): Promise<Answer<readonly BudgetRow[]>>;
   paymentRequestBudget(paymentRequestId: string): Promise<Answer<PaymentRequestBudget>>;
+  /** A request's split as it stands, in its order; none where it is not split (0303). */
+  paymentRequestSplit(paymentRequestId: string): Promise<Answer<readonly PaymentSplitRow[]>>;
+  setPaymentSplit(paymentRequestId: string, input: SetPaymentSplitInput): Promise<Answer<{ decision_id: string }>>;
   proposeBudget(input: ProposeBudgetInput): Promise<Answer<{ decision_id: string }>>;
   decideBudget(budgetId: string, decision: BudgetDecision, input: DecideBudgetInput): Promise<Answer<{ decision_id: string }>>;
+  /** Organisation-wide with null; at one facility otherwise (0220). */
+  pettyCashBoxes(facilityId: string | null): Promise<Answer<readonly PettyCashBox[]>>;
+  pettyCashBox(boxId: string, from: string): Promise<Answer<PettyCashBoxPage>>;
+  pettyCashKeepers(facilityId: string): Promise<Answer<readonly PettyCashKeeper[]>>;
+  pettyCashSpendLists(boxId: string): Promise<Answer<readonly PettyCashSpendList[]>>;
+  pettyCashTopUps(): Promise<Answer<readonly PettyCashTopUp[]>>;
+  pettyCashReceipts(spendId: string): Promise<Answer<readonly PettyCashReceipt[]>>;
+  pettyCashReceipt(spendId: string, seq: number): Promise<Answer<{ readonly seq: number; readonly content_type: PhotoType; readonly content_base64: string }>>;
+  proposePettyCashBox(input: ProposePettyCashBoxInput): Promise<Answer<{ decision_id: string }>>;
+  decidePettyCashBox(target: { readonly boxId: string; readonly decision: PettyCashBoxDecision }, input: DecidePettyCashBoxInput): Promise<Answer<{ decision_id: string }>>;
+  recordPettyCashSpend(input: RecordPettyCashSpendInput): Promise<Answer<{ spend_id: string }>>;
+  voidPettyCashSpend(spendId: string, input: { readonly reason: string }): Promise<Answer<{ spend_id: string }>>;
+  raisePettyCashTopUp(input: RaisePettyCashTopUpInput): Promise<Answer<{ decision_id: string }>>;
+  decidePettyCashTopUp(target: { readonly topUpId: string; readonly decision: PettyCashTopUpDecision }, input: DecidePettyCashTopUpInput): Promise<Answer<{ decision_id: string }>>;
   maintenanceJobs(query: MaintenanceJobQuery): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   myMaintenanceJobs(query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   getMaintenanceJob(maintenanceJobId: string): Promise<Answer<MaintenanceJob>>;
@@ -5258,6 +6708,8 @@ export interface Api {
   maintenanceAssets(facilityId: string | null): Promise<Answer<readonly MaintenanceAssetRow[]>>;
   getMaintenanceAsset(maintenanceAssetId: string): Promise<Answer<MaintenanceAsset>>;
   setMaintenanceAsset(maintenanceAssetId: string, input: SetMaintenanceAssetInput): Promise<Answer<{ decision_id: string }>>;
+  /** Whom a vehicle may be given to, where the supervisor registers assets (0302). */
+  maintenanceAssetDrivers(facilityId: string | null): Promise<Answer<readonly MaintenanceAssetDriver[]>>;
   retireMaintenanceAsset(maintenanceAssetId: string, input: RetireMaintenanceAssetInput): Promise<Answer<{ decision_id: string }>>;
   /** 0106: a job's spare parts, and parts handed over for it from the facility's stock. */
   maintenanceJobParts(maintenanceJobId: string): Promise<Answer<readonly MaintenanceJobPart[]>>;
@@ -5685,6 +7137,9 @@ export function createApi(config: ApiConfig): Api {
     branchScorecard: (q) =>
       call('GET', `/branch-order-reports/scorecard${query({ from: q.from, to: q.to })}`,
         undefined, (b) => b['scorecard'] as BranchScorecardRow[]),
+    branchScores: (q) =>
+      call('GET', `/branch-order-reports/scores${query({ from: q.from, to: q.to })}`,
+        undefined, (b) => b['scores'] as BranchScoreRow[]),
     homeCards: (q) =>
       call('GET', `/home${query({ facility_id: q.facilityId, month: q.month })}`, undefined, (b) => b['cards'] as HomeCard[]),
     managementFigures: (day) =>
@@ -5808,6 +7263,13 @@ export function createApi(config: ApiConfig): Api {
         (b) => b['decisions'] as LotRuleDecision[]),
     setLotRule: (itemId, input) => call('POST', `/lots/rules/${encodeURIComponent(itemId)}`, input, decision),
     clearLotRule: (itemId, input) => call('POST', `/lots/rules/${encodeURIComponent(itemId)}/clear`, input, decision),
+    itemBarcodeHistory: (facilityId, itemId) =>
+      call('GET', `/items/${encodeURIComponent(itemId)}/barcode${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['decisions'] as ItemBarcodeDecision[]),
+    setItemBarcode: (itemId, input) => call('POST', `/items/${encodeURIComponent(itemId)}/barcode`, input, decision),
+    clearItemBarcode: (itemId, input) => call('POST', `/items/${encodeURIComponent(itemId)}/barcode/clear`, input, decision),
+    findItemByScan: (facilityId, code) =>
+      call('GET', `/items/scan${query({ facility_id: facilityId, code })}`, undefined, (b) => b['match'] as ScanMatch),
 
     changeLog: (q) =>
       call('GET', `/change-log${query({
@@ -5861,6 +7323,15 @@ export function createApi(config: ApiConfig): Api {
     rejectPaymentRequest: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/reject`, input, decision),
     cancelPaymentRequest: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/cancel`, input, decision),
     markPaymentRequestPaid: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/paid`, input, decision),
+    recordPaymentPart: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/parts`, input, (b) => ({
+      part_id: b['part_id'] as string, paid_minor: b['paid_minor'] as number, left_minor: b['left_minor'] as number,
+      state: b['state'] as 'approved' | 'paid',
+    })),
+    voidPaymentPart: (id, partId, input) => call('POST',
+      `/payment-requests/${encodeURIComponent(id)}/parts/${encodeURIComponent(partId)}/void`, input,
+      (b) => ({ part_id: b['part_id'] as string })),
+    paymentRequestParts: (id) =>
+      call('GET', `/payment-requests/${encodeURIComponent(id)}/parts`, undefined, (b) => b['parts'] as PaymentPartRow[]),
     paymentChanges: (q) =>
       call('GET', `/payment-requests/changes${query({ state: q.state, invoice: q.supplierInvoiceId, before: q.before, limit: q.limit })}`,
         undefined, (b) => ({ changes: b['changes'] as PaymentChangeRow[], next_before: text(b['next_before']) })),
@@ -5884,6 +7355,149 @@ export function createApi(config: ApiConfig): Api {
       call('POST', `/payment-requests/recurring/${encodeURIComponent(id)}/retire`, input, decision),
     payablesCalendar: (from, to) =>
       call('GET', `/payment-requests/calendar${query({ from, to })}`, undefined, (b) => b['lines'] as PayablesCalendarLine[]),
+    paymentsOverview: () => call('GET', '/payment-requests/dashboard', undefined, (b) => b['overview'] as PaymentsOverview),
+    paymentsReport: (from, to, by) =>
+      call('GET', `/payment-requests/report${query({ from, to, by })}`, undefined, (b) => b['rows'] as PaymentsBreakdownRow[]),
+    expenseAlerts: () => call('GET', '/payment-requests/alerts', undefined, (b) => b['alerts'] as ExpenseAlertRow[]),
+    paymentReminders: () => call('GET', '/payment-requests/reminders', undefined, (b) => b['reminders'] as PaymentReminderRow[]),
+    markPaymentRemindersRead: (items) =>
+      call('POST', '/payment-requests/reminders/read', { items }, (b) => Number(b['marked'])),
+    purchaseBudgets: (month) =>
+      call('GET', `/payment-requests/purchase-budgets?month=${encodeURIComponent(month)}`, undefined,
+        (b) => b['budgets'] as PurchaseBudgetRow[]),
+    setPurchaseBudget: (body) => call('POST', '/payment-requests/purchase-budgets', body, decision),
+    secondApprovalLimit: () =>
+      call('GET', '/payment-requests/second-approval-limit', undefined, (b) => (b['limit'] ?? null) as SecondApprovalLimit | null),
+    glAccounts: () => call('GET', '/books/accounts', undefined, (b) => b['accounts'] as GlAccountRow[]),
+    glTrialBalance: (from, to) =>
+      call('GET', `/books/trial-balance${query({ from, to })}`, undefined, (b) => b['accounts'] as TrialBalanceRow[]),
+    staffList: () => call('GET', '/staff', undefined, (b) => b['staff'] as StaffRow[]),
+    staffHistory: (personId) =>
+      call('GET', `/staff/${encodeURIComponent(personId)}/history`, undefined, (b) => b['decisions'] as StaffHistoryRow[]),
+    staffImports: () => call('GET', '/staff/imports', undefined, (b) => b['imports'] as StaffImportRow[]),
+    setStaffProfile: (personId, input) => call('POST', `/staff/${encodeURIComponent(personId)}`, input, decision),
+    importStaffProfiles: ({ import_id, ...body }) => call('POST', `/staff/imports/${encodeURIComponent(import_id)}`, body, (b) => ({
+      import_id: b['import_id'] as string, changed: b['changed'] as number, unchanged: b['unchanged'] as number,
+    })),
+    schedulingPeople: () => call('GET', '/staff/scheduling/people', undefined, (b) => b['people'] as SchedulingPerson[]),
+    schedulingPlaces: () => call('GET', '/staff/scheduling/places', undefined, (b) => b['places'] as SchedulingPlace[]),
+    schedulingRules: () => call('GET', '/staff/scheduling/rules', undefined, (b) => b['rules'] as SchedulingRules),
+    schedulingCheck: () => call('GET', '/staff/scheduling/check', undefined, (b) => b['findings'] as SchedulingFinding[]),
+    setStaffFacts: (personId, input) => call('POST', `/staff/scheduling/people/${encodeURIComponent(personId)}`, input, decision),
+    setWorkplaceFacts: (placeRef, input) => call('POST', `/staff/scheduling/places/${encodeURIComponent(placeRef)}`, input, decision),
+    setSchedulingRules: (input) => call('POST', '/staff/scheduling/rules', input, decision),
+    staffSchedules: (personId) => call('GET', `/staff/schedules${query({ person_id: personId })}`, undefined,
+      (b) => b['schedules'] as StaffScheduleRow[]),
+    staffSchedule: (scheduleId) => call('GET', `/staff/schedules/${encodeURIComponent(scheduleId)}`, undefined,
+      (b) => b['schedule'] as StaffSchedule),
+    staffScheduleChanges: (scheduleId) => call('GET', `/staff/schedules/${encodeURIComponent(scheduleId)}/changes`, undefined,
+      (b) => b['changes'] as StaffScheduleChangeRow[]),
+    loadStaffSchedule: ({ schedule_id, ...body }) => call('POST', `/staff/schedules/${encodeURIComponent(schedule_id)}`, body,
+      (b) => ({ decision_id: String(b['decision_id']), version: Number(b['version']) })),
+    buildStaffSchedule: ({ schedule_id, ...body }) => call('POST', `/staff/schedules/${encodeURIComponent(schedule_id)}/draft`, body,
+      (b) => ({ decision_id: String(b['decision_id']), version: Number(b['version']) })),
+    startStaffSchedule: (scheduleId, input) => call('POST', `/staff/schedules/${encodeURIComponent(scheduleId)}/start`, input,
+      (b) => ({ decision_id: String(b['decision_id']), version: Number(b['version']) })),
+    setStaffScheduleDay: (scheduleId, input) => call('POST', `/staff/schedules/${encodeURIComponent(scheduleId)}/day`, input,
+      (b) => ({ decision_id: String(b['decision_id']), version: Number(b['version']) })),
+    setStaffSchedulePerson: (scheduleId, input) => call('POST', `/staff/schedules/${encodeURIComponent(scheduleId)}/people`, input,
+      (b) => ({ decision_id: String(b['decision_id']), version: Number(b['version']) })),
+    setStaffScheduleSettings: (scheduleId, input) => call('POST', `/staff/schedules/${encodeURIComponent(scheduleId)}/settings`, input, decision),
+    setStaffScheduleStatus: (scheduleId, input) => call('POST', `/staff/schedules/${encodeURIComponent(scheduleId)}/status`, input, decision),
+    glExportLines: (from, to) =>
+      call('GET', `/books/export${query({ from, to })}`, undefined, (b) => b['lines'] as GlExportLineRow[]),
+    glAccountLines: (glAccountId, from, to) =>
+      call('GET', `/books/accounts/${encodeURIComponent(glAccountId)}/lines${query({ from, to })}`, undefined,
+        (b) => b['lines'] as GlLineRow[]),
+    setGlAccount: (glAccountId, body) => call('POST', `/books/accounts/${encodeURIComponent(glAccountId)}`, body, decision),
+    switchGlAccount: (glAccountId, body) =>
+      call('POST', `/books/accounts/${encodeURIComponent(glAccountId)}/switch`, body, decision),
+    glJournals: (state) =>
+      call('GET', `/books/journals${state === null ? '' : query({ state })}`, undefined, (b) => b['journals'] as GlJournalRow[]),
+    glJournalLines: (journalId) =>
+      call('GET', `/books/journals/${encodeURIComponent(journalId)}/lines`, undefined, (b) => b['lines'] as GlJournalLineRow[]),
+    writeGlJournal: (journalId, body) => call('POST', `/books/journals/${encodeURIComponent(journalId)}`, body, decision),
+    decideGlJournal: (journalId, step, body) =>
+      call('POST', `/books/journals/${encodeURIComponent(journalId)}/${step}`, body, decision),
+    reverseGlJournal: (journalId, body) =>
+      call('POST', `/books/journals/${encodeURIComponent(journalId)}/reverse`, body, decision),
+    glPeriods: () => call('GET', '/books/periods', undefined, (b) => b['periods'] as GlPeriodRow[]),
+    bankLines: (account, from, to) =>
+      call('GET', `/books/bank/lines${query({ account, from, to })}`, undefined, (b) => b['lines'] as BankLineRow[]),
+    bankLineMatches: (id) =>
+      call('GET', `/books/bank/lines/${encodeURIComponent(id)}/matches`, undefined, (b) => b['matches'] as BankMatchRow[]),
+    bankLineSuggestions: (id) =>
+      call('GET', `/books/bank/lines/${encodeURIComponent(id)}/suggestions`, undefined, (b) => b['suggestions'] as BankSuggestionRow[]),
+    bankReconciliation: (account, month) => call('GET', `/books/bank/reconciliation${query({ account, month })}`, undefined,
+      (b) => (b['reconciliation'] ?? null) as BankReconciliationRow | null),
+    bankImports: () => call('GET', '/books/bank/imports', undefined, (b) => b['imports'] as BankImportRow[]),
+    importBankStatement: (id, body) => call('POST', `/books/bank/imports/${encodeURIComponent(id)}`, body, (b) => ({
+      import_id: b['import_id'] as string, imported: b['imported'] as number, left_out: b['left_out'] as number,
+      rows: b['rows'] as BankImportResult['rows'],
+    })),
+    matchBankLine: (id, body) => call('POST', `/books/bank/lines/${encodeURIComponent(id)}/match`, body, decision),
+    undoBankMatch: (id, body) => call('POST', `/books/bank/matches/${encodeURIComponent(id)}/undo`, body, decision),
+    setBankLineAside: (id, body) => call('POST', `/books/bank/lines/${encodeURIComponent(id)}/aside`, body, decision),
+    voidBankLine: (id, body) => call('POST', `/books/bank/lines/${encodeURIComponent(id)}/void`, body, decision),
+    bankLineBookings: (id) =>
+      call('GET', `/books/bank/lines/${encodeURIComponent(id)}/bookings`, undefined, (b) => b['bookings'] as BankBookingRow[]),
+    bankRules: () => call('GET', '/books/bank/rules', undefined, (b) => b['rules'] as BankRuleRow[]),
+    vatFigures: (from, to) => call('GET', `/books/vat/figures${query({ from, to })}`, undefined,
+      (b) => (b['figures'] ?? null) as VatFiguresRow | null),
+    vatEntries: (from, to) => call('GET', `/books/vat/entries${query({ from, to })}`, undefined, (b) => b['entries'] as VatEntryRow[]),
+    vatReturns: () => call('GET', '/books/vat/returns', undefined, (b) => b['returns'] as VatReturnRow[]),
+    booksCheck: (month) => call('GET', `/books/check?month=${encodeURIComponent(month)}`, undefined, (b) => b['checks'] as BooksCheckRow[]),
+    glMonthResults: (from, to) =>
+      call('GET', `/books/month-results${query({ from, to })}`, undefined, (b) => b['months'] as MonthResultRow[]),
+    glBranchResults: (from, to) =>
+      call('GET', `/books/branch-results${query({ from, to })}`, undefined, (b) => b['branches'] as BranchResultRow[]),
+    glBudgets: (year, branchId) => call('GET',
+      `/books/budgets/${year}${branchId === null ? '' : `/branches/${encodeURIComponent(branchId)}`}`, undefined,
+      (b) => b['accounts'] as GlBudgetRow[]),
+    setGlBudget: (year, glAccountId, body) =>
+      call('POST', `/books/budgets/${year}/accounts/${encodeURIComponent(glAccountId)}`, body, decision),
+    glCashFlow: (from, to) => call('GET', `/books/cash-flow${query({ from, to })}`, undefined, (b) => b['flows'] as CashFlowRow[]),
+    glSupplierBalances: (on) =>
+      call('GET', `/books/supplier-balances${query({ on })}`, undefined, (b) => b['suppliers'] as SupplierBalanceRow[]),
+    fileVatReturn: (id, body) => call('POST', `/books/vat/returns/${encodeURIComponent(id)}`, body, decision),
+    payVatReturn: (id, body) => call('POST', `/books/vat/returns/${encodeURIComponent(id)}/pay`, body, decision),
+    cancelVatReturn: (id, body) => call('POST', `/books/vat/returns/${encodeURIComponent(id)}/cancel`, body, decision),
+    bookBankLine: (id, body) => call('POST', `/books/bank/lines/${encodeURIComponent(id)}/book`, body, decision),
+    unbookBankLine: (id, body) => call('POST', `/books/bank/bookings/${encodeURIComponent(id)}/undo`, body, decision),
+    setBankRule: (id, body) => call('POST', `/books/bank/rules/${encodeURIComponent(id)}`, body, decision),
+    fixedAssets: () => call('GET', '/books/fixed-assets', undefined, (b) => b['assets'] as FixedAssetRow[]),
+    addFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}`, body, decision),
+    changeFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}/change`, body, decision),
+    disposeFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}/dispose`, body, decision),
+    cancelFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}/cancel`, body, decision),
+    customers: (day) => call('GET', `/books/customers${query({ day })}`, undefined, (b) => b['customers'] as CustomerRow[]),
+    setCustomer: (id, body) => call('POST', `/books/customers/${encodeURIComponent(id)}`, body, decision),
+    customerInvoices: (customerId) => call('GET', `/books/customer-invoices${customerId === null ? '' : query({ customer: customerId })}`,
+      undefined, (b) => b['invoices'] as CustomerInvoiceRow[]),
+    customerInvoiceLines: (id) =>
+      call('GET', `/books/customer-invoices/${encodeURIComponent(id)}/lines`, undefined, (b) => b['lines'] as CustomerInvoiceLineRow[]),
+    customerInvoiceAllocations: (id) => call('GET', `/books/customer-invoices/${encodeURIComponent(id)}/allocations`, undefined,
+      (b) => b['allocations'] as CustomerAllocationRow[]),
+    recordCustomerInvoice: (id, body) =>
+      call('POST', `/books/customer-invoices/${encodeURIComponent(id)}`, body, (b) => ({ number: String(b['number']) })),
+    recordCustomerCredit: (id, creditId, body) =>
+      call('POST', `/books/customer-invoices/${encodeURIComponent(id)}/credits/${encodeURIComponent(creditId)}`, body,
+        (b) => ({ number: String(b['number']) })),
+    cancelCustomerInvoice: (id, body) => call('POST', `/books/customer-invoices/${encodeURIComponent(id)}/cancel`, body, decision),
+    customerReceipts: (customerId) => call('GET', `/books/customer-receipts${customerId === null ? '' : query({ customer: customerId })}`,
+      undefined, (b) => b['receipts'] as CustomerReceiptRow[]),
+    recordCustomerReceipt: (id, body) =>
+      call('POST', `/books/customer-receipts/${encodeURIComponent(id)}`, body, (b) => ({ number: String(b['number']) })),
+    cancelCustomerReceipt: (id, body) => call('POST', `/books/customer-receipts/${encodeURIComponent(id)}/cancel`, body, decision),
+    decideGlPeriod: (month, step, body) =>
+      call('POST', `/books/periods/${encodeURIComponent(month)}/${step}`, body, decision),
+    setSecondApprovalLimit: (body) => call('POST', '/payment-requests/second-approval-limit', body, decision),
+    secondApprovals: () => call('GET', '/payment-requests/second-approvals', undefined, (b) => b['requests'] as SecondApprovalRow[]),
+    secondApprovalOf: (paymentRequestId) =>
+      call('GET', `/payment-requests/${encodeURIComponent(paymentRequestId)}/second-approval`, undefined,
+        (b) => (b['second_approval'] ?? null) as SecondApprovalRow | null),
+    decideSecondApproval: (paymentRequestId, answer, body) =>
+      call('POST', `/payment-requests/${encodeURIComponent(paymentRequestId)}/second-approval/${answer}`, body, decision),
     expenseCategories: () => call('GET', '/payment-requests/categories', undefined, (b) => b['categories'] as ExpenseCategoryRow[]),
     setExpenseCategory: (input) => call('POST', '/payment-requests/categories', input, decision),
     retireExpenseCategory: (id, input) =>
@@ -5894,6 +7508,12 @@ export function createApi(config: ApiConfig): Api {
     setCostCentre: (input) => call('POST', '/payment-requests/cost-centres', input, decision),
     retireCostCentre: (id, input) =>
       call('POST', `/payment-requests/cost-centres/${encodeURIComponent(id)}/retire`, input, decision),
+    importCostCentres: (input) => call('POST', '/payment-requests/cost-centres/import', input, (b) => ({
+      import_id: b['import_id'] as string, added: b['added'] as number, renamed: b['renamed'] as number,
+      unchanged: b['unchanged'] as number,
+    })),
+    costCentreImports: () =>
+      call('GET', '/payment-requests/cost-centres/imports', undefined, (b) => b['imports'] as CostCentreImportRow[]),
     // 0057: an invoice's scanned copies and a payment's proofs, each read whole only when asked for.
     supplierInvoiceCopies: (id) =>
       call('GET', `/supplier-invoices/${encodeURIComponent(id)}/copies`, undefined, (b) => b['copies'] as PayablesDocumentRow[]),
@@ -5912,9 +7532,42 @@ export function createApi(config: ApiConfig): Api {
     budgets: (month) => call('GET', `/payment-requests/budgets${query({ month })}`, undefined, (b) => b['budgets'] as BudgetRow[]),
     paymentRequestBudget: (id) =>
       call('GET', `/payment-requests/${encodeURIComponent(id)}/budget`, undefined, (b) => b['budget'] as PaymentRequestBudget),
+    paymentRequestSplit: (id) =>
+      call('GET', `/payment-requests/${encodeURIComponent(id)}/split`, undefined, (b) => b['shares'] as PaymentSplitRow[]),
+    setPaymentSplit: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/split`, input, decision),
     proposeBudget: (input) => call('POST', '/payment-requests/budgets', input, decision),
     decideBudget: (id, kind, input) =>
       call('POST', `/payment-requests/budgets/${encodeURIComponent(id)}/${kind}`, input, decision),
+    pettyCashBoxes: (facilityId) =>
+      call('GET', facilityId === null ? '/payment-requests/petty-cash/boxes'
+        : `/payment-requests/petty-cash/boxes/at/${encodeURIComponent(facilityId)}`, undefined, (b) => b['boxes'] as PettyCashBox[]),
+    pettyCashBox: (id, from) =>
+      call('GET', `/payment-requests/petty-cash/boxes/${encodeURIComponent(id)}${query({ from })}`, undefined,
+        (b) => b['box'] as PettyCashBoxPage),
+    pettyCashKeepers: (facilityId) =>
+      call('GET', `/payment-requests/petty-cash/keepers/${encodeURIComponent(facilityId)}`, undefined,
+        (b) => b['keepers'] as PettyCashKeeper[]),
+    pettyCashSpendLists: (boxId) =>
+      call('GET', `/payment-requests/petty-cash/boxes/${encodeURIComponent(boxId)}/spend-lists`, undefined,
+        (b) => b['lists'] as PettyCashSpendList[]),
+    pettyCashTopUps: () => call('GET', '/payment-requests/petty-cash/top-ups', undefined, (b) => b['top_ups'] as PettyCashTopUp[]),
+    pettyCashReceipts: (id) =>
+      call('GET', `/payment-requests/petty-cash/spends/${encodeURIComponent(id)}/photos`, undefined,
+        (b) => b['photos'] as PettyCashReceipt[]),
+    pettyCashReceipt: (id, seq) =>
+      call('GET', `/payment-requests/petty-cash/spends/${encodeURIComponent(id)}/photos/${seq}`, undefined,
+        (b) => b['photo'] as { seq: number; content_type: PhotoType; content_base64: string }),
+    proposePettyCashBox: (input) => call('POST', '/payment-requests/petty-cash/boxes', input, decision),
+    decidePettyCashBox: (target, input) =>
+      call('POST', `/payment-requests/petty-cash/boxes/${encodeURIComponent(target.boxId)}/${target.decision}`, input, decision),
+    recordPettyCashSpend: (input) =>
+      call('POST', '/payment-requests/petty-cash/spends', input, (b) => ({ spend_id: String(b['spend_id']) })),
+    voidPettyCashSpend: (id, input) =>
+      call('POST', `/payment-requests/petty-cash/spends/${encodeURIComponent(id)}/void`, input,
+        (b) => ({ spend_id: String(b['spend_id']) })),
+    raisePettyCashTopUp: (input) => call('POST', '/payment-requests/petty-cash/top-ups', input, decision),
+    decidePettyCashTopUp: (target, input) =>
+      call('POST', `/payment-requests/petty-cash/top-ups/${encodeURIComponent(target.topUpId)}/${target.decision}`, input, decision),
     maintenanceJobs: (q) =>
       call('GET', `/maintenance/jobs${query({ facility_id: q.facilityId, state: q.state, before: q.before, limit: q.limit })}`,
         undefined, (b) => ({ jobs: b['jobs'] as MaintenanceJobRow[], next_before: text(b['next_before']) })),
@@ -5962,6 +7615,9 @@ export function createApi(config: ApiConfig): Api {
     getMaintenanceAsset: (id) =>
       call('GET', `/maintenance/assets/${encodeURIComponent(id)}`, undefined, (b) => b['asset'] as MaintenanceAsset),
     setMaintenanceAsset: (id, input) => call('POST', `/maintenance/assets/${encodeURIComponent(id)}`, input, decision),
+    maintenanceAssetDrivers: (facilityId) =>
+      call('GET', `/maintenance/asset-drivers${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['drivers'] as MaintenanceAssetDriver[]),
     retireMaintenanceAsset: (id, input) =>
       call('POST', `/maintenance/assets/${encodeURIComponent(id)}/retire`, input, decision),
     maintenanceJobParts: (id) =>

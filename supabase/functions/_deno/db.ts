@@ -28,7 +28,7 @@ import {
   asSessionAnswer, asSignInAnswer, asSignOutAnswer, asViewerAnswer, UnexpectedAnswer,
   type Db,
 } from '../_shared/db.ts';
-import type { ImportSummary, Item } from '../_shared/items-db.ts';
+import type { ImportSummary, Item, ScanMatch } from '../_shared/items-db.ts';
 import type { Supplier, SupplierDetail, SupplierImportSummary } from '../_shared/suppliers-db.ts';
 import { withMinor, type ItemPrice, type PriceListRow } from '../_shared/transfer-prices-db.ts';
 import type { Facility } from '../_shared/facilities-db.ts';
@@ -40,7 +40,7 @@ import type { OrderCutoff, ParLevel, ReplenishmentSource } from '../_shared/orde
 import type {
   BranchOrderRow, CatalogueRow, DeliveryPhotoContent, DeliveryPhotoRow, QuickFillRow,
 } from '../_shared/branch-orders-db.ts';
-import type { BranchTotalRow, ItemSummaryRow, ScorecardRow } from '../_shared/branch-order-reports-db.ts';
+import type { BranchScoreRow, BranchTotalRow, ItemSummaryRow, ScorecardRow } from '../_shared/branch-order-reports-db.ts';
 import type { BatchRow, PlanIngredientRow, PlanRow, RecipeRow, RecipeVersion, RequirementRow, YieldRow } from '../_shared/production-db.ts';
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
@@ -49,7 +49,7 @@ import type {
   BranchClosing, BranchTransfer, BranchTransferLine, BranchUsageRow, ClosingCountDue, TillDeduction, TransferBranch, WastePhotoRow,
 } from '../_shared/branch-stock-db.ts';
 import type {
-  MaintenanceAssetRow, MaintenanceBillCopy, MaintenanceBillRow, MaintenanceBillToInvoiceRow, MaintenanceContractor, MaintenanceCostRow, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
+  MaintenanceAssetRow, MaintenanceAssetDriver, MaintenanceBillCopy, MaintenanceBillRow, MaintenanceBillToInvoiceRow, MaintenanceContractor, MaintenanceCostRow, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
 } from '../_shared/maintenance-db.ts';
 import type {
   DeliveryBoardRow, DriverPerformanceRow, DriverRouteRow, MyDeliveryRow, PickingLine,
@@ -67,12 +67,13 @@ import type {
   OrderToInvoiceRow, SupplierInvoiceCopyContent, SupplierInvoiceCopyRow, SupplierInvoiceRow,
 } from '../_shared/supplier-invoices-db.ts';
 import type {
-  BudgetRow, CostCentreDepartmentRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine,
-  PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentRequestRow, RecurringPaymentRow,
-  SupplierStatementRow,
+  BudgetRow, CostCentreDepartmentRow, CostCentreImportLogRow, PaymentPartResult, PaymentPartRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine, PaymentsOverview, PaymentsBreakdownRow, ExpenseAlertRow, PaymentReminderRow, PurchaseBudgetRow, SecondApprovalLimitRow, SecondApprovalRow,
+  PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentSplitRow, PaymentRequestRow, PettyCashBoxRow,
+  PettyCashKeeperRow, PettyCashReceiptContent, PettyCashSpendListRow, PettyCashReceiptRow, PettyCashTopUpRow, RecurringPaymentRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 import type { LazywaitDb, PullOutcome } from '../_shared/lazywait-db.ts';
+import type { BankImportResult, GlAccountRow, TrialBalanceRow } from '../_shared/books-db.ts';
 
 export interface Connection extends Db {
   end(): Promise<void>;
@@ -163,6 +164,25 @@ export function makeDb(sql: Sql): Db {
       const [row] = await sql`select erp.import_items(
         ${actor}::uuid, ${reason}::text, now(), ${sql.json(rows as postgres.JSONValue)}::jsonb) as summary`;
       return row?.['summary'] as ImportSummary;
+    }),
+    // 0300: an item's barcode, and finding an item by what is scanned.
+    itemBarcodeHistory: (actor, facilityId, itemId) => run(async () =>
+      [...await sql`
+        select decision_id, seq::text as seq, kind, barcode, reason, actor_id, decided_at, recorded_at, is_current
+          from erp.item_barcode_history(${actor}::uuid, ${facilityId}::uuid, ${itemId}::uuid)`]),
+    setItemBarcode: (actor, i) => run(async () => {
+      await sql`select erp.set_item_barcode(
+        ${i.decisionId}::uuid, ${i.itemId}::uuid, ${i.barcode}::text, ${i.expectedDecisionId}::uuid,
+        ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    clearItemBarcode: (actor, i) => run(async () => {
+      await sql`select erp.clear_item_barcode(
+        ${i.decisionId}::uuid, ${i.itemId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    findItemByScan: (actor, facilityId, code) => run(async () => {
+      const [row] = await sql`select item_id, matched_by
+        from erp.find_item_by_scan(${actor}::uuid, ${facilityId}::uuid, ${code}::text)`;
+      return row as unknown as ScanMatch;
     }),
 
     listSuppliers: (actor, q) => run(async () => (await sql`
@@ -715,6 +735,14 @@ export function makeDb(sql: Sql): Db {
         from erp.branch_scorecard(${actor}::uuid, ${q.from}::date, ${q.to}::date)`
     ).map((row) => withMinor<ScorecardRow>('erp.branch_scorecard', row,
       ['written_off_minor', 'unexplained_minor', 'shortfall_minor']))),
+
+    // 0310. Each branch's 100-point score.
+    branchScores: (actor, q) => run(async () => (await sql`
+      select branch_id, code, name_en, name_ar, status, orders, received_minor, written_off_minor, waste_permille,
+             deliveries, deliveries_with_difference, closing_counts, counts_needed, rejected,
+             lost_waste, lost_differences, lost_no_count, lost_rejected, score
+        from erp.branch_scores(${actor}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((row) => withMinor<BranchScoreRow>('erp.branch_scores', row, ['received_minor', 'written_off_minor']))),
 
     // 0028. Quantities and factors come as text already; days are cast to text, so none is
     // read as a JavaScript Date, UTC midnight, a day early in Riyadh. A moment goes as text
@@ -1310,6 +1338,22 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.kind}::text, ${i.repeatChecked}::boolean, ${i.reason}::text,
         ${actor}::uuid, now())`;
     }),
+    // 0305: a part paid, its voiding, and the parts of a request.
+    recordPaymentPart: (actor, i) => run(async () => {
+      const [r] = await sql`
+        select paid_minor, left_minor, state from erp.record_payment_part(
+          ${i.partId}::uuid, ${i.paymentRequestId}::uuid, ${i.amountMinor}::bigint, ${i.paidOn}::date, ${i.method}::text,
+          ${i.reference}::text, ${i.reason}::text, ${actor}::uuid, now())`;
+      return withMinor<PaymentPartResult>('erp.record_payment_part', r!, ['paid_minor', 'left_minor']);
+    }),
+    voidPaymentPart: (actor, i) => run(async () => {
+      await sql`select erp.void_payment_part(${i.partId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    paymentRequestParts: (actor, paymentRequestId) => run(async () => (await sql`
+      select part_id, amount_minor, paid_on::text as paid_on, method, reference, reason, actor_id, decided_at, voided,
+             void_reason, counts
+        from erp.payment_request_parts(${actor}::uuid, ${paymentRequestId}::uuid)`
+    ).map((r) => withMinor<PaymentPartRow>('erp.payment_request_parts', r, ['amount_minor']))),
     markPaymentRequestPaid: (actor, i) => run(async () => {
       await sql`select erp.mark_payment_request_paid(
         ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.paidOn}::date, ${i.method}::text, ${i.reference}::text,
@@ -1409,6 +1453,502 @@ export function makeDb(sql: Sql): Db {
              recurring_title, overdue
         from erp.payables_calendar(${actor}::uuid, ${from}::date, ${to}::date)`
     ).map((r) => withMinor<PayablesCalendarLine>('erp.payables_calendar', r, ['amount_minor']))),
+    // 0306 (ADR-0306). The payments dashboard, a period grouped, and the expense alerts.
+    paymentsOverview: (actor) => run(async () => {
+      const [r] = await sql`
+        select today::text as today, overdue_count, overdue_minor, waiting_count, waiting_minor, due_7_count, due_7_minor,
+               due_15_count, due_15_minor, due_30_count, due_30_minor, to_request_count, to_request_minor,
+               month_due_minor, month_paid_minor
+          from erp.payments_overview(${actor}::uuid)`;
+      return withMinor<PaymentsOverview>('erp.payments_overview', r!, ['overdue_minor', 'waiting_minor', 'due_7_minor',
+        'due_15_minor', 'due_30_minor', 'to_request_minor', 'month_due_minor', 'month_paid_minor']);
+    }),
+    paymentsBreakdown: (actor, from, to, by) => run(async () => (await sql`
+      select group_id, code, name_en, name_ar, requests, due_minor, paid_minor
+        from erp.payments_breakdown(${actor}::uuid, ${from}::date, ${to}::date, ${by})`
+    ).map((r) => withMinor<PaymentsBreakdownRow>('erp.payments_breakdown', r, ['due_minor', 'paid_minor']))),
+    expenseAlerts: (actor) => run(async () => (await sql`
+      select kind, certainty, day::text as day, payment_request_id, supplier_invoice_id, recurring_payment_id, cost_centre_id,
+             code, name_en, name_ar, amount_minor, compare_minor, periods, days
+        from erp.expense_alerts(${actor}::uuid)`
+    ).map((r) => withMinor<ExpenseAlertRow>('erp.expense_alerts', r, ['amount_minor', 'compare_minor']))),
+    // 0307 (ADR-0307). Payment reminders and the reader's own marks.
+    paymentReminders: (actor) => run(async () => (await sql`
+      select subject, subject_id, stage, due_on::text as due_on, days, amount_minor, supplier_id, supplier_code,
+             supplier_name_en, supplier_name_ar, invoice_number, recurring_title, request_state, seen
+        from erp.payment_reminders(${actor}::uuid)`
+    ).map((r) => withMinor<PaymentReminderRow>('erp.payment_reminders', r, ['amount_minor']))),
+    markPaymentRemindersRead: (actor, items) => run(async () => {
+      const marks = items.map((m) => ({ subject_id: m.subjectId, stage: m.stage }));
+      const [r] = await sql`select erp.mark_payment_reminders_read(${actor}::uuid, ${sql.json(marks as postgres.JSONValue)}::jsonb, now()) as marked`;
+      return Number(r!.marked);
+    }),
+    // 0309 (ADR-0309). Purchase budgets: spent, on order and left.
+    purchaseBudgets: (actor, month) => run(async () => (await sql`
+      select area, decision_id, budget_minor, budget_month::text as budget_month, set_by, set_by_en, set_by_ar,
+             set_at::text as set_at, spent_minor, on_order_minor, left_minor
+        from erp.purchase_budgets(${actor}::uuid, ${month}::date)`
+    ).map((r) => withMinor<PurchaseBudgetRow>('erp.purchase_budgets', r,
+      ['budget_minor', 'spent_minor', 'on_order_minor', 'left_minor']))),
+    setPurchaseBudget: (actor, i) => run(async () => {
+      await sql`select erp.set_purchase_budget(${i.decisionId}::uuid, ${i.month}::date, ${i.area}::text,
+        ${i.amountMinor}::bigint, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0308 (ADR-0308). A second approval for large payments.
+    secondApprovalLimit: (actor) => run(async () => {
+      const [r] = await sql`
+        select decision_id, limit_minor, actor_id, actor_name_en, actor_name_ar, decided_at::text as decided_at
+          from erp.payment_second_approval_limit(${actor}::uuid)`;
+      return r === undefined ? null : withMinor<SecondApprovalLimitRow>('erp.payment_second_approval_limit', r, ['limit_minor']);
+    }),
+    setSecondApprovalLimit: (actor, i) => run(async () => {
+      await sql`select erp.set_payment_second_approval_limit(
+        ${i.decisionId}::uuid, ${i.limitMinor}::bigint, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    paymentSecondApprovals: (actor, paymentRequestId) => run(async () => (await sql`
+      select payment_request_id, state, supplier_id, supplier_code, supplier_name_en, supplier_name_ar, invoice_number,
+             amount_minor, pay_by::text as pay_by, limit_minor, total_minor, approved_by, approved_by_name_en,
+             approved_by_name_ar, needed_at::text as needed_at, answered_by, answered_by_name_en, answered_by_name_ar,
+             answered_at::text as answered_at, reason
+        from erp.payment_second_approvals(${actor}::uuid, ${paymentRequestId}::uuid)`
+    ).map((r) => withMinor<SecondApprovalRow>('erp.payment_second_approvals', r, ['amount_minor', 'limit_minor', 'total_minor']))),
+    decideSecondApproval: (actor, i) => run(async () => {
+      await sql`select erp.decide_payment_second_approval(
+        ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.kind}::text, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0313 (ADR-0313). The chart of accounts: the books' own accounts and those accounts add.
+    glAccounts: (actor) => run(async () => (await sql`
+      select gl_account_id, code, sys_key, account_type, statement_group, name_en, name_ar, active, as_of_decision_id
+        from erp.gl_accounts(${actor}::uuid)`
+    ) as unknown as GlAccountRow[]),
+    // 0314 (ADR-0314). The trial balance and one account's lines; each read books what is costed first.
+    glTrialBalance: (actor, q) => run(async () => (await sql`
+      select gl_account_id, code, account_type, statement_group, name_en, name_ar, active,
+             opening_minor, debit_minor, credit_minor, closing_minor
+        from erp.gl_trial_balance(${actor}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((row) => withMinor<TrialBalanceRow>('erp.gl_trial_balance', row,
+      ['opening_minor', 'debit_minor', 'credit_minor', 'closing_minor']))),
+    glAccountLines: (actor, glAccountId, q) => run(async () => (await sql`
+      select entry_id, seq::text as seq, entry_date::text as entry_date, source_kind, source_id, about, reverses_kind, line_no,
+             amount_minor, facility_id, facility_code, facility_en, facility_ar, branch_id, branch_code, branch_en, branch_ar,
+             supplier_id, supplier_code, supplier_en, supplier_ar, cost_centre_id, cost_centre_code, cost_centre_en, cost_centre_ar
+        from erp.gl_account_lines(${actor}::uuid, ${glAccountId}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_account_lines', row, ['amount_minor']))),
+    glAccountHistory: (actor, glAccountId) => run(async () => (await sql`
+      select decision_id, kind, code, statement_group, name_en, name_ar, active, reason, actor_id, actor_en, actor_ar,
+             decided_at::text as decided_at
+        from erp.gl_account_history(${actor}::uuid, ${glAccountId}::uuid)`
+    ) as unknown as Record<string, unknown>[]),
+    setGlAccount: (actor, i) => run(async () => {
+      await sql`select erp.set_gl_account(
+        ${i.decisionId}::uuid, ${i.glAccountId}::uuid, ${i.code}::text, ${i.accountType}::text, ${i.statementGroup}::text,
+        ${i.nameEn}::text, ${i.nameAr}::text, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    switchGlAccount: (actor, i) => run(async () => {
+      await sql`select erp.switch_gl_account(
+        ${i.decisionId}::uuid, ${i.glAccountId}::uuid, ${i.active}::boolean, ${i.expectedDecisionId}::uuid,
+        ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0317 (ADR-0317). Journals written by hand and the months closed.
+    glJournals: (actor, state) => run(async () => (await sql`
+      select journal_id, number, entry_date::text as entry_date, memo, state, total_minor,
+             written_by, written_by_en, written_by_ar, written_at::text as written_at,
+             reverses_journal_id, reverses_number, reversed_by_journal_id, reversed_by_number,
+             as_of_decision_id, decided_by, decided_by_en, decided_by_ar, decided_at::text as decided_at, reason
+        from erp.gl_journals(${actor}::uuid, ${state}::text)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_journals', row, ['total_minor']))),
+    glJournalLines: (actor, journalId) => run(async () => (await sql`
+      select line_no, gl_account_id, code, name_en, name_ar, amount_minor, branch_id, branch_code, branch_en, branch_ar,
+             supplier_id, supplier_code, supplier_en, supplier_ar, cost_centre_id, cost_centre_code, cost_centre_en,
+             cost_centre_ar, memo
+        from erp.gl_journal_lines(${actor}::uuid, ${journalId}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_journal_lines', row, ['amount_minor']))),
+    writeGlJournal: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.write_gl_journal(
+        ${i.decisionId}::uuid, ${i.journalId}::uuid, ${i.entryDate}::date, ${i.memo}::text,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${actor}::uuid, now()) as number`;
+      return row!.number as string;
+    }),
+    decideGlJournal: (actor, i) => run(async () => {
+      await sql`select erp.decide_gl_journal(
+        ${i.decisionId}::uuid, ${i.journalId}::uuid, ${i.kind}::text, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    reverseGlJournal: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.reverse_gl_journal(
+        ${i.decisionId}::uuid, ${i.journalId}::uuid, ${i.reversalId}::uuid, ${i.entryDate}::date, ${i.reason}::text,
+        ${actor}::uuid, now()) as number`;
+      return row!.number as string;
+    }),
+    glPeriods: (actor) => run(async () => (await sql`
+      select month::text as month, closed, current, as_of_decision_id, decided_by, decided_by_en, decided_by_ar,
+             decided_at::text as decided_at, reason, journals_waiting
+        from erp.gl_periods(${actor}::uuid)`
+    ) as unknown as Record<string, unknown>[]),
+    decideGlPeriod: (actor, i) => run(async () => {
+      await sql`select erp.close_gl_month(
+        ${i.decisionId}::uuid, ${i.month}::date, ${i.close}::boolean, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0318 (ADR-0319). The fixed asset register, booked when read.
+    fixedAssets: (actor) => run(async () => (await sql`
+      select fixed_asset_id, code, name, category, facility_id, facility_code, facility_en, facility_ar,
+             acquired_on::text as acquired_on, cost_minor, vat_minor, salvage_minor, life_months, funding,
+             paid_account_id, supplier_id, supplier_code, supplier_en, supplier_ar, opening_accum_minor,
+             maintenance_asset_id, maintenance_asset_code, invoice_no, notes, status, disposed_on::text as disposed_on,
+             proceeds_minor, proceeds_account_id, reason, depreciated_minor, months_booked, book_value_minor,
+             added_by, as_of_decision_id
+        from erp.fixed_assets(${actor}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.fixed_assets', row,
+      ['cost_minor', 'vat_minor', 'salvage_minor', 'opening_accum_minor', 'proceeds_minor', 'depreciated_minor', 'book_value_minor']))),
+    fixedAssetHistory: (actor, id) => run(async () => (await sql`
+      select decision_id, kind, name, facility_id, salvage_minor, life_months, disposed_on::text as disposed_on, proceeds_minor,
+             reason, actor_id, actor_en, actor_ar, decided_at::text as decided_at
+        from erp.fixed_asset_history(${actor}::uuid, ${id}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.fixed_asset_history', row, ['salvage_minor', 'proceeds_minor']))),
+    addFixedAsset: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.add_fixed_asset(
+        ${i.decisionId}::uuid, ${i.fixedAssetId}::uuid, ${i.name}::text, ${i.category}::text, ${i.facilityId}::uuid,
+        ${i.acquiredOn}::date, ${i.costMinor}::bigint, ${i.vatMinor}::bigint, ${i.salvageMinor}::bigint, ${i.lifeMonths}::integer,
+        ${i.funding}::text, ${i.paidAccountId}::uuid, ${i.supplierId}::uuid, ${i.openingAccumMinor}::bigint,
+        ${i.maintenanceAssetId}::uuid, ${i.invoiceNo}::text, ${i.notes}::text, ${actor}::uuid, now()) as code`;
+      return row!.code as string;
+    }),
+    changeFixedAsset: (actor, i) => run(async () => {
+      await sql`select erp.change_fixed_asset(
+        ${i.decisionId}::uuid, ${i.fixedAssetId}::uuid, ${i.name}::text, ${i.facilityId}::uuid, ${i.salvageMinor}::bigint,
+        ${i.lifeMonths}::integer, ${i.maintenanceAssetId}::uuid, ${i.invoiceNo}::text, ${i.notes}::text,
+        ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    disposeFixedAsset: (actor, i) => run(async () => {
+      await sql`select erp.dispose_fixed_asset(
+        ${i.decisionId}::uuid, ${i.fixedAssetId}::uuid, ${i.disposedOn}::date, ${i.proceedsMinor}::bigint,
+        ${i.proceedsAccountId}::uuid, ${i.reason}::text, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    cancelFixedAsset: (actor, i) => run(async () => {
+      await sql`select erp.cancel_fixed_asset(
+        ${i.decisionId}::uuid, ${i.fixedAssetId}::uuid, ${i.reason}::text, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    // 0320 (ADR-0321). Every line of a period, for the auditor.
+    glExportLines: (actor, p) => run(async () => (await sql`
+      select entry_seq, entry_id, entry_date::text as entry_date, source_kind, source_id, about, reverses_kind, reference, line_no,
+             account_code, account_en, account_ar, account_type, amount_minor, facility_code, branch_code, supplier_code,
+             cost_centre_code
+        from erp.gl_export_lines(${actor}::uuid, ${p.from}::date, ${p.to}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_export_lines', { ...row, entry_seq: Number(row.entry_seq) }, ['amount_minor']))),
+    // 0319 (ADR-0320). The bank statement, imported and matched to the payments made.
+    bankLines: (actor, account, p) => run(async () => (await sql`
+      select line_id, code, line_date::text as line_date, direction, amount_minor, description, reference, beneficiary,
+             balance_minor, import_id, import_row, kept, status, matched_minor, rest_minor, aside_reason, void_reason,
+             last_decision_id, booking_id, booked_account_id, booked_account_code, booked_account_en, booked_account_ar,
+             booked_rule_id, booked_note
+        from erp.bank_lines(${actor}::uuid, ${account}::uuid, ${p.from}::date, ${p.to}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.bank_lines', row,
+      ['amount_minor', 'balance_minor', 'matched_minor', 'rest_minor']))),
+    bankLineMatches: (actor, id) => run(async () => (await sql`
+      select match_id, payment_kind, payment_id, amount_minor, paid_on::text as paid_on, reference, supplier_id, supplier_code,
+             supplier_en, supplier_ar, payment_stands, matched_by_en, matched_by_ar, matched_at::text as matched_at, undone, undo_reason
+        from erp.bank_line_matches(${actor}::uuid, ${id}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.bank_line_matches', row, ['amount_minor']))),
+    bankLineSuggestions: (actor, id) => run(async () => (await sql`
+      select payment_kind, payment_id, payment_request_id, amount_minor, paid_on::text as paid_on, reference, supplier_id,
+             supplier_code, supplier_en, supplier_ar, score, same_amount, days_apart, same_reference, same_name
+        from erp.bank_line_suggestions(${actor}::uuid, ${id}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.bank_line_suggestions', row, ['amount_minor']))),
+    bankReconciliation: (actor, account, month) => run(async () => {
+      const [row] = await sql`
+        select month::text as month, lines, money_in_minor, money_out_minor, statement_balance_minor, books_balance_minor,
+               to_match, to_match_minor, aside_minor, matched_minor, booked_minor, in_to_book
+          from erp.bank_reconciliation(${actor}::uuid, ${account}::uuid, ${month}::date)`;
+      return row === undefined ? null : withMinor<Record<string, unknown>>('erp.bank_reconciliation', row,
+        ['money_in_minor', 'money_out_minor', 'statement_balance_minor', 'books_balance_minor', 'to_match_minor', 'aside_minor',
+         'matched_minor', 'booked_minor']);
+    }),
+    bankImports: (actor) => run(async () => (await sql`
+      select import_id, gl_account_id, file_name, rows_total, imported, left_out, kept_reason, actor_en, actor_ar,
+             decided_at::text as decided_at
+        from erp.bank_imports(${actor}::uuid)`
+    ) as unknown as Record<string, unknown>[]),
+    importBankStatement: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.import_bank_statement(
+        ${i.importId}::uuid, ${i.glAccountId}::uuid, ${i.fileName}::text, ${i.fileSha256}::text,
+        ${sql.json(i.rows as unknown as postgres.JSONValue)}::jsonb, ${i.keptReason}::text, ${actor}::uuid, now()) as result`;
+      return row!.result as BankImportResult;
+    }),
+    matchBankLine: (actor, i) => run(async () => {
+      await sql`select erp.match_bank_line(
+        ${i.decisionId}::uuid, ${i.lineId}::uuid, ${i.paymentKind}::text, ${i.paymentId}::uuid, ${actor}::uuid, now())`;
+    }),
+    undoBankMatch: (actor, i) => run(async () => {
+      await sql`select erp.undo_bank_match(${i.decisionId}::uuid, ${i.matchId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    setBankLineAside: (actor, i) => run(async () => {
+      await sql`select erp.set_bank_line_aside(
+        ${i.decisionId}::uuid, ${i.lineId}::uuid, ${i.aside}::boolean, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    voidBankLine: (actor, i) => run(async () => {
+      await sql`select erp.void_bank_line(${i.decisionId}::uuid, ${i.lineId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0327 (ADR-0328). Bank lines booked to an account, and rules that book them next time.
+    bankLineBookings: (actor, id) => run(async () => (await sql`
+      select booking_id, gl_account_id, account_code, account_en, account_ar, rule_id, rule_contains, note, booked_by_en,
+             booked_by_ar, booked_at::text as booked_at, undone, undo_decision_id, undo_reason, undone_by_en, undone_by_ar, undone_at::text as undone_at
+        from erp.bank_line_bookings(${actor}::uuid, ${id}::uuid)`
+    ) as unknown as Record<string, unknown>[]),
+    bankRules: (actor) => run(async () => (await sql`
+      select rule_id, contains, direction, gl_account_id, account_code, account_en, account_ar, active, lines_booked, set_by_en,
+             set_by_ar, set_at::text as set_at, as_of_decision_id
+        from erp.bank_rules(${actor}::uuid)`
+    ) as unknown as Record<string, unknown>[]),
+    bookBankLine: (actor, i) => run(async () => {
+      await sql`select erp.book_bank_line(
+        ${i.decisionId}::uuid, ${i.lineId}::uuid, ${i.glAccountId}::uuid, ${i.note}::text, ${actor}::uuid, now())`;
+    }),
+    unbookBankLine: (actor, i) => run(async () => {
+      await sql`select erp.unbook_bank_line(${i.decisionId}::uuid, ${i.bookingId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    setBankRule: (actor, i) => run(async () => {
+      await sql`select erp.set_bank_rule(
+        ${i.decisionId}::uuid, ${i.ruleId}::uuid, ${i.contains}::text, ${i.direction}::text, ${i.glAccountId}::uuid,
+        ${i.active}::boolean, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    // 0328 (ADR-0329). The VAT return recorded as filed and paid.
+    vatReturnFigures: (actor, p) => run(async () => {
+      const [row] = await sql`
+        select output_minor, input_minor, net_minor, entries, vat_return_id
+          from erp.vat_return_figures(${actor}::uuid, ${p.from}::date, ${p.to}::date)`;
+      return row === undefined ? null : withMinor<Record<string, unknown>>('erp.vat_return_figures', row,
+        ['output_minor', 'input_minor', 'net_minor']);
+    }),
+    vatReturnEntries: (actor, p) => run(async () => (await sql`
+      select entry_id, entry_date::text as entry_date, source_kind, about, reverses_kind, side, vat_minor
+        from erp.vat_return_entries(${actor}::uuid, ${p.from}::date, ${p.to}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.vat_return_entries', row, ['vat_minor']))),
+    vatReturns: (actor) => run(async () => (await sql`
+      select vat_return_id, period_from::text as period_from, period_to::text as period_to, output_minor, input_minor, net_minor,
+             filed_on::text as filed_on, reference, filed_by_en, filed_by_ar, status, paid_on::text as paid_on, paid_account_code,
+             paid_account_en, paid_account_ar, paid_reference, cancel_reason, last_decision_id
+        from erp.vat_returns(${actor}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.vat_returns', row, ['output_minor', 'input_minor', 'net_minor']))),
+    glBranchResults: (actor, p) => run(async () => (await sql`
+      select branch_id, branch_code, branch_en, branch_ar, sales_minor, other_income_minor, food_minor, stock_change_minor,
+             waste_minor, short_minor, maintenance_minor, depreciation_minor, other_minor
+        from erp.gl_branch_results(${actor}::uuid, ${p.from}::date, ${p.to}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_branch_results', row,
+      ['sales_minor', 'other_income_minor', 'food_minor', 'stock_change_minor', 'waste_minor', 'short_minor',
+       'maintenance_minor', 'depreciation_minor', 'other_minor']))),
+    glCashFlow: (actor, p) => run(async () => (await sql`
+      select flow_key, amount_minor from erp.gl_cash_flow(${actor}::uuid, ${p.from}::date, ${p.to}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_cash_flow', row, ['amount_minor']))),
+    glMonthResults: (actor, p) => run(async () => (await sql`
+      select month::text as month, sales_minor, other_income_minor, cost_minor, expenses_minor
+        from erp.gl_month_results(${actor}::uuid, ${p.from}::date, ${p.to}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_month_results', row,
+      ['sales_minor', 'other_income_minor', 'cost_minor', 'expenses_minor']))),
+    glSupplierBalances: (actor, on) => run(async () => (await sql`
+      select supplier_id, supplier_code, supplier_en, supplier_ar, net_minor
+        from erp.gl_supplier_balances(${actor}::uuid, ${on}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_supplier_balances', row, ['net_minor']))),
+    glBudgets: (actor, year, branchId) => run(async () => (await sql`
+      select gl_account_id, code, account_type, statement_group, name_en, name_ar, active, decision_id, budget, actual
+        from erp.gl_budgets(${actor}::uuid, ${year}::integer, ${branchId}::uuid)`
+    ) as Record<string, unknown>[]),
+    setGlBudget: (actor, i) => run(async () => {
+      await sql`select erp.set_gl_budget(
+        ${i.decisionId}::uuid, ${i.year}::integer, ${i.branchId}::uuid, ${i.glAccountId}::uuid,
+        ${sql.json(i.months as unknown as postgres.JSONValue)}::jsonb, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
+    booksCheck: (actor, month) => run(async () => (await sql`
+      select check_key, ok, info, item_count, amount_minor, due_on::text as due_on
+        from erp.books_check(${actor}::uuid, ${month}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.books_check', row, ['amount_minor']))),
+    fileVatReturn: (actor, i) => run(async () => {
+      await sql`select erp.file_vat_return(
+        ${i.decisionId}::uuid, ${i.vatReturnId}::uuid, ${i.from}::date, ${i.to}::date, ${i.filedOn}::date, ${i.reference}::text,
+        ${actor}::uuid, now())`;
+    }),
+    payVatReturn: (actor, i) => run(async () => {
+      await sql`select erp.pay_vat_return(
+        ${i.decisionId}::uuid, ${i.vatReturnId}::uuid, ${i.paidOn}::date, ${i.glAccountId}::uuid, ${i.reference}::text,
+        ${actor}::uuid, now())`;
+    }),
+    cancelVatReturn: (actor, i) => run(async () => {
+      await sql`select erp.cancel_vat_return(${i.decisionId}::uuid, ${i.vatReturnId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0326 (ADR-0327). Customers who buy on credit: invoices, credit notes, money received.
+    customers: (actor, d) => run(async () => (await sql`
+      select customer_id, name, vat_number, cr_number, address, credit_days, credit_limit_minor, active, owed_minor,
+             overdue_minor, unapplied_minor, open_invoices, as_of_decision_id
+        from erp.customers(${actor}::uuid, ${d}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.customers', row,
+      ['credit_limit_minor', 'owed_minor', 'overdue_minor', 'unapplied_minor']))),
+    customerHistory: (actor, id) => run(async () => (await sql`
+      select decision_id, kind, name, vat_number, cr_number, address, credit_days, credit_limit_minor, active, actor_id,
+             actor_en, actor_ar, decided_at::text as decided_at
+        from erp.customer_history(${actor}::uuid, ${id}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.customer_history', row, ['credit_limit_minor']))),
+    setCustomer: (actor, i) => run(async () => {
+      await sql`select erp.set_customer(
+        ${i.decisionId}::uuid, ${i.customerId}::uuid, ${i.name}::text, ${i.vatNumber}::text, ${i.crNumber}::text,
+        ${i.address}::text, ${i.creditDays}::integer, ${i.creditLimitMinor}::bigint, ${i.active}::boolean,
+        ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    customerInvoices: (actor, customer) => run(async () => (await sql`
+      select customer_invoice_id, number, kind, credit_of, credit_of_number, einvoice_no, customer_id, customer_name,
+             invoice_date::text as invoice_date, due_date::text as due_date, branch_id, branch_code, branch_en, branch_ar,
+             gl_account_id, account_code, account_en, account_ar, subtotal_minor, vat_minor, total_minor, credited_minor,
+             received_minor, open_minor, notes, status, created_by, created_en, created_ar, created_at::text as created_at,
+             cancel_reason, cancelled_at::text as cancelled_at
+        from erp.customer_invoices(${actor}::uuid, ${customer}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.customer_invoices', row,
+      ['subtotal_minor', 'vat_minor', 'total_minor', 'credited_minor', 'received_minor', 'open_minor']))),
+    customerInvoiceLines: (actor, id) => run(async () => (await sql`
+      select line_no, description, quantity, unit_price_minor, vat_rate_bp, amount_minor, vat_minor
+        from erp.customer_invoice_lines(${actor}::uuid, ${id}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.customer_invoice_lines', row,
+      ['unit_price_minor', 'amount_minor', 'vat_minor']))),
+    customerReceipts: (actor, customer) => run(async () => (await sql`
+      select customer_receipt_id, number, customer_id, customer_name, receipt_date::text as receipt_date, amount_minor,
+             gl_account_id, account_code, account_en, account_ar, reference, notes, status, unapplied_minor, created_by,
+             created_en, created_ar, created_at::text as created_at, cancel_reason, cancelled_at::text as cancelled_at
+        from erp.customer_receipts(${actor}::uuid, ${customer}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.customer_receipts', row, ['amount_minor', 'unapplied_minor']))),
+    customerAllocations: (actor, of) => run(async () => (await sql`
+      select customer_receipt_id, receipt_number, receipt_date::text as receipt_date, receipt_status, customer_invoice_id,
+             invoice_number, invoice_date::text as invoice_date, amount_minor, chosen, allocated_at::text as allocated_at
+        from erp.customer_allocations(${actor}::uuid, ${of.invoiceId}::uuid, ${of.receiptId}::uuid)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.customer_allocations', row, ['amount_minor']))),
+    recordCustomerInvoice: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.record_customer_invoice(
+        ${i.invoiceId}::uuid, ${i.customerId}::uuid, ${i.invoiceDate}::date, ${i.dueDate}::date, ${i.branchId}::uuid,
+        ${i.glAccountId}::uuid, ${i.einvoiceNo}::text, ${i.notes}::text, ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb,
+        ${actor}::uuid, now()) as number`;
+      return row!.number as string;
+    }),
+    recordCustomerCredit: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.record_customer_credit(
+        ${i.creditId}::uuid, ${i.invoiceId}::uuid, ${i.creditDate}::date, ${i.einvoiceNo}::text, ${i.reason}::text,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${actor}::uuid, now()) as number`;
+      return row!.number as string;
+    }),
+    recordCustomerReceipt: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.record_customer_receipt(
+        ${i.receiptId}::uuid, ${i.customerId}::uuid, ${i.receiptDate}::date, ${i.amountMinor}::bigint, ${i.glAccountId}::uuid,
+        ${i.reference}::text, ${i.notes}::text, ${sql.json(i.allocations as unknown as postgres.JSONValue)}::jsonb,
+        ${actor}::uuid, now()) as number`;
+      return row!.number as string;
+    }),
+    cancelCustomerRecord: (actor, i) => run(async () => {
+      await sql`select erp.cancel_customer_record(
+        ${i.decisionId}::uuid, ${i.invoiceId}::uuid, ${i.receiptId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0321 (ADR-0322). The staff list: details beside each person, and the file import.
+    staffList: (actor) => run(async () => await sql`
+      select person_id, employee_number, full_name_en, full_name_ar, status, facility_id, facility_code, facility_en, facility_ar,
+             job_title, department, workplace, note, last_day::text as last_day, as_of_decision_id
+        from erp.staff_list(${actor}::uuid)`),
+    staffHistory: (actor, personId) => run(async () => await sql`
+      select decision_id, kind, job_title, department, workplace, note, last_day::text as last_day, status, role_key, reason,
+             file_name, actor_id, actor_en, actor_ar, decided_at::text as decided_at
+        from erp.staff_history(${actor}::uuid, ${personId}::uuid)`),
+    staffImports: (actor) => run(async () => await sql`
+      select import_id, file_name, rows_read, changed, actor_id, actor_en, actor_ar, decided_at::text as decided_at
+        from erp.staff_imports(${actor}::uuid)`),
+    setStaffProfile: (actor, i) => run(async () => {
+      await sql`select erp.set_staff_profile(
+        ${i.decisionId}::uuid, ${i.personId}::uuid, ${i.jobTitle}::text, ${i.department}::text, ${i.workplace}::text,
+        ${i.note}::text, ${i.lastDay}::date, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    importStaffProfiles: (actor, i) => run(async () => {
+      const [row] = await sql`select changed, unchanged from erp.import_staff_profiles(
+        ${i.importId}::uuid, ${i.fileName}::text, ${sql.json(i.rows as unknown as postgres.JSONValue)}::jsonb, ${actor}::uuid, now())`;
+      return { changed: Number(row!.changed), unchanged: Number(row!.unchanged) };
+    }),
+    // 0322 (ADR-0323). Scheduling facts: each person's, each workplace's, the company's rules, the check.
+    schedulingPeople: (actor) => run(async () => await sql`
+      select person_id, employee_number, full_name_en, full_name_ar, status, home_ref, job_title, scheduling, status_note, roles,
+             shifts, daily_hours::text as daily_hours, day_off, cannot_days, relief, preferred, covers, note, checked,
+             checked_at::text as checked_at, as_of_decision_id
+        from erp.scheduling_people(${actor}::uuid)`),
+    schedulingPlaces: (actor) => run(async () => await sql`
+      select place_ref, facility_code, label_en, label_ar, is_facility, facility_type, active_staff, shift_pattern,
+             to_char(day_start, 'HH24:MI') as day_start, to_char(day_end, 'HH24:MI') as day_end,
+             to_char(eve_start, 'HH24:MI') as eve_start, to_char(eve_end, 'HH24:MI') as eve_end,
+             hours, needs, busy, support_rank, note, as_of_decision_id
+        from erp.scheduling_places(${actor}::uuid)`),
+    schedulingRules: (actor) => run(async () => {
+      const [row] = await sql`
+        select off_per_week, no_off_days, min_rest_hours, max_days_in_row, day_before_off, fair_day, double_shift, kitchen_as_cashier,
+               to_char(day_start, 'HH24:MI') as day_start, to_char(day_end, 'HH24:MI') as day_end,
+               to_char(eve_start, 'HH24:MI') as eve_start, to_char(eve_end, 'HH24:MI') as eve_end,
+               to_char(full_start, 'HH24:MI') as full_start, to_char(full_end, 'HH24:MI') as full_end,
+               cover_order, ramadan, other, as_of_decision_id
+          from erp.scheduling_rules_now(${actor}::uuid)`;
+      return row!;
+    }),
+    schedulingCheck: (actor) => run(async () => await sql`
+      select kind, person_id, employee_number, full_name_en, full_name_ar, place_ref, detail
+        from erp.scheduling_facts_check(${actor}::uuid)`),
+    setStaffFacts: (actor, personId, i) => run(async () => {
+      await sql`select erp.set_staff_facts(${i.decisionId}::uuid, ${personId}::uuid,
+        ${sql.json(i.facts as unknown as postgres.JSONValue)}::jsonb, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    setWorkplaceFacts: (actor, placeRef, i) => run(async () => {
+      await sql`select erp.set_workplace_facts(${i.decisionId}::uuid, ${placeRef}::text,
+        ${sql.json(i.facts as unknown as postgres.JSONValue)}::jsonb, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    setSchedulingRules: (actor, i) => run(async () => {
+      await sql`select erp.set_scheduling_rules(${i.decisionId}::uuid,
+        ${sql.json(i.facts as unknown as postgres.JSONValue)}::jsonb, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    // 0324 (ADR-0325). Staff schedules, loaded from the plan file and changed a day at a time.
+    staffSchedules: (actor, personId) => run(async () => await sql`
+      select schedule_id, name, kind, start_on::text as start_on, end_on::text as end_on, version, status, draft, source_file,
+             created_by_en, created_by_ar, created_at, people, shifts, as_of_decision_id
+        from erp.staff_schedules(${actor}::uuid, ${personId}::uuid)`),
+    staffSchedule: (actor, scheduleId) => run(async () => {
+      const [row] = await sql`select erp.staff_schedule(${actor}::uuid, ${scheduleId}::uuid) as s`;
+      return row!['s'] as Record<string, unknown>;
+    }),
+    staffScheduleChanges: (actor, scheduleId) => run(async () => await sql`
+      select version, kind, from_file, when_text, text, job, person_id, employee_number, day::text as day, before, after, reason,
+             actor_en, actor_ar, decided_at
+        from erp.staff_schedule_changes(${actor}::uuid, ${scheduleId}::uuid)`),
+    loadStaffSchedule: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.load_staff_schedule(${i.decisionId}::uuid, ${i.scheduleId}::uuid,
+        ${sql.json(i.plan as unknown as postgres.JSONValue)}::jsonb, ${actor}::uuid, now()) as v`;
+      return row!['v'] as number;
+    }),
+    setStaffScheduleDay: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.set_staff_schedule_day(${i.decisionId}::uuid, ${i.scheduleId}::uuid, ${i.job}::text,
+        ${i.personId}::uuid, ${i.day}::date, ${sql.json(i.shifts as unknown as postgres.JSONValue)}::jsonb, ${i.reason}::text,
+        ${i.expectedDecisionId}::uuid, ${actor}::uuid, now()) as v`;
+      return row!['v'] as number;
+    }),
+    setStaffSchedulePerson: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.set_staff_schedule_person(${i.decisionId}::uuid, ${i.scheduleId}::uuid, ${i.job}::text,
+        ${i.personId}::uuid, ${i.on}::boolean, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now()) as v`;
+      return row!['v'] as number;
+    }),
+    setStaffScheduleSettings: (actor, i) => run(async () => {
+      await sql`select erp.set_staff_schedule_settings(${i.decisionId}::uuid, ${i.scheduleId}::uuid,
+        ${sql.json(i.settings as unknown as postgres.JSONValue)}::jsonb, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    setStaffScheduleStatus: (actor, i) => run(async () => {
+      await sql`select erp.set_staff_schedule_status(${i.decisionId}::uuid, ${i.scheduleId}::uuid, ${i.putAway}::boolean,
+        ${i.reason}::text, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    // 0325 (ADR-0326). The schedule builder's draft, and "Start using it".
+    buildStaffSchedule: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.build_staff_schedule(${i.decisionId}::uuid, ${i.scheduleId}::uuid,
+        ${sql.json(i.plan as unknown as postgres.JSONValue)}::jsonb, ${sql.json(i.build as unknown as postgres.JSONValue)}::jsonb,
+        ${actor}::uuid, now()) as v`;
+      return row!['v'] as number;
+    }),
+    startStaffSchedule: (actor, i) => run(async () => {
+      const [row] = await sql`select erp.start_staff_schedule(${i.decisionId}::uuid, ${i.scheduleId}::uuid,
+        ${i.expectedDecisionId}::uuid, ${actor}::uuid, now()) as v`;
+      return row!['v'] as number;
+    }),
     // 0056 (ADR-0066). The two lists every payment names, kept by the accountant.
     expenseCategories: (actor) => run(async () => (await sql`
       select expense_category_id, code, name_en, name_ar, status, as_of_decision_id
@@ -1441,6 +1981,18 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.retire_cost_centre(
         ${i.decisionId}::uuid, ${i.id}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    // 0304: the rows cross as JSON, each only its line, codes and names.
+    importCostCentres: (actor, i) => run(async () => {
+      const [r] = await sql`
+        select added, renamed, unchanged from erp.import_cost_centres(
+          ${i.importId}::uuid, ${i.fileName}::text, ${sql.json(i.rows as unknown as postgres.JSONValue)}::jsonb,
+          ${i.reason}::text, ${actor}::uuid, now())`;
+      return { added: Number(r!.added), renamed: Number(r!.renamed), unchanged: Number(r!.unchanged) };
+    }),
+    costCentreImports: (actor) => run(async () => (await sql`
+      select import_id, file_name, rows_read, added, renamed, unchanged, reason, actor_id, decided_at
+        from erp.cost_centre_imports(${actor}::uuid)`
+    ) as unknown as CostCentreImportLogRow[]),
     // 0057 (ADR-0066's documents addendum). Bytes cross as hex, never through a JSON string.
     paymentProofs: (actor, paymentRequestId) => run(async () => (await sql`
       select copy_id, paid_decision_id, seq, content_type, byte_size, sha256, added_by, added_at, current
@@ -1483,6 +2035,17 @@ export function makeDb(sql: Sql): Db {
       return withMinor<PaymentRequestBudget>('erp.payment_request_budget', row ?? {},
         ['approved_minor', 'spent_minor', 'amount_minor', 'over_minor']);
     }),
+    // 0303 (ADR-0303). A split's parts cross as JSON: halalas are numbers there already.
+    paymentRequestSplit: (actor, paymentRequestId) => run(async () => (await sql`
+      select split_decision_id, line_no, cost_centre_id, cost_centre_code, cost_centre_name_en, cost_centre_name_ar,
+             amount_minor
+        from erp.payment_request_split(${actor}::uuid, ${paymentRequestId}::uuid)`
+    ).map((r) => withMinor<PaymentSplitRow>('erp.payment_request_split', r, ['amount_minor']))),
+    setPaymentSplit: (actor, i) => run(async () => {
+      await sql`select erp.set_payment_split(
+        ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${sql.json(i.shares as unknown as postgres.JSONValue)}::jsonb,
+        ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
     proposeBudget: (actor, i) => run(async () => {
       await sql`select erp.propose_budget(
         ${i.decisionId}::uuid, ${i.budgetId}::uuid, ${i.month}::date, ${i.expenseCategoryId}::uuid,
@@ -1493,6 +2056,78 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.decide_budget(
         ${i.decisionId}::uuid, ${i.budgetId}::uuid, ${i.kind}::text, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
         ${actor}::uuid, now())`;
+    }),
+    // 0220 (ADR-0068). Petty cash: amounts through withMinor; inside the box's jsonb they are
+    // numbers already. Receipt photos cross as hex, decoded in their order, as 0072's do.
+    pettyCashBoxes: (actor, facilityId) => run(async () => (await sql`
+      select box_id, facility_id, facility_code, code, name, keeper_id, keeper_name_en, keeper_name_ar, float_minor,
+             cap_minor, balance_minor, proposed_keeper_id, proposed_float_minor, proposed_cap_minor, proposed_by, status,
+             standing_top_up_id, standing_top_up_state, standing_top_up_minor, as_of_decision_id
+        from erp.petty_cash_boxes(${actor}::uuid, ${facilityId}::uuid)`
+    ).map((r) => withMinor<PettyCashBoxRow>('erp.petty_cash_boxes', r, ['float_minor', 'cap_minor', 'balance_minor',
+      'proposed_float_minor', 'proposed_cap_minor', 'standing_top_up_minor']))),
+    getPettyCashBox: (actor, boxId, from) => run(async () => {
+      const [row] = await sql`
+        select box_id, facility_id, code, name, keeper_id, keeper_name_en, keeper_name_ar, float_minor, cap_minor,
+               balance_minor, proposed_keeper_id, proposed_keeper_name_en, proposed_keeper_name_ar, proposed_float_minor,
+               proposed_cap_minor, proposed_by, status, as_of_decision_id, history, spends, top_ups
+          from erp.get_petty_cash_box(${actor}::uuid, ${boxId}::uuid, ${from}::date)`;
+      if (row === undefined) throw new UnexpectedAnswer('erp.get_petty_cash_box', { status: 'no row' });
+      return withMinor<Record<string, unknown>>('erp.get_petty_cash_box', row,
+        ['float_minor', 'cap_minor', 'balance_minor', 'proposed_float_minor', 'proposed_cap_minor']);
+    }),
+    proposePettyCashBox: (actor, i) => run(async () => {
+      await sql`select erp.propose_petty_cash_box(
+        ${i.decisionId}::uuid, ${i.boxId}::uuid, ${i.boxFacilityId}::uuid, ${i.code}::text, ${i.name}::text,
+        ${i.keeperId}::uuid, ${i.floatMinor}::bigint, ${i.capMinor}::bigint, ${i.expectedDecisionId}::uuid,
+        ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    decidePettyCashBox: (actor, i) => run(async () => {
+      await sql`select erp.decide_petty_cash_box(
+        ${i.decisionId}::uuid, ${i.boxId}::uuid, ${i.kind}::text, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
+    recordPettyCashSpend: (actor, i) => run(async () => {
+      await sql`select erp.record_petty_cash_spend(
+        ${i.spendId}::uuid, ${i.boxId}::uuid, ${i.amountMinor}::bigint, ${i.spentOn}::date,
+        ${i.expenseCategoryId}::uuid, ${i.costCentreId}::uuid, ${i.description}::text,
+        ${i.photos.map((p) => p.contentType)}::text[],
+        (select array_agg(decode(x.h, 'hex') order by x.n)
+           from unnest(${i.photos.map((p) => toHex(p.content))}::text[]) with ordinality as x(h, n)),
+        ${actor}::uuid, now())`;
+    }),
+    voidPettyCashSpend: (actor, i) => run(async () => {
+      await sql`select erp.void_petty_cash_spend(${i.spendId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    pettyCashReceipts: (actor, spendId) => run(async () => (await sql`
+      select seq, content_type, byte_size, sha256 from erp.petty_cash_receipts(${actor}::uuid, ${spendId}::uuid)`
+    ) as unknown as PettyCashReceiptRow[]),
+    pettyCashReceiptContent: (actor, spendId, seq) => run(async () => {
+      const [row] = await sql`
+        select content_type, encode(content, 'hex') as content_hex
+          from erp.petty_cash_receipt_content(${actor}::uuid, ${spendId}::uuid, ${seq}::integer)`;
+      if (row === undefined) throw new UnexpectedAnswer('erp.petty_cash_receipt_content', { status: 'no row' });
+      return { content_type: row['content_type'], content: fromHex(row['content_hex'] as string) } as PettyCashReceiptContent;
+    }),
+    pettyCashTopUps: (actor) => run(async () => (await sql`
+      select top_up_id, box_id, box_code, facility_code, amount_minor, state, requested_by, requested_at, as_of_decision_id
+        from erp.petty_cash_top_ups(${actor}::uuid)`
+    ).map((r) => withMinor<PettyCashTopUpRow>('erp.petty_cash_top_ups', r, ['amount_minor']))),
+    pettyCashKeepers: (actor, facilityId) => run(async () => (await sql`
+      select person_id, employee_number, full_name_en, full_name_ar
+        from erp.petty_cash_keepers(${actor}::uuid, ${facilityId}::uuid)`
+    ) as unknown as PettyCashKeeperRow[]),
+    pettyCashSpendLists: (actor, boxId) => run(async () => (await sql`
+      select list, id, code, name_en, name_ar from erp.petty_cash_spend_lists(${actor}::uuid, ${boxId}::uuid)`
+    ) as unknown as PettyCashSpendListRow[]),
+    raisePettyCashTopUp: (actor, i) => run(async () => {
+      await sql`select erp.raise_petty_cash_top_up(
+        ${i.decisionId}::uuid, ${i.topUpId}::uuid, ${i.boxId}::uuid, ${actor}::uuid, now())`;
+    }),
+    decidePettyCashTopUp: (actor, i) => run(async () => {
+      await sql`select erp.decide_petty_cash_top_up(
+        ${i.decisionId}::uuid, ${i.topUpId}::uuid, ${i.kind}::text, ${i.handedOn}::date, ${i.way}::text,
+        ${i.reference}::text, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
     // 0100 (ADR-0110). The job number and a technician's open jobs go out as text, as every
     // seq; days as text, as every date this edge answers.
@@ -1616,14 +2251,15 @@ export function makeDb(sql: Sql): Db {
     // 0104 (ADR-0113). Days as text.
     maintenanceAssets: (actor, facilityId) => run(async () => (await sql`
       select maintenance_asset_id, facility_id, facility_code, facility_name_en, facility_name_ar, asset_kind, code, name,
-             plate_number, make_model, status, open_jobs, last_job_id, last_job_state, last_reported_at, as_of_decision_id
+             plate_number, make_model, status, driver_id, driver_name_en, driver_name_ar,
+             open_jobs, last_job_id, last_job_state, last_reported_at, as_of_decision_id
         from erp.maintenance_assets(${actor}::uuid, ${facilityId}::uuid)`
     ) as unknown as MaintenanceAssetRow[]),
     getMaintenanceAsset: (actor, maintenanceAssetId) => run(async () => {
       const [row] = await sql`
         select maintenance_asset_id, facility_id, facility_code, facility_name_en, facility_name_ar, asset_kind, code, name,
-               plate_number, make_model, serial_number, in_service_on::text as in_service_on, status, as_of_decision_id,
-               history, jobs
+               plate_number, make_model, serial_number, in_service_on::text as in_service_on, status,
+               driver_id, driver_name_en, driver_name_ar, as_of_decision_id, history, jobs
           from erp.get_maintenance_asset(${actor}::uuid, ${maintenanceAssetId}::uuid)`;
       return (row ?? {}) as Record<string, unknown>;
     }),
@@ -1631,8 +2267,12 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.set_maintenance_asset(
         ${i.decisionId}::uuid, ${i.maintenanceAssetId}::uuid, ${i.facilityId}::uuid, ${i.assetKind}::text, ${i.code}::text,
         ${i.name}::text, ${i.plateNumber}::text, ${i.makeModel}::text, ${i.serialNumber}::text, ${i.inServiceOn}::date,
-        ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+        ${i.driverId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    maintenanceAssetDrivers: (actor, facilityId) => run(async () => (await sql`
+      select driver_id, employee_number, full_name_en, full_name_ar
+        from erp.maintenance_asset_drivers(${actor}::uuid, ${facilityId}::uuid)`
+    ) as unknown as MaintenanceAssetDriver[]),
     retireMaintenanceAsset: (actor, i) => run(async () => {
       await sql`select erp.retire_maintenance_asset(
         ${i.decisionId}::uuid, ${i.maintenanceAssetId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text,

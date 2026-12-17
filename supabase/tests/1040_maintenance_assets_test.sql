@@ -32,7 +32,7 @@ create function pg_temp.set(p_id text, p_asset text, p_expected text default nul
                             p_actor text default 'ea001', p_in_service date default null)
 returns void language sql as $f$
   select erp.set_maintenance_asset(pg_temp.u(p_id), pg_temp.u(p_asset), pg_temp.u(p_facility), p_kind, p_code, p_name,
-                                   p_plate, ' Frymaster ', null, p_in_service, pg_temp.u(p_expected), null,
+                                   p_plate, ' Frymaster ', null, p_in_service, null, pg_temp.u(p_expected), null,
                                    pg_temp.u(p_actor), now())
 $f$;
 

@@ -30,6 +30,8 @@ import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
 import { maintenanceNotUsed } from './maintenance-not-used.ts';
+import { booksNotUsed } from './books-not-used.ts';
+import { staffNotUsed } from './staff-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 import type {
   DeliveriesDb, DeliveryBoardRow, DriverPerformanceRow, DriverRouteRow, MyDeliveryRow, PickingLine,
@@ -54,7 +56,10 @@ const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   expenseCategories: true, setExpenseCategory: true, retireExpenseCategory: true, costCentres: true,
   costCentreDepartments: true, setCostCentre: true, retireCostCentre: true,
   paymentProofs: true, paymentProofContent: true, addPaymentProof: true,
-  budgets: true, getBudget: true, paymentRequestBudget: true, proposeBudget: true, decideBudget: true,
+  budgets: true, getBudget: true, paymentRequestBudget: true, paymentRequestSplit: true, setPaymentSplit: true, importCostCentres: true, costCentreImports: true, recordPaymentPart: true, voidPaymentPart: true, paymentRequestParts: true, paymentsOverview: true, paymentsBreakdown: true, expenseAlerts: true, paymentReminders: true, markPaymentRemindersRead: true, secondApprovalLimit: true, setSecondApprovalLimit: true, paymentSecondApprovals: true, decideSecondApproval: true, purchaseBudgets: true, setPurchaseBudget: true, proposeBudget: true, decideBudget: true,
+  pettyCashBoxes: true, getPettyCashBox: true, proposePettyCashBox: true, decidePettyCashBox: true, recordPettyCashSpend: true,
+  voidPettyCashSpend: true, pettyCashReceipts: true, pettyCashReceiptContent: true, pettyCashTopUps: true,
+  raisePettyCashTopUp: true, decidePettyCashTopUp: true, pettyCashKeepers: true, pettyCashSpendLists: true,
 });
 
 const TOKEN = 'ef'.repeat(32);
@@ -83,6 +88,7 @@ const rolesNotUsed = notUsed<RolesDb>('roles', {
 const itemsNotUsed = notUsed<ItemsDb>('items', {
   listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,
   changeItemStatus: true, addItemUnit: true, retireItemUnit: true, importItems: true,
+  itemBarcodeHistory: true, setItemBarcode: true, clearItemBarcode: true, findItemByScan: true,
 });
 const suppliersNotUsed = notUsed<SuppliersDb>('suppliers', {
   listSuppliers: true, getSupplier: true, supplierHistory: true, itemSuppliers: true, createSupplier: true,
@@ -121,7 +127,7 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
   receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true, addDeliveryPhoto: true, deliveryPhotos: true, deliveryPhotoContent: true,
 });
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
-  branchOrderItemSummary: true, branchOrderBranchTotals: true, branchScorecard: true,
+  branchOrderItemSummary: true, branchOrderBranchTotals: true, branchScorecard: true, branchScores: true,
 });
 const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,
@@ -207,6 +213,8 @@ function fakeDb(person: string | null, fail: Error | null = null): Db & { calls:
     ...itemsNotUsed,
     ...messagesNotUsed,
     ...maintenanceNotUsed,
+    ...booksNotUsed,
+    ...staffNotUsed,
     ...preferencesNotUsed,
     ...rolesNotUsed,
     ...capabilitiesNotUsed,

@@ -197,4 +197,36 @@ yet, and a review of button and text sizes. Three answers, each on its own card:
 
 Sections now follow a working day: my work, inventory, branches, purchasing, ordering setup,
 factory, deliveries, sales, maintenance, finance, accounting, staff and payroll, administration.
-No id, capability or right changed. Held by `apps/console/test/sidebar.test.ts`.
+No id, capability or right changed. Held by `apps/console/test/sidebar.test.ts` (since the addendum below, `launcher.test.ts`).
+
+## Addendum of 2026-12-17 (later) — his launcher and tabs replace the sidebar
+
+The owner asked to take every feature and the UI/UX of the Spicy Meal ERP his brother built
+(merge plan, https://claude.ai/artifact/1g7pBvwXPfn9tW4RypPSCs). Three answers about the look, each
+on its own card, change the addendum above:
+
+- **Navigation (answer 1):** his launcher and tabs. The sidebar is retired on every screen size, so
+  S2 no longer holds. The home page is a launcher: a greeting with the day in both calendars, a
+  search box over applications and screens, the person's favourites and recent screens, one tile
+  per application, and under them what is waiting for the person (the home cards). Every page has
+  a dark bar across the top: the logo opens the launcher, then the application open as a menu of
+  every application, where the person works, the screen search (Ctrl K), the bell, language, the
+  person and sign out. Under it the application's screens are tabs, planned ones greyed with
+  "Soon" (S1 still holds), and a page's sub-pages a second, smaller row.
+- **Colours and faces (answer 2):** First Taste's, not Spicy Meal's: his layout, parts and motion
+  in maroon `#81494c` and gold `#f4ac18`, Foda and Tajawal, and the First Taste logo.
+- **Sizes (answer 3):** his denser sizes replace S3: body text 14px, labels 12px, buttons and fields
+  36px tall and a small button 30px; 40px and 34px on a touch screen. Motion is switched off when
+  the device asks for reduced motion.
+
+The menu's sections became eleven applications: My Day, Orders & Delivery, Inventory, Purchasing,
+Production, Finance & Accounting, Payments, Maintenance, Reports, Staff Scheduling, Administration.
+No id, capability or right changed, and the menu is still NOT A CONTROL (CAP-P04). Held by
+`apps/console/test/launcher.test.ts`.
+
+## Addendum, 2026-12-17: the console's one timer
+
+`apps/console/src/screens/useRefresh.tsx` is the console's one timer (owner decision 5; ADR-0025's
+addendum of 2026-12-17). The bell, the notifications page, the home, branch orders, payment
+requests, maintenance jobs and requests read again on its tick, quietly. Any other screen that
+waits on someone else joins by adding `ctx.refreshTick` to its read; none adds a timer of its own.

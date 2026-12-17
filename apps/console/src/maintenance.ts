@@ -341,6 +341,8 @@ export interface AssetFields {
   readonly serialNumber: string;
   /** Empty for not known. */
   readonly inServiceOn: string;
+  /** A vehicle's usual driver, by id; empty for none (0302). */
+  readonly driverId: string;
   readonly reason: string;
 }
 
@@ -369,6 +371,8 @@ export function assetBody(ids: { decision_id: string }, facilityId: string, expe
     make_model: statedOrNull(f.makeModel),
     serial_number: statedOrNull(f.serialNumber),
     in_service_on: statedOrNull(f.inServiceOn),
+    // Only a vehicle has a driver (0302): one chosen before the kind changed is not sent.
+    driver_id: f.assetKind === 'vehicle' && f.driverId !== '' ? f.driverId : null,
     expected_decision_id: expected,
     reason: statedReason(f.reason),
   };

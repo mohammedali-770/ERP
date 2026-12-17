@@ -143,11 +143,11 @@ select is(pg_temp.after($$select (p.sha256 = encode(sha256(pg_temp.jpeg()), 'hex
   'true', 'a damage keeps its photo, named by its SHA-256');
 select is(pg_temp.refusal($$select pg_temp.stock_in('e7218', '1')$$,
                           $$select pg_temp.waste('e7219', 'waste', '2')$$),
-  '23001 stock_would_go_negative', 'CONTROL: D1 holds: nothing is taken below zero, photo or none');
+  'none', 'a write-off below zero is recorded with a warning, with its photo (0311: below zero is recorded with a warning, owner Q4)');
 select is(pg_temp.after($$select count(*)::text from erp.branch_waste_photo p where p.decision_id = pg_temp.u('e7221')$$,
                         $$select pg_temp.stock_in('e7220', '1')$$,
                         $$select pg_temp.try_waste('e7221')$$),
-  '0', 'and a refused write-off keeps no photo');
+  '1', 'and keeps its photo (0311: below zero is recorded with a warning, owner Q4)');
 
 -- ---------------------------------------------------------------------------
 -- W2. An image, and small

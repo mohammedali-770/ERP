@@ -30,6 +30,8 @@ import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
 import { deliveriesNotUsed } from './deliveries-not-used.ts';
+import { booksNotUsed } from './books-not-used.ts';
+import { staffNotUsed } from './staff-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 import type {
   MaintenanceAssetRow, MaintenanceCostRow, MaintenanceDb, MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow,
@@ -54,7 +56,10 @@ const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   expenseCategories: true, setExpenseCategory: true, retireExpenseCategory: true, costCentres: true,
   costCentreDepartments: true, setCostCentre: true, retireCostCentre: true,
   paymentProofs: true, paymentProofContent: true, addPaymentProof: true,
-  budgets: true, getBudget: true, paymentRequestBudget: true, proposeBudget: true, decideBudget: true,
+  budgets: true, getBudget: true, paymentRequestBudget: true, paymentRequestSplit: true, setPaymentSplit: true, importCostCentres: true, costCentreImports: true, recordPaymentPart: true, voidPaymentPart: true, paymentRequestParts: true, paymentsOverview: true, paymentsBreakdown: true, expenseAlerts: true, paymentReminders: true, markPaymentRemindersRead: true, secondApprovalLimit: true, setSecondApprovalLimit: true, paymentSecondApprovals: true, decideSecondApproval: true, purchaseBudgets: true, setPurchaseBudget: true, proposeBudget: true, decideBudget: true,
+  pettyCashBoxes: true, getPettyCashBox: true, proposePettyCashBox: true, decidePettyCashBox: true, recordPettyCashSpend: true,
+  voidPettyCashSpend: true, pettyCashReceipts: true, pettyCashReceiptContent: true, pettyCashTopUps: true,
+  raisePettyCashTopUp: true, decidePettyCashTopUp: true, pettyCashKeepers: true, pettyCashSpendLists: true,
 });
 
 const TOKEN = 'ef'.repeat(32);
@@ -83,6 +88,7 @@ const rolesNotUsed = notUsed<RolesDb>('roles', {
 const itemsNotUsed = notUsed<ItemsDb>('items', {
   listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,
   changeItemStatus: true, addItemUnit: true, retireItemUnit: true, importItems: true,
+  itemBarcodeHistory: true, setItemBarcode: true, clearItemBarcode: true, findItemByScan: true,
 });
 const suppliersNotUsed = notUsed<SuppliersDb>('suppliers', {
   listSuppliers: true, getSupplier: true, supplierHistory: true, itemSuppliers: true, createSupplier: true,
@@ -121,7 +127,7 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
   receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true, addDeliveryPhoto: true, deliveryPhotos: true, deliveryPhotoContent: true,
 });
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
-  branchOrderItemSummary: true, branchOrderBranchTotals: true, branchScorecard: true,
+  branchOrderItemSummary: true, branchOrderBranchTotals: true, branchScorecard: true, branchScores: true,
 });
 const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,
@@ -170,7 +176,7 @@ const ASSET = '01936f00-0000-7000-8000-0000000fa074';
 const ASSET_ROW: MaintenanceAssetRow = {
   maintenance_asset_id: ASSET, facility_id: BRANCH, facility_code: 'BR-001', facility_name_en: 'Branch one',
   facility_name_ar: 'الفرع الأول', asset_kind: 'vehicle', code: 'VAN-01', name: 'Delivery van one', plate_number: 'ABC 1234',
-  make_model: 'Toyota Hiace', status: 'active', open_jobs: 0, last_job_id: null, last_job_state: null, last_reported_at: null,
+  make_model: 'Toyota Hiace', status: 'active', driver_id: null, driver_name_en: null, driver_name_ar: null, open_jobs: 0, last_job_id: null, last_job_state: null, last_reported_at: null,
   as_of_decision_id: STAMP,
 };
 
@@ -208,6 +214,7 @@ function fakeDb(person: string | null, fail: Error | null = null, rows: Maintena
     setMaintenanceLicense: record('setMaintenanceLicense'),
     retireMaintenanceLicense: record('retireMaintenanceLicense'),
     maintenanceAssets: async (actor, f) => { calls.push({ method: 'maintenanceAssets', actor, args: [f] }); return [ASSET_ROW]; },
+    maintenanceAssetDrivers: async (actor, f) => { calls.push({ method: 'maintenanceAssetDrivers', actor, args: [f] }); return []; },
     getMaintenanceAsset: async (actor, id) => { calls.push({ method: 'getMaintenanceAsset', actor, args: [id] }); return { ...ASSET_ROW }; },
     setMaintenanceAsset: record('setMaintenanceAsset'),
     retireMaintenanceAsset: record('retireMaintenanceAsset'),
@@ -247,6 +254,8 @@ function fakeDb(person: string | null, fail: Error | null = null, rows: Maintena
     ...itemsNotUsed,
     ...messagesNotUsed,
     ...deliveriesNotUsed,
+    ...booksNotUsed,
+    ...staffNotUsed,
     ...preferencesNotUsed,
     ...rolesNotUsed,
     ...capabilitiesNotUsed,
@@ -328,9 +337,11 @@ const COPY_ROW = {
 };
 const COPY_ADD = { copy_id: COPY, expected_decision_id: STAMP, content_type: 'application/pdf', content_base64: btoa('%PDF-1.7 scan') };
 WRITES.push(['addMaintenanceLicenseCopy', `/licenses/${LICENSE}/copies`, COPY_ADD]);
+const DRIVER = '01936f00-0000-7000-8000-0000000e8001';
 const ASSET_SET = {
   decision_id: D1, facility_id: BRANCH, asset_kind: 'vehicle', code: 'VAN-01', name: 'Delivery van one',
-  plate_number: 'ABC 1234', make_model: null, serial_number: null, in_service_on: null, expected_decision_id: null, reason: null,
+  plate_number: 'ABC 1234', make_model: null, serial_number: null, in_service_on: null, driver_id: DRIVER,
+  expected_decision_id: null, reason: null,
 };
 const ASSET_WRITES: Array<[string, string, Record<string, unknown>]> = [
   ['setMaintenanceAsset', `/assets/${ASSET}`, ASSET_SET],
@@ -731,8 +742,20 @@ test('the asset is the path, and a set carries on only what an asset is', async 
   await maintenance(post(`/assets/${ASSET}`, { ...ASSET_SET, maintenance_asset_id: JOB, status: 'retired', open_jobs: 3 }), deps(db));
   assert.deepEqual(db.calls[0]!.args[0], {
     decisionId: D1, maintenanceAssetId: ASSET, facilityId: BRANCH, assetKind: 'vehicle', code: 'VAN-01', name: 'Delivery van one',
-    plateNumber: 'ABC 1234', makeModel: null, serialNumber: null, inServiceOn: null, expectedDecisionId: null, reason: null,
+    plateNumber: 'ABC 1234', makeModel: null, serialNumber: null, inServiceOn: null, driverId: DRIVER,
+    expectedDecisionId: null, reason: null,
   });
+  const none = fakeDb(SUPERVISOR);
+  await maintenance(post(`/assets/${ASSET}`, { ...ASSET_SET, driver_id: null }), deps(none));
+  assert.equal((none.calls[0]!.args[0] as Record<string, unknown>)['driverId'], null, 'null says no driver');
+});
+
+test('the drivers a vehicle may be given to are read where asked, or organisation-wide (0302)', async () => {
+  const db = fakeDb(SUPERVISOR);
+  assert.deepEqual(await json(await maintenance(get('/asset-drivers', `facility_id=${BRANCH}`), deps(db))), { status: 'ok', drivers: [] });
+  await maintenance(get('/asset-drivers'), deps(db));
+  assert.deepEqual(db.calls.map((c) => [c.method, c.actor, c.args[0]]),
+    [['maintenanceAssetDrivers', SUPERVISOR, BRANCH], ['maintenanceAssetDrivers', SUPERVISOR, null]]);
 });
 
 test('an asset set states its plate, make, serial, day in service, stamp and reason; each in its shape', async () => {
@@ -740,6 +763,7 @@ test('an asset set states its plate, make, serial, day in service, stamp and rea
     ['facility_id', null], ['plate_number', undefined], ['plate_number', 1234], ['make_model', undefined],
     ['serial_number', undefined], ['in_service_on', undefined], ['in_service_on', '2026-02-30'], ['code', null],
     ['asset_kind', undefined], ['expected_decision_id', undefined], ['reason', undefined],
+    ['driver_id', undefined], ['driver_id', ''], ['driver_id', 'E8001'],
   ];
   for (const [field, value] of bad) {
     const body: Record<string, unknown> = { ...ASSET_SET, [field]: value };

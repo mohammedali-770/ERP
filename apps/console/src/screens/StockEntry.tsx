@@ -17,6 +17,7 @@ import {
 } from '../stock.ts';
 import { FailureNotice, Field, InDoubt, Notice, ReasonField } from './ui.tsx';
 import { stockPlace, useFacilityStatus } from './StockList.tsx';
+import { itemByScan, ScanButton } from './Scan.tsx';
 
 /** A line as the form holds it: the item it is for, with the pack, quantity and direction typed. */
 export interface FormLine extends DraftLine {
@@ -53,10 +54,19 @@ export function ItemFinder({ ctx, facilityId, onAdd }: { ctx: Ctx; facilityId: s
   const [failure, setFailure] = useState<Failure | null>(null);
   const seq = useRef(0);
 
-  async function find() {
-    const q = search.trim();
+  async function find(typed = search) {
+    const q = typed.trim();
     if (q === '') return;
     const mine = ++seq.current;
+    // A scan first (ADR-0300 B3): a handheld scanner types its code and presses Enter, and the
+    // camera hands its code here. Nothing matched is a name to search, as before.
+    const scanned = await itemByScan(ctx, facilityId, q);
+    if (mine !== seq.current) return;
+    if (scanned !== null) {
+      setFound([scanned]);
+      setFailure(null);
+      return;
+    }
     const answer = await api.listItems({ facilityId, status: 'all', search: q, limit: 20 });
     if (mine !== seq.current) return;
     if (answer.ok) {
@@ -79,6 +89,7 @@ export function ItemFinder({ ctx, facilityId, onAdd }: { ctx: Ctx; facilityId: s
         />
       </Field>
       <button type="button" className="small" onClick={() => void find()}>{t(lang, 'search')}</button>
+      <ScanButton ctx={ctx} onCode={(code) => { setSearch(code); void find(code); }} />
       {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
       {found !== null && found.length === 0 ? <p className="muted">{t(lang, 'no_items_match')}</p> : null}
       {found !== null && found.length > 0 ? (

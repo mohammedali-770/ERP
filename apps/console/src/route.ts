@@ -56,8 +56,15 @@ export type Route =
   | { readonly screen: 'recurring_payment_new' }
   | { readonly screen: 'recurring_payment'; readonly recurringPaymentId: string }
   | { readonly screen: 'payables_calendar' }
+  | { readonly screen: 'payments_dashboard' }
+  | { readonly screen: 'expense_alerts' }
+  | { readonly screen: 'payment_reminders' }
+  | { readonly screen: 'second_approval' }
+  | { readonly screen: 'purchase_budgets' }
   | { readonly screen: 'spend_lists' }
   | { readonly screen: 'budgets' }
+  | { readonly screen: 'petty_cash' }
+  | { readonly screen: 'petty_cash_box'; readonly boxId: string }
   | { readonly screen: 'maintenance_jobs' }
   | { readonly screen: 'maintenance_job_new' }
   | { readonly screen: 'maintenance_job'; readonly maintenanceJobId: string }
@@ -122,6 +129,24 @@ export type Route =
   | { readonly screen: 'till_sales_products' }
   | { readonly screen: 'till_sales_lazywait' }
   | { readonly screen: 'lazywait' }
+  | { readonly screen: 'chart_of_accounts' }
+  | { readonly screen: 'general_ledger' }
+  | { readonly screen: 'journals' }
+  | { readonly screen: 'month_end' }
+  | { readonly screen: 'books_check' }
+  | { readonly screen: 'books_dashboard' }
+  | { readonly screen: 'financial_statements' }
+  | { readonly screen: 'profit_plan' }
+  | { readonly screen: 'vat_return' }
+  | { readonly screen: 'fixed_assets' }
+  | { readonly screen: 'bank_reconciliation' }
+  | { readonly screen: 'auditor_export' }
+  | { readonly screen: 'staff' }
+  | { readonly screen: 'scheduling' }
+  | { readonly screen: 'staff_schedules' }
+  | { readonly screen: 'staff_schedule'; readonly staffScheduleId: string }
+  | { readonly screen: 'settings' }
+  | { readonly screen: 'help' }
   | { readonly screen: 'cash_purchases' }
   | { readonly screen: 'cash_purchase_new' }
   | { readonly screen: 'cash_purchase'; readonly decisionId: string }
@@ -223,6 +248,13 @@ export function parseRoute(hash: string): Route {
     if (path.length === 2 && id !== undefined && UUID.test(id)) return { screen: 'invoice', supplierInvoiceId: id.toLowerCase() };
     return unknown;
   }
+  // Petty cash boxes (0220): a list, and one box.
+  if (path[0] === 'petty_cash') {
+    if (path.length === 1) return { screen: 'petty_cash' };
+    const box = path[1];
+    if (path.length === 2 && box !== undefined && UUID.test(box)) return { screen: 'petty_cash_box', boxId: box.toLowerCase() };
+    return unknown;
+  }
   if (path[0] === 'payment_requests') {
     if (path.length === 1) return { screen: 'payment_requests' };
     // A payment change (0052) is about a request's invoice or a request: under the same entry.
@@ -258,6 +290,12 @@ export function parseRoute(hash: string): Route {
       return unknown;
     }
     if (path.length === 2 && path[1] === 'calendar') return { screen: 'payables_calendar' };
+    // The payments dashboard and its reports, and the expense alerts (0306).
+    if (path.length === 2 && path[1] === 'dashboard') return { screen: 'payments_dashboard' };
+    if (path.length === 2 && path[1] === 'alerts') return { screen: 'expense_alerts' };
+    if (path.length === 2 && path[1] === 'reminders') return { screen: 'payment_reminders' };
+    if (path.length === 2 && path[1] === 'second-approval') return { screen: 'second_approval' };
+    if (path.length === 2 && path[1] === 'purchase-budgets') return { screen: 'purchase_budgets' };
     // Expense categories and cost centres (0056): the lists every payment names.
     if (path.length === 2 && path[1] === 'lists') return { screen: 'spend_lists' };
     // Monthly budgets (0059): by cost centre and category.
@@ -404,6 +442,29 @@ export function parseRoute(hash: string): Route {
   }
   // The Lazywait connection is the organisation's, and the administrator's (ADR-0120, L4).
   if (path[0] === 'lazywait') return path.length === 1 ? { screen: 'lazywait' } : unknown;
+  if (path[0] === 'chart_of_accounts') return path.length === 1 ? { screen: 'chart_of_accounts' } : unknown;
+  if (path[0] === 'general_ledger') return path.length === 1 ? { screen: 'general_ledger' } : unknown;
+  if (path[0] === 'journals') return path.length === 1 ? { screen: 'journals' } : unknown;
+  if (path[0] === 'month_end') return path.length === 1 ? { screen: 'month_end' } : unknown;
+  if (path[0] === 'books_check') return path.length === 1 ? { screen: 'books_check' } : unknown;
+  if (path[0] === 'books_dashboard') return path.length === 1 ? { screen: 'books_dashboard' } : unknown;
+  if (path[0] === 'financial_statements') return path.length === 1 ? { screen: 'financial_statements' } : unknown;
+  if (path[0] === 'profit_plan') return path.length === 1 ? { screen: 'profit_plan' } : unknown;
+  if (path[0] === 'vat_return') return path.length === 1 ? { screen: 'vat_return' } : unknown;
+  if (path[0] === 'fixed_assets') return path.length === 1 ? { screen: 'fixed_assets' } : unknown;
+  if (path[0] === 'bank_reconciliation') return path.length === 1 ? { screen: 'bank_reconciliation' } : unknown;
+  if (path[0] === 'auditor_export') return path.length === 1 ? { screen: 'auditor_export' } : unknown;
+  if (path[0] === 'staff') return path.length === 1 ? { screen: 'staff' } : unknown;
+  if (path[0] === 'scheduling') return path.length === 1 ? { screen: 'scheduling' } : unknown;
+  // A staff schedule is the organisation's (0324, ADR-0325), named by its id.
+  if (path[0] === 'staff_schedules') {
+    if (path.length === 1) return { screen: 'staff_schedules' };
+    const sid = path[1];
+    if (path.length === 2 && sid !== undefined && UUID.test(sid)) return { screen: 'staff_schedule', staffScheduleId: sid.toLowerCase() };
+    return unknown;
+  }
+  if (path[0] === 'settings') return path.length === 1 ? { screen: 'settings' } : unknown;
+  if (path[0] === 'help') return path.length === 1 ? { screen: 'help' } : unknown;
   // Roles and the people holding them are the organisation's (0060, ADR-0070): a role's page
   // names its key, a person's page the person.
   // The capability switches are the organisation's (0172, ADR-0130 §6): a capability's page names its key.
@@ -533,8 +594,15 @@ export function formatRoute(route: Route): string {
     case 'recurring_payment_new': return '#payment_requests/recurring/new';
     case 'recurring_payment': return `#payment_requests/recurring/${route.recurringPaymentId}`;
     case 'payables_calendar': return '#payment_requests/calendar';
+    case 'payments_dashboard': return '#payment_requests/dashboard';
+    case 'expense_alerts': return '#payment_requests/alerts';
+    case 'payment_reminders': return '#payment_requests/reminders';
+    case 'second_approval': return '#payment_requests/second-approval';
+    case 'purchase_budgets': return '#payment_requests/purchase-budgets';
     case 'spend_lists': return '#payment_requests/lists';
     case 'budgets': return '#payment_requests/budgets';
+    case 'petty_cash': return '#petty_cash';
+    case 'petty_cash_box': return `#petty_cash/${route.boxId}`;
     case 'maintenance_jobs': return '#maintenance';
     case 'maintenance_job_new': return '#maintenance/new';
     case 'maintenance_job': return `#maintenance/${route.maintenanceJobId}`;
@@ -597,6 +665,24 @@ export function formatRoute(route: Route): string {
     case 'till_sales_products': return '#till_sales/products';
     case 'till_sales_lazywait': return '#till_sales/lazywait';
     case 'lazywait': return '#lazywait';
+    case 'chart_of_accounts': return '#chart_of_accounts';
+    case 'general_ledger': return '#general_ledger';
+    case 'journals': return '#journals';
+    case 'month_end': return '#month_end';
+    case 'books_check': return '#books_check';
+    case 'books_dashboard': return '#books_dashboard';
+    case 'financial_statements': return '#financial_statements';
+    case 'profit_plan': return '#profit_plan';
+    case 'vat_return': return '#vat_return';
+    case 'fixed_assets': return '#fixed_assets';
+    case 'bank_reconciliation': return '#bank_reconciliation';
+    case 'auditor_export': return '#auditor_export';
+    case 'staff': return '#staff';
+    case 'scheduling': return '#scheduling';
+    case 'staff_schedules': return '#staff_schedules';
+    case 'staff_schedule': return `#staff_schedules/${route.staffScheduleId}`;
+    case 'settings': return '#settings';
+    case 'help': return '#help';
     case 'cash_purchases': return '#cash_purchases';
     case 'cash_purchase_new': return '#cash_purchases/new';
     case 'cash_purchase': return `#cash_purchases/${route.decisionId}`;
@@ -616,6 +702,7 @@ export function formatRoute(route: Route): string {
 export function navIdOf(route: Route): string | null {
   if (route.screen === 'home' || route.screen === 'unknown') return null;
   if (route.screen === 'notifications') return 'notifications';
+  if (route.screen === 'petty_cash' || route.screen === 'petty_cash_box') return 'petty_cash';
   if (route.screen === 'capabilities' || route.screen === 'capability') return 'capabilities';
   if (route.screen === 'roles' || route.screen === 'role_new' || route.screen === 'role') return 'roles';
   if (route.screen === 'users' || route.screen === 'user') return 'users';
@@ -628,6 +715,7 @@ export function navIdOf(route: Route): string | null {
       || route.screen === 'supplier_statement' || route.screen === 'recurring_payments'
       || route.screen === 'recurring_payment_new' || route.screen === 'recurring_payment'
       || route.screen === 'payables_calendar' || route.screen === 'spend_lists'
+      || route.screen === 'payments_dashboard' || route.screen === 'expense_alerts' || route.screen === 'payment_reminders' || route.screen === 'second_approval' || route.screen === 'purchase_budgets'
       || route.screen === 'budgets') return 'payment_requests';
   if (route.screen === 'maintenance_jobs' || route.screen === 'maintenance_job_new' || route.screen === 'maintenance_job'
       || route.screen === 'maintenance_schedules' || route.screen === 'maintenance_schedule_new' || route.screen === 'maintenance_schedule'
@@ -641,6 +729,23 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';
   if (route.screen === 'till_sales' || route.screen.startsWith('till_sales_')) return 'till_sales';
   if (route.screen === 'lazywait') return 'lazywait';
+  if (route.screen === 'chart_of_accounts') return 'chart_of_accounts';
+  if (route.screen === 'general_ledger') return 'general_ledger';
+  if (route.screen === 'journals') return 'journals';
+  if (route.screen === 'month_end') return 'month_end';
+  if (route.screen === 'books_check') return 'books_check';
+  if (route.screen === 'books_dashboard') return 'books_dashboard';
+  if (route.screen === 'financial_statements') return 'financial_statements';
+  if (route.screen === 'profit_plan') return 'profit_plan';
+  if (route.screen === 'vat_return') return 'vat_return';
+  if (route.screen === 'fixed_assets') return 'fixed_assets';
+  if (route.screen === 'bank_reconciliation') return 'bank_reconciliation';
+  if (route.screen === 'auditor_export') return 'auditor_export';
+  if (route.screen === 'staff') return 'staff';
+  if (route.screen === 'scheduling') return 'scheduling';
+  if (route.screen === 'staff_schedules' || route.screen === 'staff_schedule') return 'staff_schedules';
+  if (route.screen === 'settings') return 'settings';
+  if (route.screen === 'help') return 'help';
   if (route.screen === 'purchase_limits') return 'purchase_limits';
   // Before branch orders': both begin `branch_`.
   if (route.screen === 'branch_closings') return 'branch_closings';

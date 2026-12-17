@@ -240,6 +240,10 @@ export interface MaintenanceAssetRow {
   readonly plate_number: string | null;
   readonly make_model: string | null;
   readonly status: 'active' | 'retired';
+  /** The vehicle's usual driver (0302), or null. */
+  readonly driver_id: string | null;
+  readonly driver_name_en: string | null;
+  readonly driver_name_ar: string | null;
   readonly open_jobs: number;
   readonly last_job_id: string | null;
   readonly last_job_state: MaintenanceJobState | null;
@@ -261,8 +265,18 @@ export interface SetMaintenanceAsset {
   readonly serialNumber: string | null;
   /** 'YYYY-MM-DD', or null where not known. */
   readonly inServiceOn: string | null;
+  /** The vehicle's usual driver, stated: null for none (0302). */
+  readonly driverId: string | null;
   readonly expectedDecisionId: string | null;
   readonly reason: string | null;
+}
+
+/** A driver a vehicle may be given to (0302, erp.maintenance_asset_drivers()). */
+export interface MaintenanceAssetDriver {
+  readonly driver_id: string;
+  readonly employee_number: string;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
 }
 
 export interface RetireMaintenanceAsset {
@@ -435,6 +449,7 @@ export interface MaintenanceDb {
   maintenanceAssets(actor: string, facilityId: string | null): Promise<readonly MaintenanceAssetRow[]>;
   getMaintenanceAsset(actor: string, maintenanceAssetId: string): Promise<Record<string, unknown>>;
   setMaintenanceAsset(actor: string, input: SetMaintenanceAsset): Promise<void>;
+  maintenanceAssetDrivers(actor: string, facilityId: string | null): Promise<readonly MaintenanceAssetDriver[]>;
   retireMaintenanceAsset(actor: string, input: RetireMaintenanceAsset): Promise<void>;
   reportMaintenanceJobAboutAsset(actor: string, input: ReportMaintenanceJobAboutAsset): Promise<void>;
   maintenanceJobParts(actor: string, maintenanceJobId: string): Promise<readonly MaintenanceJobPartRow[]>;

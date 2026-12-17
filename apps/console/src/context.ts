@@ -13,6 +13,7 @@ import type { ProductionPlace, ProductionRights } from './production.ts';
 import type { TillSalesRights } from './till-sales.ts';
 import type { SupplierInvoiceRights } from './supplier-invoices.ts';
 import type { PaymentRequestRights } from './payment-requests.ts';
+import type { PettyCashRights } from './petty-cash.ts';
 import type { MaintenanceRights } from './maintenance.ts';
 import type { DeliveryRights } from './deliveries.ts';
 import type { CashPurchaseRights } from './cash-purchases.ts';
@@ -88,6 +89,8 @@ export interface Ctx {
   readonly supplierInvoices: SupplierInvoiceRights;
   /** What the person may do with payment requests, organisation-wide only, by 0051's gates (payment-requests.ts). */
   readonly paymentRequests: PaymentRequestRights;
+  /** Petty cash (0220): finance's boxes organisation-wide, a keeper's at the facility worked at. */
+  readonly pettyCash: PettyCashRights;
   /** What the person may do with maintenance jobs where they work, and with their own jobs, by 0100's gates (maintenance.ts). */
   readonly maintenance: MaintenanceRights;
   /** What the person may do with drivers' deliveries, and with their own stops, by 0080's gates (deliveries.ts). */
@@ -98,6 +101,17 @@ export interface Ctx {
   readonly refreshBell: () => void;
   /** Changes when the person asks for the bell's page afresh: a click on the bell there, or coming back to the tab. */
   readonly bellPage: number;
+  /**
+   * The console's refresh tick (screens/useRefresh.tsx): moves every 20 seconds while the tab is
+   * in front and nobody is typing. A waiting screen adds it to its read's dependencies and reads
+   * quietly on it (refresh.ts, quietRead), keeping what it shows until the answer arrives.
+   */
+  readonly refreshTick: number;
+  /**
+   * Told by every form's write lifecycle when a write is saved (screens/useWrite.tsx), so a list
+   * kept beside a record changed in the panel is drawn afresh when the record closes (peek.ts).
+   */
+  readonly saved?: () => void;
   /**
    * Switches where the person is working to `facilityId`, then goes to `route`: how a
    * notification from another facility is opened, since a stock route reads only the

@@ -83,7 +83,9 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         recurring_payment_decision_pkey,
  *                         expense_category_decision_pkey, cost_centre_decision_pkey,
  *                         supplier_invoice_copy_pkey, payment_proof_pkey,
- *                         budget_decision_pkey,
+ *                         budget_decision_pkey, petty_cash_box_decision_pkey,
+ *                         petty_cash_top_up_decision_pkey, petty_cash_spend_pkey,
+ *                         petty_cash_spend_void_pkey,
  *                         delivery_photo_pkey, branch_closing_decision_pkey,
  *                         branch_transfer_outcome_pkey, till_deduction_decision_pkey,
  *                         team_decision_pkey, conversation_pkey, message_pkey, request_decision_pkey,
@@ -164,7 +166,30 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'cost_centre_decision_pkey',
   // 0057: an invoice's scanned copy and a payment's proof, each its own record (ADR-0066).
   'supplier_invoice_copy_pkey', 'payment_proof_pkey',
-  'budget_decision_pkey',
+  'budget_decision_pkey', 'payment_split_decision_pkey', 'cost_centre_import_log_pkey', 'payment_part_pkey', 'payment_part_void_pkey',
+  // 0220: a petty cash box's and a top-up's decisions, a spend and its voiding (ADR-0068).
+  'petty_cash_box_decision_pkey', 'petty_cash_top_up_decision_pkey', 'petty_cash_spend_pkey',
+  'petty_cash_spend_void_pkey',
+  // 0308, 0309: a second approval, its limit and a purchase budget (ADR-0308, ADR-0309), found
+  // missing when 0313 was added: their retries were answered as a bare conflict.
+  'payment_second_approval_decision_pkey', 'payment_second_approval_limit_decision_pkey', 'purchase_budget_decision_pkey',
+  // 0313: an account of the chart (ADR-0313).
+  'gl_account_decision_pkey',
+  // 0317: a journal's and a month's decisions (ADR-0317).
+  'gl_journal_decision_pkey', 'gl_period_decision_pkey',
+  // 0318: a fixed asset's decisions (ADR-0319).
+  'fixed_asset_decision_pkey',
+  // 0319: a bank statement imported and a bank line's decisions (ADR-0320).
+  'bank_import_log_pkey', 'bank_line_decision_pkey',
+  // 0327: a bank line booked and a bank rule set (ADR-0328).
+  'bank_booking_decision_pkey', 'bank_rule_decision_pkey',
+  // 0328: a VAT return filed, paid or cancelled (ADR-0329).
+  'vat_return_decision_pkey',
+  'staff_profile_decision_pkey', 'staff_import_log_pkey',
+  // 0322: scheduling facts (ADR-0323).
+  'staff_facts_decision_pkey', 'workplace_facts_decision_pkey', 'scheduling_rules_decision_pkey', 'staff_schedule_decision_pkey',
+  // 0326: a customer, its invoices and credit notes, money received and a cancellation (ADR-0327).
+  'customer_decision_pkey', 'customer_invoice_pkey', 'customer_receipt_pkey', 'customer_cancel_log_pkey',
   // 0045: a photo is its own record, named by its id, so a retry collides on its key (ADR-0054).
   'delivery_photo_pkey',
   // 0070: a branch's closing time (ADR-0080).
@@ -197,6 +222,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'lazywait_menu_sync_log_pkey',
   // 0172: a capability decision taken from the console (ADR-0130 §6).
   'capability_decision_pkey',
+  // 0300: an item's barcode (ADR-0300).
+  'item_barcode_decision_pkey',
 ]);
 
 /** The stamps an edit form sends back, whose 23001 means someone changed the record since. */
@@ -211,6 +238,14 @@ const STALE: ReadonlySet<string> = new Set([
   'driver_route_stale',
   'lazywait_branch_stale', 'lazywait_connection_stale',
   'capability_stale',
+  'item_barcode_stale',
+  'payment_split_stale', 'payment_second_approval_limit_stale', 'purchase_budget_stale',
+  'gl_account_stale',
+  'fixed_asset_stale',
+  'staff_profile_stale',
+  'staff_facts_stale', 'workplace_facts_stale', 'scheduling_rules_stale', 'staff_schedule_stale',
+  'customer_stale',
+  'bank_rule_stale',
 ]);
 
 export function refusalReply(r: Refusal): Reply {

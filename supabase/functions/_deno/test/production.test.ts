@@ -155,11 +155,9 @@ Deno.test('every production route, as erp_edge, through the router and the drive
         equal([bad.http, bad.body.field], [400, 'day'], 'a plan states its day');
       });
 
-      await t.step('a batch is refused below zero, then recorded with an override, and a retry is a retry', async () => {
-        const short = await through('POST', '/batches', batch);
-        equal([short.http, short.body.constraint], [422, 'stock_would_go_negative'], 'FA-001 holds -10 kg of chicken');
-        const made = await through('POST', '/batches', { ...batch, override_reason: note });
-        equal([made.http, made.body.batch_id], [200, batchId], 'recorded with a reason');
+      await t.step('a batch below zero is recorded with the warning (ADR-0311), and a retry is a retry', async () => {
+        const made = await through('POST', '/batches', batch);
+        equal([made.http, made.body.batch_id], [200, batchId], 'FA-001 holds -10 kg of chicken: recorded, with the warning');
         const again = await through('POST', '/batches', { ...batch, override_reason: note });
         equal([again.http, again.body.status, again.body.constraint], [409, 'already_recorded', 'production_decision_pkey'],
           'the retry is answered on the batch\'s log, not the stock log\'s');

@@ -5,7 +5,7 @@ import { dir, label, localName, t, type Lang } from './i18n.ts';
 import { leaveGuard } from './leave.ts';
 import { failureMessage } from './messages.ts';
 import { connectivity } from './offline.ts';
-import { NAVIGATION, itemIsVisible, itemIsWritable, menuGroups, visibleNavigation, type NavItem } from './navigation.ts';
+import { NAVIGATION, appOf, itemIsVisible, itemIsWritable, menuGroups, visibleNavigation, type NavItem } from './navigation.ts';
 import { formatRoute, navIdOf, parseRoute, type Route } from './route.ts';
 import { storeLang, storedLang, tokenStore, type StorageLike } from './session.ts';
 import { defaultFacility, facilitiesWritable, itemsWritable, suppliersWritable, toViewer, transferPricesWritable } from './viewer.ts';
@@ -18,7 +18,17 @@ import { ItemImport } from './screens/ItemImport.tsx';
 import { ItemPrices } from './screens/ItemPrices.tsx';
 import { ItemsList } from './screens/ItemsList.tsx';
 import { SignIn } from './screens/SignIn.tsx';
-import { Sidebar } from './screens/Sidebar.tsx';
+import { useRefreshTick } from './screens/useRefresh.tsx';
+import { AppSwitcher, AppTabs } from './screens/AppBar.tsx';
+import { Icon } from './screens/Icon.tsx';
+import { Launcher } from './screens/Launcher.tsx';
+import { PEEK_MIN_WIDTH, peekList } from './peek.ts';
+import { PeekPanel } from './screens/Peek.tsx';
+import { HelpPage, HelpPanel } from './screens/Help.tsx';
+import { Settings } from './screens/Settings.tsx';
+import { settingsFor } from './settings.ts';
+import { helpChapters, helpFor } from './help.ts';
+import { HELP } from './help-content.ts';
 import { SupplierContact } from './screens/SupplierContact.tsx';
 import { SupplierDetail } from './screens/SupplierDetail.tsx';
 import { SupplierCreate, SupplierEdit } from './screens/SupplierForm.tsx';
@@ -50,6 +60,7 @@ import { supplierInvoiceRights } from './supplier-invoices.ts';
 import { InvoiceNew, InvoicePage, InvoicesList } from './screens/SupplierInvoices.tsx';
 import { BillsToInvoice, InvoiceOnBill } from './screens/InvoiceOnBill.tsx';
 import { paymentRequestRights } from './payment-requests.ts';
+import { pettyCashRights } from './petty-cash.ts';
 import { maintenanceRights } from './maintenance.ts';
 import { deliveryRights } from './deliveries.ts';
 import { JobNew, JobPage, JobsList, MyJobs } from './screens/Maintenance.tsx';
@@ -61,9 +72,29 @@ import { DeliveryBoard, DriverPerformance, DriverRoutes, MyDeliveries, PickingSh
 import { ChangeNew, ChangePage, ChangesList } from './screens/PaymentChanges.tsx';
 import { StatementNew, StatementPage, StatementsList } from './screens/SupplierStatements.tsx';
 import { RecurringList, RecurringNew, RecurringPage } from './screens/RecurringPayments.tsx';
+import { ExpenseAlerts, PaymentReminders, PaymentsDashboard } from './screens/PaymentsDashboard.tsx';
+import { SecondApprovalPage } from './screens/SecondApproval.tsx';
+import { ChartOfAccounts } from './screens/ChartOfAccounts.tsx';
+import { GeneralLedger } from './screens/GeneralLedger.tsx';
+import { Journals } from './screens/Journals.tsx';
+import { MonthClose } from './screens/MonthClose.tsx';
+import { BooksCheck } from './screens/BooksCheck.tsx';
+import { BooksDashboard } from './screens/BooksDashboard.tsx';
+import { FixedAssets } from './screens/FixedAssets.tsx';
+import { Customers } from './screens/Customers.tsx';
+import { BankReconciliation } from './screens/BankReconciliation.tsx';
+import { AuditorExport } from './screens/AuditorExport.tsx';
+import { Staff } from './screens/Staff.tsx';
+import { Schedules } from './screens/Schedules.tsx';
+import { Scheduling } from './screens/Scheduling.tsx';
+import { FinancialStatements } from './screens/FinancialStatements.tsx';
+import { ProfitPlan } from './screens/ProfitPlan.tsx';
+import { VatReturns } from './screens/VatReturns.tsx';
+import { PurchaseBudgets } from './screens/PurchaseBudgets.tsx';
 import { PayablesCalendar } from './screens/PayablesCalendar.tsx';
 import { SpendLists } from './screens/SpendLists.tsx';
 import { Budgets } from './screens/Budgets.tsx';
+import { PettyCashBoxPage, PettyCashList } from './screens/PettyCash.tsx';
 import { RequestNew, RequestPage, RequestsList } from './screens/PaymentRequests.tsx';
 import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
 import { LazywaitBranches, LazywaitConnection } from './screens/Lazywait.tsx';
@@ -135,6 +166,7 @@ const CASH = {
 };
 const SUPPLIER_INVOICES: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'supplier_invoices')!;
 const PAYMENT_REQUESTS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'payment_requests')!;
+const PETTY_CASH_ENTRY: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'petty_cash')!;
 const MAINTENANCE = {
   jobs: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'maintenance')!,
   work: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'my_jobs')!,
@@ -144,6 +176,8 @@ const DELIVERY_ENTRIES = {
   mine: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'my_deliveries')!,
 };
 const CHANGE_LOG: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'change_log')!;
+const SETTINGS_ENTRY: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'settings')!;
+const HELP_ENTRY: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'help')!;
 
 function storage(kind: 'sessionStorage' | 'localStorage'): StorageLike | null {
   try {
@@ -184,16 +218,40 @@ export function App() {
   const [unread, setUnread] = useState(0);
   const [bellAsk, setBellAsk] = useState(0);
   const [bellPage, setBellPage] = useState(0);
+  /** Who locked the console, so the sign-in asks only their PIN (lock()). */
+  const [lockedNumber, setLockedNumber] = useState<string | null>(null);
   /** The screen search (Ctrl K) and the person's recent screens in this browser (screen-search.ts). */
   const [searchOpen, setSearchOpen] = useState(false);
-  /** Whether the sidebar's drawer is open, on a narrow screen (screens/Sidebar.tsx). */
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const [recent, setRecent] = useState<readonly string[]>([]);
   /** The person's favourite screens, kept on them (preferences.ts); and a counter that reads them again. */
   const [favourites, setFavourites] = useState<readonly string[]>([]);
   const [prefsAsk, setPrefsAsk] = useState(0);
   const [starring, setStarring] = useState<string | null>(null);
+  /** Whether the how-to guide is open beside the screen (help.ts). */
+  const [helpOpen, setHelpOpen] = useState(false);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
+  /** Whether the window is wide enough to show a record beside its list (peek.ts). */
+  const [wide, setWide] = useState(() => window.matchMedia(`(min-width: ${PEEK_MIN_WIDTH}px)`).matches);
+  useEffect(() => {
+    const query = window.matchMedia(`(min-width: ${PEEK_MIN_WIDTH}px)`);
+    const changed = () => setWide(query.matches);
+    query.addEventListener('change', changed);
+    return () => query.removeEventListener('change', changed);
+  }, []);
+  // A list kept beside a record (peek.ts) is not read again while the record is changed in the
+  // panel; so a save there marks it, and closing the record then draws the list afresh, as
+  // opening the record without the panel always did. A save anywhere else changes nothing.
+  const peekShown = peekList(route, wide ? PEEK_MIN_WIDTH : 0) !== null;
+  const peekShownNow = useRef(peekShown);
+  peekShownNow.current = peekShown;
+  const savedInPeek = useRef(false);
+  const [listEpoch, setListEpoch] = useState(0);
+  const wroteInPeek = useCallback(() => { if (peekShownNow.current) savedInPeek.current = true; }, []);
+  useEffect(() => {
+    if (peekShown || !savedInPeek.current) return;
+    savedInPeek.current = false;
+    setListEpoch((n) => n + 1);
+  }, [peekShown]);
   /** Changes still out, so a slower read cannot undo them; and whether the last one failed. */
   const prefWrites = useMemo(() => preferenceWrites(), []);
   const [prefFailed, setPrefFailed] = useState(false);
@@ -288,12 +346,15 @@ export function App() {
     };
   }, [api, token, facilityId, onFailure, sessionAsk]);
 
-  // The bell's count, read only on the person's own doing: the shell opening, another
-  // facility, another screen, a mark, coming back to the tab. Never on a timer: every
-  // request moves the session's idle clock, so polling would keep an unattended console
-  // signed in past its 30 minutes (notifications.ts).
+  // The bell's count, read on the person's doing (the shell opening, another facility,
+  // another screen, a mark, coming back to the tab) and on the refresh tick. Every request
+  // moves the session's idle clock, so a console open in front stays signed in to the 12-hour
+  // limit, as the owner chose (decision 5); Lock ends it at once.
   const ready = session !== null && facilityId !== undefined && session.viewer.facility_id === facilityId;
   const seesBell = ready && bellVisible(toViewer(session.viewer));
+  // The one timer (screens/useRefresh.tsx): the bell, the home and the waiting lists read again
+  // on it, every 20 seconds, while the tab is in front and nobody is typing (owner decision 5).
+  const refreshTick = useRefreshTick(ready);
   useEffect(() => {
     if (!seesBell) {
       setUnread(0);
@@ -308,7 +369,7 @@ export function App() {
     return () => {
       live = false;
     };
-  }, [api, seesBell, facilityId, route, bellAsk, onFailure]);
+  }, [api, seesBell, facilityId, route, bellAsk, refreshTick, onFailure]);
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
@@ -418,15 +479,31 @@ export function App() {
     if (token !== null) void api.signOut(token);
   }
 
+  /**
+   * Lock (owner decision 5, paired with the screens that refresh themselves): ends the session
+   * at once, as Sign out does, but keeps the page and the employee number, so whoever locked
+   * comes back to where they were with their PIN alone. Nothing is kept but the number.
+   */
+  function lock(number: string) {
+    if (!guard.allows()) return;
+    const token = tokens.get();
+    signedOut(t(lang, 'locked_notice'));
+    setLockedNumber(number);
+    if (token !== null) void api.signOut(token);
+  }
+
   if (token === null) {
     return (
       <SignIn
+        key={lockedNumber ?? ''}
+        lockedNumber={lockedNumber}
         api={api}
         lang={lang}
         notice={notice}
         offlineNotice={offlineNotice}
         onToggleLang={toggleLang}
         onSignedIn={(tk) => {
+          setLockedNumber(null);
           tokens.set(tk);
           setNotice(null);
           setToken(tk);
@@ -510,6 +587,9 @@ export function App() {
     // Organisation-wide only: every 0050 route asks its rights with no facility (ADR-0060 F4).
     supplierInvoices: supplierInvoiceRights(facilityId, viewer, SUPPLIER_INVOICES, itemIsVisible),
     paymentRequests: paymentRequestRights(facilityId, viewer, PAYMENT_REQUESTS, itemIsVisible),
+    // A box at a facility, its keeper's there; finance's organisation-wide, with payment requests (0220).
+    pettyCash: pettyCashRights(facilityId, viewer, PETTY_CASH_ENTRY, itemIsVisible,
+      paymentRequestRights(facilityId, viewer, PAYMENT_REQUESTS, itemIsVisible)),
     // A problem is reported AT a facility; given out, closed and worked organisation-wide too (0100).
     maintenance: maintenanceRights(facilityId, viewer, MAINTENANCE, itemIsVisible),
     // The board at a warehouse or factory, or organisation-wide; a driver's own stops anywhere (0080).
@@ -523,6 +603,8 @@ export function App() {
     seesBell,
     refreshBell: () => setBellAsk((n) => n + 1),
     bellPage,
+    refreshTick,
+    saved: wroteInPeek,
     workAt: (id, r) => {
       if (!guard.allows()) return false;
       if (formatRoute(r) !== (window.location.hash || '#')) guard.bypassOnce();
@@ -545,25 +627,45 @@ export function App() {
   const person = localName(lang, { name_en: data.person.full_name_en, name_ar: data.person.full_name_ar })
     || data.person.employee_number;
 
+  const apps = menuGroups(NAVIGATION, viewer);
+  const navId = current ?? (route.screen === 'unknown' ? route.id : null);
+  const currentApp = route.screen === 'home' ? null : appOf(apps, navId);
+  const here = data.facilities.find((f) => f.facility_id === facilityId);
+  const placeName = here === undefined ? t(lang, 'org_wide') : localName(lang, here);
+  // A record opened from its list, on a wide window, is shown beside that list (peek.ts): the
+  // list stays where it is in the tree, so it keeps its search, filters and place.
+  const peekOf = peekList(route, wide ? PEEK_MIN_WIDTH : 0);
+  const screen = <Screen key={listEpoch} ctx={ctx} route={peekOf ?? route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />;
+  const topic = helpFor(HELP, navId === null && route.screen !== 'home' ? 'none' : navId);
+  const helpTitle = navId === null ? t(lang, 'home') : (currentScreen !== undefined ? label(lang, currentScreen.labelKey) : '');
+  const peek = peekOf === null ? null : (
+    <PeekPanel lang={lang} closeHash={formatRoute(peekOf)}>
+      <Screen key={formatRoute(route)} ctx={ctx} route={route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />
+    </PeekPanel>
+  );
+
   return (
-    <div className="shell">
-      <header className="topbar">
-        <button type="button" className="menu-toggle" aria-controls="console-menu" aria-expanded={drawerOpen}
-                onClick={() => setDrawerOpen((o) => !o)}>
-          <span aria-hidden="true">☰</span>
-          <span className="visually-hidden">{t(lang, 'menu_label')}</span>
-        </button>
-        <strong className="brand">
-          <picture>
-            <source srcSet={markDark} media="(prefers-color-scheme: dark)" />
-            <img src={mark} alt="" width={34} height={35} />
-          </picture>
-          {t(lang, 'app_title')}
-        </strong>
-        <label className="facility">
-          <span>{t(lang, 'facility')}</span>
+    <div className={`shell${peek === null ? '' : ' peek-open'}${helpOpen && topic !== null ? ' help-open' : ''}`}>
+      {/* The bar at the top of every screen and the application's tabs under it (Spicy Meal merge
+          plan, Phase A, owner answer 1, 2026-12-17): there is no sidebar on any screen size. */}
+      <header className="hud">
+        <a className="hud-logo" href="#" aria-current={route.screen === 'home' ? 'page' : undefined} title={t(lang, 'home')}>
+          <span className="hud-mark">
+            <picture>
+              <source srcSet={markDark} media="(prefers-color-scheme: dark)" />
+              <img src={mark} alt="" width={22} height={23} />
+            </picture>
+          </span>
+          <span className="hud-word">{t(lang, 'app_title')}</span>
+          <span className="visually-hidden">{t(lang, 'home')}</span>
+        </a>
+        <AppSwitcher lang={lang} groups={apps} current={currentApp} />
+        <span className="hud-gap" />
+        <label className="hud-facility">
+          <span className="visually-hidden">{t(lang, 'facility')}</span>
           <select
             value={facilityId ?? ''}
+            title={t(lang, 'facility')}
             onChange={(e) => {
               if (!guard.allows()) return;
               setSession(null);
@@ -576,52 +678,70 @@ export function App() {
             ))}
           </select>
         </label>
-        {seesBell ? (
-          <a className="bell" href="#notifications" aria-label={t(lang, 'bell_label', { n: unread })}
-             aria-current={current === 'notifications' ? 'page' : undefined}
-             onClick={() => {
-               // Already there, the hash does not change: the click itself asks afresh.
-               if (current !== 'notifications') return;
-               setBellAsk((n) => n + 1);
-               setBellPage((n) => n + 1);
-             }}>
-            <span aria-hidden="true">🔔</span>
-            {badge(unread) !== '' ? <span className="badge" aria-hidden="true">{badge(unread)}</span> : null}
-          </a>
-        ) : null}
-        <button type="button" className="screen-search-open" onClick={() => setSearchOpen(true)}
+        <button type="button" className="hud-search" onClick={() => setSearchOpen(true)}
                 aria-keyshortcuts="Control+K Meta+K" title="Ctrl K">
-          <span aria-hidden="true">⌕</span> {t(lang, 'finder_open')} <kbd aria-hidden="true">Ctrl K</kbd>
+          <Icon name="search" /> <span>{t(lang, 'finder_open')}</span> <kbd aria-hidden="true">Ctrl K</kbd>
         </button>
-        <span className="person">{person}</span>
-        <button type="button" className="link" onClick={toggleLang}>{t(lang, 'language')}</button>
-        <button type="button" onClick={() => signOut()}>{t(lang, 'sign_out')}</button>
-      </header>
-      <div className="body">
-        <Sidebar lang={lang} groups={menuGroups(NAVIGATION, viewer)} favourites={starredScreens}
-                 navId={current ?? (route.screen === 'unknown' ? route.id : null)}
-                 hash={formatRoute(route)} isHome={route.screen === 'home'} personId={data.person.person_id}
-                 storage={prefs} drawerOpen={drawerOpen} onCloseDrawer={closeDrawer} />
-        <main className="content">
-          {offlineNotice}
-          {viewer.preview ? <p role="status">{t(lang, 'preview_read_only')}</p> : null}
-          {currentScreen !== undefined ? (
-            <button type="button" className="favourite-toggle link" aria-pressed={favourites.includes(currentScreen.id)}
-                    disabled={starring === currentScreen.id || (!favourites.includes(currentScreen.id) && !canStarMore(favourites))}
-                    title={!favourites.includes(currentScreen.id) && !canStarMore(favourites) ? t(lang, 'favourite_full') : undefined}
-                    onClick={() => toggleStar(currentScreen.id)}>
-              <span className="star" aria-hidden="true">{favourites.includes(currentScreen.id) ? '★' : '☆'}</span>
-              {t(lang, favourites.includes(currentScreen.id) ? 'favourite_remove' : 'favourite_add')}
+        <div className="hud-tools">
+          {seesBell ? (
+            <a className="hud-btn bell" href="#notifications" aria-label={t(lang, 'bell_label', { n: unread })}
+               aria-current={current === 'notifications' ? 'page' : undefined}
+               onClick={() => {
+                 // Already there, the hash does not change: the click itself asks afresh.
+                 if (current !== 'notifications') return;
+                 setBellAsk((n) => n + 1);
+                 setBellPage((n) => n + 1);
+               }}>
+              <Icon name="bell" />
+              {badge(unread) !== '' ? <span className="badge" aria-hidden="true">{badge(unread)}</span> : null}
+            </a>
+          ) : null}
+          {topic !== null ? (
+            <button type="button" className="hud-btn hud-help" aria-pressed={helpOpen} onClick={() => setHelpOpen((o) => !o)}
+                    title={t(lang, 'help_open')} aria-label={t(lang, 'help_open')}>
+              <Icon name="help" />
             </button>
           ) : null}
-          {/* "Ask someone about this screen" (0091): a new request carrying this page, where requests are written. */}
-          {requestRights(viewer).writes && askHref(route) !== null
-            ? <a className="ask-about link" href={askHref(route)!}>{t(lang, 'request_ask_about')}</a> : null}
-          {prefFailed ? <Notice tone="error" text={t(lang, 'preference_not_saved')} /> : null}
-          {arrival !== null && arrival.hash === formatRoute(route) ? <Notice tone="info" text={arrival.text} /> : null}
-          <Screen ctx={ctx} route={route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />
-        </main>
-      </div>
+          <button type="button" className="hud-btn hud-lang" onClick={toggleLang} title={t(lang, 'language')}>
+            <Icon name="globe" /><span>{t(lang, 'language')}</span>
+          </button>
+          <span className="hud-me" title={person}><Icon name="user" /><span className="hud-me-n">{person}</span></span>
+          <button type="button" className="hud-btn hud-lock" onClick={() => lock(data.person.employee_number)}
+                  title={t(lang, 'lock_hint')} aria-label={t(lang, 'lock')}>
+            <Icon name="lock" /><span>{t(lang, 'lock')}</span>
+          </button>
+          <button type="button" className="hud-btn hud-out" onClick={() => signOut()} title={t(lang, 'sign_out')}>
+            <Icon name="out" /><span>{t(lang, 'sign_out')}</span>
+          </button>
+        </div>
+      </header>
+      {currentApp !== null ? <AppTabs lang={lang} app={currentApp} navId={navId} hash={formatRoute(route)} /> : null}
+      <main className="main content">
+        {offlineNotice}
+        {viewer.preview ? <p role="status">{t(lang, 'preview_read_only')}</p> : null}
+        {currentScreen !== undefined ? (
+          <button type="button" className="favourite-toggle link" aria-pressed={favourites.includes(currentScreen.id)}
+                  disabled={starring === currentScreen.id || (!favourites.includes(currentScreen.id) && !canStarMore(favourites))}
+                  title={!favourites.includes(currentScreen.id) && !canStarMore(favourites) ? t(lang, 'favourite_full') : undefined}
+                  onClick={() => toggleStar(currentScreen.id)}>
+            <span className="star" aria-hidden="true">{favourites.includes(currentScreen.id) ? '★' : '☆'}</span>
+            {t(lang, favourites.includes(currentScreen.id) ? 'favourite_remove' : 'favourite_add')}
+          </button>
+        ) : null}
+        {/* "Ask someone about this screen" (0091): a new request carrying this page, where requests are written. */}
+        {requestRights(viewer).writes && askHref(route) !== null
+          ? <a className="ask-about link" href={askHref(route)!}>{t(lang, 'request_ask_about')}</a> : null}
+        {prefFailed ? <Notice tone="error" text={t(lang, 'preference_not_saved')} /> : null}
+        {arrival !== null && arrival.hash === formatRoute(route) ? <Notice tone="info" text={arrival.text} /> : null}
+        {route.screen === 'home' ? (
+          <Launcher lang={lang} groups={apps} person={person} place={placeName}
+                    favourites={starredScreens} recent={entriesFor(recent, screens)}>
+            {screen}
+          </Launcher>
+        ) : screen}
+      </main>
+      {peek}
+      {helpOpen && topic !== null ? <HelpPanel lang={lang} title={helpTitle} topic={topic} onClose={closeHelp} /> : null}
       <ScreenSearch lang={lang} open={searchOpen} entries={screens} favourites={favourites} recent={recent}
               onClose={() => setSearchOpen(false)} />
     </div>
@@ -854,6 +974,38 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'till_sales_lazywait': return <LazywaitBranches ctx={ctx} />;
     }
   }
+  if (navIdOf(route) === 'settings') {
+    // A map of the pages that keep settings (settings.ts): each row only where its page opens.
+    return itemIsVisible(SETTINGS_ENTRY, ctx.viewer)
+      ? <Settings lang={lang} sections={settingsFor(ctx.viewer)} />
+      : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+  }
+  if (navIdOf(route) === 'help') {
+    // Every guide of the screens this person may open (help.ts helpChapters).
+    return itemIsVisible(HELP_ENTRY, ctx.viewer)
+      ? <HelpPage lang={lang} home={HELP['home'] ?? null}
+          chapters={helpChapters(visibleNavigation(NAVIGATION, ctx.viewer).map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'help') })), HELP)} />
+      : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+  }
+  if (navIdOf(route) === 'chart_of_accounts') {
+    // The books are the organisation's: the page reads and asks nothing at a facility.
+    return <ChartOfAccounts ctx={ctx} />;
+  }
+  if (navIdOf(route) === 'general_ledger') return <GeneralLedger ctx={ctx} />;
+  if (navIdOf(route) === 'journals') return <Journals ctx={ctx} />;
+  if (navIdOf(route) === 'month_end') return <MonthClose ctx={ctx} />;
+  if (navIdOf(route) === 'books_check') return <BooksCheck ctx={ctx} />;
+  if (navIdOf(route) === 'books_dashboard') return <BooksDashboard ctx={ctx} />;
+  if (navIdOf(route) === 'fixed_assets') return <FixedAssets ctx={ctx} />;
+  if (navIdOf(route) === 'customers') return <Customers ctx={ctx} />;
+  if (navIdOf(route) === 'bank_reconciliation') return <BankReconciliation ctx={ctx} />;
+  if (navIdOf(route) === 'auditor_export') return <AuditorExport ctx={ctx} />;
+  if (navIdOf(route) === 'staff') return <Staff ctx={ctx} />;
+  if (navIdOf(route) === 'scheduling') return <Scheduling ctx={ctx} />;
+  if (navIdOf(route) === 'staff_schedules') return <Schedules ctx={ctx} scheduleId={route.screen === 'staff_schedule' ? route.staffScheduleId : null} />;
+  if (navIdOf(route) === 'financial_statements') return <FinancialStatements key="fs" ctx={ctx} view="pl" />;
+  if (navIdOf(route) === 'profit_plan') return <ProfitPlan ctx={ctx} />;
+  if (navIdOf(route) === 'vat_return') return <VatReturns ctx={ctx} />;
   if (navIdOf(route) === 'lazywait') {
     // Refused without the right; with it, at a facility the page says the connection is the organisation's.
     if (!ctx.lazywait.holds) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
@@ -890,9 +1042,19 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'recurring_payment_new': return <RecurringNew ctx={ctx} />;
       case 'recurring_payment': return <RecurringPage ctx={ctx} recurringPaymentId={route.recurringPaymentId} />;
       case 'payables_calendar': return <PayablesCalendar ctx={ctx} />;
+      case 'payments_dashboard': return <PaymentsDashboard ctx={ctx} />;
+      case 'expense_alerts': return <ExpenseAlerts ctx={ctx} />;
+      case 'payment_reminders': return <PaymentReminders ctx={ctx} />;
+      case 'second_approval': return <SecondApprovalPage ctx={ctx} />;
+      case 'purchase_budgets': return <PurchaseBudgets ctx={ctx} />;
       case 'spend_lists': return <SpendLists ctx={ctx} />;
       case 'budgets': return <Budgets ctx={ctx} />;
     }
+  }
+  if (navIdOf(route) === 'petty_cash') {
+    if (!ctx.pettyCash.holds) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    if (route.screen === 'petty_cash') return <PettyCashList ctx={ctx} />;
+    if (route.screen === 'petty_cash_box') return <PettyCashBoxPage ctx={ctx} boxId={route.boxId} />;
   }
   if (navIdOf(route) === 'maintenance') {
     if (!ctx.maintenance.holdsJobs) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;

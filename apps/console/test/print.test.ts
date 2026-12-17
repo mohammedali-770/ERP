@@ -215,7 +215,7 @@ test('a document is stamped with the moment it was printed, in Riyadh', () => {
 test('a saved PDF is named by what it is, in characters every file system takes', () => {
   assert.equal(printTitle({ kind: 'delivery_note', number: 'BO-WH01-000034' }), 'delivery-note-BO-WH01-000034');
   assert.equal(printTitle({ kind: 'purchase_order', number: 'PO/1 2' }), 'purchase-order-PO_1_2');
-  assert.deepEqual([...PRINT_KINDS], ['purchase_order', 'goods_received', 'branch_order', 'delivery_note', 'branch_statement', 'picking_sheet']);
+  assert.deepEqual([...PRINT_KINDS], ['purchase_order', 'goods_received', 'branch_order', 'delivery_note', 'branch_statement', 'picking_sheet', 'staff_schedule']);
 });
 
 test('the print stylesheet hides the document on screen, and the console on paper while printing', () => {
@@ -225,7 +225,7 @@ test('the print stylesheet hides the document on screen, and the console on pape
   assert.match(printPart, /body\.printing > :not\(\.print-root\) \{ display: none !important; \}/);
   assert.match(printPart, /body\.printing > \.print-root \{ display: block; \}/);
   // A print from the browser's own menu still leaves the chrome and the forms off the page.
-  assert.match(printPart, /\.topbar, \.menu, \.actions, \.no-print, form, button/);
+  assert.match(printPart, /\.hud, \.rail, \.actions, \.no-print, form, button/);
   assert.match(printPart, /@page \{ size: A4;/);
   // Logical properties only, so the same rules lay Arabic out right to left.
   const docRules = CSS.slice(CSS.indexOf('.print-doc {'));

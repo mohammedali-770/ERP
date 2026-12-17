@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createApi, type BranchOrderSummaryRow, type BranchOrderTotalRow, type BranchScorecardRow, type Fetch, type ViewerFacility, type ViewerUnit } from '../src/api.ts';
 import {
-  addDays, BRANCH_ORDER_REPORTS, daysBetween, formatTotal, isDay, lastDay, MAX_PERIOD_DAYS, monthOf, monthPeriod, rangePeriod,
+  addDays, averageScore, rankScores, wastePercent, BRANCH_ORDER_REPORTS, daysBetween, formatTotal, isDay, lastDay, MAX_PERIOD_DAYS, monthOf, monthPeriod, rangePeriod,
   reportFileName, reportPlace, riyals, scorecardCsv, SCORE_MONEY, scoreTotal, shiftMonth, summaryCsv, toCsv, totalMinor, totalsCsv,
   unpricedItems, unpricedLines, unpricedShown,
 } from '../src/branch-order-reports.ts';
@@ -250,9 +250,10 @@ test('the entry is 0027\'s right alone, read only: the accountant reads reports 
   assert.equal((MIGRATION.match(/erp\.assert_permitted\(p_actor_id, 'ordering\.branch_order_reports', 'read', v_at\)/g) ?? []).length, 2);
   assert.match(APP, /reportPlace: reportsFrom,\s+holdsBranchOrderReports: itemIsVisible\(BRANCH_ORDER_REPORTS, viewer\),/);
   assert.match(APP, /navIdOf\(route\) === 'branch_order_reports'\) \{[^}]*ctx\.holdsBranchOrderReports \? <BranchOrderReports/);
-  // The screen offers nothing to change: it calls only the two reads, and 0077's scorecard on the same right.
+  // The screen offers nothing to change: it calls only the two reads, and 0077's scorecard and
+  // 0310's scores on the same right.
   assert.deepEqual([...new Set([...SCREEN.matchAll(/api\.(\w+)\(/g)].map((m) => m[1]))].sort(),
-    ['branchOrderBranchTotals', 'branchOrderItemSummary', 'branchScorecard']);
+    ['branchOrderBranchTotals', 'branchOrderItemSummary', 'branchScorecard', 'branchScores']);
 });
 
 test('the reports\' route parses and formats both ways, names no facility or day, and marks its own entry, not branch orders\'', () => {
@@ -328,4 +329,19 @@ test('the scorecard view is offered organisation-wide only, asked only when show
     assert.notEqual(asKey(k), null, k);
     assert.equal(i18n.split(`\n  ${k}: '`).length, 3, `${k} in English and Arabic`);
   }
+});
+
+test('the 100-point scores are ranked, averaged in BigInt and their waste said in tenths (0310, ADR-0310)', () => {
+  const r = (code: string, score: number | null) => ({ branch_id: code, code, name_en: code, name_ar: code, status: 'open',
+    orders: 0, received_minor: 0, written_off_minor: 0, waste_permille: null, deliveries: 0, deliveries_with_difference: 0,
+    closing_counts: 0, counts_needed: 1, rejected: 0, lost_waste: 0, lost_differences: 0, lost_no_count: 0, lost_rejected: 0, score });
+  assert.deepEqual(rankScores([r('BR-2', 80), r('BR-1', null), r('BR-3', 95), r('BR-0', 80)]).map((x) => x.code),
+    ['BR-3', 'BR-0', 'BR-2', 'BR-1']);
+  assert.equal(averageScore([r('a', 80), r('b', 85), r('c', null)]), 83, '82.5 rounds half up');
+  assert.equal(averageScore([r('a', null)]), null);
+  assert.equal(wastePercent(25), '2.5%');
+  assert.equal(wastePercent(500), '50.0%');
+  assert.equal(wastePercent(null), null);
+  const migration = read('supabase/migrations/20261219501000_branch_scores.sql');
+  assert.match(migration, /perform erp\.assert_permitted\(p_actor_id, 'ordering\.branch_order_reports', 'read', null\)/);
 });

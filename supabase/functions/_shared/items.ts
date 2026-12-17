@@ -10,6 +10,15 @@
  *   POST  /items/{item_id}/units              erp.add_item_unit()
  *   POST  /items/units/{item_unit_id}/retire  erp.retire_item_unit()
  *   POST  /items/import                       erp.import_items()
+ *   GET   /items/scan?code=…                  erp.find_item_by_scan()      (0300)
+ *   GET   /items/{item_id}/barcode            erp.item_barcode_history()   (0300)
+ *   POST  /items/{item_id}/barcode            erp.set_item_barcode()       (0300)
+ *   POST  /items/{item_id}/barcode/clear      erp.clear_item_barcode()     (0300)
+ *
+ * A BARCODE (ADR-0300) is the item's, organisation-wide, as a lot rule is: set and clear name
+ * the item only in the path. A set states `expected_decision_id`, the barcode the form read or
+ * `null` where the item never had one; absent is a 400, never read as "none". A scan's code is
+ * text of at most 60 characters, read at the facility asked; nothing found is 0300's refusal.
  *
  * Every route is wrapped in withSession, so the actor is the person the caller's token
  * resolves to and is passed to the database as its own argument (ADR-0025). No field of
@@ -74,6 +83,15 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
 
   if (request.method === 'GET') {
     if (path.length === 0) return list(request, s, deps);
+    if (path.length === 1 && path[0] === 'scan') {
+      const q = Object.fromEntries(new URL(request.url).searchParams);
+      const code = text(q, 'code', 60);
+      if (code.trim() === '') throw new Malformed('code');
+      return ok({ match: await deps.db.findItemByScan(actor, facility(), code) });
+    }
+    if (path.length === 2 && path[1] === 'barcode') {
+      return ok({ decisions: await deps.db.itemBarcodeHistory(actor, facility(), uuid({ item_id: path[0] }, 'item_id')) });
+    }
     if (path.length === 1) {
       return ok({ item: await deps.db.getItem(actor, facility(), uuid({ item_id: path[0] }, 'item_id')) });
     }
@@ -114,6 +132,27 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     const rows = importRows(b);
     const { created, amended, unchanged } = await deps.db.importItems(actor, text(b, 'reason', 500), rows);
     return ok({ created, amended, unchanged });
+  }
+  if (path.length === 2 && path[1] === 'barcode' && path[0] !== 'units') {
+    const itemId = uuid({ item_id: path[0] }, 'item_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    if (!Object.hasOwn(b, 'expected_decision_id')) throw new Malformed('expected_decision_id');
+    await deps.db.setItemBarcode(actor, {
+      decisionId, itemId, barcode: text(b, 'barcode', 60),
+      expectedDecisionId: b['expected_decision_id'] === null ? null : uuid(b, 'expected_decision_id'),
+      reason: text(b, 'reason', 500),
+    });
+    return ok({ decision_id: decisionId });
+  }
+  if (path.length === 3 && path[1] === 'barcode' && path[2] === 'clear' && path[0] !== 'units') {
+    const itemId = uuid({ item_id: path[0] }, 'item_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await deps.db.clearItemBarcode(actor, {
+      decisionId, itemId, expectedDecisionId: uuid(b, 'expected_decision_id'), reason: text(b, 'reason', 500),
+    });
+    return ok({ decision_id: decisionId });
   }
   if (path.length === 3 && path[0] === 'units' && path[2] === 'retire') {
     const b = await form(request);

@@ -172,7 +172,7 @@ select is(pg_temp.after($$select b.on_hand::text from erp.stock_balance b where 
                         $$select pg_temp.adjust('e7022', 'waste', jsonb_build_array(pg_temp.l('4225', '2')))$$),
   '3', 'and writes off waste there, through the one seam');
 select is(pg_temp.refusal($$select pg_temp.adjust('e7023', 'waste', jsonb_build_array(pg_temp.l('4225', '1')))$$),
-  '23001 stock_would_go_negative', 'CONTROL: D1 holds at a branch: nothing is taken below zero');
+  'none', 'at a branch too, stock goes below zero with a warning (0311: below zero is recorded with a warning, owner Q4)');
 select is(pg_temp.refusal($$select pg_temp.adjust('e7024', 'waste', jsonb_build_array(pg_temp.l('4225', '1')), null, '901', '401', 'a delivery not yet recorded')$$),
   '23001 -', 'and a branch worker may not override it');
 select is(pg_temp.refusal($$select pg_temp.adjust('e7025', 'waste', jsonb_build_array(pg_temp.l('4225', '1')), null, '900', '401', 'a delivery not yet recorded')$$),

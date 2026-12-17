@@ -163,3 +163,21 @@ needs a write anyway. One indexed lookup by hash is cheaper than either.
 
 **A session column on `erp.person`.** One session per person would sign a cashier out
 of one till when they sign in at another.
+
+## Addendum, 2026-12-17: screens that refresh themselves, and Lock (owner decision 5)
+
+On 2026-12-16 the owner chose that waiting screens refresh themselves and that an open console
+stays signed in up to 12 hours (`docs/program/feature-gap-plan.md`, decision 5, chosen over the
+recommended option). Built in the Spicy Meal merge (Phase E):
+
+- **Nothing changes on the server.** A session still ends at 12 hours or 30 minutes idle, and
+  every request still moves the idle clock. The console's refresh tick reads the bell, the home
+  and the waiting lists every 20 seconds, so a console open in front stays signed in until the
+  12-hour limit.
+- **Only in front, never while typing.** The tick does not move while the tab is behind another
+  window or a closed lid, so a console left behind still signs itself out after 30 minutes idle.
+- **Lock** in the top bar ends the session at once, as Sign out does, keeping only the page and
+  the employee number, so whoever locked comes back with their PIN alone. It is the answer for a
+  shared computer, where 12 hours would otherwise leave a console usable by anyone.
+
+Enforced by `apps/console/test/refresh.test.ts`: the tick is the console's one timer.

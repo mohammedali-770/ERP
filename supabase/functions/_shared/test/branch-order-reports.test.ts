@@ -30,6 +30,8 @@ import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
 import { maintenanceNotUsed } from './maintenance-not-used.ts';
+import { booksNotUsed } from './books-not-used.ts';
+import { staffNotUsed } from './staff-not-used.ts';
 import { deliveriesNotUsed } from './deliveries-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', { branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true, branchTransfers: true, transferBranches: true, branchTransferLines: true, branchUsage: true, tillDeductions: true, setTillDeduction: true,
@@ -49,7 +51,10 @@ const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   expenseCategories: true, setExpenseCategory: true, retireExpenseCategory: true, costCentres: true,
   costCentreDepartments: true, setCostCentre: true, retireCostCentre: true,
   paymentProofs: true, paymentProofContent: true, addPaymentProof: true,
-  budgets: true, getBudget: true, paymentRequestBudget: true, proposeBudget: true, decideBudget: true,
+  budgets: true, getBudget: true, paymentRequestBudget: true, paymentRequestSplit: true, setPaymentSplit: true, importCostCentres: true, costCentreImports: true, recordPaymentPart: true, voidPaymentPart: true, paymentRequestParts: true, paymentsOverview: true, paymentsBreakdown: true, expenseAlerts: true, paymentReminders: true, markPaymentRemindersRead: true, secondApprovalLimit: true, setSecondApprovalLimit: true, paymentSecondApprovals: true, decideSecondApproval: true, purchaseBudgets: true, setPurchaseBudget: true, proposeBudget: true, decideBudget: true,
+  pettyCashBoxes: true, getPettyCashBox: true, proposePettyCashBox: true, decidePettyCashBox: true, recordPettyCashSpend: true,
+  voidPettyCashSpend: true, pettyCashReceipts: true, pettyCashReceiptContent: true, pettyCashTopUps: true,
+  raisePettyCashTopUp: true, decidePettyCashTopUp: true, pettyCashKeepers: true, pettyCashSpendLists: true,
 });
 import type { TillSalesDb } from '../till-sales-db.ts';
 
@@ -84,6 +89,7 @@ type Call = { method: string; actor: string; args: unknown[] };
 const itemsNotUsed = notUsed<ItemsDb>('items', {
   listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,
   changeItemStatus: true, addItemUnit: true, retireItemUnit: true, importItems: true,
+  itemBarcodeHistory: true, setItemBarcode: true, clearItemBarcode: true, findItemByScan: true,
 });
 const suppliersNotUsed = notUsed<SuppliersDb>('suppliers', {
   listSuppliers: true, getSupplier: true, supplierHistory: true, itemSuppliers: true, createSupplier: true,
@@ -151,7 +157,7 @@ const rolesNotUsed = notUsed<RolesDb>('roles', {
 });
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 
-const METHODS: readonly (keyof BranchOrderReportsDb)[] = ['branchOrderItemSummary', 'branchOrderBranchTotals', 'branchScorecard'];
+const METHODS: readonly (keyof BranchOrderReportsDb)[] = ['branchOrderItemSummary', 'branchOrderBranchTotals', 'branchScorecard', 'branchScores'];
 
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
@@ -163,7 +169,7 @@ function fakeDb(person: string | null, override: Partial<BranchOrderReportsDb> =
   const record = (method: keyof BranchOrderReportsDb) => async (actor: string, ...args: unknown[]) => {
     calls.push({ method, actor, args });
     if (method in override) return (override as Record<string, (...a: unknown[]) => unknown>)[method]!(actor, ...args);
-    return method === 'branchOrderItemSummary' ? [SUMMARY] : method === 'branchScorecard' ? [SCORE] : [TOTAL];
+    return method === 'branchOrderItemSummary' ? [SUMMARY] : method === 'branchScorecard' ? [SCORE] : method === 'branchScores' ? [] : [TOTAL];
   };
   const session: SessionAnswer = person === null
     ? { status: 'invalid' }
@@ -175,6 +181,8 @@ function fakeDb(person: string | null, override: Partial<BranchOrderReportsDb> =
     resolveSession: async () => session,
     viewer: async () => { throw new Error('not used'); },
     ...maintenanceNotUsed,
+    ...booksNotUsed,
+    ...staffNotUsed,
     ...deliveriesNotUsed,
     ...itemsNotUsed,
     ...suppliersNotUsed,
@@ -213,7 +221,7 @@ const get = (path: string, headers: Record<string, string> = auth, method = 'GET
   new Request(`${base}${path}`, { method, headers });
 
 const PERIOD = 'from=2026-12-01&to=2027-01-01';
-const READS = [['branchOrderItemSummary', '/summary'], ['branchOrderBranchTotals', '/totals'], ['branchScorecard', '/scorecard']] as const;
+const READS = [['branchOrderItemSummary', '/summary'], ['branchOrderBranchTotals', '/totals'], ['branchScorecard', '/scorecard'], ['branchScores', '/scores']] as const;
 
 // --- the actor ---------------------------------------------------------------
 

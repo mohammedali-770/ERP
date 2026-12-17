@@ -22,7 +22,7 @@
 -- Fixture ids are …0e19NN and …0e20NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(149);
+select plan(150);
 
 -- ---------------------------------------------------------------------------
 -- Helpers — pgTAP only; db-fixtures never sees them
@@ -328,10 +328,15 @@ select is(pg_temp.refusal($$select pg_temp.adjust('e1954', 'waste', jsonb_build_
 -- ---------------------------------------------------------------------------
 
 select is(pg_temp.refusal_text($$select pg_temp.adjust('e1955', 'waste', jsonb_build_array(pg_temp.l('4226', '21')))$$),
-  'RM-RICE has 100 kg on hand; this takes out 105, which would leave -5',
-  'CONTROL: taking 105 kg of rice from 100 is refused, in words that say why');
+  'no refusal',
+  'taking 105 kg of rice from 100 is not refused (0311: below zero is recorded with a warning, owner Q4)');
 select is(pg_temp.refusal($$select pg_temp.adjust('e1956', 'waste', jsonb_build_array(pg_temp.l('4226', '21')))$$),
-  '23001 stock_would_go_negative', 'as a rule the console can name');
+  'none', 'nor named as a refusal (0311: below zero is recorded with a warning, owner Q4)');
+select is(pg_temp.after($$select (select b.on_hand::text from erp.stock_balance b
+                                   where b.facility_id = pg_temp.u('403') and b.item_id = (select u.item_id from erp.item_unit u where u.item_unit_id = pg_temp.u('4226')))
+                                 || ' ' || (select d.override_reason = erp.stock_below_zero_warning() from erp.stock_decision d where d.decision_id = pg_temp.u('e1957'))$$,
+                        $$select pg_temp.adjust('e1957', 'waste', jsonb_build_array(pg_temp.l('4226', '21')))$$),
+  '-5 true', 'CONTROL: it leaves -5 kg, recorded under 0311''s fixed warning, so D1 still finds every decision below zero marked');
 select is(pg_temp.refusal($$select pg_temp.adjust('e1957', 'waste', jsonb_build_array(pg_temp.l('4226', '20')))$$),
   'none', 'CONTROL: taking exactly what is held leaves nothing, and is not refused');
 select throws_like(
@@ -551,7 +556,7 @@ select is(pg_temp.refusal(
   $$select pg_temp.adjust('e2011', 'adjustment', jsonb_build_array(pg_temp.l('4225', '10', 'in')))$$,
   $$select pg_temp.adjust('e2012', 'waste', jsonb_build_array(pg_temp.l('4225', '110')))$$,
   $$select pg_temp.reverse('e2013', 'e2011')$$),
-  '23001 stock_would_go_negative', 'a reversal that would take stock below nothing is held to D1 like any other');
+  'none', 'a reversal that takes stock below nothing is recorded with a warning like any other (0311: below zero is recorded with a warning, owner Q4)');
 select is(pg_temp.refusal(
   $$select pg_temp.adjust('e2014', 'waste', jsonb_build_array(pg_temp.l('4209', '1')))$$,
   $$select pg_temp.reverse('e2015', 'e2014')$$),

@@ -145,6 +145,36 @@ insert into erp.capability_decision (
   ('01936f00-0000-7000-8000-00000000c051', 'finance.payment_requests', null, 'pilot',
    'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
    '01936f00-0000-7000-8000-000000000900', 'administrator',
+   timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00'),
+  -- finance.petty_cash (0220): the same, and as hidden in a real database (ADR-0068).
+  ('01936f00-0000-7000-8000-00000000c052', 'finance.petty_cash', null, 'pilot',
+   'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
+   '01936f00-0000-7000-8000-000000000900', 'administrator',
+   timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00'),
+  -- finance.payment_second_approval (0308): the same, and as hidden in a real database (ADR-0308).
+  ('01936f00-0000-7000-8000-00000000c308', 'finance.payment_second_approval', null, 'pilot',
+   'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
+   '01936f00-0000-7000-8000-000000000900', 'administrator',
+   timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00'),
+  -- finance.ledger (0313): the same, and as hidden in a real database (ADR-0313).
+  ('01936f00-0000-7000-8000-00000000c313', 'finance.ledger', null, 'pilot',
+   'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
+   '01936f00-0000-7000-8000-000000000900', 'administrator',
+   timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00'),
+  -- hr.staff (0321): the same, and as hidden in a real database (ADR-0322).
+  ('01936f00-0000-7000-8000-00000000c321', 'hr.staff', null, 'pilot',
+   'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
+   '01936f00-0000-7000-8000-000000000900', 'administrator',
+   timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00'),
+  -- hr.scheduling (0322): the same, and as hidden in a real database (ADR-0323).
+  ('01936f00-0000-7000-8000-00000000c322', 'hr.scheduling', null, 'pilot',
+   'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
+   '01936f00-0000-7000-8000-000000000900', 'administrator',
+   timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00'),
+  -- finance.customers (0326): the same, and as hidden in a real database (ADR-0327).
+  ('01936f00-0000-7000-8000-00000000c326', 'finance.customers', null, 'pilot',
+   'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
+   '01936f00-0000-7000-8000-000000000900', 'administrator',
    timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00');
 
 -- The projection, stamped with the decision each row was computed through (I-8).
@@ -193,4 +223,16 @@ insert into erp.capability_state (capability_key, facility_id, state, as_of_deci
   ('finance.supplier_invoices', erp.capability_org_scope(), 'pilot',
    '01936f00-0000-7000-8000-00000000c050', timestamptz '2026-09-20 00:00:00+00'),
   ('finance.payment_requests',  erp.capability_org_scope(), 'pilot',
-   '01936f00-0000-7000-8000-00000000c051', timestamptz '2026-09-20 00:00:00+00');
+   '01936f00-0000-7000-8000-00000000c051', timestamptz '2026-09-20 00:00:00+00'),
+  ('finance.petty_cash',        erp.capability_org_scope(), 'pilot',
+   '01936f00-0000-7000-8000-00000000c052', timestamptz '2026-09-20 00:00:00+00'),
+  ('finance.payment_second_approval', erp.capability_org_scope(), 'pilot',
+   '01936f00-0000-7000-8000-00000000c308', timestamptz '2026-09-20 00:00:00+00'),
+  ('finance.ledger',            erp.capability_org_scope(), 'pilot',
+   '01936f00-0000-7000-8000-00000000c313', timestamptz '2026-09-20 00:00:00+00'),
+  ('hr.staff',                  erp.capability_org_scope(), 'pilot',
+   '01936f00-0000-7000-8000-00000000c321', timestamptz '2026-09-20 00:00:00+00'),
+  ('hr.scheduling',             erp.capability_org_scope(), 'pilot',
+   '01936f00-0000-7000-8000-00000000c322', timestamptz '2026-09-20 00:00:00+00'),
+  ('finance.customers',         erp.capability_org_scope(), 'pilot',
+   '01936f00-0000-7000-8000-00000000c326', timestamptz '2026-09-20 00:00:00+00');

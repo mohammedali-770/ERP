@@ -28,6 +28,7 @@
  *   GET   /maintenance/assets/{id}                erp.get_maintenance_asset()
  *   POST  /maintenance/assets/{id}                erp.set_maintenance_asset(): registered, changed or moved (0104)
  *   POST  /maintenance/assets/{id}/retire         erp.retire_maintenance_asset()
+ *   GET   /maintenance/asset-drivers              erp.maintenance_asset_drivers(), at ?facility_id= or organisation-wide (0302)
  *
  * As ./payment-requests.ts, line for line where the routes allow:
  *
@@ -216,6 +217,9 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
     const c = await db.maintenanceBillCopy(actor, uuid({ bill_id: path[1] }, 'bill_id'));
     return ok({ copy: { bill_id: c.bill_id, copy_type: c.copy_type, sha256: c.copy_sha256, content_base64: base64Of(c.copy_content) } });
   }
+  if (path.length === 1 && path[0] === 'asset-drivers') {
+    return ok({ drivers: await db.maintenanceAssetDrivers(actor, optionalUuid(q, 'facility_id')) });
+  }
   if (path[0] === 'assets') {
     if (path.length === 1) {
       return ok({ assets: await db.maintenanceAssets(actor, optionalUuid(q, 'facility_id')) });
@@ -325,6 +329,12 @@ async function license(request: Request, path: string[], actor: string, deps: De
   return ok({ decision_id: decisionId, maintenance_license_id: maintenanceLicenseId });
 }
 
+/** A vehicle's driver (0302): a uuid, or null for none; absent or empty is malformed, never read as none. */
+function statedDriver(source: Source): string | null {
+  if (!Object.hasOwn(source, 'driver_id')) throw new Malformed('driver_id');
+  return source['driver_id'] === null ? null : uuid(source, 'driver_id');
+}
+
 /** POST /maintenance/assets/{id} sets; /retire retires. The asset is the path. */
 async function asset(request: Request, path: string[], actor: string, deps: Deps): Promise<Reply> {
   if (path.length !== 2 && !(path.length === 3 && path[2] === 'retire')) return noSuchRoute;
@@ -340,7 +350,8 @@ async function asset(request: Request, path: string[], actor: string, deps: Deps
       decisionId, maintenanceAssetId, facilityId: uuid(b, 'facility_id'), assetKind: text(b, 'asset_kind', 16),
       code: text(b, 'code', 32), name: text(b, 'name', 120), plateNumber: statedText(b, 'plate_number', 20),
       makeModel: statedText(b, 'make_model', 120), serialNumber: statedText(b, 'serial_number', 64),
-      inServiceOn: statedDay(b, 'in_service_on'), expectedDecisionId: statedStamp(b), reason: statedReason(b),
+      inServiceOn: statedDay(b, 'in_service_on'), driverId: statedDriver(b), expectedDecisionId: statedStamp(b),
+      reason: statedReason(b),
     });
   }
   return ok({ decision_id: decisionId, maintenance_asset_id: maintenanceAssetId });

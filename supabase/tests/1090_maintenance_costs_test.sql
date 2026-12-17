@@ -160,7 +160,7 @@ select is(pg_temp.after($$select pg_temp.costs(p_facility => '403')$$,
   'read at a facility, only its own jobs');
 select is(pg_temp.after($$select pg_temp.costs()$$,
   $$select erp.set_maintenance_asset(pg_temp.u('ea257'), pg_temp.u('ea258'), pg_temp.u('403'), 'vehicle', 'VAN-09',
-      'Delivery van', 'ABC 1234', null, null, null, null, null, pg_temp.u('ea001'), now())$$,
+      'Delivery van', 'ABC 1234', null, null, null, null, null, null, pg_temp.u('ea001'), now())$$,
   $$select erp.report_maintenance_job_about_asset(pg_temp.u('ea259'), pg_temp.u('ea260'), pg_temp.u('403'),
       pg_temp.u('ea258'), 'Brakes squeal', 'The van''s brakes squeal.', 'vehicle', 'high', pg_temp.u('904'), now())$$,
   $$select pg_temp.bill('ea261', p_job => 'ea260', p_amount => 34500)$$),

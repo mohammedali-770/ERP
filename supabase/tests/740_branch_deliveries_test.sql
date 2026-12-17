@@ -191,8 +191,8 @@ select is(pg_temp.after($$select pg_temp.on_hand('4101')$$,
                             jsonb_build_array(jsonb_build_object('item_unit_id', pg_temp.u('4203'), 'quantity', '1', 'direction', 'out')),
                             'testing', null, pg_temp.u('903'), now())$$,
                         $$select pg_temp.reverse()$$),
-  'refused 23001 stock_would_go_negative',
-  'once the branch has used part of it, the receipt is not reversed below nothing');
+  '-10',
+  'once the branch has used part of it, the receipt is reversed below nothing, with a warning (0311: below zero is recorded with a warning, owner Q4)');
 
 select is(pg_temp.after($$select pg_temp.on_hand('4101', '403')$$, 'select pg_temp.arrive()', 'select pg_temp.reverse()'),
   pg_temp.after($$select pg_temp.on_hand('4101', '403')$$,

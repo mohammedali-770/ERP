@@ -11,6 +11,7 @@ export const maintenanceNotUsed = notUsed<MaintenanceDb>('maintenance', {
   maintenanceSchedules: true, getMaintenanceSchedule: true, setMaintenanceSchedule: true, retireMaintenanceSchedule: true,
   maintenanceLicenses: true, getMaintenanceLicense: true, setMaintenanceLicense: true, retireMaintenanceLicense: true,
   maintenanceAssets: true, getMaintenanceAsset: true, setMaintenanceAsset: true, retireMaintenanceAsset: true,
+  maintenanceAssetDrivers: true,
   reportMaintenanceJobAboutAsset: true,
   maintenanceLicenseCopies: true, maintenanceLicenseCopyContent: true, addMaintenanceLicenseCopy: true,
   maintenanceJobParts: true, issueMaintenanceParts: true,

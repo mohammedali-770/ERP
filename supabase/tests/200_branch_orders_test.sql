@@ -474,7 +474,7 @@ select is(pg_temp.refusal($$select pg_temp.dispatch('e2608', '6403', '402', '903
   '23001 branch_order_acted_at_its_supplier', 'nor sent by its branch');
 select is(pg_temp.refusal($$select pg_temp.approve('e2605', '6402', '403', '6303', pg_temp.lines('4203', '20'))$$,
                           $$select pg_temp.dispatch('e2608', '6402')$$),
-  '23001 stock_would_go_negative', 'nor sent beyond what the supplier holds (D1)');
+  'none', 'sent beyond what the supplier holds, it goes below zero with a warning (0311: below zero is recorded with a warning, owner Q4)');
 select is(pg_temp.refusal($$select pg_temp.approve('e2605', '6402', '403', '6303', pg_temp.lines('4203', '20'))$$,
                           $$select pg_temp.dispatch('e2608', '6402', '403', '904', 'the van is already loaded')$$),
   '23001 -', 'CONTROL: and an override asks approve on stock there, which the warehouse manager does not hold');

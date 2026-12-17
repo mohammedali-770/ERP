@@ -160,7 +160,7 @@ select is(pg_temp.after(
   $$select string_agg(expense_category_code || '/' || cost_centre_code, ' ')
       from erp.payment_requests(pg_temp.u('950'), null, null, 500) where recurring_payment_id = pg_temp.u('e5671')$$,
   $$select erp.set_recurring_payment(pg_temp.u('e5621'), pg_temp.u('e5671'), pg_temp.u('5102'),
-      'Shop rent', 500000, 1, pg_temp.today(), null, null, null, pg_temp.u('c5621'), pg_temp.u('c5641'), pg_temp.u('907'), now())$$),
+      'Shop rent', 500000, 12, pg_temp.today(), null, null, null, pg_temp.u('c5621'), pg_temp.u('c5641'), pg_temp.u('907'), now())$$),
   'RENT/CC-HQ', 'a request a recurring payment raises carries its category and cost centre, and the CFO reads them');
 select is(pg_temp.refusal(
   $$insert into erp.payment_request_decision (decision_id, kind, payment_request_id, state, supplier_invoice_id, supplier_id,
