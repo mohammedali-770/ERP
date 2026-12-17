@@ -14,10 +14,12 @@ import {
   type RecurringProblem,
 } from '../recurring-payments.ts';
 import { formatMinor, formatRiyadh } from '../transfer-prices.ts';
+import { SpendPicker } from './SpendLists.tsx';
 import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
 
 const PROBLEM_KEY: Readonly<Record<RecurringProblem, Key>> = {
   title: 'rec_bad_title', amount: 'rec_bad_amount', every: 'rec_bad_every', next_due: 'rec_bad_next_due', ends_on: 'rec_bad_ends_on',
+  spend: 'spend_bad_choice',
 };
 
 function supplierName(lang: Lang, r: { supplier_name_en: string; supplier_name_ar: string }): string {
@@ -281,6 +283,8 @@ function RecurringForm({ ctx, supplierLabel, recurringPaymentId, expected, initi
           {preview.length > 0 ? (
             <p className="muted">{t(lang, 'rec_next_three')} <bdi dir="ltr">{preview.join(' · ')}</bdi></p>
           ) : null}
+          <SpendPicker ctx={ctx} expenseCategoryId={draft.expenseCategoryId} costCentreId={draft.costCentreId}
+            onCategory={(id) => set('expenseCategoryId', id)} onCostCentre={(id) => set('costCentreId', id)} />
           <Field label={t(lang, 'rec_reason')} hint={t(lang, 'rec_reason_hint')}>
             <input type="text" maxLength={MAX_REASON} value={draft.reason} onChange={(e) => set('reason', e.target.value)} />
           </Field>
@@ -292,7 +296,7 @@ function RecurringForm({ ctx, supplierLabel, recurringPaymentId, expected, initi
 }
 
 const EMPTY_DRAFT = (today: string): RecurringDraft => ({
-  supplierId: '', title: '', amount: '', every: '1', nextDue: today, endsOn: '', reason: '',
+  supplierId: '', title: '', amount: '', every: '1', nextDue: today, endsOn: '', reason: '', expenseCategoryId: '', costCentreId: '',
 });
 
 /** A new recurring payment: its supplier first, then the form. Needs write on payment requests, no approval. */
@@ -463,6 +467,8 @@ export function RecurringPage({ ctx, recurringPaymentId }: { ctx: Ctx; recurring
             nextDue: payment.next_due < today ? today : payment.next_due,
             endsOn: payment.ends_on ?? '',
             reason: '',
+            expenseCategoryId: payment.expense_category_id,
+            costCentreId: payment.cost_centre_id,
           }}
           onDone={(_, already) => done(already)}
         />
@@ -475,6 +481,8 @@ export function RecurringPage({ ctx, recurringPaymentId }: { ctx: Ctx; recurring
           <dt>{t(lang, 'rec_ends_on')}</dt><dd>{payment.ends_on === null ? t(lang, 'rec_no_end') : <bdi dir="ltr">{payment.ends_on}</bdi>}</dd>
           <dt>{t(lang, 'rec_status')}</dt>
           <dd>{payment.status === 'retired' ? t(lang, 'rec_status_retired') : payment.ended ? t(lang, 'rec_status_ended') : t(lang, 'rec_status_active')}</dd>
+          <dt>{t(lang, 'spend_category')}</dt><dd><bdi dir="ltr">{payment.expense_category_code}</bdi></dd>
+          <dt>{t(lang, 'spend_cost_centre')}</dt><dd><bdi dir="ltr">{payment.cost_centre_code}</bdi></dd>
           <dt>{t(lang, 'rec_set_by')}</dt><dd><span dir="ltr" title={payment.set_by}>{personLabel(ctx, payment.set_by)}</span></dd>
         </dl>
       )}

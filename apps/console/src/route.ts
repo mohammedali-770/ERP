@@ -56,6 +56,7 @@ export type Route =
   | { readonly screen: 'recurring_payment_new' }
   | { readonly screen: 'recurring_payment'; readonly recurringPaymentId: string }
   | { readonly screen: 'payables_calendar' }
+  | { readonly screen: 'spend_lists' }
   | { readonly screen: 'maintenance_jobs' }
   | { readonly screen: 'maintenance_job_new' }
   | { readonly screen: 'maintenance_job'; readonly maintenanceJobId: string }
@@ -254,6 +255,8 @@ export function parseRoute(hash: string): Route {
       return unknown;
     }
     if (path.length === 2 && path[1] === 'calendar') return { screen: 'payables_calendar' };
+    // Expense categories and cost centres (0056): the lists every payment names.
+    if (path.length === 2 && path[1] === 'lists') return { screen: 'spend_lists' };
     if (path.length === 2 && path[1] === 'new') return { screen: 'payment_request_new' };
     const id = path[1];
     if (path.length === 2 && id !== undefined && UUID.test(id)) return { screen: 'payment_request', paymentRequestId: id.toLowerCase() };
@@ -518,6 +521,7 @@ export function formatRoute(route: Route): string {
     case 'recurring_payment_new': return '#payment_requests/recurring/new';
     case 'recurring_payment': return `#payment_requests/recurring/${route.recurringPaymentId}`;
     case 'payables_calendar': return '#payment_requests/calendar';
+    case 'spend_lists': return '#payment_requests/lists';
     case 'maintenance_jobs': return '#maintenance';
     case 'maintenance_job_new': return '#maintenance/new';
     case 'maintenance_job': return `#maintenance/${route.maintenanceJobId}`;
@@ -607,7 +611,7 @@ export function navIdOf(route: Route): string | null {
       || route.screen === 'supplier_statements' || route.screen === 'supplier_statement_new'
       || route.screen === 'supplier_statement' || route.screen === 'recurring_payments'
       || route.screen === 'recurring_payment_new' || route.screen === 'recurring_payment'
-      || route.screen === 'payables_calendar') return 'payment_requests';
+      || route.screen === 'payables_calendar' || route.screen === 'spend_lists') return 'payment_requests';
   if (route.screen === 'maintenance_jobs' || route.screen === 'maintenance_job_new' || route.screen === 'maintenance_job'
       || route.screen === 'maintenance_schedules' || route.screen === 'maintenance_schedule_new' || route.screen === 'maintenance_schedule'
       || route.screen === 'maintenance_licenses' || route.screen === 'maintenance_license_new' || route.screen === 'maintenance_license'

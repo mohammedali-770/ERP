@@ -5,7 +5,7 @@ import type {
 import type { Ctx } from '../context.ts';
 import { shortId } from '../format.ts';
 import { formIds } from '../ids.ts';
-import { localName, t } from '../i18n.ts';
+import { localName, t, type Key } from '../i18n.ts';
 import {
   brandBranches, branchBody, branchRows, holdsBranchDecision, holdsConnection, lazywaitFailureText, newPkce, outcomeText,
   reasonText, redirectUriOf, savePending, staffOutcomeText, staffReasonText, suggestBranch, takeSignInReturn, type BranchChoice, type BranchRow, type SignInReturn,
@@ -16,7 +16,9 @@ import { Tabs } from './TillSales.tsx';
 import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
 import { useWrite } from './useWrite.tsx';
 
-type Banner = { tone: 'ok' | 'info'; text: string } | null;
+// The message's key, never its text: coming back from Lazywait's sign-in, the page is first drawn
+// before the person's own language arrives, and a sentence fixed then stayed in that language.
+type Banner = { tone: 'ok' | 'info'; key: Key } | null;
 
 /** A failure in the reader's language: Lazywait's own failing behind the edge, or the route's. */
 function LazywaitFailure({ ctx, failure }: { ctx: Ctx; failure: Failure }) {
@@ -94,8 +96,8 @@ export function LazywaitConnection({ ctx }: { ctx: Ctx }) {
   }, [load]);
 
   const onDone: Done = (outcome) => {
-    setBanner(outcome === 'checked' ? null : outcome === 'already' ? { tone: 'info', text: t(lang, 'lw_already_recorded') }
-      : outcome === 'saved' ? { tone: 'ok', text: t(lang, 'saved') } : { tone: 'info', text: t(lang, 'lw_moved') });
+    setBanner(outcome === 'checked' ? null : outcome === 'already' ? { tone: 'info', key: 'lw_already_recorded' }
+      : outcome === 'saved' ? { tone: 'ok', key: 'saved' } : { tone: 'info', key: 'lw_moved' });
     void load();
   };
   const page: PageHooks = {
@@ -112,7 +114,7 @@ export function LazywaitConnection({ ctx }: { ctx: Ctx }) {
     <section>
       <header className="page-header"><h1>{t(lang, 'lazywait')}</h1></header>
       <p className="muted">{t(lang, 'lw_connection_hint')}</p>
-      {banner ? <Notice tone={banner.tone} text={banner.text} /> : null}
+      {banner ? <Notice tone={banner.tone} text={t(lang, banner.key)} /> : null}
       {returned?.kind === 'problem'
         ? <Notice tone="error" text={t(lang, returned.problem === 'state' ? 'lw_return_state' : 'lw_return_denied')} /> : null}
       {returned?.kind === 'code' && ctx.lazywait.connects
@@ -311,8 +313,8 @@ export function LazywaitBranches({ ctx }: { ctx: Ctx }) {
   }, [load]);
 
   const onDone: Done = (outcome) => {
-    setBanner(outcome === 'checked' ? null : outcome === 'already' ? { tone: 'info', text: t(lang, 'lw_already_recorded') }
-      : outcome === 'saved' ? { tone: 'ok', text: t(lang, 'saved') } : { tone: 'info', text: t(lang, 'lw_moved') });
+    setBanner(outcome === 'checked' ? null : outcome === 'already' ? { tone: 'info', key: 'lw_already_recorded' }
+      : outcome === 'saved' ? { tone: 'ok', key: 'saved' } : { tone: 'info', key: 'lw_moved' });
     void load();
   };
   const page: PageHooks = {
@@ -337,7 +339,7 @@ export function LazywaitBranches({ ctx }: { ctx: Ctx }) {
           </Field>
         </div>
       ) : null}
-      {banner ? <Notice tone={banner.tone} text={banner.text} /> : null}
+      {banner ? <Notice tone={banner.tone} text={t(lang, banner.key)} /> : null}
       {failure ? <LazywaitFailure ctx={ctx} failure={failure} /> : null}
       {rows === null && failure === null ? <Loading lang={lang} /> : null}
       {answer !== null && !answer.connected ? <Notice tone="info" text={t(lang, 'lw_brand_not_connected')} /> : null}

@@ -46,7 +46,7 @@ create function pg_temp.raise(p_id text, p_request text, p_amount bigint, p_acto
                               p_pay_by date default null, p_invoice text default 'e5291')
 returns void language sql as $f$
   select erp.raise_payment_request(pg_temp.u(p_id), pg_temp.u(p_request), pg_temp.u(p_invoice), p_amount, p_pay_by,
-                                   'testing', pg_temp.u(p_actor), now())
+                                   'testing', pg_temp.u('c5621'), pg_temp.u('c5641'), pg_temp.u(p_actor), now())
 $f$;
 
 create function pg_temp.decide(p_id text, p_request text, p_kind text, p_actor text default '950')

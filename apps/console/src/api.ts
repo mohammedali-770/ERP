@@ -3583,6 +3583,9 @@ export interface RaisePaymentRequestInput {
   readonly amount_minor: number;
   readonly pay_by: string | null;
   readonly reason: string;
+  /** 0056: both named, every time (the owner, 2026-12-17). */
+  readonly expense_category_id: string;
+  readonly cost_centre_id: string;
 }
 
 /** Approve, reject or cancel: the request and the decision are the path. */
@@ -3650,6 +3653,11 @@ export interface PaymentRequestRow {
   readonly requested_by: string;
   readonly requested_at: string;
   readonly paid_on: string | null;
+  /** 0056: the expense category and cost centre it is spent on. */
+  readonly expense_category_id: string;
+  readonly expense_category_code: string;
+  readonly cost_centre_id: string;
+  readonly cost_centre_code: string;
 }
 
 export interface PaymentRequestDecision {
@@ -3669,6 +3677,11 @@ export interface PaymentRequestDecision {
 /** One request whole (erp.get_payment_request()). */
 export interface PaymentRequest {
   readonly payment_request_id: string;
+  readonly expense_category_id: string;
+  readonly expense_category_code: string;
+  readonly cost_centre_id: string;
+  readonly cost_centre_code: string;
+
   /** The invoice's fields are null on a recurring payment's request (0055). */
   readonly supplier_invoice_id: string | null;
   readonly invoice_number: string | null;
@@ -3858,6 +3871,11 @@ export interface RecurringPaymentRow {
   readonly last_request_id: string | null;
   readonly last_due_on: string | null;
   readonly last_request_state: string | null;
+  /** 0056: the expense category and cost centre it is spent on. */
+  readonly expense_category_id: string;
+  readonly expense_category_code: string;
+  readonly cost_centre_id: string;
+  readonly cost_centre_code: string;
 }
 
 export interface RecurringPaymentDecision {
@@ -3894,9 +3912,76 @@ export interface SetRecurringPaymentInput {
   readonly ends_on: string | null;
   readonly expected_decision_id: string | null;
   readonly reason: string | null;
+  /** 0056: what each request it raises is spent on. */
+  readonly expense_category_id: string;
+  readonly cost_centre_id: string;
 }
 
 export interface RetireRecurringPaymentInput {
+  readonly decision_id: string;
+  readonly expected_decision_id: string;
+  readonly reason: string;
+}
+
+// --- expense categories and cost centres (0056, ADR-0066) --------------------------------------
+
+export interface ExpenseCategoryRow {
+  readonly expense_category_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly status: string;
+  readonly as_of_decision_id: string;
+}
+
+export interface CostCentreRow {
+  readonly cost_centre_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  /** Null for the organisation's. */
+  readonly facility_id: string | null;
+  readonly facility_code: string | null;
+  readonly department_id: string | null;
+  readonly department_code: string | null;
+  readonly status: string;
+  readonly as_of_decision_id: string;
+}
+
+export interface CostCentreDepartmentRow {
+  readonly department_id: string;
+  readonly facility_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+}
+
+/** A category set: both ids minted by the console; the stamp and reason stated, null for none. */
+export interface SetExpenseCategoryInput {
+  readonly decision_id: string;
+  readonly expense_category_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly expected_decision_id: string | null;
+  readonly reason: string | null;
+}
+
+/** A cost centre set: where it sits stated, null for the organisation and for no department. */
+export interface SetCostCentreInput {
+  readonly decision_id: string;
+  readonly cost_centre_id: string;
+  readonly cost_centre_facility_id: string | null;
+  readonly department_id: string | null;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly expected_decision_id: string | null;
+  readonly reason: string | null;
+}
+
+/** A category or cost centre retired: against the stamp read, saying why. */
+export interface RetireListEntryInput {
   readonly decision_id: string;
   readonly expected_decision_id: string;
   readonly reason: string;
@@ -4835,6 +4920,13 @@ export interface Api {
   retireRecurringPayment(recurringPaymentId: string, input: RetireRecurringPaymentInput): Promise<Answer<{ decision_id: string }>>;
   /** From one day up to, not including, another. */
   payablesCalendar(from: string, to: string): Promise<Answer<readonly PayablesCalendarLine[]>>;
+  expenseCategories(): Promise<Answer<readonly ExpenseCategoryRow[]>>;
+  setExpenseCategory(input: SetExpenseCategoryInput): Promise<Answer<{ decision_id: string }>>;
+  retireExpenseCategory(expenseCategoryId: string, input: RetireListEntryInput): Promise<Answer<{ decision_id: string }>>;
+  costCentres(): Promise<Answer<readonly CostCentreRow[]>>;
+  costCentreDepartments(): Promise<Answer<readonly CostCentreDepartmentRow[]>>;
+  setCostCentre(input: SetCostCentreInput): Promise<Answer<{ decision_id: string }>>;
+  retireCostCentre(costCentreId: string, input: RetireListEntryInput): Promise<Answer<{ decision_id: string }>>;
   maintenanceJobs(query: MaintenanceJobQuery): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   myMaintenanceJobs(query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   getMaintenanceJob(maintenanceJobId: string): Promise<Answer<MaintenanceJob>>;
@@ -5464,6 +5556,16 @@ export function createApi(config: ApiConfig): Api {
       call('POST', `/payment-requests/recurring/${encodeURIComponent(id)}/retire`, input, decision),
     payablesCalendar: (from, to) =>
       call('GET', `/payment-requests/calendar${query({ from, to })}`, undefined, (b) => b['lines'] as PayablesCalendarLine[]),
+    expenseCategories: () => call('GET', '/payment-requests/categories', undefined, (b) => b['categories'] as ExpenseCategoryRow[]),
+    setExpenseCategory: (input) => call('POST', '/payment-requests/categories', input, decision),
+    retireExpenseCategory: (id, input) =>
+      call('POST', `/payment-requests/categories/${encodeURIComponent(id)}/retire`, input, decision),
+    costCentres: () => call('GET', '/payment-requests/cost-centres', undefined, (b) => b['cost_centres'] as CostCentreRow[]),
+    costCentreDepartments: () =>
+      call('GET', '/payment-requests/cost-centres/departments', undefined, (b) => b['departments'] as CostCentreDepartmentRow[]),
+    setCostCentre: (input) => call('POST', '/payment-requests/cost-centres', input, decision),
+    retireCostCentre: (id, input) =>
+      call('POST', `/payment-requests/cost-centres/${encodeURIComponent(id)}/retire`, input, decision),
     maintenanceJobs: (q) =>
       call('GET', `/maintenance/jobs${query({ facility_id: q.facilityId, state: q.state, before: q.before, limit: q.limit })}`,
         undefined, (b) => ({ jobs: b['jobs'] as MaintenanceJobRow[], next_before: text(b['next_before']) })),
