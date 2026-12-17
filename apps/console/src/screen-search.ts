@@ -163,3 +163,59 @@ export function recentStore(storage: StorageLike | null, personId: string): Rece
 export function opensScreenSearch(e: { readonly key: string; readonly ctrlKey: boolean; readonly metaKey: boolean; readonly altKey: boolean; readonly shiftKey: boolean }): boolean {
   return (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K' || e.key === 'ك');
 }
+
+/**
+ * Whether every word typed matches one of the names (translation keys), in either language,
+ * as the screen search matches: the sidebar's filter box (navigation.ts, filterMenu()).
+ */
+export function labelsMatch(labelKeys: readonly string[], query: string): boolean {
+  const words = normalise(query).split(' ').filter(Boolean);
+  if (words.length === 0) return true;
+  const names = labelKeys.flatMap((k) => (['en', 'ar'] as const).map((l) => normalise(text(l, k))));
+  return words.every((w) => names.some((n) => score(n, w) > 0));
+}
+
+const GROUP_KEY = /^nav_[a-z_]{1,40}$/;
+
+/** Parses the sidebar sections stored open: group keys. Anything else reads as none open. */
+export function parseOpenGroups(raw: string | null): string[] {
+  if (raw === null) return [];
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (!Array.isArray(v)) return [];
+    return [...new Set(v.filter((k): k is string => typeof k === 'string' && GROUP_KEY.test(k)))].slice(0, 32);
+  } catch {
+    return [];
+  }
+}
+
+export interface OpenGroupsStore {
+  read(): string[];
+  write(open: readonly string[]): void;
+}
+
+/**
+ * Which sidebar sections one person keeps open in this browser (owner answer S2, 2026-12-17),
+ * kept as the recent screens are: by the session's person id, group keys and nothing else.
+ */
+export function openGroupsStore(storage: StorageLike | null, personId: string): OpenGroupsStore {
+  const key = PERSON.test(personId) ? `erp.console.menu-open.${personId.toLowerCase()}` : null;
+  return {
+    read() {
+      if (key === null) return [];
+      try {
+        return parseOpenGroups(storage?.getItem(key) ?? null);
+      } catch {
+        return [];
+      }
+    },
+    write(open) {
+      if (key === null) return;
+      try {
+        storage?.setItem(key, JSON.stringify(parseOpenGroups(JSON.stringify(open))));
+      } catch {
+        // Kept for this page only.
+      }
+    },
+  };
+}
