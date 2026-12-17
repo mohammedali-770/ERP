@@ -78,6 +78,7 @@ import { ChartOfAccounts } from './screens/ChartOfAccounts.tsx';
 import { GeneralLedger } from './screens/GeneralLedger.tsx';
 import { Journals } from './screens/Journals.tsx';
 import { MonthClose } from './screens/MonthClose.tsx';
+import { BooksCheck } from './screens/BooksCheck.tsx';
 import { FixedAssets } from './screens/FixedAssets.tsx';
 import { Customers } from './screens/Customers.tsx';
 import { BankReconciliation } from './screens/BankReconciliation.tsx';
@@ -991,6 +992,7 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
   if (navIdOf(route) === 'general_ledger') return <GeneralLedger ctx={ctx} />;
   if (navIdOf(route) === 'journals') return <Journals ctx={ctx} />;
   if (navIdOf(route) === 'month_end') return <MonthClose ctx={ctx} />;
+  if (navIdOf(route) === 'books_check') return <BooksCheck ctx={ctx} />;
   if (navIdOf(route) === 'fixed_assets') return <FixedAssets ctx={ctx} />;
   if (navIdOf(route) === 'customers') return <Customers ctx={ctx} />;
   if (navIdOf(route) === 'bank_reconciliation') return <BankReconciliation ctx={ctx} />;

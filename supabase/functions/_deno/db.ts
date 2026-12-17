@@ -1727,6 +1727,10 @@ export function makeDb(sql: Sql): Db {
              paid_account_en, paid_account_ar, paid_reference, cancel_reason, last_decision_id
         from erp.vat_returns(${actor}::uuid)`
     ).map((row) => withMinor<Record<string, unknown>>('erp.vat_returns', row, ['output_minor', 'input_minor', 'net_minor']))),
+    booksCheck: (actor, month) => run(async () => (await sql`
+      select check_key, ok, info, item_count, amount_minor, due_on::text as due_on
+        from erp.books_check(${actor}::uuid, ${month}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.books_check', row, ['amount_minor']))),
     fileVatReturn: (actor, i) => run(async () => {
       await sql`select erp.file_vat_return(
         ${i.decisionId}::uuid, ${i.vatReturnId}::uuid, ${i.from}::date, ${i.to}::date, ${i.filedOn}::date, ${i.reference}::text,

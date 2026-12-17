@@ -303,6 +303,17 @@ Deno.test('every books route, as erp_edge, through the router and the driver, ro
         equal((await c('POST', `/vat/returns/${ret}/cancel`, { decision_id: id(), reason: 'Test' })).http, 200, 'cancelled');
       });
 
+      await t.step('the books check reads a month, each check in his order (0329)', async () => {
+        const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+        const month = today.slice(0, 8) + '01';
+        const out = await a('GET', `/check?month=${month}`);
+        const checks = out.body['checks'] as Row[];
+        equal([out.http, checks.map((r) => r['check_key']).join(' ')],
+          [200, 'closed journals petty_cash bank clearing invoices branch_counts costs stock_value opening vat'], 'eleven checks');
+        equal(typeof checks.find((r) => r['check_key'] === 'clearing')?.['amount_minor'], 'number', 'amounts in halalas');
+        equal((await a('GET', `/check?month=${today.slice(0, 8)}02`)).body['constraint'], 'books_check_month_is_bounded', 'a first day');
+      });
+
       await t.step('every line of a period is read for the auditor, and balances (0320)', async () => {
         const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
         const from = new Date(Date.parse(today) - 300 * 86400_000).toISOString().slice(0, 10);
