@@ -81,15 +81,16 @@ function percent(bp: number): string {
 }
 
 /** The tabs every till-sales page shows, the import and the products only to those who act there. */
-function Tabs({ ctx, current }: { ctx: Ctx; current: 'report' | 'import' | 'products' }) {
+export function Tabs({ ctx, current }: { ctx: Ctx; current: 'report' | 'import' | 'products' | 'lazywait' }) {
   const { lang } = ctx;
-  const tab = (id: 'report' | 'import' | 'products', href: string, key: Key) =>
+  const tab = (id: 'report' | 'import' | 'products' | 'lazywait', href: string, key: Key) =>
     current === id ? <strong>{t(lang, key)}</strong> : <a href={href}>{t(lang, key)}</a>;
   return (
     <p className="actions">
       {tab('report', '#till_sales', 'ts_tab_report')}
       {tab('import', '#till_sales/import', 'ts_tab_import')}
       {tab('products', '#till_sales/products', 'ts_tab_products')}
+      {tab('lazywait', '#till_sales/lazywait', 'ts_tab_lazywait')}
     </p>
   );
 }

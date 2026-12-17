@@ -45,6 +45,7 @@ const REQUEST = '01936f00-0000-7000-8000-0000000f5161';
 const D1 = '01936f00-0000-7000-8000-0000000f5101';
 const D2 = '01936f00-0000-7000-8000-0000000f5102';
 const CHANGE = '01936f00-0000-7000-8000-0000000f5251';
+const STATEMENT = '01936f00-0000-7000-8000-0000000f5481';
 
 const ROW: PaymentRequestRow = {
   payment_request_id: REQUEST, seq: '42', supplier_invoice_id: INVOICE, invoice_number: 'INV-001', supplier_id: SUPPLIER,
@@ -145,6 +146,8 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     if (method === 'supplierInvoicesToPay') return [];
     if (method === 'paymentChanges') return [];
     if (method === 'getPaymentChange') return { payment_change_id: CHANGE, history: [] };
+    if (method === 'supplierStatements') return [];
+    if (method === 'getSupplierStatement') return { supplier_statement_id: STATEMENT, lines: [] };
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -191,6 +194,9 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     getPaymentChange: record('getPaymentChange') as PaymentRequestsDb['getPaymentChange'],
     requestPaymentChange: record('requestPaymentChange') as PaymentRequestsDb['requestPaymentChange'],
     decidePaymentChange: record('decidePaymentChange') as PaymentRequestsDb['decidePaymentChange'],
+    supplierStatements: record('supplierStatements') as PaymentRequestsDb['supplierStatements'],
+    getSupplierStatement: record('getSupplierStatement') as PaymentRequestsDb['getSupplierStatement'],
+    recordSupplierStatement: record('recordSupplierStatement') as PaymentRequestsDb['recordSupplierStatement'],
   };
 }
 
@@ -226,6 +232,13 @@ const TAKE_BACK = {
   reason: 'Marked paid by mistake.',
 };
 
+const STATEMENT_TYPED = {
+  decision_id: D1, supplier_statement_id: STATEMENT, supplier_id: SUPPLIER, statement_date: '2026-12-16',
+  period_from: '2026-11-01', period_to: '2026-11-30', closing_balance_minor: 368000,
+  lines: [{ number: 'INV-001', amount_minor: 322000, invoice_date: '2026-11-04' }, { number: 'INV-002', amount_minor: 46000 }],
+  reason: 'Emailed by the supplier.',
+};
+
 const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ['raisePaymentRequest', '', RAISE],
   ['decidePaymentRequest', `/${REQUEST}/approve`, DECIDE],
@@ -237,6 +250,7 @@ const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> 
   ['decidePaymentChange', `/changes/${CHANGE}/approve`, DECIDE],
   ['decidePaymentChange', `/changes/${CHANGE}/reject`, DECIDE],
   ['decidePaymentChange', `/changes/${CHANGE}/cancel`, DECIDE],
+  ['recordSupplierStatement', '/statements', STATEMENT_TYPED],
 ];
 
 const without = (body: Record<string, unknown>, field: string) =>
@@ -259,7 +273,8 @@ test('CONTROL: every payment requests write acts as the signed-in person, whatev
 
 test('every payment requests read asks as the signed-in person, and never at a facility (ADR-0060 F4)', async () => {
   const reads = [['paymentRequests', '?'], ['supplierInvoicesToPay', '/invoices?'], ['getPaymentRequest', `/${REQUEST}?`],
-                 ['paymentChanges', '/changes?'], ['getPaymentChange', `/changes/${CHANGE}?`]] as const;
+                 ['paymentChanges', '/changes?'], ['getPaymentChange', `/changes/${CHANGE}?`],
+                 ['supplierStatements', '/statements?'], ['getSupplierStatement', `/statements/${STATEMENT}?`]] as const;
   for (const [method, path] of reads) {
     const db = fakeDb(CFO);
     const response = await paymentRequests(get(`${path}&facility_id=${WAREHOUSE}&actor_id=${ADMIN}`), deps(db));
@@ -271,7 +286,7 @@ test('every payment requests read asks as the signed-in person, and never at a f
 });
 
 test('without a session nothing reaches a payment requests route', async () => {
-  for (const request of [get('', {}), get('/invoices', {}), get(`/${REQUEST}`, {}), get('/changes', {}),
+  for (const request of [get('', {}), get('/invoices', {}), get(`/${REQUEST}`, {}), get('/changes', {}), get('/statements', {}),
                          ...WRITES.map(([, path, body]) => post(path, body, {}))]) {
     const db = fakeDb(null);
     const response = await paymentRequests(request, deps(db));
@@ -382,11 +397,43 @@ test('a change\'s decision is the path, and the change decided is the one the pa
   assert.deepEqual(listed.calls[0]!.args, [{ state: 'requested', supplierInvoiceId: INVOICE, beforeSeq: '7', limit: 5 }]);
 });
 
+test('a statement passes its lines as typed, each with only its number, amount and day, null where none is printed', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const typed = { ...STATEMENT_TYPED, facility_id: WAREHOUSE, state: 'checked',
+    lines: [{ ...STATEMENT_TYPED.lines[0], supplier_invoice_id: INVOICE, result: 'agrees' }, STATEMENT_TYPED.lines[1],
+            { number: 'INV-003', amount_minor: 1, invoice_date: null }] };
+  const response = await paymentRequests(post('/statements', typed), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1, supplier_statement_id: STATEMENT });
+  assert.deepEqual(db.calls[0]!.args, [{
+    decisionId: D1, supplierStatementId: STATEMENT, supplierId: SUPPLIER, statementDate: '2026-12-16',
+    periodFrom: '2026-11-01', periodTo: '2026-11-30', closingBalanceMinor: 368000,
+    lines: [{ number: 'INV-001', amount_minor: 322000, invoice_date: '2026-11-04' },
+            { number: 'INV-002', amount_minor: 46000, invoice_date: null },
+            { number: 'INV-003', amount_minor: 1, invoice_date: null }],
+    reason: 'Emailed by the supplier.',
+  }]);
+  for (const balance of [null, -5000]) {
+    const other = fakeDb(ACCOUNTANT);
+    assert.equal((await paymentRequests(post('/statements', { ...STATEMENT_TYPED, closing_balance_minor: balance }), deps(other))).status, 200);
+    assert.equal((other.calls[0]!.args[0] as { closingBalanceMinor: unknown }).closingBalanceMinor, balance,
+      'null says none is printed, and a credit is negative');
+  }
+  const listed = fakeDb(CFO);
+  assert.equal((await paymentRequests(get(`/statements?supplier=${SUPPLIER}&before=7&limit=5`), deps(listed))).status, 200);
+  assert.deepEqual(listed.calls[0]!.args, [{ supplierId: SUPPLIER, beforeSeq: '7', limit: 5 }]);
+  const one = fakeDb(CFO);
+  assert.equal((await paymentRequests(get(`/statements/${STATEMENT}`), deps(one))).status, 200);
+  assert.deepEqual(one.calls[0]!.args, [STATEMENT]);
+});
+
 test('a path that is no route is 404 before any field is read', async () => {
   for (const request of [
     post(`/${REQUEST}/send`, DECIDE), post(`/${REQUEST}/refund`, DECIDE), post(`/${REQUEST}`, DECIDE), post('/invoices', RAISE),
     post(`/invoices/approve`, DECIDE), get(`/${REQUEST}/history`), get('/invoices/x'),
     post(`/changes/${CHANGE}/paid`, DECIDE), post(`/changes/${CHANGE}`, DECIDE), get(`/changes/${CHANGE}/history`),
+    post(`/statements/${STATEMENT}`, STATEMENT_TYPED), post(`/statements/${STATEMENT}/approve`, DECIDE),
+    get(`/statements/${STATEMENT}/lines`),
     new Request(`${base}/${REQUEST}`, { method: 'DELETE', headers: auth }),
   ]) {
     const db = fakeDb(ADMIN);
@@ -442,6 +489,27 @@ test('a malformed payment requests field is a 400 naming it, and nothing reaches
     [post('/changes/not-a-uuid/approve', DECIDE), 'payment_change_id'],
     [get('/changes?invoice=x'), 'invoice'],
     [get('/changes/not-a-uuid'), 'payment_change_id'],
+    // A statement (0054): its lines as typed, its balance stated, its days calendar text.
+    [post('/statements', without(STATEMENT_TYPED, 'supplier_statement_id')), 'supplier_statement_id'],
+    [post('/statements', without(STATEMENT_TYPED, 'supplier_id')), 'supplier_id'],
+    [post('/statements', { ...STATEMENT_TYPED, statement_date: '2026-11-31' }), 'statement_date'],
+    [post('/statements', without(STATEMENT_TYPED, 'period_from')), 'period_from'],
+    [post('/statements', { ...STATEMENT_TYPED, period_to: '30/11/2026' }), 'period_to'],
+    [post('/statements', without(STATEMENT_TYPED, 'closing_balance_minor')), 'closing_balance_minor'],
+    [post('/statements', { ...STATEMENT_TYPED, closing_balance_minor: '368000' }), 'closing_balance_minor'],
+    [post('/statements', { ...STATEMENT_TYPED, closing_balance_minor: 3680.5 }), 'closing_balance_minor'],
+    [post('/statements', without(STATEMENT_TYPED, 'lines')), 'lines'],
+    [post('/statements', { ...STATEMENT_TYPED, lines: [] }), 'lines'],
+    [post('/statements', { ...STATEMENT_TYPED, lines: Array.from({ length: 501 }, (_, i) => ({ number: `N-${i}`, amount_minor: 1 })) }), 'lines'],
+    [post('/statements', { ...STATEMENT_TYPED, lines: ['INV-001'] }), 'lines[0]'],
+    [post('/statements', { ...STATEMENT_TYPED, lines: [{ number: 12, amount_minor: 1 }] }), 'lines[0].number'],
+    [post('/statements', { ...STATEMENT_TYPED, lines: [{ number: '  ', amount_minor: 1 }] }), 'lines[0].number'],
+    [post('/statements', { ...STATEMENT_TYPED, lines: [{ number: 'A', amount_minor: 1 }, { number: 'B', amount_minor: '2' }] }), 'lines[1].amount_minor'],
+    [post('/statements', { ...STATEMENT_TYPED, lines: [{ number: 'A', amount_minor: 0 }] }), 'lines[0].amount_minor'],
+    [post('/statements', { ...STATEMENT_TYPED, lines: [{ number: 'A', amount_minor: 1, invoice_date: '2026-02-30' }] }), 'lines[0].invoice_date'],
+    [post('/statements', without(STATEMENT_TYPED, 'reason')), 'reason'],
+    [get('/statements?supplier=x'), 'supplier'],
+    [get('/statements/not-a-uuid'), 'supplier_statement_id'],
   ];
   for (const [request, field] of cases) {
     const db = fakeDb(ADMIN);
@@ -473,6 +541,9 @@ test('each kind of payment requests refusal is answered as the person can act on
     ['requestPaymentChange', new Refusal('23001', 'supplier invoice INV-001 has 0 halalas not yet asked for, so 1 cannot come off it', 'payment_change_more_than_left', null, 'Cancel a payment request first, or ask for less.'), 422, 'refused'],
     ['decidePaymentChange', new Refusal('23001', 'you asked for this payment change: someone else approves or rejects it', 'payment_change_self_approval', null, null), 422, 'refused'],
     ['decidePaymentChange', new Refusal('P0002', `no payment change ${CHANGE}`, 'payment_change_exists', null, null), 404, 'not_found'],
+    ['recordSupplierStatement', new Refusal('23505', 'decision is already recorded', 'supplier_statement_decision_pkey', null, null), 409, 'already_recorded'],
+    ['recordSupplierStatement', new Refusal('23514', 'line 2: invoice INV-001 is listed twice', 'supplier_statement_line_repeated', '2', null), 422, 'invalid'],
+    ['recordSupplierStatement', new Refusal('P0002', `no supplier ${SUPPLIER}`, 'supplier_statement_supplier_exists', null, null), 404, 'not_found'],
   ];
   for (const [method, refusal, http, status] of cases) {
     const db = fakeDb(ADMIN, { [method]: async () => { throw refusal; } });

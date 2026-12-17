@@ -1,0 +1,207 @@
+/**
+ * The lazywait function end to end: the real router, the real drivers, 0120's routes and
+ * 0031's import, with Lazywait itself played by a fake fetch (no test reaches the real one).
+ *
+ *   eval "$(supabase status -o env)"
+ *   ERP_TEST_ADMIN_URL="$DB_URL" deno test --config supabase/functions/deno.json --frozen \
+ *     --allow-net --allow-env --allow-read supabase/functions/_deno/test/
+ *
+ * EVERY ROUTE, AS ERP_EDGE, in one transaction on its own login that is ROLLED BACK: the
+ * administrator connects Lazywait (the tokens kept only sealed, in a table erp_edge cannot read), the accountant matches one
+ * Lazywait branch to BR-001 and leaves the other out, the night pulls yesterday as the
+ * administrator, lists it, and is told a second pull of the day was done already. The
+ * rollback is checked afterwards.
+ *
+ * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
+ */
+import postgres from 'postgres';
+import { makeDb, makeLazywaitDb } from '../db.ts';
+import { lazywait, riyadhYesterday, uuidv7, type LazywaitConfig } from '../../_shared/lazywait.ts';
+import { sealKey } from '../../_shared/lazywait-seal.ts';
+import type { LazywaitDb } from '../../_shared/lazywait-db.ts';
+import type { Fetch } from '../../_shared/lazywait-mcp.ts';
+
+const ADMIN = '01936f00-0000-7000-8000-000000000900';
+const ACCOUNTANT = '01936f00-0000-7000-8000-000000000907';
+const BRAND = '01936f00-0000-7000-8000-000000000201';
+const BRANCH_ONE = '01936f00-0000-7000-8000-000000000401';
+const SECRET = 'p'.repeat(48);
+const ORIGIN = 'http://localhost:5173';
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+function equal(actual: unknown, expected: unknown, message: string): void {
+  assert(JSON.stringify(actual) === JSON.stringify(expected),
+    `${message}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+
+const adminUrl = Deno.env.get('ERP_TEST_ADMIN_URL');
+if (adminUrl === undefined) throw new Error('ERP_TEST_ADMIN_URL is not set: point it at a local stack');
+if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(adminUrl).hostname)) {
+  throw new Error('refusing a database that is not on this machine');
+}
+
+async function asErpEdge<T>(run: (url: string) => Promise<T>): Promise<T> {
+  const owner = postgres(adminUrl!, { max: 1, onnotice: () => {} });
+  const password = crypto.randomUUID();
+  await owner.unsafe(`alter role erp_edge password '${password}'`);
+  const edgeUrl = new URL(adminUrl!);
+  edgeUrl.username = 'erp_edge';
+  edgeUrl.password = password;
+  try {
+    return await run(edgeUrl.toString());
+  } finally {
+    await owner.unsafe('alter role erp_edge password null');
+    await owner.end();
+  }
+}
+
+/** Lazywait as the evaluation saw it: two branches, one of which sold two items. */
+const fakeLazywait: Fetch = async (url, init) => {
+  if (url.endsWith('/oauth/register')) return Response.json({ client_id: 'lwmcpc_it' }, { status: 201 });
+  if (url.endsWith('/oauth/token')) {
+    return Response.json({ access_token: 'it-access', refresh_token: 'it-refresh', expires_in: 3600 });
+  }
+  const m = JSON.parse(String(init?.body)) as { id?: number; method: string; params?: Record<string, unknown> };
+  if (m.id === undefined) return new Response(null, { status: 202 });
+  if (m.method === 'initialize') return Response.json({ jsonrpc: '2.0', id: m.id, result: {} });
+  const name = m.params!['name'];
+  const args = m.params!['arguments'] as Record<string, string>;
+  const structured = name === 'list_branches'
+    ? { branches: [{ branch_id: 'lwItA', name_en: 'Test Branch One' }, { branch_id: 'lwItB', name_en: 'Old Mall' }] }
+    : { currency: 'SAR', items: args['branch_id'] === 'lwItA'
+      ? [{ menu_item_id: 'it_meal', name: 'IT meal', units: 3, net_sales: 60 },
+         { menu_item_id: 'it_fries', name: 'IT fries', units: 2, net_sales: 13.04 }]
+      : [{ menu_item_id: 'it_meal', name: 'IT meal', units: 1, net_sales: 20 }] };
+  return Response.json({ jsonrpc: '2.0', id: m.id, result: { structuredContent: structured } });
+};
+
+// deno-lint-ignore no-explicit-any
+type Row = Record<string, any>;
+class Rollback extends Error {}
+
+Deno.test('every lazywait route, as erp_edge, through the router and the drivers, rolled back', (t) => asErpEdge(async (url) => {
+  const edge = postgres(url, { max: 1, prepare: false, onnotice: () => {} });
+  const key = await sealKey(btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))));
+  const id = () => uuidv7();
+  const connection = id();
+  try {
+    await edge.begin(async (tx) => {
+      await tx`select erp.set_pin(${id()}::uuid, ${ADMIN}::uuid, '100900', 'Integration test.', ${ADMIN}::uuid, now())`;
+      await tx`select erp.set_pin(${id()}::uuid, ${ACCOUNTANT}::uuid, '100907', 'Integration test.', ${ADMIN}::uuid, now())`;
+      const main = makeDb(tx);
+      const admin = await main.signIn('1000', '100900');
+      const accountant = await main.signIn('1007', '100907');
+      assert(admin.status === 'ok' && accountant.status === 'ok', 'both sign in');
+      const through = async (token: string | null, method: string, path: string, body?: unknown,
+                             headers: Record<string, string> = {}) => {
+        try {
+          return await tx.savepoint(async (sp) => {
+            // Each of 0120's calls in a savepoint of its own, as each is its own statement in
+            // production: a refusal the router answers (a day pulled already) leaves the rest standing.
+            const db = new Proxy({} as LazywaitDb, {
+              get: (_t, name) => (...args: unknown[]) => sp.savepoint((one) =>
+                (makeLazywaitDb(one) as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[String(name)]!(...args)),
+            });
+            const config: LazywaitConfig = {
+              db, fetch: fakeLazywait, key, pullSecret: SECRET, now: () => new Date(), mint: id,
+            };
+            const request = new Request(`http://edge.test/functions/v1/lazywait${path}`, {
+              method, headers: { 'content-type': 'application/json', ...headers,
+                ...(token === null ? {} : { authorization: `Bearer ${token}` }) },
+              ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+            });
+            const response = await lazywait(config)(request, { db: makeDb(sp), allowedOrigins: new Set([ORIGIN]) });
+            const answer = { http: response.status, body: await response.json() as Row };
+            if (answer.http >= 400) throw Object.assign(new Error('refused'), { answer });
+            return answer;
+          });
+        } catch (error) {
+          const answer = (error as { answer?: { http: number; body: Row } }).answer;
+          if (answer !== undefined) return answer;
+          throw error;
+        }
+      };
+      const day = riyadhYesterday(new Date());
+
+      await t.step('the administrator connects, and the tokens are kept only sealed', async () => {
+        const refused = await through(accountant.token, 'POST', '/connect', {
+          decision_id: id(), brand_id: BRAND, client_id: 'lwmcpc_it', code: 'code', code_verifier: 'v'.repeat(43),
+          redirect_uri: `${ORIGIN}/lazywait`,
+        });
+        equal(refused.http, 403, 'only the administrator connects (L4)');
+        const connected = await through(admin.token, 'POST', '/connect', {
+          decision_id: connection, brand_id: BRAND, client_id: 'lwmcpc_it', code: 'code', code_verifier: 'v'.repeat(43),
+          redirect_uri: `${ORIGIN}/lazywait`,
+        });
+        equal([connected.http, connected.body.branch_count], [200, 2], 'connected, two branches seen');
+        // Not even erp_edge reads the credential: only the owner's routes touch it.
+        const read = await tx.savepoint((sp) => sp`select token_sealed from erp.lazywait_credential`)
+          .then(() => 'read', (error: { code?: string }) => error.code);
+        equal(read, '42501', 'erp_edge may not read a credential table');
+        const [targets] = await tx`select count(*)::int as n, bool_and(position('it-access' in token_sealed) = 0) as sealed
+                                     from erp.lazywait_pull_targets() where brand_id = ${BRAND}::uuid`;
+        equal([targets?.['n'], targets?.['sealed']], [1, true], 'handed back to the night sealed, never in the clear');
+        const status = await through(admin.token, 'GET', '/status');
+        const mine = (status.body.brands as Row[]).find((b) => b.brand_id === BRAND);
+        equal([mine?.status, mine?.connected_by], ['connected', ADMIN], 'connected by the administrator');
+        assert(!JSON.stringify(status.body).includes('token'), 'no answer names a token');
+      });
+
+      await t.step('the accountant matches one branch and leaves the other out, against the stamp read', async () => {
+        const listed = await through(accountant.token, 'GET', `/branches?brand_id=${BRAND}`);
+        equal([listed.body.connected, (listed.body.lazywait as Row[]).length], [true, 2], 'Lazywait\'s list beside ours');
+        const matched = await through(accountant.token, 'POST', '/branches/lwItA', {
+          decision_id: id(), brand_id: BRAND, name_en: 'Test Branch One', name_ar: null, facility_id: BRANCH_ONE,
+          expected_decision_id: null,
+        });
+        equal(matched.http, 200, 'matched');
+        const left = await through(accountant.token, 'POST', '/branches/lwItB', {
+          decision_id: id(), brand_id: BRAND, name_en: 'Old Mall', name_ar: null, facility_id: null, expected_decision_id: null,
+        });
+        equal(left.http, 200, 'left out on purpose');
+        const stale = await through(accountant.token, 'POST', '/branches/lwItB', {
+          decision_id: id(), brand_id: BRAND, name_en: 'Old Mall', name_ar: null, facility_id: null, expected_decision_id: null,
+        });
+        equal([stale.http, stale.body.status], [409, 'stale'], 'decided since: stated against nothing is stale');
+      });
+
+      await t.step('the night pulls yesterday as whoever connected, and a second pull of the day is told so', async () => {
+        const anyone = await through(null, 'POST', '/pull', {}, { 'x-lazywait-pull-secret': 'wrong' });
+        equal(anyone.http, 401, 'not without the secret');
+        const night = await through(null, 'POST', '/pull', {}, { 'x-lazywait-pull-secret': SECRET });
+        equal(night.body.sales_day, day, 'yesterday in Riyadh');
+        const pull = (night.body.pulls as Row[]).find((p) => p.brand_id === BRAND);
+        equal(pull?.outcome, 'imported', 'imported');
+        const [imported] = await main.tillSalesImports(ACCOUNTANT,
+          { decisionId: pull?.import_decision_id as string, beforeSeq: null, limit: 1 });
+        equal([imported?.actor_id, imported?.amounts_vat_bp, imported?.file_name, imported?.amount_minor,
+          imported?.left_out.map((l) => [l.label, l.rows])],
+          [ADMIN, 0, `Lazywait ${day}`, 7304, [['Old Mall (lwItB)', 1]]],
+          'as the administrator, net of VAT: BR-001\'s 60.00 + 13.04 riyals; Old Mall left out and listed');
+        const again = await through(null, 'POST', '/pull', {}, { 'x-lazywait-pull-secret': SECRET });
+        equal((again.body.pulls as Row[]).find((p) => p.brand_id === BRAND)?.outcome, 'already_pulled', 'once a day');
+        const pulls = await through(accountant.token, 'GET', `/pulls?brand_id=${BRAND}&limit=5`);
+        const listed = pulls.body.pulls as Row[];
+        equal([listed[0]?.sales_day, listed[0]?.outcome, typeof listed[0]?.seq], [day, 'imported', 'string'], 'listed');
+      });
+
+      throw new Rollback();
+    });
+  } catch (error) {
+    if (!(error instanceof Rollback)) throw error;
+  } finally {
+    await edge.end();
+  }
+  const owner = postgres(adminUrl!, { max: 1, onnotice: () => {} });
+  try {
+    const [left] = await owner`select
+        (select count(*)::int from erp.lazywait_connection_decision where decision_id = ${connection}::uuid) as connections,
+        (select count(*)::int from erp.lazywait_branch_decision where lazywait_branch_id in ('lwItA', 'lwItB')) as branches`;
+    equal([left?.['connections'], left?.['branches']], [0, 0], 'after the rollback');
+  } finally {
+    await owner.end();
+  }
+}));

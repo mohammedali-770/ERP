@@ -2604,6 +2604,105 @@ export interface TillUsageRow {
   readonly difference_base_quantity: string;
 }
 
+// --- the Lazywait connection (0120, ADR-0120) -------------------------------------
+
+/** One brand's connection to Lazywait (erp.lazywait_status()). Never a token. */
+export interface LazywaitStatusRow {
+  readonly brand_id: string;
+  readonly brand_name_en: string;
+  readonly brand_name_ar: string;
+  readonly status: 'connected' | 'disconnected';
+  readonly client_id: string | null;
+  readonly connected_by: string | null;
+  readonly connected_by_name_en: string | null;
+  readonly connected_by_name_ar: string | null;
+  readonly connected_at: string | null;
+  readonly as_of_decision_id: string | null;
+}
+
+/** Where the administrator signs in at Lazywait, for a client the edge registered. */
+export interface LazywaitConnectStart {
+  readonly client_id: string;
+  readonly authorize_url: string;
+}
+
+export interface LazywaitConnectStartInput {
+  readonly redirect_uri: string;
+  readonly state: string;
+  readonly code_challenge: string;
+}
+
+export interface LazywaitConnectInput {
+  readonly decision_id: string;
+  readonly brand_id: string;
+  readonly client_id: string;
+  readonly code: string;
+  readonly code_verifier: string;
+  readonly redirect_uri: string;
+}
+
+export interface LazywaitDisconnectInput {
+  readonly decision_id: string;
+  readonly brand_id: string;
+}
+
+/** A branch as Lazywait lists it now. */
+export interface LazywaitLiveBranch {
+  readonly lazywait_branch_id: string;
+  readonly name_en: string;
+  readonly name_ar: string | null;
+}
+
+/** A Lazywait branch decided so far (erp.lazywait_branches()). */
+export interface LazywaitDecidedRow {
+  readonly lazywait_branch_id: string;
+  readonly name_en: string;
+  readonly name_ar: string | null;
+  readonly facility_id: string | null;
+  readonly facility_code: string | null;
+  readonly facility_name_en: string | null;
+  readonly facility_name_ar: string | null;
+  readonly as_of_decision_id: string;
+  readonly decided_at: string;
+}
+
+export interface LazywaitBranchesAnswer {
+  /** Whether the brand is connected: Lazywait's list is read only then. */
+  readonly connected: boolean;
+  readonly lazywait: readonly LazywaitLiveBranch[];
+  readonly decided: readonly LazywaitDecidedRow[];
+}
+
+/** A branch matched (facility_id) or left out on purpose (null), stated against the decision read. */
+export interface SetLazywaitBranchInput {
+  readonly decision_id: string;
+  readonly brand_id: string;
+  readonly name_en: string;
+  readonly name_ar: string | null;
+  readonly facility_id: string | null;
+  readonly expected_decision_id: string | null;
+}
+
+/** One night's pull of one day (erp.lazywait_pulls()), newest first. */
+export interface LazywaitPullRow {
+  readonly seq: string;
+  readonly pull_id: string;
+  readonly sales_day: string;
+  readonly outcome: string;
+  readonly import_decision_id: string | null;
+  readonly reason: string | null;
+  readonly branch_count: number;
+  readonly left_out_count: number;
+  readonly actor_id: string;
+  readonly started_at: string;
+  readonly recorded_at: string;
+}
+
+export interface LazywaitPullPage {
+  readonly pulls: readonly LazywaitPullRow[];
+  readonly next_before: string | null;
+}
+
 // --- cash purchases (0034, module 15) ------------------------------------------
 
 /** One line of a cash purchase as sent: a pack, a quantity as decimal text, what was paid in whole halalas, and the label's expiry where the item expires. */
@@ -3885,6 +3984,83 @@ export interface DecidePaymentChangeInput {
   readonly reason: string;
 }
 
+/** One statement as erp.supplier_statements() lists it, newest first (0054, ADR-0064). */
+export interface SupplierStatementRow {
+  readonly supplier_statement_id: string;
+  readonly seq: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly statement_date: string;
+  readonly period_from: string;
+  readonly period_to: string;
+  readonly currency: string;
+  readonly closing_balance_minor: number | null;
+  readonly line_count: number;
+  readonly statement_total_minor: number;
+  readonly recorded_by: string;
+  readonly recorded_at: string;
+}
+
+export interface SupplierStatementQuery {
+  readonly supplierId: string | null;
+  readonly before: string | null;
+  readonly limit: number;
+}
+
+/** One line of the check: a line the statement lists, or an invoice here it leaves out. */
+export interface SupplierStatementCheck {
+  readonly result: 'agrees' | 'amount_differs' | 'not_recorded' | 'rejected_here' | 'not_on_statement';
+  /** The statement's line, or null for an invoice it leaves out. */
+  readonly line_no: number | null;
+  readonly stated_number: string | null;
+  readonly stated_date: string | null;
+  readonly stated_amount_minor: number | null;
+  /** The invoice here, or null where none was recorded. */
+  readonly supplier_invoice_id: string | null;
+  readonly invoice_number: string | null;
+  readonly invoice_date: string | null;
+  readonly invoice_state: string | null;
+  readonly invoice_total_minor: number | null;
+  readonly payable_minor: number | null;
+  readonly paid_minor: number | null;
+}
+
+/** One statement whole (erp.get_supplier_statement()), checked against the ERP as it stands. */
+export interface SupplierStatement {
+  readonly supplier_statement_id: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly statement_date: string;
+  readonly period_from: string;
+  readonly period_to: string;
+  readonly currency: string;
+  readonly closing_balance_minor: number | null;
+  readonly statement_total_minor: number;
+  readonly erp_balance_minor: number;
+  readonly reason: string;
+  readonly recorded_by: string;
+  readonly recorded_at: string;
+  readonly decision_id: string;
+  readonly lines: readonly SupplierStatementCheck[];
+}
+
+/** A statement typed in: its lines as read from the text, nothing about the check. */
+export interface RecordSupplierStatementInput {
+  readonly decision_id: string;
+  readonly supplier_statement_id: string;
+  readonly supplier_id: string;
+  readonly statement_date: string;
+  readonly period_from: string;
+  readonly period_to: string;
+  readonly closing_balance_minor: number | null;
+  readonly lines: readonly { readonly number: string; readonly amount_minor: number; readonly invoice_date: string | null }[];
+  readonly reason: string;
+}
+
 /** One change as erp.payment_changes() lists it, newest first. */
 export interface PaymentChangeRow {
   readonly payment_change_id: string;
@@ -4146,6 +4322,15 @@ export interface Api {
   tillSalesByBranch(period: TillPeriod): Promise<Answer<readonly TillBranchRow[]>>;
   tillSalesByProduct(branchId: string, period: TillPeriod): Promise<Answer<readonly TillProductSalesRow[]>>;
   tillSalesUsage(branchId: string, period: TillPeriod): Promise<Answer<readonly TillUsageRow[]>>;
+  /** Organisation-wide, all of them (ADR-0120): no facility is ever sent, and no token ever answered. */
+  lazywaitStatus(): Promise<Answer<readonly LazywaitStatusRow[]>>;
+  lazywaitConnectStart(input: LazywaitConnectStartInput): Promise<Answer<LazywaitConnectStart>>;
+  lazywaitConnect(input: LazywaitConnectInput): Promise<Answer<{ decision_id: string; branch_count: number }>>;
+  lazywaitDisconnect(input: LazywaitDisconnectInput): Promise<Answer<{ decision_id: string }>>;
+  lazywaitBranches(brandId: string): Promise<Answer<LazywaitBranchesAnswer>>;
+  /** The Lazywait branch is the one the path names. */
+  setLazywaitBranch(lazywaitBranchId: string, input: SetLazywaitBranchInput): Promise<Answer<{ decision_id: string }>>;
+  lazywaitPulls(brandId: string, before?: string | null): Promise<Answer<LazywaitPullPage>>;
   cashPurchases(query: CashPurchaseQuery): Promise<Answer<readonly CashPurchaseRow[]>>;
   getCashPurchase(facilityId: string, decisionId: string): Promise<Answer<CashPurchase>>;
   /** The day is stated, never "today": the console's Riyadh day, sent as 'YYYY-MM-DD'. */
@@ -4211,6 +4396,9 @@ export interface Api {
   approvePaymentChange(paymentChangeId: string, input: DecidePaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
   rejectPaymentChange(paymentChangeId: string, input: DecidePaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
   cancelPaymentChange(paymentChangeId: string, input: DecidePaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
+  supplierStatements(query: SupplierStatementQuery): Promise<Answer<{ statements: readonly SupplierStatementRow[]; next_before: string | null }>>;
+  getSupplierStatement(supplierStatementId: string): Promise<Answer<SupplierStatement>>;
+  recordSupplierStatement(input: RecordSupplierStatementInput): Promise<Answer<{ decision_id: string }>>;
   maintenanceJobs(query: MaintenanceJobQuery): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   myMaintenanceJobs(query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   getMaintenanceJob(maintenanceJobId: string): Promise<Answer<MaintenanceJob>>;
@@ -4690,6 +4878,17 @@ export function createApi(config: ApiConfig): Api {
     tillSalesUsage: (branchId, p) =>
       call('GET', `/till-sales/branches/${encodeURIComponent(branchId)}/usage${query({ from: p.from, to: p.to })}`, undefined,
         (b) => b['usage'] as TillUsageRow[]),
+    lazywaitStatus: () => call('GET', '/lazywait/status', undefined, (b) => b['brands'] as LazywaitStatusRow[]),
+    lazywaitConnectStart: (input) => call('POST', '/lazywait/connect/start', input, asIs<LazywaitConnectStart>),
+    lazywaitConnect: (input) => call('POST', '/lazywait/connect', input,
+      (b) => ({ decision_id: String(b['decision_id']), branch_count: Number(b['branch_count']) })),
+    lazywaitDisconnect: (input) => call('POST', '/lazywait/disconnect', input, decision),
+    lazywaitBranches: (brandId) => call('GET', `/lazywait/branches${query({ brand_id: brandId })}`, undefined,
+      (b) => ({ connected: b['connected'] === true, lazywait: b['lazywait'] as LazywaitLiveBranch[], decided: b['decided'] as LazywaitDecidedRow[] })),
+    setLazywaitBranch: (id, input) => call('POST', `/lazywait/branches/${encodeURIComponent(id)}`, input, decision),
+    lazywaitPulls: (brandId, before = null) =>
+      call('GET', `/lazywait/pulls${query({ brand_id: brandId, before, limit: 30 })}`, undefined,
+        (b) => ({ pulls: b['pulls'] as LazywaitPullRow[], next_before: text(b['next_before']) })),
 
     cashPurchases: (q) =>
       call('GET', `/cash-purchases${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`, undefined,
@@ -4780,6 +4979,12 @@ export function createApi(config: ApiConfig): Api {
     approvePaymentChange: (id, input) => call('POST', `/payment-requests/changes/${encodeURIComponent(id)}/approve`, input, decision),
     rejectPaymentChange: (id, input) => call('POST', `/payment-requests/changes/${encodeURIComponent(id)}/reject`, input, decision),
     cancelPaymentChange: (id, input) => call('POST', `/payment-requests/changes/${encodeURIComponent(id)}/cancel`, input, decision),
+    supplierStatements: (q) =>
+      call('GET', `/payment-requests/statements${query({ supplier: q.supplierId, before: q.before, limit: q.limit })}`,
+        undefined, (b) => ({ statements: b['statements'] as SupplierStatementRow[], next_before: text(b['next_before']) })),
+    getSupplierStatement: (id) =>
+      call('GET', `/payment-requests/statements/${encodeURIComponent(id)}`, undefined, (b) => b['statement'] as SupplierStatement),
+    recordSupplierStatement: (input) => call('POST', '/payment-requests/statements', input, decision),
     maintenanceJobs: (q) =>
       call('GET', `/maintenance/jobs${query({ facility_id: q.facilityId, state: q.state, before: q.before, limit: q.limit })}`,
         undefined, (b) => ({ jobs: b['jobs'] as MaintenanceJobRow[], next_before: text(b['next_before']) })),
