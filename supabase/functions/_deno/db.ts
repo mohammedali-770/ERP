@@ -49,7 +49,7 @@ import type {
   BranchClosing, BranchTransfer, BranchTransferLine, ClosingCountDue, TransferBranch, WastePhotoRow,
 } from '../_shared/branch-stock-db.ts';
 import type {
-  MaintenanceAssetRow, MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
+  MaintenanceAssetRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
 } from '../_shared/maintenance-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
 import type {
@@ -1319,6 +1319,26 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.retire_maintenance_license(
         ${i.decisionId}::uuid, ${i.maintenanceLicenseId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
         ${actor}::uuid, now())`;
+    }),
+    // 0105 (ADR-0112's scanned copy addendum). Bytes cross as hex, never through a JSON string.
+    maintenanceLicenseCopies: (actor, maintenanceLicenseId) => run(async () => (await sql`
+      select copy_id, license_decision_id, seq, content_type, byte_size, sha256, added_by, added_at, current
+        from erp.maintenance_license_copies(${actor}::uuid, ${maintenanceLicenseId}::uuid)`
+    ) as unknown as MaintenanceLicenseCopyRow[]),
+    maintenanceLicenseCopyContent: (actor, copyId) => run(async () => {
+      const [row] = await sql`
+        select copy_id, maintenance_license_id, content_type, encode(content, 'hex') as content_hex, sha256
+          from erp.maintenance_license_copy_content(${actor}::uuid, ${copyId}::uuid)`;
+      if (row === undefined) throw new UnexpectedAnswer('erp.maintenance_license_copy_content', { status: 'no row' });
+      return {
+        copy_id: row['copy_id'], maintenance_license_id: row['maintenance_license_id'], content_type: row['content_type'],
+        sha256: row['sha256'], content: fromHex(row['content_hex'] as string),
+      } as MaintenanceLicenseCopyContent;
+    }),
+    addMaintenanceLicenseCopy: (actor, i) => run(async () => {
+      await sql`select erp.add_maintenance_license_copy(
+        ${i.copyId}::uuid, ${i.maintenanceLicenseId}::uuid, ${i.expectedDecisionId}::uuid, ${i.contentType}::text,
+        decode(${toHex(i.content)}::text, 'hex'), ${actor}::uuid, now())`;
     }),
     // 0104 (ADR-0113). Days as text.
     maintenanceAssets: (actor, facilityId) => run(async () => (await sql`

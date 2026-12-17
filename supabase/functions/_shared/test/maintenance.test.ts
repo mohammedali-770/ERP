@@ -193,6 +193,13 @@ function fakeDb(person: string | null, fail: Error | null = null, rows: Maintena
     setMaintenanceAsset: record('setMaintenanceAsset'),
     retireMaintenanceAsset: record('retireMaintenanceAsset'),
     reportMaintenanceJobAboutAsset: record('reportMaintenanceJobAboutAsset'),
+    maintenanceLicenseCopies: async (actor, id) => { calls.push({ method: 'maintenanceLicenseCopies', actor, args: [id] }); return [COPY_ROW]; },
+    maintenanceLicenseCopyContent: async (actor, id) => {
+      calls.push({ method: 'maintenanceLicenseCopyContent', actor, args: [id] });
+      return { copy_id: id, maintenance_license_id: id === OTHER_COPY ? JOB : LICENSE, content_type: 'application/pdf',
+               content: PDF, sha256: 'ab'.repeat(32) };
+    },
+    addMaintenanceLicenseCopy: record('addMaintenanceLicenseCopy'),
   };
   return {
     calls,
@@ -273,6 +280,15 @@ const LICENSE_WRITES: Array<[string, string, Record<string, unknown>]> = [
   ['retireMaintenanceLicense', `/licenses/${LICENSE}/retire`, { decision_id: D1, expected_decision_id: STAMP, reason: 'Branch moved.' }],
 ];
 WRITES.push(...LICENSE_WRITES);
+const COPY = '01936f00-0000-7000-8000-0000000fa091';
+const OTHER_COPY = '01936f00-0000-7000-8000-0000000fa092';
+const PDF = new TextEncoder().encode('%PDF-1.7 scan');
+const COPY_ROW = {
+  copy_id: COPY, license_decision_id: STAMP, seq: 1, content_type: 'application/pdf', byte_size: PDF.length,
+  sha256: 'ab'.repeat(32), added_by: SUPERVISOR, added_at: '2026-12-17T07:00:00+03:00', current: true,
+};
+const COPY_ADD = { copy_id: COPY, expected_decision_id: STAMP, content_type: 'application/pdf', content_base64: btoa('%PDF-1.7 scan') };
+WRITES.push(['addMaintenanceLicenseCopy', `/licenses/${LICENSE}/copies`, COPY_ADD]);
 const ASSET_SET = {
   decision_id: D1, facility_id: BRANCH, asset_kind: 'vehicle', code: 'VAN-01', name: 'Delivery van one',
   plate_number: 'ABC 1234', make_model: null, serial_number: null, in_service_on: null, expected_decision_id: null, reason: null,
@@ -581,6 +597,62 @@ test('a license retry and a stale stamp are answered as such', async () => {
       assert.equal((await json(response))['status'], status, path);
     }
   }
+});
+
+// --- a license's scanned copy (0105, owner answer Q4) ---------------------------------------
+
+test('a license\'s copies are listed without bytes, and one is read whole as base64 under its own license', async () => {
+  const db = fakeDb(SUPERVISOR);
+  assert.deepEqual(await json(await maintenance(get(`/licenses/${LICENSE}/copies`), deps(db))), { status: 'ok', copies: [COPY_ROW] });
+  const one = await json(await maintenance(get(`/licenses/${LICENSE}/copies/${COPY}`), deps(db)));
+  assert.equal(atob(one['copy']['content_base64']), '%PDF-1.7 scan');
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]), [['maintenanceLicenseCopies', LICENSE], ['maintenanceLicenseCopyContent', COPY]]);
+  assert.equal((await maintenance(get(`/licenses/${LICENSE}/copies/${OTHER_COPY}`), deps(fakeDb(SUPERVISOR)))).status, 404,
+    'CONTROL: a copy of another license is not read under this one');
+});
+
+test('a copy carries on only its id, the stamp read, its type and its bytes; the license is the path', async () => {
+  const db = fakeDb(SUPERVISOR);
+  await maintenance(post(`/licenses/${LICENSE}/copies`, { ...COPY_ADD, maintenance_license_id: JOB, seq: 3, sha256: 'x' }), deps(db));
+  const sent = db.calls[0]!.args[0] as Record<string, unknown>;
+  assert.deepEqual(Object.keys(sent).sort(), ['content', 'contentType', 'copyId', 'expectedDecisionId', 'maintenanceLicenseId']);
+  assert.equal(sent['maintenanceLicenseId'], LICENSE);
+  assert.equal(new TextDecoder().decode(sent['content'] as Uint8Array), '%PDF-1.7 scan');
+});
+
+test('a copy states its stamp, and its bytes are base64 of 1 byte to 2 MiB', async () => {
+  const big = btoa('A'.repeat(2_097_153));
+  const bad: Array<[string, unknown]> = [
+    ['copy_id', undefined], ['expected_decision_id', null], ['expected_decision_id', undefined], ['content_type', undefined],
+    ['content_base64', ''], ['content_base64', 'not base64!'], ['content_base64', 12], ['content_base64', big],
+  ];
+  for (const [field, value] of bad) {
+    const body: Record<string, unknown> = { ...COPY_ADD, [field]: value };
+    if (value === undefined) delete body[field];
+    const db = fakeDb(SUPERVISOR);
+    const response = await maintenance(post(`/licenses/${LICENSE}/copies`, body), deps(db));
+    assert.equal(response.status, 400, `${field}`);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, []);
+  }
+  const db = fakeDb(SUPERVISOR);
+  const response = await maintenance(post(`/licenses/${LICENSE}/copies`, { ...COPY_ADD, content_base64: btoa('A'.repeat(2_097_152)) }), deps(db));
+  assert.equal(response.status, 200, 'exactly 2 MiB passes');
+});
+
+test('a copy retry, a stale stamp and a fourth copy are answered as such', async () => {
+  for (const [refusal, http, status] of [
+    [new Refusal('23505', 'copy is already recorded', 'maintenance_license_copy_pkey', null, null), 409, 'already_recorded'],
+    [new Refusal('23001', 'this license has changed since it was read: read it again', 'maintenance_license_stale', null, null), 409, 'stale'],
+  ] as const) {
+    const response = await maintenance(post(`/licenses/${LICENSE}/copies`, COPY_ADD), deps(fakeDb(SUPERVISOR, refusal)));
+    assert.equal(response.status, http);
+    assert.equal((await json(response))['status'], status);
+  }
+  const four = new Refusal('23514', 'this license already has three copies', 'maintenance_license_copy_at_most_three', null, null);
+  const response = await maintenance(post(`/licenses/${LICENSE}/copies`, COPY_ADD), deps(fakeDb(SUPERVISOR, four)));
+  assert.equal(response.status, 422);
+  assert.equal((await json(response))['constraint'], 'maintenance_license_copy_at_most_three');
 });
 
 // --- vehicles and equipment (0104, ADR-0113) -------------------------------------------------

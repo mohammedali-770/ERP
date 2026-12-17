@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Failure, MaintenanceLicense, MaintenanceLicenseRow, SetMaintenanceLicenseInput } from '../api.ts';
+import type { Failure, MaintenanceLicense, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, SetMaintenanceLicenseInput } from '../api.ts';
+import { fitWithin, JPEG_QUALITIES, photoSize } from '../delivery-photos.ts';
 import { isDay } from '../branch-order-reports.ts';
 import { dayIn } from '../cash-purchases.ts';
 import type { Ctx } from '../context.ts';
@@ -8,6 +9,7 @@ import { formIds } from '../ids.ts';
 import { label, localName, t, type Lang } from '../i18n.ts';
 import { isUnanswered, writeOutcome } from '../items.ts';
 import {
+  copyAdmitted, copyBody, copyUrl, holdsCopy, prepareCopy, type PreparedCopy,
   LICENSE_KINDS, licenseBody, licenseHoldsDecision, licenseProblem, MAX_ISSUER, MAX_LICENSE_NUMBER, MAX_REASON, MAX_RENEW_LEAD_DAYS,
   MAX_TITLE, retireLicenseBody, setsNewSchedule, type LicenseFields,
 } from '../maintenance.ts';
@@ -312,6 +314,8 @@ export function LicensePage({ ctx, maintenanceLicenseId }: { ctx: Ctx; maintenan
       {changes ? <ChangeLicense key={license.as_of_decision_id} ctx={ctx} license={license} onDone={onDone} page={page} /> : null}
       {changes ? <RetireLicense key={`retire-${license.as_of_decision_id}`} ctx={ctx} license={license} onDone={onDone} page={page} /> : null}
 
+      <LicenseCopies key={`copies-${license.as_of_decision_id}`} ctx={ctx} license={license} onDone={onDone} page={page} />
+
       <h2>{t(lang, 'history')}</h2>
       <table className="table">
         <thead>
@@ -433,6 +437,158 @@ function RetireLicense({ ctx, license, onDone, page }: { ctx: Ctx; license: Main
         </Field>
         <button type="submit" className="danger" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'mnt_lic_retire')}</button>
         <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
+  );
+}
+
+/**
+ * A license's scanned copies (0105, owner answer Q4): optional, up to three to each version.
+ * Listed without their bytes; each opened only when asked for, as the bell reads only on the
+ * person's doing. The supervisor adds one at a time to the license as it stands.
+ */
+function LicenseCopies({ ctx, license, onDone, page }: { ctx: Ctx; license: MaintenanceLicense; onDone: Done; page: PageHooks }) {
+  const { api, lang, onFailure } = ctx;
+  const [copies, setCopies] = useState<readonly MaintenanceLicenseCopyRow[] | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [shown, setShown] = useState<Record<string, string>>({});
+  // A copy added moves no stamp on the license, so the list is read again on its own word.
+  const [reads, setReads] = useState(0);
+  const id = license.maintenance_license_id;
+
+  useEffect(() => {
+    let live = true;
+    void api.maintenanceLicenseCopies(id).then((answer) => {
+      if (!live) return;
+      if (answer.ok) setCopies(answer.value);
+      else if (!onFailure(answer)) setFailure(answer);
+    });
+    return () => { live = false; };
+  }, [api, onFailure, id, reads]);
+
+  async function show(copyId: string) {
+    if (shown[copyId] !== undefined) {
+      setShown(({ [copyId]: _, ...rest }) => rest);
+      return;
+    }
+    const answer = await api.maintenanceLicenseCopy(id, copyId);
+    if (answer.ok) setShown((s) => ({ ...s, [copyId]: copyUrl(answer.value) }));
+    else if (!onFailure(answer)) setFailure(answer);
+  }
+
+  if (copies === null) return failure ? <FailureNotice lang={lang} failure={failure} /> : null;
+  const adds = copyAdmitted(ctx.maintenance.supervises, license.status, copies);
+  return (
+    <>
+      <h2>{t(lang, 'mnt_copy_title')}</h2>
+      <p className="muted">{t(lang, 'mnt_copy_hint')}</p>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {copies.length === 0 ? <p className="muted">{t(lang, 'mnt_copy_none')}</p> : (
+        <table className="table">
+          <thead><tr><th>#</th><th>{t(lang, 'mnt_copy_added')}</th><th>{t(lang, 'mnt_copy_file')}</th></tr></thead>
+          <tbody>
+            {copies.map((c) => (
+              <tr key={c.copy_id} className={c.current ? undefined : 'retired'}>
+                <td>{String(c.seq)}</td>
+                <td>
+                  {formatRiyadh(lang, c.added_at)} · <span dir="ltr" title={c.added_by}>{personLabel(ctx, c.added_by)}</span>
+                  {c.current ? null : <div><em>{t(lang, 'mnt_copy_earlier')}</em></div>}
+                </td>
+                <td>
+                  <button type="button" onClick={() => void show(c.copy_id)}>
+                    {t(lang, shown[c.copy_id] !== undefined ? 'mnt_copy_hide' : 'mnt_copy_show')} · {c.content_type === 'application/pdf' ? 'PDF' : t(lang, 'mnt_copy_photo')} · {photoSize(c.byte_size)}
+                  </button>
+                  {shown[c.copy_id] === undefined ? null : c.content_type === 'application/pdf' ? (
+                    <div><a href={shown[c.copy_id]} download={`license-${c.seq}.pdf`}>{t(lang, 'mnt_copy_download')}</a></div>
+                  ) : (
+                    <div><img className="delivery-photo" src={shown[c.copy_id]} alt={t(lang, 'mnt_copy_alt', { n: String(c.seq), title: license.title })} /></div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {adds ? <AddCopy ctx={ctx} license={license} page={page}
+        onDone={(outcome) => { setReads((n) => n + 1); onDone(outcome); }} /> : null}
+    </>
+  );
+}
+
+/**
+ * Reads a chosen file as the bytes to send: a photo is drawn again at most 1600 pixels on its
+ * longest side as JPEG, which also leaves behind what the camera wrote into it; a PDF is sent as
+ * scanned. Either is then checked as 0105 will check it.
+ */
+async function readCopy(file: File): Promise<PreparedCopy> {
+  if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+    return prepareCopy(new Uint8Array(await file.arrayBuffer()));
+  }
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  } catch {
+    return { ok: false, problem: 'not_a_scan' };
+  }
+  const size = fitWithin(bitmap.width, bitmap.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = size.width;
+  canvas.height = size.height;
+  const g = canvas.getContext('2d');
+  if (g === null) return { ok: false, problem: 'not_a_scan' };
+  g.drawImage(bitmap, 0, 0, size.width, size.height);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', JPEG_QUALITIES[0]));
+  if (blob === null) return { ok: false, problem: 'not_a_scan' };
+  return prepareCopy(new Uint8Array(await blob.arrayBuffer()));
+}
+
+/** One copy added (0105's erp.add_maintenance_license_copy()), known by its own id. */
+function AddCopy({ ctx, license, onDone, page }: { ctx: Ctx; license: MaintenanceLicense; onDone: Done; page: PageHooks }) {
+  const { api, lang } = ctx;
+  const [ids, setIds] = useState(() => formIds(['copy_id'] as const));
+  const [copy, setCopy] = useState<PreparedCopy | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [fileKey, setFileKey] = useState(0);
+  const w = useWrite(ctx, () => ctx.api.maintenanceLicenseCopies(license.maintenance_license_id), onDone, () => {
+    setIds(formIds(['copy_id'] as const));
+    setCopy(null);
+    setFileKey((k) => k + 1);
+  }, (seen) => holdsCopy(seen, ids.copy_id), undefined, page);
+
+  async function pick(file: File | undefined) {
+    setCopy(null);
+    if (file === undefined) return;
+    setPreparing(true);
+    setCopy(await readCopy(file));
+    setPreparing(false);
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (copy === null || !copy.ok) return;
+    page.started?.();
+    const id = license.maintenance_license_id;
+    const body = copyBody(ids, license.as_of_decision_id, copy);
+    void w.run(() => api.addMaintenanceLicenseCopy(id, body));
+  }
+
+  return (
+    <form className="inline-form compact" onSubmit={submit}>
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        <Field label={t(lang, 'mnt_copy_choose')}>
+          <input key={fileKey} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={preparing}
+            onChange={(e) => void pick(e.target.files?.[0])} />
+        </Field>
+        {preparing ? <p className="muted">{t(lang, 'mnt_copy_preparing')}</p>
+          : copy === null ? null
+          : copy.ok ? <p className="muted">{t(lang, 'mnt_copy_ready', { size: photoSize(copy.bytes) })}</p>
+          : <Notice tone="info" text={t(lang, `mnt_copy_${copy.problem}`)} />}
+        <button type="submit" disabled={w.busy || preparing || copy === null || !copy.ok}>
+          {w.busy ? t(lang, 'saving') : t(lang, 'mnt_copy_add')}
+        </button>
       </fieldset>
     </form>
   );

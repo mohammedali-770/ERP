@@ -100,3 +100,37 @@ A license already run out may be recorded. A number, an issuer or a day issued l
 sent as `null`. Every 0103 refusal is worded in both languages.
 
 Verified by `apps/console/test/maintenance.test.ts` and `apps/console/test/write.test.ts`.
+
+## Addendum, 2026-12-17: a license's scanned copy (owner answer Q4)
+
+The owner chose (decision card, 2026-12-17 04:33 UTC): a license **may** keep a scanned copy of its
+paper, a photo or a PDF, up to three; none is required. Migration 0105 adds
+`erp.maintenance_license_copy`:
+
+- **Per version.** A copy belongs to the license as it stood when it was added: the decision in
+  force, which the caller states as the stamp it read (`maintenance_license_stale` otherwise). A
+  renewal is new paper, so the license as renewed takes up to three copies of its own; the old ones
+  stay with the old version and are still listed, marked not current.
+- **Who.** Whoever may set the license (approve on `maintenance.jobs` at its facility), one copy at
+  a time, never to a retired license; read by whoever reads jobs at the facility.
+- **What.** JPEG, PNG or WebP by their signatures, or a PDF (`%PDF-`), 1 byte to 2 MiB — twice a
+  delivery photo's room, since a PDF is sent as scanned. A type the bytes do not bear out is
+  `maintenance_license_copy_is_a_scan`.
+- **Kept for good.** Unlike a delivery photo's 90 days (ADR-0054), a copy records a legal paper:
+  never changed, deleted or truncated, binding the owner too.
+- **Edge.** `GET /maintenance/licenses/{id}/copies` lists them without bytes;
+  `GET .../copies/{copy_id}` answers one whole as base64, only under its own license;
+  `POST .../copies` adds one: `copy_id`, `expected_decision_id`, `content_type`, `content_base64`.
+  A retry is 409 `already_recorded` on `maintenance_license_copy_pkey`.
+
+Verified by `supabase/tests/1050_maintenance_license_copies_test.sql`, `db:check`
+(`maintenance-license-copy-guard-triggers-exist`, and a retry probe),
+`supabase/functions/_shared/test/maintenance.test.ts` and the Deno maintenance test.
+
+The console (`apps/console/src/screens/MaintenanceLicenses.tsx`) lists a license's copies on its
+page, every version's, the earlier ones marked, and opens one only when asked for: a photo shown,
+a PDF offered as a download. The supervisor adds one at a time to an active license while its
+version holds fewer than three, against the stamp the page read; a photo is drawn again at most
+1600 pixels on its longest side as JPEG, which leaves behind what the camera wrote into it, and a
+PDF is sent as scanned. The bytes are checked by 0105's signatures and 2 MiB before sending, and
+every 0105 refusal is worded in both languages (`apps/console/test/maintenance.test.ts`).

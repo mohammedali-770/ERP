@@ -18,7 +18,8 @@
  *   3. In the same transaction: the supervisor sets a schedule at BR-001 due today; the cashier
  *      reading their branch's schedules raises its job, which the supervisor's list then holds
  *      (0102, ADR-0111); a stale change is answered stale, and the schedule is retired. A license
- *      running out within its renewal days raises its renewal once, as the branch reads (0103).
+ *      running out within its renewal days raises its renewal once, as the branch reads (0103),
+ *      and takes a scanned PDF, read back whole by the branch (0105).
  *      The supervisor registers a fryer at BR-001; the cashier reports a problem about it, and its
  *      page lists that job; reported about at BR-002, it is missing (0104).
  *
@@ -218,7 +219,22 @@ Deno.test('a job reported, given out, done and closed, as erp_edge, through the 
         equal([row.renewal_job_state, row.renewal_raised_for, row.expired, row.renew_lead_days], ['reported', today!['d'], false, 30],
           'its renewal is raised, waiting, for its expiry');
         await through(cashier, 'GET', `/licenses?facility_id=${BRANCH_ONE}`);
-        const one = await through(supervisor, 'GET', `/licenses/${license}`);
+        let one = await through(supervisor, 'GET', `/licenses/${license}`);
+        // 0105: a scanned copy, optional, added against the stamp read and read back whole.
+        const copy = id();
+        const add = { copy_id: copy, expected_decision_id: one.body.license.as_of_decision_id, content_type: 'application/pdf',
+          content_base64: btoa('%PDF-1.7 deno') };
+        equal((await through(supervisor, 'POST', `/licenses/${license}/copies`, add)).http, 200, 'a copy is added');
+        const twice = await through(supervisor, 'POST', `/licenses/${license}/copies`, add);
+        equal([twice.http, twice.body.status], [409, 'already_recorded'], 'the copy\'s retry');
+        const lied = await through(supervisor, 'POST', `/licenses/${license}/copies`,
+          { ...add, copy_id: id(), content_type: 'image/jpeg' });
+        equal([lied.http, lied.body.constraint], [422, 'maintenance_license_copy_is_a_scan'], 'a PDF is no JPEG');
+        const copies = await through(cashier, 'GET', `/licenses/${license}/copies`);
+        equal((copies.body.copies as Row[]).map((c) => [c.seq, c.content_type, c.current]), [[1, 'application/pdf', true]], 'listed');
+        const whole = await through(cashier, 'GET', `/licenses/${license}/copies/${copy}`);
+        equal(atob(whole.body.copy.content_base64), '%PDF-1.7 deno', 'read back whole');
+        one = await through(supervisor, 'GET', `/licenses/${license}`);
         equal((one.body.license.history as Row[]).map((h) => h.kind), ['license_set', 'license_renewal_raised'], 'raised once');
         equal((await through(supervisor, 'POST', `/licenses/${license}/retire`, { decision_id: id(),
           expected_decision_id: one.body.license.as_of_decision_id, reason: 'Closed.' })).http, 200, 'retired');
