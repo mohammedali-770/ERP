@@ -20,7 +20,7 @@ import type {
   MaintenanceSchedule, ReportMaintenanceJobInput, RetireMaintenanceAssetInput, RetireMaintenanceLicenseInput,
   SetMaintenanceAssetInput, RetireMaintenanceScheduleInput, SetMaintenanceLicenseInput,
   SetMaintenanceScheduleInput, WorkMaintenanceJobInput,
-  AddMaintenanceLicenseCopyInput, MaintenanceLicenseCopyRow,
+  AddMaintenanceLicenseCopyInput, MaintenanceLicenseCopyRow, IssueMaintenancePartsInput, MaintenanceJobPart, StockLineInput,
 } from './api.ts';
 import { holds, stateOf, type NavItem, type Viewer } from './navigation.ts';
 
@@ -427,4 +427,38 @@ export function holdsCopy(seen: unknown, copyId: string): boolean {
 /** A copy to open: a data URL of the type the database checked, never one the file claimed. */
 export function copyUrl(c: { content_type: string; content_base64: string }): string {
   return `data:${c.content_type};base64,${c.content_base64}`;
+}
+
+// --- spare parts (0106, ADR-0114; owner answers Q5 and Q6) ---------------------------------------
+
+/**
+ * Parts are offered to the storekeeper (owner answer Q6): whoever may change stock AT the facility
+ * worked at — the stock screens' own rule, which reads the stock right there, branch stock
+ * included — and only on a job of that same facility, while it is still open. A job opened from
+ * another facility, or organisation-wide, offers none: 0106 asks the stock right at the job's
+ * facility, and the console never switches facility for it.
+ */
+export function partsOffered(job: Pick<MaintenanceJob, 'state' | 'facility_id'>, facilityId: string | null,
+                             stockWritable: boolean): boolean {
+  return stockWritable && facilityId !== null && facilityId === job.facility_id
+    && job.state !== 'closed' && job.state !== 'cancelled';
+}
+
+/**
+ * Parts handed over: the lines as stock.ts's stockLines() built them, carrying on only a pack and
+ * a quantity, since 0106 takes every line out; an override reason only where one was typed.
+ */
+export function partsBody(ids: { decision_id: string }, lines: readonly StockLineInput[], overrideReason: string):
+  IssueMaintenancePartsInput {
+  const override = overrideReason.trim();
+  return {
+    decision_id: ids.decision_id,
+    lines: lines.map((l) => ({ item_unit_id: l.item_unit_id, quantity: l.quantity })),
+    override_reason: override === '' ? null : override,
+  };
+}
+
+/** Whether a lost issue was recorded: its own stock decision is among the job's parts. */
+export function holdsPart(seen: unknown, decisionId: string): boolean {
+  return ((seen as readonly MaintenanceJobPart[] | null) ?? []).some((p) => p.stock_decision_id === decisionId);
 }
