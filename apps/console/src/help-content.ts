@@ -334,6 +334,19 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     tips: [['A closed month takes no journal. Anything the books book into it on their own moves to the first open day after it.',
       'الشهر المقفل لا يقبل قيدًا. وما تقيّده الدفاتر فيه تلقائيًا يُنقل إلى أول يوم مفتوح بعده.']],
   },
+  fixed_assets: {
+    what: ['The company\'s vehicles, equipment, furniture and fit-out, with what each cost and is worth now.',
+      'مركبات الشركة ومعداتها وأثاثها وتجهيزاتها، مع تكلفة كل منها وقيمتها الحالية.'],
+    steps: [
+      ['Use **Add an asset**, give its name, kind, where it is and the day it went into use.', 'استخدم **إضافة أصل**، واذكر اسمه ونوعه وموقعه وتاريخ بدء استخدامه.'],
+      ['Say how it was paid for, its cost and VAT, what it should be worth at the end and its life in months.',
+        'اذكر طريقة شرائه وتكلفته وضريبته وقيمته المتوقعة في النهاية وعمره بالأشهر.'],
+      ['When it is sold, scrapped or stolen, use **Sell or write off** and say what came in.',
+        'عند بيعه أو تلفه أو سرقته، استخدم **بيع أو شطب** واذكر المبلغ المستلم.'],
+    ],
+    tips: [['Depreciation is booked on its own at the end of each month. An asset entered by mistake is cancelled by the CFO.',
+      'يُقيَّد الإهلاك تلقائيًا في نهاية كل شهر. والأصل المُدخل خطأً يلغيه المدير المالي.']],
+  },
   financial_statements: {
     what: ['Profit and loss for a period, and the balance sheet at a month\'s end, drawn from the books.',
       'قائمة الدخل لفترة، والميزانية في نهاية شهر، من الدفاتر.'],

@@ -33,6 +33,8 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     if (method === 'glAccountHistory' || method === 'glTrialBalance' || method === 'glAccountLines') return [];
     if (method === 'glJournals' || method === 'glJournalLines' || method === 'glPeriods') return [];
     if (method === 'writeGlJournal' || method === 'reverseGlJournal') return 'JV-2026-0001';
+    if (method === 'fixedAssets' || method === 'fixedAssetHistory') return [];
+    if (method === 'addFixedAsset') return 'FA-0001';
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -54,6 +56,12 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     reverseGlJournal: record('reverseGlJournal'),
     glPeriods: record('glPeriods'),
     decideGlPeriod: record('decideGlPeriod'),
+    fixedAssets: record('fixedAssets'),
+    fixedAssetHistory: record('fixedAssetHistory'),
+    addFixedAsset: record('addFixedAsset'),
+    changeFixedAsset: record('changeFixedAsset'),
+    disposeFixedAsset: record('disposeFixedAsset'),
+    cancelFixedAsset: record('cancelFixedAsset'),
   } as unknown as Db & { calls: Call[] };
 }
 
@@ -313,4 +321,77 @@ test('a journal retry is already_recorded and a closed month is refused in 0317\
   const period = fakeDb(ACCOUNTANT, { decideGlPeriod: async () => {
     throw new Refusal('23505', 'decision is already recorded', 'gl_period_decision_pkey', null, null); } });
   assert.equal((await books(post('/periods/2026-11-01/close', { decision_id: D1, reason: null }), deps(period))).status, 409);
+});
+
+// The fixed asset register (0318, ADR-0319).
+
+const ASSET = '01936f00-0000-7000-8000-0000000fe134';
+const FA = '01936f00-0000-7000-8000-000000000404';
+const CASH = '01936f00-0000-7000-8000-0000000fe135';
+const ADD = {
+  decision_id: D1, name: 'Oven', category: 'kitchen', facility_id: FA, acquired_on: '2026-10-01', cost_minor: 120000,
+  vat_minor: 18000, salvage_minor: 0, life_months: 60, funding: 'paid', paid_account_id: CASH, supplier_id: null,
+  opening_accum_minor: 0, maintenance_asset_id: null, invoice_no: 'INV-9', notes: null,
+};
+
+test('CONTROL: an asset is added by the signed-in person, whatever the request names, and is the path', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const r = await books(post(`/fixed-assets/${ASSET}`, { ...ADD, actor_id: CASHIER, fixed_asset_id: STAMP, status: 'disposed' }), deps(db));
+  assert.equal(r.status, 200);
+  assert.equal((await json(r))['code'], 'FA-0001');
+  assert.deepEqual(db.calls, [{ method: 'addFixedAsset', person: ACCOUNTANT, args: [{
+    decisionId: D1, fixedAssetId: ASSET, name: 'Oven', category: 'kitchen', facilityId: FA, acquiredOn: '2026-10-01',
+    costMinor: 120000, vatMinor: 18000, salvageMinor: 0, lifeMonths: 60, funding: 'paid', paidAccountId: CASH, supplierId: null,
+    openingAccumMinor: 0, maintenanceAssetId: null, invoiceNo: 'INV-9', notes: null,
+  }] }]);
+});
+
+test('an asset\'s money is whole JSON numbers, its life a JSON integer, and every none is stated', async () => {
+  const bad: ReadonlyArray<Record<string, unknown>> = [
+    { cost_minor: '120000' }, { cost_minor: 1200.5 }, { vat_minor: -1 }, { life_months: '60' }, { life_months: 6.5 },
+    { acquired_on: '2026-02-30' }, { facility_id: undefined }, { supplier_id: undefined }, { notes: undefined },
+    { paid_account_id: 'cash' },
+  ];
+  for (const change of bad) {
+    const db = fakeDb(ACCOUNTANT);
+    const body = { ...ADD, ...change };
+    const r = await books(post(`/fixed-assets/${ASSET}`, JSON.stringify(body)), deps(db));
+    assert.equal(r.status, 400, JSON.stringify(change));
+    assert.deepEqual(db.calls, []);
+  }
+});
+
+test('a change, a disposal and a cancellation are paths, each stating its stamp', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const change = { decision_id: D1, name: 'Big oven', facility_id: null, salvage_minor: 1000, life_months: 48,
+    maintenance_asset_id: null, invoice_no: null, notes: null, expected_decision_id: STAMP };
+  const dispose = { decision_id: D1, disposed_on: '2026-12-01', proceeds_minor: 0, proceeds_account_id: null,
+    reason: 'Scrapped', expected_decision_id: STAMP };
+  assert.equal((await books(post(`/fixed-assets/${ASSET}/change`, change), deps(db))).status, 200);
+  assert.equal((await books(post(`/fixed-assets/${ASSET}/dispose`, dispose), deps(db))).status, 200);
+  assert.equal((await books(post(`/fixed-assets/${ASSET}/cancel`, { decision_id: D1, reason: 'Twice', expected_decision_id: STAMP }), deps(db))).status, 200);
+  assert.deepEqual(db.calls.map((c) => c.method), ['changeFixedAsset', 'disposeFixedAsset', 'cancelFixedAsset']);
+  assert.deepEqual(db.calls[1]!.args, [{ decisionId: D1, fixedAssetId: ASSET, expectedDecisionId: STAMP, disposedOn: '2026-12-01',
+    proceedsMinor: 0, proceedsAccountId: null, reason: 'Scrapped' }]);
+  const noStamp = fakeDb(ACCOUNTANT);
+  assert.equal((await books(post(`/fixed-assets/${ASSET}/cancel`, { decision_id: D1, reason: 'Twice' }), deps(noStamp))).status, 400);
+  assert.deepEqual(noStamp.calls, []);
+  assert.equal((await books(post(`/fixed-assets/${ASSET}/sell`, dispose), deps(fakeDb(ACCOUNTANT)))).status, 404);
+});
+
+test('the register and an asset\'s history are read; a retry and a stale stamp answer as such', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  assert.equal((await books(get('/fixed-assets'), deps(db))).status, 200);
+  assert.equal((await books(get(`/fixed-assets/${ASSET}/history`), deps(db))).status, 200);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [['fixedAssets', []], ['fixedAssetHistory', [ASSET]]]);
+  const retry = fakeDb(ACCOUNTANT, { addFixedAsset: async () => {
+    throw new Refusal('23505', 'decision is already recorded', 'fixed_asset_decision_pkey', null, null); } });
+  const r = await books(post(`/fixed-assets/${ASSET}`, ADD), deps(retry));
+  assert.equal(r.status, 409);
+  assert.equal((await json(r))['status'], 'already_recorded');
+  const stale = fakeDb(ACCOUNTANT, { cancelFixedAsset: async () => {
+    throw new Refusal('23001', 'this asset has changed since it was read', 'fixed_asset_stale', null, null); } });
+  const s = await books(post(`/fixed-assets/${ASSET}/cancel`, { decision_id: D1, reason: 'x', expected_decision_id: STAMP }), deps(stale));
+  assert.equal(s.status, 409);
+  assert.equal((await json(s))['status'], 'stale');
 });

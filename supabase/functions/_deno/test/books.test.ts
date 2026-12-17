@@ -189,10 +189,39 @@ Deno.test('every books route, as erp_edge, through the router and the driver, ro
         equal((await a('POST', '/periods/2026-11-01/reopen', { decision_id: id(), reason: 'Invoice found.' })).http, 200, 'reopened');
       });
 
+      await t.step('a fixed asset is added, depreciated when read, and cancelled by the CFO (0318)', async () => {
+        const asset = id();
+        const chart = (await a('GET', '/accounts')).body['accounts'] as Row[];
+        const key = (k: string) => chart.find((r) => r['sys_key'] === k)?.['gl_account_id'] as string;
+        const add = { decision_id: id(), name: 'Oven', category: 'kitchen', facility_id: null, acquired_on: '2026-09-01',
+          cost_minor: 120000, vat_minor: 18000, salvage_minor: 0, life_months: 12, funding: 'paid',
+          paid_account_id: key('CASH_HQ'), supplier_id: null, opening_accum_minor: 0, maintenance_asset_id: null,
+          invoice_no: null, notes: null };
+        const added = await a('POST', `/fixed-assets/${asset}`, add);
+        equal([added.http, String(added.body['code']).startsWith('FA-')], [200, true], 'added and numbered');
+        equal((await a('POST', `/fixed-assets/${asset}`, add)).body['status'], 'already_recorded', 'a retry');
+        const list = await a('GET', '/fixed-assets');
+        const row = (list.body['assets'] as Row[]).find((r) => r['fixed_asset_id'] === asset)!;
+        equal([typeof row['depreciated_minor'], (row['depreciated_minor'] as number) >= 30000, row['cost_minor']],
+          ['number', true, 120000], 'depreciated month by month, in halalas');
+        const stale = await through(cfo.token, 'POST', `/fixed-assets/${asset}/cancel`,
+          { decision_id: id(), reason: 'Twice', expected_decision_id: id() });
+        equal([stale.http, stale.body['status']], [409, 'stale'], 'against a moved stamp');
+        const own = await a('POST', `/fixed-assets/${asset}/cancel`,
+          { decision_id: id(), reason: 'Twice', expected_decision_id: row['as_of_decision_id'] });
+        equal(own.http, 403, 'the accountant cancels nothing');
+        const cancelled = await through(cfo.token, 'POST', `/fixed-assets/${asset}/cancel`,
+          { decision_id: id(), reason: 'Twice', expected_decision_id: row['as_of_decision_id'] });
+        equal(cancelled.http, 200, 'cancelled by the CFO');
+        const history = await a('GET', `/fixed-assets/${asset}/history`);
+        equal((history.body['decisions'] as Row[]).map((d) => d['kind']), ['asset_cancelled', 'asset_added'], 'its history');
+      });
+
       await t.step('the cashier is refused every route', async () => {
         for (const answer of [
           await through(cashier.token, 'GET', '/accounts'),
           await through(cashier.token, 'GET', `/accounts/${account}/history`),
+          await through(cashier.token, 'GET', '/fixed-assets'),
           await through(cashier.token, 'POST', `/accounts/${id()}`, { decision_id: id(), code: '6996', account_type: 'expense',
             statement_group: 'operating', name_en: 'x', name_ar: 'x', expected_decision_id: null, reason: null }),
         ]) {
