@@ -110,6 +110,16 @@ the migration of real data, which is its own approved plan and not this document
 
 ## Staging, as built (2026-10-15)
 
+> **Since 2026-12-17 this project holds the first release's real data**
+> ([ADR-0130](../adr/ADR-0130-first-release-on-the-staging-project.md)). `Deploy to staging`
+> now runs in one of two modes: `update`, which applies only the migrations `main` has that the
+> project has not, by `supabase db push`, never seeding or resetting; and `clean-start`, run
+> once with the phrase `erase first-taste-erp-staging`, which resets with no seed and is then
+> removed from the workflow before any real data is entered. After the clean start, 7 below
+> no longer applies: there is no synthetic administrator, and the first administrator is
+> bootstrapped by the owner. Where this section says the run resets or seeds, read it as true
+> only of runs before the clean start.
+
 On the owner's instruction, staging exists ahead of the schedule at the top of this
 document: `first-taste-erp-staging`, ref `olrqvewevfndvqwwkner`, `eu-central-1`, in the
 same organisation as the live projects (ADR-0018's addendum of 2026-10-15). It was

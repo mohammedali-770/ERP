@@ -345,7 +345,9 @@ architecture gate (PRG-010, PRG-011) has not been passed.
 - `supabase/` — **the source of truth for the database.** Migrations, synthetic
   seed, pgTAP suites, and the edge functions that hold its credential (ADR-0023). They
   may be deployed only to staging, and only by the owner's run of the manual `Deploy to
-  staging` workflow, which rebuilds `first-taste-erp-staging` from `main`. That project
+  staging` workflow. **Since 2026-12-17 staging holds the first release's real data**
+  (ADR-0130): after one clean start with no seed, a run only adds what `main` has, by
+  `db push`, and never resets or seeds it. That project
   exists since 2026-10-15 on the owner's instruction, and any other write to it is
   owner-approved, one action at a time, as for any hosted project (§4, §5). Development
   is local (Docker), and the production project is still created ~6–8 weeks before
