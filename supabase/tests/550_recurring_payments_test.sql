@@ -72,7 +72,7 @@ create function pg_temp.set(p_decision text, p_payment text default 'e5591', p_d
                             p_supplier text default '5102', p_title text default 'Shop rent')
 returns text language sql stable as $f$
   select format('select erp.set_recurring_payment(pg_temp.u(%L), pg_temp.u(%L), pg_temp.u(%L), %L, %s, %s, %L::date,'
-                ' %L::date, pg_temp.u(%L), null, pg_temp.u(%L), now())',
+                ' %L::date, pg_temp.u(%L), null, pg_temp.u(''c5621''), pg_temp.u(''c5641''), pg_temp.u(%L), now())',
                 p_decision, p_payment, p_supplier, p_title, coalesce(p_amount::text, 'null'),
                 coalesce(p_every::text, 'null'), coalesce(p_due, pg_temp.today()), p_ends, p_expected, p_actor)
 $f$;
@@ -96,7 +96,7 @@ $f$;
 -- Structure
 -- ---------------------------------------------------------------------------
 
-select ok(has_function_privilege('erp_app', 'erp.set_recurring_payment(uuid, uuid, uuid, text, bigint, integer, date, date, uuid, text, uuid, timestamptz)', 'execute')
+select ok(has_function_privilege('erp_app', 'erp.set_recurring_payment(uuid, uuid, uuid, text, bigint, integer, date, date, uuid, text, uuid, uuid, uuid, timestamptz)', 'execute')
           and has_function_privilege('erp_app', 'erp.retire_recurring_payment(uuid, uuid, uuid, text, uuid, timestamptz)', 'execute')
           and has_function_privilege('erp_app', 'erp.recurring_payments(uuid)', 'execute')
           and has_function_privilege('erp_app', 'erp.get_recurring_payment(uuid, uuid)', 'execute')
@@ -195,18 +195,18 @@ select is(pg_temp.after(
   'approved', 'a rent marked paid by mistake is taken back as any payment is (0052)');
 select is(pg_temp.refusal(pg_temp.set('e5501'), $$select pg_temp.raised()$$,
   $$insert into erp.payment_request_decision (decision_id, kind, payment_request_id, state, recurring_payment_id, due_on,
-      supplier_id, currency, amount_minor, pay_by, reason, actor_id, decided_at)
+      supplier_id, currency, amount_minor, pay_by, reason, expense_category_id, cost_centre_id, actor_id, decided_at)
     values (pg_temp.u('e5521'), 'request_raised', pg_temp.u('e5561'), 'requested', pg_temp.u('e5591'), pg_temp.today(),
-      pg_temp.u('5102'), 'SAR', 1, pg_temp.today(), 'again', pg_temp.u('907'), now());
+      pg_temp.u('5102'), 'SAR', 1, pg_temp.today(), 'again', pg_temp.u('c5621'), pg_temp.u('c5641'), pg_temp.u('907'), now());
     insert into erp.payment_request (payment_request_id, recurring_payment_id, due_on, supplier_id, currency, amount_minor,
-      pay_by, requested_by, requested_at, raised_decision_id, state, as_of_decision_id)
+      pay_by, requested_by, requested_at, raised_decision_id, state, as_of_decision_id, expense_category_id, cost_centre_id)
     values (pg_temp.u('e5561'), pg_temp.u('e5591'), pg_temp.today(), pg_temp.u('5102'), 'SAR', 1, pg_temp.today(),
-      pg_temp.u('907'), now(), pg_temp.u('e5521'), 'requested', pg_temp.u('e5521'))$$),
+      pg_temp.u('907'), now(), pg_temp.u('e5521'), 'requested', pg_temp.u('e5521'), pg_temp.u('c5621'), pg_temp.u('c5641'))$$),
   '23505 payment_request_once_per_occurrence', 'CONTROL: one request per occurrence, the owner''s hand included');
 select is(pg_temp.refusal(pg_temp.set('e5501'), $$select pg_temp.raised()$$,
   $$select erp.set_recurring_payment(pg_temp.u('e5504'), pg_temp.u('e5591'), pg_temp.u('5102'), 'Shop rent', 500000, 1,
       pg_temp.today(), null, (select p.as_of_decision_id from erp.recurring_payment p where p.recurring_payment_id = pg_temp.u('e5591')),
-      null, pg_temp.u('907'), now())$$,
+      null, pg_temp.u('c5621'), pg_temp.u('c5641'), pg_temp.u('907'), now())$$,
   $$select pg_temp.raised()$$),
   '23514 recurring_payment_occurrence_raised',
   'CONTROL: a change never sets the next due day back onto a day already raised, which would stop every payables read');
