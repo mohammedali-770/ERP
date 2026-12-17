@@ -376,6 +376,12 @@ export interface BooksDb {
   vatReturnFigures(actor: string, period: BooksPeriod): Promise<Readonly<Record<string, unknown>> | null>;
   vatReturnEntries(actor: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
   vatReturns(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  /** 0330 (ADR-0331): the period's income, cost and expense lines summed by branch in his columns. */
+  glBranchResults(actor: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  /** 0330: cash at the start, each class of what moved it, opening balances apart, and cash at the end. */
+  glCashFlow(actor: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  /** 0330: every supplier's balance in the books on a stated day, debit positive. */
+  glSupplierBalances(actor: string, on: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   /** 0329 (ADR-0330): what is still open before a month, stated by its first day, is closed. */
   booksCheck(actor: string, month: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   fileVatReturn(actor: string, input: FileVatReturnInput): Promise<void>;

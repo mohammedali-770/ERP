@@ -9,7 +9,7 @@
  * and adds them up in BigInt. Amounts are as the trial balance gives them, a debit more than
  * nothing; a statement turns income, liabilities and equity round so each reads as it is.
  */
-import type { GlAccountRow, TrialBalanceRow } from './api.ts';
+import type { BranchResultRow, CashFlowRow, GlAccountRow, SupplierBalanceRow, TrialBalanceRow } from './api.ts';
 import { shiftMonth, type Period } from './branch-order-reports.ts';
 
 /** One account on a statement, its amount as the statement reads it. */
@@ -135,4 +135,106 @@ export function statementPeriod(month: string, span: 'month' | 'year' | 'quarter
     return { from: `${first}-01`, to: `${shiftMonth(first, 3)}-01` };
   }
   return { from: `${month}-01`, to: `${shiftMonth(month, 1)}-01` };
+}
+
+// ---------------------------------------------------------------------------
+// 0330 (ADR-0331): results by branch, the cash flow and suppliers' balances. The database sums
+// the lines; this only adds the columns up, in BigInt, as his glreports.js does.
+// ---------------------------------------------------------------------------
+
+export interface BranchResult {
+  readonly row: BranchResultRow;
+  readonly sales: bigint;
+  readonly otherIncome: bigint;
+  /** Food sent, the change in the branch's stock, waste and short deliveries: his food cost. */
+  readonly foodCost: bigint;
+  readonly totalCost: bigint;
+  readonly result: bigint;
+  /** Food cost as tenths of a percent of sales, rounded half up; `null` with no sales. */
+  readonly foodCostTenths: bigint | null;
+}
+
+const b = (n: number) => BigInt(n);
+
+function branchResult(row: BranchResultRow): BranchResult {
+  const sales = b(row.sales_minor);
+  const otherIncome = b(row.other_income_minor);
+  const foodCost = b(row.food_minor) + b(row.stock_change_minor) + b(row.waste_minor) + b(row.short_minor);
+  const totalCost = foodCost + b(row.maintenance_minor) + b(row.depreciation_minor) + b(row.other_minor);
+  const foodCostTenths = sales === 0n ? null : roundedTenths(foodCost * 1000n, sales);
+  return { row, sales, otherIncome, foodCost, totalCost, result: sales + otherIncome - totalCost, foodCostTenths };
+}
+
+/** n / d rounded half up, away from nothing for a negative. */
+function roundedTenths(n: bigint, d: bigint): bigint {
+  const neg = (n < 0n) !== (d < 0n);
+  const an = n < 0n ? -n : n;
+  const ad = d < 0n ? -d : d;
+  const q = (an * 2n + ad) / (ad * 2n);
+  return neg ? -q : q;
+}
+
+/** Branches first by their code, the lines naming no branch last, and every column totalled. */
+export function branchResults(rows: readonly BranchResultRow[]): { readonly branches: readonly BranchResult[]; readonly total: BranchResult } {
+  const sorted = [...rows].sort((x, y) => (x.branch_id === null ? 1 : 0) - (y.branch_id === null ? 1 : 0)
+    || (x.branch_code ?? '').localeCompare(y.branch_code ?? ''));
+  const sum = (k: keyof BranchResultRow) => rows.reduce((n, r) => n + b(r[k] as number), 0n);
+  const totalRow: BranchResultRow = {
+    branch_id: null, branch_code: null, branch_en: null, branch_ar: null,
+    sales_minor: 0, other_income_minor: 0, food_minor: 0, stock_change_minor: 0, waste_minor: 0, short_minor: 0,
+    maintenance_minor: 0, depreciation_minor: 0, other_minor: 0,
+  };
+  const sales = sum('sales_minor');
+  const otherIncome = sum('other_income_minor');
+  const foodCost = sum('food_minor') + sum('stock_change_minor') + sum('waste_minor') + sum('short_minor');
+  const totalCost = foodCost + sum('maintenance_minor') + sum('depreciation_minor') + sum('other_minor');
+  return {
+    branches: sorted.map(branchResult),
+    total: { row: totalRow, sales, otherIncome, foodCost, totalCost, result: sales + otherIncome - totalCost,
+      foodCostTenths: sales === 0n ? null : roundedTenths(foodCost * 1000n, sales) },
+  };
+}
+
+/** His three sections, each class in his order. */
+export const CASH_FLOW_SECTIONS = {
+  operating: ['customers', 'sales', 'suppliers', 'expenses', 'tax', 'advances', 'stock', 'other_operating'],
+  investing: ['assets'],
+  financing: ['loans', 'owners'],
+} as const;
+
+export interface CashFlowStatement {
+  readonly opening: bigint;
+  readonly openingEntries: bigint;
+  readonly sections: readonly { readonly section: keyof typeof CASH_FLOW_SECTIONS; readonly lines: readonly { readonly key: string; readonly amount: bigint }[]; readonly total: bigint }[];
+  readonly net: bigint;
+  readonly closing: bigint;
+  /** Cash at the end less what the statement explains: nothing when it adds up. */
+  readonly unexplained: bigint;
+}
+
+export function cashFlowStatement(rows: readonly CashFlowRow[]): CashFlowStatement {
+  const at = (k: string) => b(rows.find((r) => r.flow_key === k)?.amount_minor ?? 0);
+  const sections = (Object.keys(CASH_FLOW_SECTIONS) as (keyof typeof CASH_FLOW_SECTIONS)[]).map((section) => {
+    const lines = CASH_FLOW_SECTIONS[section].map((key) => ({ key, amount: at(key) })).filter((l) => l.amount !== 0n);
+    return { section, lines, total: lines.reduce((n, l) => n + l.amount, 0n) };
+  });
+  const net = sections.reduce((n, s) => n + s.total, 0n);
+  const opening = at('cash_opening');
+  const openingEntries = at('opening_entries');
+  const closing = at('cash_closing');
+  return { opening, openingEntries, sections, net, closing, unexplained: closing - opening - openingEntries - net };
+}
+
+/** Suppliers we owe (credit balances) and suppliers who owe us, each largest first, with their totals. */
+export function supplierBalances(rows: readonly SupplierBalanceRow[]) {
+  const weOwe = rows.filter((r) => r.net_minor < 0).map((row) => ({ row, amount: -b(row.net_minor) }));
+  const theyOwe = rows.filter((r) => r.net_minor > 0).map((row) => ({ row, amount: b(row.net_minor) }));
+  const order = (x: { amount: bigint }, y: { amount: bigint }) => (y.amount > x.amount ? 1 : y.amount < x.amount ? -1 : 0);
+  weOwe.sort(order);
+  theyOwe.sort(order);
+  return {
+    weOwe, theyOwe,
+    totalWeOwe: weOwe.reduce((n, l) => n + l.amount, 0n),
+    totalTheyOwe: theyOwe.reduce((n, l) => n + l.amount, 0n),
+  };
 }

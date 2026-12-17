@@ -24,6 +24,9 @@
  *   POST  /books/fixed-assets/{id}/dispose     erp.dispose_fixed_asset()
  *   POST  /books/fixed-assets/{id}/cancel      erp.cancel_fixed_asset()
  *   GET   /books/export?from&to                erp.gl_export_lines()       (ADR-0321)
+ *   GET   /books/branch-results?from&to        erp.gl_branch_results()     (ADR-0331)
+ *   GET   /books/cash-flow?from&to             erp.gl_cash_flow()
+ *   GET   /books/supplier-balances?on          erp.gl_supplier_balances()
  *   GET   /books/bank/lines?account&from&to    erp.bank_lines()            (ADR-0320)
  *   GET   /books/bank/lines/{id}/matches       erp.bank_line_matches()
  *   GET   /books/bank/lines/{id}/suggestions   erp.bank_line_suggestions()
@@ -472,6 +475,19 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   if (request.method === 'GET' && path.length === 1 && path[0] === 'export') {
     const q = Object.fromEntries(new URL(request.url).searchParams);
     return ok({ lines: await deps.db.glExportLines(actor, { from: day(q, 'from'), to: day(q, 'to') }) });
+  }
+  if (request.method === 'GET' && path.length === 1 && path[0] === 'branch-results') {
+    const q = Object.fromEntries(new URL(request.url).searchParams);
+    return ok({ branches: await deps.db.glBranchResults(actor, { from: day(q, 'from'), to: day(q, 'to') }) });
+  }
+  if (request.method === 'GET' && path.length === 1 && path[0] === 'cash-flow') {
+    const q = Object.fromEntries(new URL(request.url).searchParams);
+    return ok({ flows: await deps.db.glCashFlow(actor, { from: day(q, 'from'), to: day(q, 'to') }) });
+  }
+  if (request.method === 'GET' && path.length === 1 && path[0] === 'supplier-balances') {
+    // The day is stated as calendar text, never the edge's today (0330).
+    const on = day(Object.fromEntries(new URL(request.url).searchParams), 'on');
+    return ok({ suppliers: await deps.db.glSupplierBalances(actor, on) });
   }
   if (path[0] === 'journals') return journals(request, path, actor, deps);
   if (path[0] === 'periods') return periods(request, path, actor, deps);

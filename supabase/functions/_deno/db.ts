@@ -1727,6 +1727,20 @@ export function makeDb(sql: Sql): Db {
              paid_account_en, paid_account_ar, paid_reference, cancel_reason, last_decision_id
         from erp.vat_returns(${actor}::uuid)`
     ).map((row) => withMinor<Record<string, unknown>>('erp.vat_returns', row, ['output_minor', 'input_minor', 'net_minor']))),
+    glBranchResults: (actor, p) => run(async () => (await sql`
+      select branch_id, branch_code, branch_en, branch_ar, sales_minor, other_income_minor, food_minor, stock_change_minor,
+             waste_minor, short_minor, maintenance_minor, depreciation_minor, other_minor
+        from erp.gl_branch_results(${actor}::uuid, ${p.from}::date, ${p.to}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_branch_results', row,
+      ['sales_minor', 'other_income_minor', 'food_minor', 'stock_change_minor', 'waste_minor', 'short_minor',
+       'maintenance_minor', 'depreciation_minor', 'other_minor']))),
+    glCashFlow: (actor, p) => run(async () => (await sql`
+      select flow_key, amount_minor from erp.gl_cash_flow(${actor}::uuid, ${p.from}::date, ${p.to}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_cash_flow', row, ['amount_minor']))),
+    glSupplierBalances: (actor, on) => run(async () => (await sql`
+      select supplier_id, supplier_code, supplier_en, supplier_ar, net_minor
+        from erp.gl_supplier_balances(${actor}::uuid, ${on}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_supplier_balances', row, ['net_minor']))),
     booksCheck: (actor, month) => run(async () => (await sql`
       select check_key, ok, info, item_count, amount_minor, due_on::text as due_on
         from erp.books_check(${actor}::uuid, ${month}::date)`

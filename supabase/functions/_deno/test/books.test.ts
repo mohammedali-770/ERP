@@ -314,6 +314,21 @@ Deno.test('every books route, as erp_edge, through the router and the driver, ro
         equal((await a('GET', `/check?month=${today.slice(0, 8)}02`)).body['constraint'], 'books_check_month_is_bounded', 'a first day');
       });
 
+      await t.step('results by branch, the cash flow and suppliers\' balances are read in halalas (0330)', async () => {
+        const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+        const from = new Date(Date.parse(today) - 300 * 86400_000).toISOString().slice(0, 10);
+        const next = new Date(Date.parse(today) + 86400_000).toISOString().slice(0, 10);
+        const branches = await a('GET', `/branch-results?from=${from}&to=${next}`);
+        equal([branches.http, typeof (branches.body['branches'] as Row[])[0]?.['sales_minor']], [200, 'number'], 'branches in halalas');
+        const flows = (await a('GET', `/cash-flow?from=${from}&to=${next}`)).body['flows'] as Row[];
+        equal([flows[0]?.['flow_key'], flows.at(-1)?.['flow_key'], flows.length], ['cash_opening', 'cash_closing', 14], 'his classes, cash at each end');
+        const sum = (k: (r: Row) => boolean) => flows.filter(k).reduce((s, r) => s + (r['amount_minor'] as number), 0);
+        equal(sum((r) => r['flow_key'] !== 'cash_closing'), sum((r) => r['flow_key'] === 'cash_closing'), 'they add up');
+        const suppliers = await a('GET', `/supplier-balances?on=${today}`);
+        equal([suppliers.http, Array.isArray(suppliers.body['suppliers'])], [200, true], 'supplier balances');
+        equal((await a('GET', `/cash-flow?from=${next}&to=${from}`)).body['constraint'], 'gl_period_is_bounded', 'a period in order');
+      });
+
       await t.step('every line of a period is read for the auditor, and balances (0320)', async () => {
         const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
         const from = new Date(Date.parse(today) - 300 * 86400_000).toISOString().slice(0, 10);
