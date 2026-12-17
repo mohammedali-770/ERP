@@ -53,6 +53,9 @@ export type Route =
   | { readonly screen: 'maintenance_schedules' }
   | { readonly screen: 'maintenance_schedule_new' }
   | { readonly screen: 'maintenance_schedule'; readonly maintenanceScheduleId: string }
+  | { readonly screen: 'maintenance_licenses' }
+  | { readonly screen: 'maintenance_license_new' }
+  | { readonly screen: 'maintenance_license'; readonly maintenanceLicenseId: string }
   | { readonly screen: 'my_jobs' }
   | { readonly screen: 'my_job'; readonly maintenanceJobId: string }
   | { readonly screen: 'costing_item'; readonly itemId: string }
@@ -207,6 +210,14 @@ export function parseRoute(hash: string): Route {
   if (path[0] === 'maintenance') {
     if (path.length === 1) return { screen: 'maintenance_jobs' };
     if (path.length === 2 && path[1] === 'new') return { screen: 'maintenance_job_new' };
+    // A license too is recorded at the facility worked at (ADR-0112).
+    if (path[1] === 'licenses') {
+      if (path.length === 2) return { screen: 'maintenance_licenses' };
+      if (path.length === 3 && path[2] === 'new') return { screen: 'maintenance_license_new' };
+      const lid = path[2];
+      if (path.length === 3 && lid !== undefined && UUID.test(lid)) return { screen: 'maintenance_license', maintenanceLicenseId: lid.toLowerCase() };
+      return unknown;
+    }
     // A schedule is made at the facility worked at, and named by its id after (ADR-0111).
     if (path[1] === 'schedules') {
       if (path.length === 2) return { screen: 'maintenance_schedules' };
@@ -411,6 +422,9 @@ export function formatRoute(route: Route): string {
     case 'maintenance_schedules': return '#maintenance/schedules';
     case 'maintenance_schedule_new': return '#maintenance/schedules/new';
     case 'maintenance_schedule': return `#maintenance/schedules/${route.maintenanceScheduleId}`;
+    case 'maintenance_licenses': return '#maintenance/licenses';
+    case 'maintenance_license_new': return '#maintenance/licenses/new';
+    case 'maintenance_license': return `#maintenance/licenses/${route.maintenanceLicenseId}`;
     case 'my_jobs': return '#my_jobs';
     case 'my_job': return `#my_jobs/${route.maintenanceJobId}`;
     case 'purchase_orders': return '#purchase_orders';
@@ -471,7 +485,8 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'payment_requests' || route.screen === 'payment_request_new' || route.screen === 'payment_request'
       || route.screen === 'payment_changes' || route.screen === 'payment_change_new' || route.screen === 'payment_change') return 'payment_requests';
   if (route.screen === 'maintenance_jobs' || route.screen === 'maintenance_job_new' || route.screen === 'maintenance_job'
-      || route.screen === 'maintenance_schedules' || route.screen === 'maintenance_schedule_new' || route.screen === 'maintenance_schedule') return 'maintenance';
+      || route.screen === 'maintenance_schedules' || route.screen === 'maintenance_schedule_new' || route.screen === 'maintenance_schedule'
+      || route.screen === 'maintenance_licenses' || route.screen === 'maintenance_license_new' || route.screen === 'maintenance_license') return 'maintenance';
   if (route.screen === 'my_jobs' || route.screen === 'my_job') return 'my_jobs';
   if (route.screen === 'change_log') return 'change_log';
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';

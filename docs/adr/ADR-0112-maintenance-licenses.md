@@ -80,3 +80,21 @@ The license is the path; a set names its `facility_id`; `license_number`, `issue
 
 Verified by `supabase/functions/_shared/test/maintenance.test.ts` and
 `supabase/functions/_deno/test/maintenance.test.ts`.
+
+## Addendum, 2026-12-17: the console's licenses
+
+`#maintenance/licenses` lists the licenses where the person works, or organisation-wide,
+soonest to run out first, each with its renewal job's state; reading it raises a renewal now
+due, as the edge does. `#maintenance/licenses/new` records one only for the supervisor AT the
+facility worked at (`setsNewSchedule`, the same gate as repeating work); `#maintenance/licenses/{id}`
+shows the license, its history and each renewal job, and offers the supervisor "Change or
+renew" and "Retire" against the stamp read, one held while the other is in doubt. A renewal is
+a change of its day to run out: the next renewal counts from the new day.
+
+Before sending, the console checks 0103's days (`licenseProblem`): the days ahead a whole
+number within 0103's 0 to 365, read from the migration by the tests; the day it runs out a
+calendar day; the day issued, where typed, not after today (Riyadh's) or the day it runs out.
+A license already run out may be recorded. A number, an issuer or a day issued left empty is
+sent as `null`. Every 0103 refusal is worded in both languages.
+
+Verified by `apps/console/test/maintenance.test.ts` and `apps/console/test/write.test.ts`.
