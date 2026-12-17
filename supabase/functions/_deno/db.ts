@@ -49,7 +49,7 @@ import type {
   BranchClosing, BranchTransfer, BranchTransferLine, ClosingCountDue, TransferBranch, WastePhotoRow,
 } from '../_shared/branch-stock-db.ts';
 import type {
-  MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
+  MaintenanceAssetRow, MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
 } from '../_shared/maintenance-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
 import type {
@@ -1319,6 +1319,36 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.retire_maintenance_license(
         ${i.decisionId}::uuid, ${i.maintenanceLicenseId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
         ${actor}::uuid, now())`;
+    }),
+    // 0104 (ADR-0113). Days as text.
+    maintenanceAssets: (actor, facilityId) => run(async () => (await sql`
+      select maintenance_asset_id, facility_id, facility_code, facility_name_en, facility_name_ar, asset_kind, code, name,
+             plate_number, make_model, status, open_jobs, last_job_id, last_job_state, last_reported_at, as_of_decision_id
+        from erp.maintenance_assets(${actor}::uuid, ${facilityId}::uuid)`
+    ) as unknown as MaintenanceAssetRow[]),
+    getMaintenanceAsset: (actor, maintenanceAssetId) => run(async () => {
+      const [row] = await sql`
+        select maintenance_asset_id, facility_id, facility_code, facility_name_en, facility_name_ar, asset_kind, code, name,
+               plate_number, make_model, serial_number, in_service_on::text as in_service_on, status, as_of_decision_id,
+               history, jobs
+          from erp.get_maintenance_asset(${actor}::uuid, ${maintenanceAssetId}::uuid)`;
+      return (row ?? {}) as Record<string, unknown>;
+    }),
+    setMaintenanceAsset: (actor, i) => run(async () => {
+      await sql`select erp.set_maintenance_asset(
+        ${i.decisionId}::uuid, ${i.maintenanceAssetId}::uuid, ${i.facilityId}::uuid, ${i.assetKind}::text, ${i.code}::text,
+        ${i.name}::text, ${i.plateNumber}::text, ${i.makeModel}::text, ${i.serialNumber}::text, ${i.inServiceOn}::date,
+        ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    retireMaintenanceAsset: (actor, i) => run(async () => {
+      await sql`select erp.retire_maintenance_asset(
+        ${i.decisionId}::uuid, ${i.maintenanceAssetId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
+    reportMaintenanceJobAboutAsset: (actor, i) => run(async () => {
+      await sql`select erp.report_maintenance_job_about_asset(
+        ${i.decisionId}::uuid, ${i.maintenanceJobId}::uuid, ${i.facilityId}::uuid, ${i.maintenanceAssetId}::uuid,
+        ${i.title}::text, ${i.description}::text, ${i.category}::text, ${i.priority}::text, ${actor}::uuid, now())`;
     }),
   };
 }

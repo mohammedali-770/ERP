@@ -10,4 +10,6 @@ export const maintenanceNotUsed = notUsed<MaintenanceDb>('maintenance', {
   reportMaintenanceJob: true, assignMaintenanceJob: true, workMaintenanceJob: true, decideMaintenanceJob: true,
   maintenanceSchedules: true, getMaintenanceSchedule: true, setMaintenanceSchedule: true, retireMaintenanceSchedule: true,
   maintenanceLicenses: true, getMaintenanceLicense: true, setMaintenanceLicense: true, retireMaintenanceLicense: true,
+  maintenanceAssets: true, getMaintenanceAsset: true, setMaintenanceAsset: true, retireMaintenanceAsset: true,
+  reportMaintenanceJobAboutAsset: true,
 });

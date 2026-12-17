@@ -62,3 +62,20 @@ assets; whoever may report a problem there may report one about its assets.
 - db:check: `maintenance-asset-guard-triggers-exist`, `maintenance-assets-match-their-decisions`
   (seeded and after the probes), the log append-only (found by name), and a retry probe on all
   three write routes.
+
+## Addendum, 2026-12-17: assets on the maintenance edge function
+
+`GET /maintenance/assets` (at `?facility_id=` or organisation-wide), `GET /maintenance/assets/{id}`,
+`POST /maintenance/assets/{id}` (register, change or move) and `POST /maintenance/assets/{id}/retire`,
+as the licenses' routes (ADR-0112's edge addendum). The asset is the path; a set names its
+`facility_id`, a move being a set at another; `plate_number`, `make_model`, `serial_number` and
+`in_service_on` are stated, `null` where there is none, and missing is a 400. A retry is 409
+`already_recorded` on `maintenance_asset_decision_pkey`; a moved stamp is 409 `stale`.
+
+A problem about an asset is `POST /maintenance/jobs` with `maintenance_asset_id` a uuid, which goes
+to `erp.report_maintenance_job_about_asset()`. Absent or `null`, the report is about no asset, as
+before 0104, so a report written before this addendum means what it meant. An asset not kept at
+the facility reported at is 404.
+
+Verified by `supabase/functions/_shared/test/maintenance.test.ts` and
+`supabase/functions/_deno/test/maintenance.test.ts`.
