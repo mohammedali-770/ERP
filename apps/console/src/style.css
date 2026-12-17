@@ -128,8 +128,8 @@ button, .button {
   gap: 0.4rem;
   min-block-size: var(--control-h);
   padding: 0.35rem 0.875rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-md);
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
@@ -277,7 +277,7 @@ input, select, textarea {
 .hud-btn {
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
   min-inline-size: 2.25rem; block-size: 2.25rem; min-block-size: 0; padding: 0 0.5rem; border: 0; border-radius: 999px;
-  background: transparent; color: var(--on-onyx-2); text-decoration: none; cursor: pointer;
+  background: transparent; color: var(--on-onyx-2); font-weight: 500; text-decoration: none; cursor: pointer; box-shadow: none;
   transition: background-color var(--dur-1), color var(--dur-1), transform var(--dur-2) var(--ease-bounce);
 }
 .hud-btn:hover:not(:disabled), .hud-btn[aria-current="page"] { background: var(--onyx-hover); color: var(--on-onyx); }
@@ -861,3 +861,68 @@ input[type="checkbox"], input[type="radio"] { min-block-size: 0; }
 .favourite-toggle[aria-pressed="true"] .star { color: var(--accent); }
 .ask-about { float: inline-end; margin-inline-start: 1rem; }
 
+
+/*
+ * The shared parts in the new look (Spicy Meal merge plan, Phase B, 2026-12-17): his tables,
+ * buttons, fields, notices, page headings and cards, in First Taste's colours, so every screen
+ * built on them takes the look without being touched.
+ */
+:root { --tint: #fdf6e6; --head-a: #fefcf9; --head-b: #f6efe4; --head-line: rgb(244 172 24 / 0.42); }
+@media (prefers-color-scheme: dark) {
+  :root { --tint: #3a2a20; --head-a: #2f2122; --head-b: #281b1c; --head-line: rgb(244 172 24 / 0.3); }
+}
+.page-header { position: relative; align-items: flex-end; margin-block-end: 1.25rem; padding-block-end: 0.9rem; }
+.page-header::after {
+  content: ""; position: absolute; inset-inline: 0; inset-block-end: 0; block-size: 1px; pointer-events: none;
+  background: linear-gradient(90deg, #c98a12, rgb(244 172 24 / 0.55) 18%, rgb(244 172 24 / 0.14) 56%, rgb(244 172 24 / 0));
+}
+[dir="rtl"] .page-header::after { background: linear-gradient(270deg, #c98a12, rgb(244 172 24 / 0.55) 18%, rgb(244 172 24 / 0.14) 56%, rgb(244 172 24 / 0)); }
+.page-header h1 { margin: 0; }
+
+:where(button, .button) {
+  font-weight: 600; line-height: 1; white-space: nowrap; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(52 30 32 / 0.09);
+  transition: border-color var(--dur-1), box-shadow var(--dur-2), transform var(--dur-1), background-color var(--dur-1);
+}
+:where(button:hover:not(:disabled), .button:hover) { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 4px 10px -3px rgb(52 30 32 / 0.22); transform: translateY(-1px); }
+:where(button:active:not(:disabled), .button:active) { transform: scale(0.97); transition-duration: var(--dur-0); }
+.primary { background: linear-gradient(180deg, var(--accent-bright), var(--accent)); border-color: transparent; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 1px 2px rgb(94 47 50 / 0.4), 0 8px 18px -8px rgb(129 73 76 / 0.7); }
+.primary:hover:not(:disabled) { background: linear-gradient(180deg, var(--accent), var(--accent-hover)); border-color: transparent; color: var(--accent-text); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 14px 28px -10px rgb(129 73 76 / 0.8); }
+.link, .link:hover:not(:disabled), .link:active:not(:disabled) { box-shadow: none; transform: none; }
+.small { border-radius: 8px; }
+
+:where(input, select, textarea) { border-radius: var(--r-md); box-shadow: inset 0 1px 2px rgb(52 30 32 / 0.07); transition: border-color var(--dur-1), box-shadow var(--dur-2); }
+:where(input:hover, select:hover, textarea:hover) { border-color: var(--muted); }
+:where(input:focus, select:focus, textarea:focus) { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgb(244 172 24 / 0.28); }
+input[type="checkbox"], input[type="radio"] { box-shadow: none; accent-color: var(--accent); }
+.field-label { font-size: 0.8125rem; color: var(--muted); }
+
+.table { border-collapse: separate; border-spacing: 0; overflow: hidden; border-radius: var(--r-lg); box-shadow: 0 1px 2px rgb(52 30 32 / 0.05), 0 6px 18px -10px rgb(52 30 32 / 0.18); }
+.table th { padding: 0.65rem 0.75rem; background: linear-gradient(180deg, var(--head-a), var(--head-b)); border-block-end: 1px solid var(--head-line); color: var(--muted); font-weight: 700; white-space: nowrap; }
+.table td { padding: 0.6rem 0.75rem; vertical-align: middle; }
+.table tbody tr:last-child td { border-block-end: 0; }
+.table tbody td { transition: background-color var(--dur-1), box-shadow var(--dur-1); }
+.table tbody tr:hover td { background: var(--tint); }
+.table tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
+[dir="rtl"] .table tbody tr:hover td:first-child { box-shadow: inset -3px 0 0 var(--gold); }
+.data-table-columns summary { border-radius: var(--r-md); }
+.data-table-columns fieldset { border-radius: var(--r-lg); box-shadow: 0 0 0 1px var(--line), var(--sh-lg); }
+
+.notice { border: 0; border-inline-start: 3px solid; border-radius: var(--r-lg); padding: 0.75rem 0.9rem; line-height: 1.5; }
+.notice-error { border-inline-start-color: var(--danger); box-shadow: inset 0 0 0 1px var(--error-line); }
+.notice-ok { border-inline-start-color: #3f8f55; box-shadow: inset 0 0 0 1px var(--ok-line); }
+.notice-info { border-inline-start-color: var(--gold); background: var(--tint); box-shadow: inset 0 0 0 1px rgb(201 138 18 / 0.2); }
+
+.pill { display: inline-flex; align-items: center; block-size: 1.375rem; padding: 0 0.55rem; border: 0; background: var(--accent-soft); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 13%, transparent); }
+
+.home-card { border-radius: var(--r-xl); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), var(--sh-sm); transition: box-shadow var(--dur-2), translate var(--dur-3) var(--ease-bounce); }
+.home-card:hover { translate: 0 -3px; box-shadow: var(--sh-md); }
+@media (max-width: 720px) {
+  .data-table .table { overflow: visible; border-radius: 0; box-shadow: none; }
+  .data-table .table tr { border-radius: var(--r-lg); box-shadow: var(--sh-xs); }
+  .data-table .table tbody tr:hover td:first-child { box-shadow: none; }
+}
+@media print {
+  .table { box-shadow: none; border-radius: 0; }
+  .table th { background: none; }
+  .page-header::after { content: none; }
+}
