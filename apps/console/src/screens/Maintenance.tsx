@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Failure, MaintenanceAssetRow, MaintenanceJob, MaintenanceJobRow, MaintenanceTechnician, ReportMaintenanceJobInput } from '../api.ts';
+import type {
+  Failure, Item, MaintenanceAssetRow, MaintenanceJob, MaintenanceJobPart, MaintenanceJobRow, MaintenanceTechnician, ReportMaintenanceJobInput,
+} from '../api.ts';
 import { isDay } from '../branch-order-reports.ts';
 import { dayIn } from '../cash-purchases.ts';
 import type { Ctx } from '../context.ts';
 import { shortId } from '../format.ts';
 import { formIds } from '../ids.ts';
 import { label, localName, t, type Lang } from '../i18n.ts';
-import { isUnanswered, writeOutcome } from '../items.ts';
+import { isUnanswered, unitName, writeOutcome } from '../items.ts';
 import {
-  assignBody, decideJobBody, JOB_CATEGORIES, JOB_PAGE, JOB_PRIORITIES, JOB_STATES, jobActions, jobHoldsDecision, MAX_DESCRIPTION,
-  MAX_REASON, MAX_RESOLUTION, MAX_TITLE, reportBody, workBody, type JobAction,
+  assignBody, decideJobBody, holdsPart, JOB_CATEGORIES, JOB_PAGE, JOB_PRIORITIES, JOB_STATES, jobActions, jobHoldsDecision, MAX_DESCRIPTION,
+  MAX_REASON, MAX_RESOLUTION, MAX_TITLE, partsBody, partsOffered, reportBody, workBody, type JobAction,
 } from '../maintenance.ts';
+import { formatQuantity, stockLines, WOULD_GO_NEGATIVE } from '../stock.ts';
 import { formatRiyadh } from '../transfer-prices.ts';
 import type { Done, PageHooks } from '../write.ts';
 import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
+import { basePack, ItemFinder, Lines, problemText, type FormLine } from './StockEntry.tsx';
 import { useWrite } from './useWrite.tsx';
 
 type Banner = { tone: 'ok' | 'info'; text: string } | null;
@@ -393,6 +397,8 @@ export function JobPage({ ctx, maintenanceJobId, from = 'jobs' }: { ctx: Ctx; ma
       {actions.filter((a): a is 'close' | 'reopen' | 'cancel' => a === 'close' || a === 'reopen' || a === 'cancel')
         .map((a) => <DecideJob key={a} ctx={ctx} job={job} step={a} onDone={onDone} page={page} />)}
 
+      <JobParts ctx={ctx} job={job} onDone={onDone} page={page} />
+
       <h2>{t(lang, 'history')}</h2>
       <table className="table">
         <thead>
@@ -638,6 +644,135 @@ function DecideJob({ ctx, job, step, onDone, page }: {
           </Field>
         )}
         <button type="submit" className={tone} disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, `mnt_${step}`)}</button>
+        <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
+  );
+}
+
+/**
+ * The spare parts used on a job (0106, ADR-0114): ordinary stock items, taken out of the job's
+ * facility's stock (owner answer Q5). Read by whoever reads the job; handed over by the storekeeper
+ * (owner answer Q6), offered only where stock may be changed AT the facility worked at and the job
+ * is of that facility and still open. Taking a part back is a reversal on the stock screens.
+ */
+function JobParts({ ctx, job, onDone, page }: { ctx: Ctx; job: MaintenanceJob; onDone: Done; page: PageHooks }) {
+  const { api, lang, data, onFailure } = ctx;
+  const [parts, setParts] = useState<readonly MaintenanceJobPart[] | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  // Moved by an issue this page made, so the list is read again with it in.
+  const [reads, setReads] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    void api.maintenanceJobParts(job.maintenance_job_id).then((answer) => {
+      if (!live) return;
+      if (answer.ok) {
+        setParts(answer.value);
+        setFailure(null);
+      } else if (!onFailure(answer)) {
+        setFailure(answer);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, onFailure, job.maintenance_job_id, reads]);
+
+  const offered = partsOffered(job, ctx.facilityId, ctx.stockWritable);
+  return (
+    <>
+      <h2>{t(lang, 'mnt_parts')}</h2>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {parts === null && failure === null ? <Loading lang={lang} /> : null}
+      {parts !== null && parts.length === 0 ? <p className="muted">{t(lang, 'mnt_parts_none')}</p> : null}
+      {parts !== null && parts.length > 0 ? (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t(lang, 'decided_at')}</th><th>{t(lang, 'item_code')}</th><th>{t(lang, 'quantity')}</th>
+              <th>{t(lang, 'decided_by')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {parts.map((p) => (
+              <tr key={`${p.stock_decision_id}:${p.line_no}`}>
+                <td>{formatRiyadh(lang, p.issued_at)}</td>
+                <td>
+                  <bdi dir="ltr">{p.item_code}</bdi> — <bdi>{localName(lang, { name_en: p.item_name_en, name_ar: p.item_name_ar })}</bdi>
+                  {p.reversed ? <div className="muted">{t(lang, 'mnt_part_taken_back')}</div> : null}
+                </td>
+                <td><bdi dir="ltr">{formatQuantity(p.quantity)}</bdi> {unitName(lang, data.units, p.unit_key)}</td>
+                <td dir="ltr" title={p.issued_by}>{personLabel(ctx, p.issued_by)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {offered ? (
+        <IssueParts ctx={ctx} job={job} page={page}
+          onDone={(outcome) => { setReads((n) => n + 1); onDone(outcome); }} />
+      ) : null}
+    </>
+  );
+}
+
+/** Hand parts over for a job: found among the facility's items, each a pack and a quantity, all out. */
+function IssueParts({ ctx, job, onDone, page }: { ctx: Ctx; job: MaintenanceJob; onDone: Done; page: PageHooks }) {
+  const { api, lang } = ctx;
+  const [open, setOpen] = useState(false);
+  const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
+  const [lines, setLines] = useState<readonly FormLine[]>([]);
+  const [override, setOverride] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const w = useWrite(ctx, () => ctx.api.maintenanceJobParts(job.maintenance_job_id), onDone, () => {
+    setIds(formIds(['decision_id'] as const));
+    setOpen(false);
+    setLines([]);
+    setOverride('');
+  }, (seen) => holdsPart(seen, ids.decision_id), undefined, page);
+
+  function add(item: Item) {
+    setLines((ls) => [...ls, { key: crypto.randomUUID(), item, itemUnitId: basePack(item), quantity: '', direction: '' }]);
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    page.started?.();
+    // Every line goes out (0106): built as a write-off's are, with no direction; no lot is chosen.
+    const built = stockLines('waste', lines);
+    if (!built.ok) return setProblem(problemText(lang, built.problem));
+    setProblem(null);
+    const id = job.maintenance_job_id;
+    const body = partsBody(ids, built.value, ctx.stockOverride ? override : '');
+    void w.run(() => api.issueMaintenanceParts(id, body));
+  }
+
+  if (!open) {
+    return (
+      <p className="actions">
+        <button type="button" disabled={page.held === true}
+          onClick={() => { setLines([]); setOverride(''); setOpen(true); }}>{t(lang, 'mnt_parts_issue')}</button>
+      </p>
+    );
+  }
+  return (
+    <form className="inline-form" onSubmit={submit}>
+      <p className="muted">{t(lang, 'mnt_parts_issue_hint')}</p>
+      {problem ? <Notice tone="error" text={problem} /> : null}
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.failure?.constraint === WOULD_GO_NEGATIVE
+        ? <Notice tone="info" text={t(lang, ctx.stockOverride ? 'override_offer' : 'override_not_held')} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        <ItemFinder ctx={ctx} facilityId={job.facility_id} onAdd={add} />
+        <Lines ctx={ctx} lines={lines} setLines={setLines} withDirection={false} />
+        {ctx.stockOverride ? (
+          <Field label={t(lang, 'override_reason')} hint={t(lang, 'override_reason_hint')}>
+            <input type="text" maxLength={MAX_REASON} value={override} onChange={(e) => setOverride(e.target.value)} />
+          </Field>
+        ) : null}
+        <button type="submit" className="primary" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'mnt_parts_issue')}</button>
         <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
       </fieldset>
     </form>
