@@ -40,6 +40,8 @@ const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   decidePaymentRequest: true, markPaymentRequestPaid: true, paymentChanges: true, getPaymentChange: true,
   requestPaymentChange: true, decidePaymentChange: true,
   supplierStatements: true, getSupplierStatement: true, recordSupplierStatement: true,
+  recurringPayments: true, getRecurringPayment: true, setRecurringPayment: true, retireRecurringPayment: true,
+  payablesCalendar: true,
 });
 import { session, signIn, signOut, withSession, type Session } from '../handlers.ts';
 import type { FacilitiesDb } from '../facilities-db.ts';

@@ -270,6 +270,38 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
           [2], 'listed');
       });
 
+      await t.step('a recurring payment set up by the accountant raises its own request on its due day (0055)', async () => {
+        const rent = id();
+        const set = {
+          decision_id: id(), recurring_payment_id: rent, supplier_id: '01936f00-0000-7000-8000-000000005102',
+          title: 'Shop rent', amount_minor: 500000, every_months: 1, next_due: riyadhDay(), ends_on: null,
+          expected_decision_id: null, reason: null,
+        };
+        const cfoSet = await byCfo('POST', '/recurring', set);
+        equal(cfoSet.http, 403, 'the CFO, holding approve without write, sets none up');
+        const months = await byAccountant('POST', '/recurring', { ...set, every_months: '1' });
+        equal([months.http, months.body.field], [400, 'every_months'], 'months as text never reach the database');
+        const done = await byAccountant('POST', '/recurring', set);
+        equal([done.http, done.body.recurring_payment_id], [200, rent], 'set up, with no approval of its own');
+        const again = await byAccountant('POST', '/recurring', set);
+        equal([again.http, again.body.constraint], [409, 'recurring_payment_decision_pkey'], 'retry');
+        const requests = (await byCfo('GET', '?state=requested')).body.requests as Row[];
+        const raised = requests.filter((r) => r.recurring_payment_id === rent);
+        equal(raised.map((r) => [r.amount_minor, r.recurring_title, r.due_on, r.supplier_invoice_id]),
+          [[500000, 'Shop rent', riyadhDay(), null]], 'reading the requests raised today\'s, with no invoice');
+        const listed = ((await byCfo('GET', '/recurring')).body.recurring as Row[]).find((r) => r.recurring_payment_id === rent);
+        equal([listed?.last_request_state, listed?.next_due === riyadhDay()], ['requested', false], 'and moved it on a month');
+        const approve = await byCfo('POST', `/${raised[0]!.payment_request_id}/approve`,
+          { decision_id: id(), repeat_checked: false, reason: 'Rent due.' });
+        equal(approve.http, 200, 'the CFO approves it as any request');
+        const calendar = await byCfo('GET', `/calendar?from=${riyadhDay()}&to=${listed?.next_due}`);
+        equal((calendar.body.lines as Row[]).filter((l) => l.recurring_payment_id === rent).map((l) => [l.line_kind, l.request_state]),
+          [['request', 'approved']], 'the calendar shows it until it is paid');
+        const retire = await byAccountant('POST', `/recurring/${rent}/retire`,
+          { decision_id: id(), expected_decision_id: listed?.as_of_decision_id, reason: 'Lease ended.' });
+        equal(retire.http, 200, 'retired against the stamp read');
+      });
+
       throw new Rollback();
     });
   } catch (error) {

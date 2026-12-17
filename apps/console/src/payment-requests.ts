@@ -51,6 +51,14 @@ export const MAX_REASON = 500;
 /** The list's page (0051 answers 1 to 500). */
 export const REQUEST_PAGE = 100;
 
+/**
+ * What a request or change is known by: its invoice's number, or, for a recurring payment's
+ * request (0055), the recurring payment's title.
+ */
+export function requestSubject(r: { invoice_number: string | null; recurring_title?: string | null }): string {
+  return r.invoice_number ?? r.recurring_title ?? '';
+}
+
 // --- rights --------------------------------------------------------------------
 
 export interface PaymentRequestRights {

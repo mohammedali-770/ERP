@@ -129,7 +129,7 @@ export function ChangesList({ ctx }: { ctx: Ctx }) {
             {rows.map((r) => (
               <tr key={r.payment_change_id} className={r.state === 'rejected' || r.state === 'cancelled' ? 'retired' : undefined}>
                 <td><a href={`#payment_requests/changes/${r.payment_change_id}`}><WhatText lang={lang} c={r} /></a></td>
-                <td><bdi dir="ltr">{r.invoice_number}</bdi></td>
+                <td>{r.invoice_number === null ? '—' : <bdi dir="ltr">{r.invoice_number}</bdi>}</td>
                 <td><bdi dir="ltr">{r.supplier_code}</bdi> — {supplierName(lang, r)}</td>
                 <td><StateText lang={lang} state={r.state} /></td>
                 <td>{formatRiyadh(lang, r.requested_at)}</td>
@@ -369,15 +369,19 @@ export function ChangePage({ ctx, paymentChangeId }: { ctx: Ctx; paymentChangeId
       {own ? <Notice tone="info" text={t(lang, 'pch_own_change')} /> : null}
       <dl className="facts">
         <dt>{t(lang, 'supplier')}</dt><dd><bdi dir="ltr">{change.supplier_code}</bdi> — {supplierName(lang, change)}</dd>
-        <dt>{t(lang, 'pay_invoice')}</dt>
-        <dd>
-          <a href={`#supplier_invoices/${change.supplier_invoice_id}`} dir="ltr">{change.invoice_number}</a>
-          {' · '}{t(lang, 'si_total')} <bdi dir="ltr">{formatMinor(lang, change.invoice_total_minor, change.currency)}</bdi>
-        </dd>
-        <dt>{t(lang, 'pch_payable')}</dt>
-        <dd><strong><bdi dir="ltr">{formatMinor(lang, change.invoice_payable_minor, change.currency)}</bdi></strong></dd>
-        <dt>{t(lang, 'pay_requested')}</dt>
-        <dd><bdi dir="ltr">{formatMinor(lang, change.invoice_requested_minor, change.currency)}</bdi></dd>
+        {change.supplier_invoice_id !== null ? (
+          <>
+            <dt>{t(lang, 'pay_invoice')}</dt>
+            <dd>
+              <a href={`#supplier_invoices/${change.supplier_invoice_id}`} dir="ltr">{change.invoice_number}</a>
+              {' · '}{t(lang, 'si_total')} <bdi dir="ltr">{formatMinor(lang, change.invoice_total_minor ?? 0, change.currency)}</bdi>
+            </dd>
+            <dt>{t(lang, 'pch_payable')}</dt>
+            <dd><strong><bdi dir="ltr">{formatMinor(lang, change.invoice_payable_minor ?? 0, change.currency)}</bdi></strong></dd>
+            <dt>{t(lang, 'pay_requested')}</dt>
+            <dd><bdi dir="ltr">{formatMinor(lang, change.invoice_requested_minor ?? 0, change.currency)}</bdi></dd>
+          </>
+        ) : null}
         {change.payment_request_id !== null ? (
           <>
             <dt>{t(lang, 'pch_request')}</dt>

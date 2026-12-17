@@ -80,6 +80,7 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         supplier_invoice_decision_pkey,
  *                         payment_request_decision_pkey,
  *                         payment_change_decision_pkey, supplier_statement_decision_pkey,
+ *                         recurring_payment_decision_pkey,
  *                         delivery_photo_pkey, branch_closing_decision_pkey,
  *                         branch_transfer_outcome_pkey,
  *                         team_decision_pkey, conversation_pkey, message_pkey, request_decision_pkey,
@@ -151,6 +152,7 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'payment_change_decision_pkey',
   // 0054: a supplier statement as typed (ADR-0064).
   'supplier_statement_decision_pkey',
+  'recurring_payment_decision_pkey',
   // 0045: a photo is its own record, named by its id, so a retry collides on its key (ADR-0054).
   'delivery_photo_pkey',
   // 0070: a branch's closing time (ADR-0080).

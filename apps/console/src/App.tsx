@@ -54,6 +54,8 @@ import { LicenseNew, LicensePage, LicensesList } from './screens/MaintenanceLice
 import { AssetNew, AssetPage, AssetsList } from './screens/MaintenanceAssets.tsx';
 import { ChangeNew, ChangePage, ChangesList } from './screens/PaymentChanges.tsx';
 import { StatementNew, StatementPage, StatementsList } from './screens/SupplierStatements.tsx';
+import { RecurringList, RecurringNew, RecurringPage } from './screens/RecurringPayments.tsx';
+import { PayablesCalendar } from './screens/PayablesCalendar.tsx';
 import { RequestNew, RequestPage, RequestsList } from './screens/PaymentRequests.tsx';
 import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
 import { cashPurchaseRights } from './cash-purchases.ts';
@@ -844,6 +846,10 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'supplier_statements': return <StatementsList ctx={ctx} />;
       case 'supplier_statement_new': return <StatementNew ctx={ctx} />;
       case 'supplier_statement': return <StatementPage ctx={ctx} supplierStatementId={route.supplierStatementId} />;
+      case 'recurring_payments': return <RecurringList ctx={ctx} />;
+      case 'recurring_payment_new': return <RecurringNew ctx={ctx} />;
+      case 'recurring_payment': return <RecurringPage ctx={ctx} recurringPaymentId={route.recurringPaymentId} />;
+      case 'payables_calendar': return <PayablesCalendar ctx={ctx} />;
     }
   }
   if (navIdOf(route) === 'maintenance') {

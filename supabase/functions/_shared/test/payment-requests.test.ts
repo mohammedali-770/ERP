@@ -45,12 +45,13 @@ const D1 = '01936f00-0000-7000-8000-0000000f5101';
 const D2 = '01936f00-0000-7000-8000-0000000f5102';
 const CHANGE = '01936f00-0000-7000-8000-0000000f5251';
 const STATEMENT = '01936f00-0000-7000-8000-0000000f5481';
+const RECURRING = '01936f00-0000-7000-8000-0000000f5591';
 
 const ROW: PaymentRequestRow = {
   payment_request_id: REQUEST, seq: '42', supplier_invoice_id: INVOICE, invoice_number: 'INV-001', supplier_id: SUPPLIER,
   supplier_code: 'SUP-PACK', supplier_name_en: 'Gulf Packaging', supplier_name_ar: 'الخليج للتغليف', currency: 'SAR',
   amount_minor: 460000, pay_by: '2027-02-14', state: 'requested', requested_by: ACCOUNTANT,
-  requested_at: '2026-12-16T08:00:00+00:00', paid_on: null,
+  requested_at: '2026-12-16T08:00:00+00:00', paid_on: null, recurring_payment_id: null, recurring_title: null, due_on: null,
 };
 
 type Call = { method: string; actor: string; args: unknown[] };
@@ -195,6 +196,11 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     supplierStatements: record('supplierStatements') as PaymentRequestsDb['supplierStatements'],
     getSupplierStatement: record('getSupplierStatement') as PaymentRequestsDb['getSupplierStatement'],
     recordSupplierStatement: record('recordSupplierStatement') as PaymentRequestsDb['recordSupplierStatement'],
+    recurringPayments: record('recurringPayments') as PaymentRequestsDb['recurringPayments'],
+    getRecurringPayment: record('getRecurringPayment') as PaymentRequestsDb['getRecurringPayment'],
+    setRecurringPayment: record('setRecurringPayment') as PaymentRequestsDb['setRecurringPayment'],
+    retireRecurringPayment: record('retireRecurringPayment') as PaymentRequestsDb['retireRecurringPayment'],
+    payablesCalendar: record('payablesCalendar') as PaymentRequestsDb['payablesCalendar'],
   };
 }
 
@@ -237,6 +243,12 @@ const STATEMENT_TYPED = {
   reason: 'Emailed by the supplier.',
 };
 
+const RENT = {
+  decision_id: D1, recurring_payment_id: RECURRING, supplier_id: SUPPLIER, title: 'Shop rent', amount_minor: 500000,
+  every_months: 1, next_due: '2027-01-01', ends_on: null, expected_decision_id: null, reason: null,
+};
+const RETIRE = { decision_id: D2, expected_decision_id: D1, reason: 'The lease ended.' };
+
 const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ['raisePaymentRequest', '', RAISE],
   ['decidePaymentRequest', `/${REQUEST}/approve`, DECIDE],
@@ -249,6 +261,8 @@ const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> 
   ['decidePaymentChange', `/changes/${CHANGE}/reject`, DECIDE],
   ['decidePaymentChange', `/changes/${CHANGE}/cancel`, DECIDE],
   ['recordSupplierStatement', '/statements', STATEMENT_TYPED],
+  ['setRecurringPayment', '/recurring', RENT],
+  ['retireRecurringPayment', `/recurring/${RECURRING}/retire`, RETIRE],
 ];
 
 const without = (body: Record<string, unknown>, field: string) =>
@@ -272,7 +286,9 @@ test('CONTROL: every payment requests write acts as the signed-in person, whatev
 test('every payment requests read asks as the signed-in person, and never at a facility (ADR-0060 F4)', async () => {
   const reads = [['paymentRequests', '?'], ['supplierInvoicesToPay', '/invoices?'], ['getPaymentRequest', `/${REQUEST}?`],
                  ['paymentChanges', '/changes?'], ['getPaymentChange', `/changes/${CHANGE}?`],
-                 ['supplierStatements', '/statements?'], ['getSupplierStatement', `/statements/${STATEMENT}?`]] as const;
+                 ['supplierStatements', '/statements?'], ['getSupplierStatement', `/statements/${STATEMENT}?`],
+                 ['recurringPayments', '/recurring?'], ['getRecurringPayment', `/recurring/${RECURRING}?`],
+                 ['payablesCalendar', '/calendar?from=2026-12-01&to=2027-01-01']] as const;
   for (const [method, path] of reads) {
     const db = fakeDb(CFO);
     const response = await paymentRequests(get(`${path}&facility_id=${WAREHOUSE}&actor_id=${ADMIN}`), deps(db));
@@ -425,6 +441,26 @@ test('a statement passes its lines as typed, each with only its number, amount a
   assert.deepEqual(one.calls[0]!.args, [STATEMENT]);
 });
 
+test('a recurring payment passes every field in its place, and nothing else; none raises a request (0055)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const response = await paymentRequests(post('/recurring', { ...RENT, ends_on: '2027-12-31', reason: 'New lease.',
+    facility_id: WAREHOUSE, status: 'retired', set_by: CFO, starts_on: '2020-01-01', payment_request_id: REQUEST }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1, recurring_payment_id: RECURRING });
+  assert.deepEqual(db.calls[0]!.args, [{
+    decisionId: D1, recurringPaymentId: RECURRING, supplierId: SUPPLIER, title: 'Shop rent', amountMinor: 500000,
+    everyMonths: 1, nextDue: '2027-01-01', endsOn: '2027-12-31', expectedDecisionId: null, reason: 'New lease.',
+  }]);
+  const retired = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(post(`/recurring/${RECURRING}/retire`, { ...RETIRE, recurring_payment_id: REQUEST }), deps(retired))).status, 200);
+  assert.deepEqual(retired.calls[0]!.args, [{
+    decisionId: D2, recurringPaymentId: RECURRING, expectedDecisionId: D1, reason: 'The lease ended.',
+  }], 'the recurring payment retired is the one the path names');
+  const calendar = fakeDb(CFO);
+  assert.equal((await paymentRequests(get('/calendar?from=2026-12-01&to=2027-03-01'), deps(calendar))).status, 200);
+  assert.deepEqual(calendar.calls[0]!.args, ['2026-12-01', '2027-03-01']);
+});
+
 test('a path that is no route is 404 before any field is read', async () => {
   for (const request of [
     post(`/${REQUEST}/send`, DECIDE), post(`/${REQUEST}/refund`, DECIDE), post(`/${REQUEST}`, DECIDE), post('/invoices', RAISE),
@@ -432,6 +468,8 @@ test('a path that is no route is 404 before any field is read', async () => {
     post(`/changes/${CHANGE}/paid`, DECIDE), post(`/changes/${CHANGE}`, DECIDE), get(`/changes/${CHANGE}/history`),
     post(`/statements/${STATEMENT}`, STATEMENT_TYPED), post(`/statements/${STATEMENT}/approve`, DECIDE),
     get(`/statements/${STATEMENT}/lines`),
+    post(`/recurring/${RECURRING}`, RENT), post(`/recurring/${RECURRING}/raise`, DECIDE), post(`/recurring/${RECURRING}/approve`, DECIDE),
+    get(`/recurring/${RECURRING}/requests`), post('/calendar', {}), get('/calendar/x?from=2026-12-01&to=2027-01-01'),
     new Request(`${base}/${REQUEST}`, { method: 'DELETE', headers: auth }),
   ]) {
     const db = fakeDb(ADMIN);
@@ -508,6 +546,33 @@ test('a malformed payment requests field is a 400 naming it, and nothing reaches
     [post('/statements', without(STATEMENT_TYPED, 'reason')), 'reason'],
     [get('/statements?supplier=x'), 'supplier'],
     [get('/statements/not-a-uuid'), 'supplier_statement_id'],
+    // A recurring payment (0055): set whole, its amount and months JSON numbers, its days calendar text,
+    // and its last day, stamp and reason stated, null for none.
+    [post('/recurring', without(RENT, 'recurring_payment_id')), 'recurring_payment_id'],
+    [post('/recurring', without(RENT, 'supplier_id')), 'supplier_id'],
+    [post('/recurring', without(RENT, 'title')), 'title'],
+    [post('/recurring', { ...RENT, title: 'x'.repeat(121) }), 'title'],
+    [post('/recurring', { ...RENT, amount_minor: '500000' }), 'amount_minor'],
+    [post('/recurring', { ...RENT, amount_minor: 5000.5 }), 'amount_minor'],
+    [post('/recurring', { ...RENT, every_months: '1' }), 'every_months'],
+    [post('/recurring', { ...RENT, every_months: 1.5 }), 'every_months'],
+    [post('/recurring', { ...RENT, every_months: 0 }), 'every_months'],
+    [post('/recurring', without(RENT, 'next_due')), 'next_due'],
+    [post('/recurring', { ...RENT, next_due: '2027-02-30' }), 'next_due'],
+    [post('/recurring', without(RENT, 'ends_on')), 'ends_on'],
+    [post('/recurring', { ...RENT, ends_on: '31/12/2027' }), 'ends_on'],
+    [post('/recurring', without(RENT, 'expected_decision_id')), 'expected_decision_id'],
+    [post('/recurring', { ...RENT, expected_decision_id: '' }), 'expected_decision_id'],
+    [post('/recurring', without(RENT, 'reason')), 'reason'],
+    [post(`/recurring/${RECURRING}/retire`, without(RETIRE, 'expected_decision_id')), 'expected_decision_id'],
+    [post(`/recurring/${RECURRING}/retire`, { ...RETIRE, expected_decision_id: null }), 'expected_decision_id'],
+    [post(`/recurring/${RECURRING}/retire`, without(RETIRE, 'reason')), 'reason'],
+    [post('/recurring/not-a-uuid/retire', RETIRE), 'recurring_payment_id'],
+    [get('/recurring/not-a-uuid'), 'recurring_payment_id'],
+    // The calendar's period is two calendar days, never defaulted.
+    [get('/calendar'), 'from'],
+    [get('/calendar?from=2026-12-01'), 'to'],
+    [get('/calendar?from=2026-12-01T00:00:00Z&to=2027-01-01'), 'from'],
   ];
   for (const [request, field] of cases) {
     const db = fakeDb(ADMIN);
@@ -542,6 +607,11 @@ test('each kind of payment requests refusal is answered as the person can act on
     ['recordSupplierStatement', new Refusal('23505', 'decision is already recorded', 'supplier_statement_decision_pkey', null, null), 409, 'already_recorded'],
     ['recordSupplierStatement', new Refusal('23514', 'line 2: invoice INV-001 is listed twice', 'supplier_statement_line_repeated', '2', null), 422, 'invalid'],
     ['recordSupplierStatement', new Refusal('P0002', `no supplier ${SUPPLIER}`, 'supplier_statement_supplier_exists', null, null), 404, 'not_found'],
+    ['setRecurringPayment', new Refusal('23505', 'decision is already recorded', 'recurring_payment_decision_pkey', null, null), 409, 'already_recorded'],
+    ['setRecurringPayment', new Refusal('23001', 'this recurring payment has changed since it was read: read it again', 'recurring_payment_stale', null, null), 422, 'refused'],
+    ['setRecurringPayment', new Refusal('23514', 'a recurring payment falls due every 1 to 12 months', 'recurring_payment_every_months_in_range', null, null), 422, 'invalid'],
+    ['retireRecurringPayment', new Refusal('23505', 'decision is already recorded', 'recurring_payment_decision_pkey', null, null), 409, 'already_recorded'],
+    ['retireRecurringPayment', new Refusal('P0002', `no recurring payment ${RECURRING}`, 'recurring_payment_exists', null, null), 404, 'not_found'],
   ];
   for (const [method, refusal, http, status] of cases) {
     const db = fakeDb(ADMIN, { [method]: async () => { throw refusal; } });

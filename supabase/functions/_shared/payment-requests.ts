@@ -19,6 +19,11 @@
  *   GET   /payment-requests/statements                  erp.supplier_statements()
  *   GET   /payment-requests/statements/{id}             erp.get_supplier_statement()
  *   POST  /payment-requests/statements                  erp.record_supplier_statement()
+ *   GET   /payment-requests/recurring                   erp.recurring_payments()
+ *   GET   /payment-requests/recurring/{id}              erp.get_recurring_payment()
+ *   POST  /payment-requests/recurring                   erp.set_recurring_payment()
+ *   POST  /payment-requests/recurring/{id}/retire       erp.retire_recurring_payment()
+ *   GET   /payment-requests/calendar?from=&to=          erp.payables_calendar()
  *
  * The changes are 0052's (ADR-0062): an adjustment to what an invoice costs, or a payment
  * taken back, asked by the accountant and decided by the CFO, under the same capability.
@@ -58,6 +63,13 @@
  *   halalas (a credit is negative) or null where none is printed. A retry is 409 on
  *   supplier_statement_decision_pkey. The check itself is a read, 0054's.
  *
+ *   A RECURRING PAYMENT (0055, ADR-0065, the owner 2026-12-17) is set as a whole: its supplier,
+ *   title, amount_minor (a whole JSON number of halalas), every_months (a JSON integer),
+ *   next_due (calendar text), and ends_on, expected_decision_id and reason, each stated, null for
+ *   none. A retirement states its stamp and why. It raises its own payment requests when the
+ *   payables are read; no route raises one. A retry is 409 on recurring_payment_decision_pkey.
+ *   The calendar's period is two calendar days, from and up to, never defaulted.
+ *
  *   NOTHING IS PAID (F3, CLAUDE.md §6). /paid records a payment made by hand: its day, its way
  *   and its reference, stated, null where there is none. No route talks to a bank or a
  *   provider, and none ever will from here.
@@ -69,7 +81,8 @@ import {
 } from './fields.ts';
 import { day } from './branch-order-reports.ts';
 import type {
-  DecidePaymentChange, DecidePaymentRequest, RecordSupplierStatement, RequestPaymentChange, SupplierStatementLine,
+  DecidePaymentChange, DecidePaymentRequest, RecordSupplierStatement, RequestPaymentChange, SetRecurringPayment,
+  SupplierStatementLine,
 } from './payment-requests-db.ts';
 
 /** 500 lines of a 64-character number, an amount and a day, with room: 128 KiB. */
@@ -184,6 +197,39 @@ function statementLines(source: Source): SupplierStatementLine[] {
   });
 }
 
+/** A JSON integer of months, 1 or more; 0055 says how many at most. */
+function months(source: Source, field: string): number {
+  const v = source[field];
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 1) throw new Malformed(field);
+  return v;
+}
+
+/** A field that must be present: null says none. */
+function stated<T>(source: Source, field: string, read: () => T): T | null {
+  if (!(field in source)) throw new Malformed(field);
+  return source[field] === null ? null : read();
+}
+
+function recurringSet(b: Source): SetRecurringPayment {
+  return {
+    decisionId: uuid(b, 'decision_id'), recurringPaymentId: uuid(b, 'recurring_payment_id'),
+    supplierId: uuid(b, 'supplier_id'), title: text(b, 'title', 120), amountMinor: amount(b, 'amount_minor'),
+    everyMonths: months(b, 'every_months'), nextDue: day(b, 'next_due'),
+    endsOn: stated(b, 'ends_on', () => day(b, 'ends_on')),
+    expectedDecisionId: stated(b, 'expected_decision_id', () => uuid(b, 'expected_decision_id')),
+    reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+  };
+}
+
+async function readRecurring(path: string[], actor: string, deps: Deps): Promise<Reply> {
+  if (path.length === 0) return ok({ recurring: await deps.db.recurringPayments(actor) });
+  if (path.length === 1) {
+    const recurringPaymentId = uuid({ recurring_payment_id: path[0] }, 'recurring_payment_id');
+    return ok({ recurring: await deps.db.getRecurringPayment(actor, recurringPaymentId) });
+  }
+  return noSuchRoute;
+}
+
 function statementRecorded(b: Source): RecordSupplierStatement {
   return {
     decisionId: uuid(b, 'decision_id'), supplierStatementId: uuid(b, 'supplier_statement_id'),
@@ -232,6 +278,11 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   const db = deps.db;
   if (path[0] === 'changes') return readChanges(q, path.slice(1), actor, deps);
   if (path[0] === 'statements') return readStatements(q, path.slice(1), actor, deps);
+  if (path[0] === 'recurring') return readRecurring(path.slice(1), actor, deps);
+  if (path[0] === 'calendar') {
+    if (path.length !== 1) return noSuchRoute;
+    return ok({ lines: await db.payablesCalendar(actor, day(q, 'from'), day(q, 'to')) });
+  }
   if (path.length === 0) {
     const limit = listLimit(q);
     const requests = await db.paymentRequests(actor, {
@@ -262,6 +313,23 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     const recorded = statementRecorded(await form(request, STATEMENT_LIMIT));
     await db.recordSupplierStatement(actor, recorded);
     return ok({ decision_id: recorded.decisionId, supplier_statement_id: recorded.supplierStatementId });
+  }
+  if (path[0] === 'calendar') return noSuchRoute;
+  if (path[0] === 'recurring') {
+    if (path.length === 1) {
+      const set = recurringSet(await form(request));
+      await db.setRecurringPayment(actor, set);
+      return ok({ decision_id: set.decisionId, recurring_payment_id: set.recurringPaymentId });
+    }
+    if (path.length !== 3 || path[2] !== 'retire') return noSuchRoute;
+    const recurringPaymentId = uuid({ recurring_payment_id: path[1] }, 'recurring_payment_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await db.retireRecurringPayment(actor, {
+      decisionId, recurringPaymentId, expectedDecisionId: uuid(b, 'expected_decision_id'),
+      reason: text(b, 'reason', 500),
+    });
+    return ok({ decision_id: decisionId });
   }
   if (path[0] === 'changes') {
     if (path.length === 1) {
