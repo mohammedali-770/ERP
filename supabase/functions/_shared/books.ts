@@ -45,6 +45,7 @@
  *   POST  /books/vat/returns/{id}              erp.file_vat_return()
  *   POST  /books/vat/returns/{id}/pay          erp.pay_vat_return()
  *   POST  /books/vat/returns/{id}/cancel       erp.cancel_vat_return()
+ *   GET   /books/check?month                   erp.books_check()           (ADR-0330)
  *   …     /books/customers, /books/customer-invoices, /books/customer-receipts   (ADR-0327; ./customers.ts)
  *
  *   A JOURNAL LINE carries on only its account, `debit_minor` and `credit_minor` as whole JSON
@@ -477,6 +478,11 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   if (path[0] === 'fixed-assets') return fixedAssets(request, path, actor, deps);
   if (path[0] === 'bank') return bank(request, path, actor, deps);
   if (path[0] === 'vat') return vat(request, path, actor, deps);
+  if (path[0] === 'check' && path.length === 1 && request.method === 'GET') {
+    // The month is stated by its first day as calendar text, never the edge's today (0329).
+    const month = day(Object.fromEntries(new URL(request.url).searchParams), 'month');
+    return ok({ checks: await deps.db.booksCheck(actor, month) });
+  }
   if (path[0] === 'customers') return customers(request, path, actor, deps);
   if (path[0] === 'customer-invoices') return customerInvoices(request, path, actor, deps);
   if (path[0] === 'customer-receipts') return customerReceipts(request, path, actor, deps);

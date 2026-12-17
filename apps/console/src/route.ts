@@ -133,6 +133,7 @@ export type Route =
   | { readonly screen: 'general_ledger' }
   | { readonly screen: 'journals' }
   | { readonly screen: 'month_end' }
+  | { readonly screen: 'books_check' }
   | { readonly screen: 'financial_statements' }
   | { readonly screen: 'vat_return' }
   | { readonly screen: 'fixed_assets' }
@@ -443,6 +444,7 @@ export function parseRoute(hash: string): Route {
   if (path[0] === 'general_ledger') return path.length === 1 ? { screen: 'general_ledger' } : unknown;
   if (path[0] === 'journals') return path.length === 1 ? { screen: 'journals' } : unknown;
   if (path[0] === 'month_end') return path.length === 1 ? { screen: 'month_end' } : unknown;
+  if (path[0] === 'books_check') return path.length === 1 ? { screen: 'books_check' } : unknown;
   if (path[0] === 'financial_statements') return path.length === 1 ? { screen: 'financial_statements' } : unknown;
   if (path[0] === 'vat_return') return path.length === 1 ? { screen: 'vat_return' } : unknown;
   if (path[0] === 'fixed_assets') return path.length === 1 ? { screen: 'fixed_assets' } : unknown;
@@ -663,6 +665,7 @@ export function formatRoute(route: Route): string {
     case 'general_ledger': return '#general_ledger';
     case 'journals': return '#journals';
     case 'month_end': return '#month_end';
+    case 'books_check': return '#books_check';
     case 'financial_statements': return '#financial_statements';
     case 'vat_return': return '#vat_return';
     case 'fixed_assets': return '#fixed_assets';
@@ -724,6 +727,7 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'general_ledger') return 'general_ledger';
   if (route.screen === 'journals') return 'journals';
   if (route.screen === 'month_end') return 'month_end';
+  if (route.screen === 'books_check') return 'books_check';
   if (route.screen === 'financial_statements') return 'financial_statements';
   if (route.screen === 'vat_return') return 'vat_return';
   if (route.screen === 'fixed_assets') return 'fixed_assets';

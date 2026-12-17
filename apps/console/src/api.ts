@@ -5155,6 +5155,16 @@ export interface VatEntryRow {
   readonly vat_minor: number;
 }
 
+/** 0329: one check of the books before a month is closed (ADR-0330). */
+export interface BooksCheckRow {
+  readonly check_key: string;
+  readonly ok: boolean;
+  readonly info: boolean;
+  readonly item_count: number | null;
+  readonly amount_minor: number | null;
+  readonly due_on: string | null;
+}
+
 /** 0328: a VAT return recorded, with what became of it. */
 export interface VatReturnRow {
   readonly vat_return_id: string;
@@ -6496,6 +6506,7 @@ export interface Api {
   vatFigures(from: string, to: string): Promise<Answer<VatFiguresRow | null>>;
   vatEntries(from: string, to: string): Promise<Answer<readonly VatEntryRow[]>>;
   vatReturns(): Promise<Answer<readonly VatReturnRow[]>>;
+  booksCheck(month: string): Promise<Answer<readonly BooksCheckRow[]>>;
   fileVatReturn(vatReturnId: string, body: { decision_id: string; from: string; to: string; filed_on: string; reference: string | null }):
     Promise<Answer<{ decision_id: string }>>;
   payVatReturn(vatReturnId: string, body: { decision_id: string; paid_on: string; gl_account_id: string; reference: string | null }):
@@ -7338,6 +7349,7 @@ export function createApi(config: ApiConfig): Api {
       (b) => (b['figures'] ?? null) as VatFiguresRow | null),
     vatEntries: (from, to) => call('GET', `/books/vat/entries${query({ from, to })}`, undefined, (b) => b['entries'] as VatEntryRow[]),
     vatReturns: () => call('GET', '/books/vat/returns', undefined, (b) => b['returns'] as VatReturnRow[]),
+    booksCheck: (month) => call('GET', `/books/check?month=${encodeURIComponent(month)}`, undefined, (b) => b['checks'] as BooksCheckRow[]),
     fileVatReturn: (id, body) => call('POST', `/books/vat/returns/${encodeURIComponent(id)}`, body, decision),
     payVatReturn: (id, body) => call('POST', `/books/vat/returns/${encodeURIComponent(id)}/pay`, body, decision),
     cancelVatReturn: (id, body) => call('POST', `/books/vat/returns/${encodeURIComponent(id)}/cancel`, body, decision),

@@ -325,6 +325,16 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     tips: [['A posted journal is never changed. **Reverse** it: a new journal turns every line round.',
       'القيد المرحّل لا يُعدَّل أبدًا. **اعكسه**: قيد جديد يعكس كل سطر.']],
   },
+  books_check: {
+    what: ['What is still open in the records before a month is closed, as the Spicy Meal ERP\'s Books Check.',
+      'ما زال مفتوحًا في السجلات قبل إقفال الشهر، كفحص الدفاتر في نظام سبايسي ميل.'],
+    steps: [
+      ['Choose the month. It opens on last month.', 'اختر الشهر. تفتح الصفحة على الشهر الماضي.'],
+      ['Settle each **Open** check from the page it links to, then **Read again**.', 'سوِّ كل فحص **مفتوح** من الصفحة المرتبطة به، ثم **اقرأ مرة أخرى**.'],
+      ['When nothing is open, go to **Month end** and close the month.', 'عندما لا يبقى شيء مفتوح، اذهب إلى **إقفال الشهر** وأقفله.'],
+    ],
+    tips: [['A **Note** never stops a month being closed.', '**الملاحظة** لا تمنع إقفال الشهر أبدًا.']],
+  },
   month_end: {
     what: ['Close a month when its books are done, or open it again saying why.', 'أقفل الشهر عند اكتمال دفاتره، أو افتحه مجددًا مع ذكر السبب.'],
     steps: [

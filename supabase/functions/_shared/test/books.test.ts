@@ -38,7 +38,7 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     if (method === 'bankLines' || method === 'bankLineMatches' || method === 'bankLineSuggestions' || method === 'bankImports') return [];
     if (method === 'bankReconciliation') return null;
     if (method === 'bankLineBookings' || method === 'bankRules') return [];
-    if (method === 'vatReturnEntries' || method === 'vatReturns') return [];
+    if (method === 'vatReturnEntries' || method === 'vatReturns' || method === 'booksCheck') return [];
     if (method === 'vatReturnFigures') return null;
     if (method === 'glExportLines') return [];
     if (method === 'importBankStatement') return { imported: 1, left_out: 0, rows: [{ line: 1, outcome: 'imported' }] };
@@ -93,6 +93,7 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     vatReturnFigures: record('vatReturnFigures'),
     vatReturnEntries: record('vatReturnEntries'),
     vatReturns: record('vatReturns'),
+    booksCheck: record('booksCheck'),
     fileVatReturn: record('fileVatReturn'),
     payVatReturn: record('payVatReturn'),
     cancelVatReturn: record('cancelVatReturn'),
@@ -624,6 +625,16 @@ test('a period\'s VAT figures and entries are read for stated days, and the retu
     ['vatReturnEntries', [{ from: '2026-10-01', to: '2027-01-01' }]],
     ['vatReturns', []],
   ]);
+});
+
+test('the books check reads a month stated by its first day as calendar text, never defaulted (0329)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const status = async (path: string) => (await books(get(path), deps(db))).status;
+  assert.equal(await status('/check?month=2026-11-01'), 200);
+  assert.equal(await status('/check'), 400);
+  assert.equal(await status('/check?month=2026-11'), 400);
+  assert.equal(await status('/check?month=2026-02-30'), 400);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [['booksCheck', ['2026-11-01']]]);
 });
 
 // Every line of a period, for the auditor (0320, ADR-0321).

@@ -770,6 +770,7 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   vat_return_reason_is_canonical: 'rule_vat_return_reason_is_canonical',
   vat_return_is_named: 'rule_vat_return_is_named',
   vat_return_exists: 'rule_vat_return_exists',
+  books_check_month_is_bounded: 'rule_books_check_month_is_bounded',
   gl_period_close_is_stated: 'rule_mc_stated',
   gl_period_month_is_a_first: 'rule_mc_month',
   gl_period_not_yet: 'rule_mc_not_yet',
