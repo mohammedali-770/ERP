@@ -33,6 +33,7 @@ import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { maintenanceNotUsed } from './maintenance-not-used.ts';
 import { booksNotUsed } from './books-not-used.ts';
+import { staffNotUsed } from './staff-not-used.ts';
 import { deliveriesNotUsed } from './deliveries-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 import type { MessagesDb } from '../messages-db.ts';
@@ -236,6 +237,7 @@ function fakeDb(person: string | null, fail: Error | null = null): Db & { calls:
     ...branchStockNotUsed,
     ...maintenanceNotUsed,
     ...booksNotUsed,
+    ...staffNotUsed,
     ...deliveriesNotUsed,
     ...m,
   };

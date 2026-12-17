@@ -31,6 +31,7 @@ import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
 import { deliveriesNotUsed } from './deliveries-not-used.ts';
 import { booksNotUsed } from './books-not-used.ts';
+import { staffNotUsed } from './staff-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 import type {
   MaintenanceAssetRow, MaintenanceCostRow, MaintenanceDb, MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow,
@@ -254,6 +255,7 @@ function fakeDb(person: string | null, fail: Error | null = null, rows: Maintena
     ...messagesNotUsed,
     ...deliveriesNotUsed,
     ...booksNotUsed,
+    ...staffNotUsed,
     ...preferencesNotUsed,
     ...rolesNotUsed,
     ...capabilitiesNotUsed,

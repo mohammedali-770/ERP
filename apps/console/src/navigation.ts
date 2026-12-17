@@ -442,7 +442,7 @@ export const NAVIGATION: readonly NavGroup[] = [
     id: 'staff', labelKey: 'app_staff', descKey: 'app_staff_desc', icon: 'cal',
     items: [
       // Waves 9 and 10 (gaps 50, 56, 57, 77).
-      { id: 'staff', labelKey: 'nav_staff_list', capability: 'hr.staff', action: 'read', planned: true },
+      { id: 'staff', labelKey: 'nav_staff_list', capability: 'hr.staff', action: 'read' },
       { id: 'scheduling', labelKey: 'nav_scheduling', capability: 'hr.scheduling', action: 'read', planned: true },
       { id: 'attendance', labelKey: 'nav_attendance', capability: 'hr.attendance', action: 'read', planned: true },
       { id: 'leave', labelKey: 'nav_leave', capability: 'hr.leave', action: 'read', planned: true },

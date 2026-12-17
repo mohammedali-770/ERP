@@ -372,6 +372,17 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     tips: [['The files are made in your browser from what the books hold now; nothing is sent anywhere.',
       'تُنشأ الملفات في متصفحك مما تحمله الدفاتر الآن، ولا يُرسل شيء إلى أي مكان.']],
   },
+  staff: {
+    what: ['Everyone who works for the company, with the job, department and workplace the Spicy Meal staff list keeps, and the history of every change.',
+      'كل من يعمل في الشركة، مع المسمى الوظيفي والقسم ومكان العمل كما تحفظها قائمة موظفي سبايسي ميل، وسجل كل تغيير.'],
+    steps: [
+      ['Filter by status, job, department or facility, or search by name or number.', 'صفِّ حسب الحالة أو الوظيفة أو القسم أو المنشأة، أو ابحث بالاسم أو الرقم.'],
+      ['Open a person and use **Edit** to change their details; **History** shows who changed what.', 'افتح شخصًا واستخدم **تعديل** لتغيير بياناته؛ ويعرض **السجل** من غيّر ماذا.'],
+      ['To change many at once, use **Import the staff file**: check the preview, then import.', 'لتغيير الكثير مرة واحدة، استخدم **استيراد ملف الموظفين**: راجع المعاينة ثم استورد.'],
+    ],
+    tips: [['People are added by the Lazywait staff sync or on the People page, and signing in is switched off there too. A file naming an unknown employee number imports nothing.',
+      'يُضاف الأشخاص من مزامنة موظفي Lazywait أو من صفحة الأشخاص، ويُوقف الدخول من هناك أيضًا. والملف الذي يذكر رقمًا وظيفيًا غير معروف لا يُستورد منه شيء.']],
+  },
   financial_statements: {
     what: ['Profit and loss for a period, and the balance sheet at a month\'s end, drawn from the books.',
       'قائمة الدخل لفترة، والميزانية في نهاية شهر، من الدفاتر.'],

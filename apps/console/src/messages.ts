@@ -17,6 +17,7 @@ import type { ImportProblem } from './csv.ts';
 import { label, t, type Key, type Lang } from './i18n.ts';
 import { COST_CENTRE_LINE_REASONS } from './cost-centre-import.ts';
 import { rowFailures } from './bank.ts';
+import { STAFF_LINE_REASONS } from './staff.ts';
 
 export interface Message {
   readonly text: string;
@@ -197,6 +198,16 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   opening_stock_import_refused: 'rule_opening_refused',
   // 0304's (ADR-0304). Not cost_centre_import_log_pkey: a retry's answer.
   cost_centre_import_refused: 'rule_cc_import_refused',
+  // 0321's (ADR-0322). Not staff_import_log_pkey nor staff_profile_decision_pkey: a retry's answer.
+  staff_import_refused: 'rule_staff_import_refused',
+  staff_import_shape: 'rule_staff_import_shape',
+  staff_import_file_name_is_canonical: 'rule_staff_import_shape',
+  staff_person_exists: 'rule_staff_no_person',
+  staff_job_title_is_canonical: 'staff_problem_too_long',
+  staff_department_is_canonical: 'staff_problem_too_long',
+  staff_workplace_is_canonical: 'staff_problem_too_long',
+  staff_note_is_canonical: 'staff_problem_note_too_long',
+  staff_profile_stale: 'rule_staff_stale',
   cost_centre_import_shape: 'rule_cc_import_shape',
   cost_centre_import_file_name_is_canonical: 'rule_cc_import_shape',
   cost_centre_import_reason_is_canonical: 'rule_spend_reason',
@@ -1053,6 +1064,11 @@ export function failureMessage(lang: Lang, f: Failure): Message {
   // A cost centre file's failing lines, the same way (0304).
   if (f.constraint === 'cost_centre_import_refused' && rule !== undefined && f.detail !== null && f.detail !== '') {
     const lines = f.detail.split('\n').filter((l) => l !== '').map((l) => fileLine(lang, l, COST_CENTRE_LINE_REASONS));
+    return { text: t(lang, rule), detail: `[${f.constraint}]`, lines };
+  }
+  // A staff file's failing lines, the same way (0321).
+  if (f.constraint === 'staff_import_refused' && rule !== undefined && f.detail !== null && f.detail !== '') {
+    const lines = f.detail.split('\n').filter((l) => l !== '').map((l) => fileLine(lang, l, STAFF_LINE_REASONS));
     return { text: t(lang, rule), detail: `[${f.constraint}]`, lines };
   }
   // A bank statement's failing rows, the same way (0319).
