@@ -8,6 +8,7 @@
  * barcode, the dialog says so and takes the code typed instead.
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import type { Item } from '../api.ts';
 import { cameraScanAvailable, mayBeScan, SCAN_FORMATS } from '../barcodes.ts';
 import type { Ctx } from '../context.ts';
@@ -61,7 +62,8 @@ function ScanDialog({ ctx, onClose, onCode }: { ctx: Ctx; onClose: () => void; o
     void (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-        if (stopped || video.current === null) return;
+        // Closed while the browser was still asking: stop the camera it has just opened.
+        if (stopped || video.current === null) { stream.getTracks().forEach((tr) => tr.stop()); return; }
         video.current.srcObject = stream;
         await video.current.play();
         const Detector = (window as unknown as { BarcodeDetector: DetectorClass }).BarcodeDetector;
@@ -93,17 +95,27 @@ function ScanDialog({ ctx, onClose, onCode }: { ctx: Ctx; onClose: () => void; o
   }, [live, lang]);
 
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
+    // Taken first, on the capture phase, and marked handled, so Escape closes this dialog
+    // alone and never the record panel beneath it.
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
   }, [onClose]);
 
   function submit(e: FormEvent) {
+    // A finder sits inside a stock or production form: its submit must never reach that form.
     e.preventDefault();
+    e.stopPropagation();
     if (typed.trim() !== '') onCode(typed.trim());
   }
 
-  return (
+  // Drawn on the page's body, outside any form the finder sits in.
+  return createPortal(
     <div className="scan-overlay" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="scan-box" role="dialog" aria-modal="true" aria-label={t(lang, 'scan_barcode')}>
         <div className="scan-head">
@@ -125,6 +137,7 @@ function ScanDialog({ ctx, onClose, onCode }: { ctx: Ctx; onClose: () => void; o
           <button type="submit" className="primary small">{t(lang, 'scan_use')}</button>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

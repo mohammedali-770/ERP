@@ -686,6 +686,7 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   item_barcode_is_well_formed: 'rule_barcode',
   item_barcode_is_one_items: 'rule_barcode_taken',
   item_barcode_is_no_items_code: 'rule_barcode_is_a_code',
+  item_code_is_no_barcode: 'rule_code_is_a_barcode',
   scan_matches_an_item: 'rule_scan_no_match',
   lot_rule_warning_days_is_valid: 'rule_lot_warning_days',
   lot_rule_shelf_life_is_valid: 'rule_lot_shelf_life',

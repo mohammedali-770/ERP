@@ -108,6 +108,11 @@ export interface Ctx {
    */
   readonly refreshTick: number;
   /**
+   * Told by every form's write lifecycle when a write is saved (screens/useWrite.tsx), so a list
+   * kept beside a record changed in the panel is drawn afresh when the record closes (peek.ts).
+   */
+  readonly saved?: () => void;
+  /**
    * Switches where the person is working to `facilityId`, then goes to `route`: how a
    * notification from another facility is opened, since a stock route reads only the
    * facility worked at. Asks first when a form holds unsaved lines, as the picker does;

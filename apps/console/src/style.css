@@ -1034,6 +1034,12 @@ input[type="checkbox"], input[type="radio"] { box-shadow: none; accent-color: va
 .help-tips h3 { margin-block-start: 0; }
 .help-tips ul { display: flex; flex-direction: column; gap: 0.4rem; margin: 0; padding-inline-start: 1.1rem; line-height: 1.55; }
 @media (min-width: 861px) { .shell.help-open > .main { margin-inline-end: 25rem; } .shell.help-open .rail { padding-inline-end: 26rem; } }
+/* the guide and a record together: the record moves over, so neither covers the other */
+@media (min-width: 861px) {
+  .shell.peek-open.help-open > .main { margin-inline-end: calc(var(--peek-w) + 25rem); }
+  .shell.peek-open.help-open .rail { padding-inline-end: calc(var(--peek-w) + 26rem); }
+  .shell.peek-open.help-open > .peek { inset-inline-end: 25rem; }
+}
 @media (max-width: 860px) {
   .help-panel { inset-block: auto 0; inset-inline: 0; inline-size: auto; max-block-size: 85vh; border: 0; border-radius: 16px 16px 0 0; animation-name: tile-in; }
 }

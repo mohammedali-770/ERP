@@ -77,11 +77,13 @@ function JobTable({ ctx, mine }: { ctx: Ctx; mine: boolean }) {
   // while older pages the person opened are shown, which a first page would fold away.
   const lastTick = useRef(ctx.refreshTick);
   const paged = useRef(false);
+  // An older page still being read: a quiet read now would drop its answer and leave the button held.
+  const paging = useRef(false);
 
   useEffect(() => {
     const quiet = quietRead(lastTick.current, ctx.refreshTick);
     lastTick.current = ctx.refreshTick;
-    if (quiet && paged.current) return;
+    if (quiet && (paged.current || paging.current)) return;
     paged.current = false;
     const now = ++seq.current;
     if (!quiet) {
@@ -108,7 +110,9 @@ function JobTable({ ctx, mine }: { ctx: Ctx; mine: boolean }) {
     if (next === null) return;
     const now = seq.current;
     setLoadingMore(true);
+    paging.current = true;
     const answer = await ask(next);
+    paging.current = false;
     if (now !== seq.current) return;
     setLoadingMore(false);
     if (answer.ok) {

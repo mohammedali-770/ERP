@@ -68,11 +68,13 @@ export function RequestsList({ ctx }: { ctx: Ctx }) {
   // while older pages the person opened are shown, which a first page would fold away.
   const lastTick = useRef(ctx.refreshTick);
   const paged = useRef(false);
+  // An older page still being read: a quiet read now would drop its answer and leave the button held.
+  const paging = useRef(false);
 
   useEffect(() => {
     const quiet = quietRead(lastTick.current, ctx.refreshTick);
     lastTick.current = ctx.refreshTick;
-    if (quiet && paged.current) return;
+    if (quiet && (paged.current || paging.current)) return;
     paged.current = false;
     const mine = ++seq.current;
     if (!quiet) {
@@ -99,7 +101,9 @@ export function RequestsList({ ctx }: { ctx: Ctx }) {
     if (next === null) return;
     const mine = seq.current;
     setLoadingMore(true);
+    paging.current = true;
     const answer = await api.paymentRequests({ state: state === '' ? null : state, before: next, limit: REQUEST_PAGE });
+    paging.current = false;
     if (mine !== seq.current) return;
     setLoadingMore(false);
     if (answer.ok) {

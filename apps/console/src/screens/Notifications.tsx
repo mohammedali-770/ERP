@@ -38,11 +38,13 @@ export function Notifications({ ctx }: { ctx: Ctx }) {
   // waits, so the pages the person opened do not fold away under them.
   const lastTick = useRef(ctx.refreshTick);
   const paged = useRef(false);
+  // An older page still being read: a quiet read now would drop its answer and leave the button held.
+  const paging = useRef(false);
 
   useEffect(() => {
     const quiet = quietRead(lastTick.current, ctx.refreshTick);
     lastTick.current = ctx.refreshTick;
-    if (quiet && paged.current) return;
+    if (quiet && (paged.current || paging.current)) return;
     paged.current = false;
     const mine = ++seq.current;
     if (!quiet) {
@@ -68,7 +70,9 @@ export function Notifications({ ctx }: { ctx: Ctx }) {
     if (next === null) return;
     const mine = ++seq.current;
     setBusy(true);
+    paging.current = true;
     const answer = await api.listNotifications(facilityId, next);
+    paging.current = false;
     if (mine !== seq.current) return;
     setBusy(false);
     if (answer.ok) {

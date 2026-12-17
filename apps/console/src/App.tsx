@@ -222,6 +222,20 @@ export function App() {
     query.addEventListener('change', changed);
     return () => query.removeEventListener('change', changed);
   }, []);
+  // A list kept beside a record (peek.ts) is not read again while the record is changed in the
+  // panel; so a save there marks it, and closing the record then draws the list afresh, as
+  // opening the record without the panel always did. A save anywhere else changes nothing.
+  const peekShown = peekList(route, wide ? PEEK_MIN_WIDTH : 0) !== null;
+  const peekShownNow = useRef(peekShown);
+  peekShownNow.current = peekShown;
+  const savedInPeek = useRef(false);
+  const [listEpoch, setListEpoch] = useState(0);
+  const wroteInPeek = useCallback(() => { if (peekShownNow.current) savedInPeek.current = true; }, []);
+  useEffect(() => {
+    if (peekShown || !savedInPeek.current) return;
+    savedInPeek.current = false;
+    setListEpoch((n) => n + 1);
+  }, [peekShown]);
   /** Changes still out, so a slower read cannot undo them; and whether the last one failed. */
   const prefWrites = useMemo(() => preferenceWrites(), []);
   const [prefFailed, setPrefFailed] = useState(false);
@@ -574,6 +588,7 @@ export function App() {
     refreshBell: () => setBellAsk((n) => n + 1),
     bellPage,
     refreshTick,
+    saved: wroteInPeek,
     workAt: (id, r) => {
       if (!guard.allows()) return false;
       if (formatRoute(r) !== (window.location.hash || '#')) guard.bypassOnce();
@@ -604,7 +619,7 @@ export function App() {
   // A record opened from its list, on a wide window, is shown beside that list (peek.ts): the
   // list stays where it is in the tree, so it keeps its search, filters and place.
   const peekOf = peekList(route, wide ? PEEK_MIN_WIDTH : 0);
-  const screen = <Screen ctx={ctx} route={peekOf ?? route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />;
+  const screen = <Screen key={listEpoch} ctx={ctx} route={peekOf ?? route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />;
   const topic = helpFor(HELP, navId === null && route.screen !== 'home' ? 'none' : navId);
   const helpTitle = navId === null ? t(lang, 'home') : (currentScreen !== undefined ? label(lang, currentScreen.labelKey) : '');
   const peek = peekOf === null ? null : (

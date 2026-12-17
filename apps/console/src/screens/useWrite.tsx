@@ -18,8 +18,11 @@ export function useWrite(ctx: Ctx, see: () => Promise<Answer<unknown>>, onDone: 
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [inDoubt, setInDoubt] = useState(false);
-  const hooks = useRef<WriteHooks>({ onFailure: ctx.onFailure, see, after, onDone, recorded, settled, started: page?.started, refused: page?.refused });
-  hooks.current = { onFailure: ctx.onFailure, see, after, onDone, recorded, settled, started: page?.started, refused: page?.refused };
+  const hooks = useRef<WriteHooks>({ onFailure: ctx.onFailure, see, after, onDone: onDone, recorded, settled, started: page?.started, refused: page?.refused });
+  // Every outcome but a stale stamp means the record now holds the write: the shell is told, so
+  // a list kept beside it is drawn afresh when it closes (App.tsx, peek.ts).
+  const told: Done = (outcome) => { if (outcome !== 'stale') ctx.saved?.(); onDone(outcome); };
+  hooks.current = { onFailure: ctx.onFailure, see, after, onDone: told, recorded, settled, started: page?.started, refused: page?.refused };
   const [life] = useState(() => writeLifecycle({ setBusy, setFailure, setInDoubt }, () => hooks.current));
   // The page is told while this form's request is out or in doubt, until it is answered or
   // settled or the form goes, and holds its other forms meanwhile (write.ts, PageHooks). In

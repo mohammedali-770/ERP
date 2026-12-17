@@ -68,7 +68,7 @@ function TransferList({ ctx, branchId }: { ctx: Ctx; branchId: string }) {
       </header>
       <p className="muted">{t(lang, 'branch_transfers_hint')}</p>
       {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
-      {sending ? <SendTransfer ctx={ctx} branchId={branchId} onCancel={() => setSending(false)} /> : null}
+      {sending ? <SendTransfer ctx={ctx} branchId={branchId} onCancel={() => setSending(false)} onSent={() => setSending(false)} /> : null}
       {rows === null && failure === null ? <Loading lang={lang} /> : null}
       {rows !== null && rows.length === 0 ? <p className="muted">{t(lang, 'no_transfers')}</p> : null}
       {rows !== null && rows.length > 0 ? (
@@ -104,7 +104,7 @@ function TransferList({ ctx, branchId }: { ctx: Ctx; branchId: string }) {
  * A sending: the branch it goes to, its lines as the stock forms take them, and why. Built once
  * and retried as sent (write.ts); a lost answer is settled by reading the list for its id.
  */
-function SendTransfer({ ctx, branchId, onCancel }: { ctx: Ctx; branchId: string; onCancel: () => void }) {
+function SendTransfer({ ctx, branchId, onCancel, onSent }: { ctx: Ctx; branchId: string; onCancel: () => void; onSent: () => void }) {
   const { api, lang } = ctx;
   const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
   const [branches, setBranches] = useState<readonly TransferBranchRow[] | null>(null);
@@ -116,6 +116,9 @@ function SendTransfer({ ctx, branchId, onCancel }: { ctx: Ctx; branchId: string;
   const sentId = useRef(ids.decision_id);
   const onDone: Done = (outcome) => {
     if (outcome === 'saved' || outcome === 'already') {
+      // On a wide window the list stays beside the transfer (peek.ts): close this form, so a
+      // second press can never send it again.
+      onSent();
       ctx.navigate({ screen: 'branch_transfer', transferId: sentId.current },
         outcome === 'already' ? t(lang, 'transfer_already_recorded') : t(lang, 'saved'));
     }

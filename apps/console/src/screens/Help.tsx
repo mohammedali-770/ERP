@@ -37,11 +37,17 @@ export function HelpPanel({ lang, title, topic, onClose }: { lang: Lang; title: 
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     panel.current?.focus();
+    // Taken on the capture phase and marked handled, so Escape closes the guide alone and
+    // never the record panel beside it (whose listener skips a handled key).
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) onClose();
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (target !== null && target.closest('dialog, .scan-overlay') !== null) return;
+      e.preventDefault();
+      onClose();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
   return (
     <aside className="help-panel" ref={panel} tabIndex={-1} aria-labelledby="help-title">
