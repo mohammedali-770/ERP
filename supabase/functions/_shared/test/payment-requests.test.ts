@@ -100,7 +100,7 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
   addDeliveryPhoto: true, deliveryPhotos: true, deliveryPhotoContent: true,
 });
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
-  branchOrderItemSummary: true, branchOrderBranchTotals: true,
+  branchOrderItemSummary: true, branchOrderBranchTotals: true, branchScorecard: true,
 });
 const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
   importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,

@@ -2115,6 +2115,34 @@ export interface BranchOrderTotalRow {
   readonly currency: string;
 }
 
+/** One branch's stock figures, side by side and never one score (0077, owner answer W3-G). */
+export interface BranchScorecardRow {
+  readonly branch_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly status: string;
+  /** Business days of the period that have closed under a closing time. */
+  readonly days_closed: number;
+  /** Closing counts made on those days. */
+  readonly closing_counts: number;
+  /** Whole halalas at the transfer price (W3-H): waste, damage and expiry, net of reversals. */
+  readonly written_off_minor: number;
+  /** Whole halalas: usage between closing counts that nothing recorded explains; below nothing where more was found. */
+  readonly unexplained_minor: number;
+  /** Whole halalas, at each order line's own price: what deliveries brought short or damaged. */
+  readonly shortfall_minor: number;
+  /** Items counted at nothing because no pack of theirs had a transfer price. */
+  readonly unpriced_items: number;
+  readonly currency: string;
+}
+
+/** The scorecard's period: organisation-wide, so it names no facility (W3-I). */
+export interface BranchScorecardQuery {
+  readonly from: string;
+  readonly to: string;
+}
+
 /**
  * A report's period, read where the person works: a warehouse or factory, or the organisation
  * (null). `from` is the first day and `to` the day after the last, both 'YYYY-MM-DD'; neither
@@ -4446,6 +4474,8 @@ export interface Api {
   addDeliveryPhoto(branchOrderId: string, input: AddDeliveryPhotoInput): Promise<Answer<{ photo_id: string }>>;
   branchOrderItemSummary(query: BranchOrderSummaryQuery): Promise<Answer<readonly BranchOrderSummaryRow[]>>;
   branchOrderBranchTotals(query: BranchOrderReportQuery): Promise<Answer<readonly BranchOrderTotalRow[]>>;
+  /** 0077, organisation-wide: no facility is sent. */
+  branchScorecard(query: BranchScorecardQuery): Promise<Answer<readonly BranchScorecardRow[]>>;
   homeCards(query: HomeQuery): Promise<Answer<readonly HomeCard[]>>;
   /** 0044, organisation-wide, for a day stated as 'YYYY-MM-DD' (Riyadh's, as the console reads it). */
   managementFigures(day: string): Promise<Answer<readonly ManagementFigure[]>>;
@@ -4991,6 +5021,9 @@ export function createApi(config: ApiConfig): Api {
     branchOrderBranchTotals: (q) =>
       call('GET', `/branch-order-reports/totals${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`,
         undefined, (b) => b['totals'] as BranchOrderTotalRow[]),
+    branchScorecard: (q) =>
+      call('GET', `/branch-order-reports/scorecard${query({ from: q.from, to: q.to })}`,
+        undefined, (b) => b['scorecard'] as BranchScorecardRow[]),
     homeCards: (q) =>
       call('GET', `/home${query({ facility_id: q.facilityId, month: q.month })}`, undefined, (b) => b['cards'] as HomeCard[]),
     managementFigures: (day) =>
