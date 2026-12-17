@@ -112,10 +112,12 @@ the migration of real data, which is its own approved plan and not this document
 
 > **Since 2026-12-17 this project holds the first release's real data**
 > ([ADR-0130](../adr/ADR-0130-first-release-on-the-staging-project.md)). `Deploy to staging`
-> now runs in one of two modes: `update`, which applies only the migrations `main` has that the
-> project has not, by `supabase db push`, never seeding or resetting; and `clean-start`, run
+> now runs in one of three modes: `update`, which applies only the migrations `main` has that the
+> project has not, by `supabase db push`, never seeding or resetting; `test-reset`, before the
+> clean start only, with the phrase `reset first-taste-erp-staging with test data`, which
+> resets with the synthetic seed so the packs run on today's code (ADR-0130 §7); and `clean-start`, run
 > once with the phrase `erase first-taste-erp-staging`, which resets with no seed and is then
-> removed from the workflow before any real data is entered. After the clean start, 7 below
+> removed from the workflow, with `test-reset`, before any real data is entered. After the clean start, 7 below
 > no longer applies: there is no synthetic administrator, and the first administrator is
 > bootstrapped by the owner. Where this section says the run resets or seeds, read it as true
 > only of runs before the clean start.
