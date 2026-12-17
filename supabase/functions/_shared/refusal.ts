@@ -175,6 +175,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'payment_second_approval_decision_pkey', 'payment_second_approval_limit_decision_pkey', 'purchase_budget_decision_pkey',
   // 0313: an account of the chart (ADR-0313).
   'gl_account_decision_pkey',
+  // 0317: a journal's and a month's decisions (ADR-0317).
+  'gl_journal_decision_pkey', 'gl_period_decision_pkey',
   // 0045: a photo is its own record, named by its id, so a retry collides on its key (ADR-0054).
   'delivery_photo_pkey',
   // 0070: a branch's closing time (ADR-0080).

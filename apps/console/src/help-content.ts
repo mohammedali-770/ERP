@@ -314,6 +314,44 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     tips: [['Stock movements at the warehouse and the factory are booked on their own once they are costed: receipts, branch orders, counts, waste, returns and production.',
       'تُقيّد حركات المخزون في المستودع والمصنع تلقائيًا بعد احتساب تكلفتها: الاستلام وطلبات الفروع والجرد والهدر والمرتجعات والإنتاج.']],
   },
+  journals: {
+    what: ['Entries written by hand: accruals, corrections and opening balances, as journal vouchers.',
+      'قيود تُكتب يدويًا: المستحقات والتصحيحات والأرصدة الافتتاحية، كقيود يومية.'],
+    steps: [
+      ['Use **Write a journal**, choose the day, say what it is for and fill each line\'s debit or credit.', 'استخدم **اكتب قيدًا**، واختر اليوم، واكتب البيان، واملأ مدين كل سطر أو دائنه.'],
+      ['The totals must agree before it is saved.', 'يجب أن يتساوى المجموعان قبل الحفظ.'],
+      ['A journal waiting is **posted** or **returned** by someone other than whoever wrote it.', 'القيد المنتظر **يُرحَّل** أو **يُعاد** بيد شخص غير من كتبه.'],
+    ],
+    tips: [['A posted journal is never changed. **Reverse** it: a new journal turns every line round.',
+      'القيد المرحّل لا يُعدَّل أبدًا. **اعكسه**: قيد جديد يعكس كل سطر.']],
+  },
+  month_end: {
+    what: ['Close a month when its books are done, or open it again saying why.', 'أقفل الشهر عند اكتمال دفاتره، أو افتحه مجددًا مع ذكر السبب.'],
+    steps: [
+      ['Check that no journal is still waiting in the month.', 'تأكد أنه لا يوجد قيد بانتظار الترحيل في الشهر.'],
+      ['Use **Close month**. Everything costed so far is booked first.', 'استخدم **أقفل الشهر**. يُقيّد كل ما احتُسبت تكلفته أولًا.'],
+    ],
+    tips: [['A closed month takes no journal. Anything the books book into it on their own moves to the first open day after it.',
+      'الشهر المقفل لا يقبل قيدًا. وما تقيّده الدفاتر فيه تلقائيًا يُنقل إلى أول يوم مفتوح بعده.']],
+  },
+  financial_statements: {
+    what: ['Profit and loss for a period, and the balance sheet at a month\'s end, drawn from the books.',
+      'قائمة الدخل لفترة، والميزانية في نهاية شهر، من الدفاتر.'],
+    steps: [
+      ['Choose **Profit and loss** or **Balance sheet**, then the month.', 'اختر **قائمة الدخل** أو **الميزانية**، ثم الشهر.'],
+      ['For profit and loss, choose the month, its quarter or the year to date.', 'لقائمة الدخل، اختر الشهر أو ربعه أو منذ بداية السنة.'],
+    ],
+    tips: [['The balance sheet shows this year\'s profit on its own line until it is carried to retained earnings by a journal.',
+      'تُظهر الميزانية ربح السنة في سطر مستقل حتى يُرحَّل إلى الأرباح المبقاة بقيد يومية.']],
+  },
+  vat_return: {
+    what: ['The VAT a month or quarter owes ZATCA, from the books\' own VAT accounts.', 'ضريبة القيمة المضافة المستحقة لشهر أو ربع، من حسابات الضريبة في الدفاتر.'],
+    steps: [
+      ['Choose the month, and the month or its quarter.', 'اختر الشهر، ثم الشهر أو ربعه.'],
+      ['Copy the figures into your return on the ZATCA portal.', 'انقل الأرقام إلى إقرارك في بوابة الهيئة.'],
+    ],
+    tips: [['Nothing is sent to ZATCA from here.', 'لا يُرسَل شيء إلى الهيئة من هنا.']],
+  },
   chart_of_accounts: {
     what: ['The accounts the books keep, starting from the Spicy Meal ERP\'s standard chart.',
       'الحسابات التي تمسكها الدفاتر، بدءًا من الدليل القياسي لنظام سبايسي ميل.'],

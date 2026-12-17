@@ -7,6 +7,23 @@
  *   POST  /books/accounts/{id}/switch          erp.switch_gl_account()
  *   GET   /books/trial-balance?from&to         erp.gl_trial_balance()      (ADR-0314)
  *   GET   /books/accounts/{id}/lines?from&to   erp.gl_account_lines()
+ *   GET   /books/journals?state                erp.gl_journals()           (ADR-0317)
+ *   GET   /books/journals/{id}/lines           erp.gl_journal_lines()
+ *   POST  /books/journals/{id}                 erp.write_gl_journal()
+ *   POST  /books/journals/{id}/post            erp.decide_gl_journal('posted')
+ *   POST  /books/journals/{id}/return          erp.decide_gl_journal('returned')
+ *   POST  /books/journals/{id}/withdraw        erp.decide_gl_journal('withdrawn')
+ *   POST  /books/journals/{id}/reverse         erp.reverse_gl_journal()
+ *   GET   /books/periods                       erp.gl_periods()
+ *   POST  /books/periods/{YYYY-MM-01}/close    erp.close_gl_month(close)
+ *   POST  /books/periods/{YYYY-MM-01}/reopen   erp.close_gl_month(reopen)
+ *
+ *   A JOURNAL LINE carries on only its account, `debit_minor` and `credit_minor` as whole JSON
+ *   numbers (one more than nothing, the other nothing), `branch_id`, `supplier_id` and
+ *   `cost_centre_id` as uuids, and its `memo`, each stated with `null` for none; anything else on a
+ *   line is dropped. Whether it balances, its account is on and its branch is a branch is 0317's.
+ *   A journal's step, and a month's, is the path: no body names a kind. A reason is stated, `null`
+ *   for none; whether one is needed is 0317's.
  *
  *   A PERIOD is two calendar days, `from` and `to` (the day after the last), stated, never
  *   defaulted to the edge's today; how long it may be is 0314's refusal.
@@ -33,7 +50,8 @@
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
 import { day } from './branch-order-reports.ts';
-import { form, Malformed, noSuchRoute, ok, routeOf, shaped, text, uuid, type Source } from './fields.ts';
+import { form, Malformed, noSuchRoute, ok, routeOf, shaped, text, UUID, uuid, type Source } from './fields.ts';
+import type { JournalLineInput } from './books-db.ts';
 
 /** A uuid or null, which must be stated: absent is never read as null. */
 function statedUuid(source: Source, field: string): string | null {
@@ -54,6 +72,106 @@ function flag(source: Source, field: string): boolean {
   return v;
 }
 
+const JOURNAL_STEPS = { post: 'journal_posted', return: 'journal_returned', withdraw: 'journal_withdrawn' } as const;
+const JOURNAL_STATES: ReadonlySet<string> = new Set(['written', 'posted', 'returned', 'withdrawn']);
+const MAX_MINOR = 10_000_000_000_000;
+
+/** Whole halalas in a JSON number, nothing or more: never text, a fraction or past a safe integer. */
+function minor(source: Source, field: string, label: string): number {
+  const v = source[field];
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0 || v > MAX_MINOR) throw new Malformed(label);
+  return v;
+}
+
+/** A journal's lines: 1 to 200 objects, each carrying on only its own fields. */
+function journalLines(source: Source): JournalLineInput[] {
+  const v = source['lines'];
+  if (!Array.isArray(v) || v.length < 1 || v.length > 200) throw new Malformed('lines');
+  return v.map((raw, i) => {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Malformed(`lines[${i}]`);
+    const l = raw as Source;
+    const name = (f: string) => `lines[${i}].${f}`;
+    const stated = (f: string) => {
+      if (!(f in l)) throw new Malformed(name(f));
+      if (l[f] === null) return null;
+      if (typeof l[f] !== 'string' || !UUID.test(l[f] as string)) throw new Malformed(name(f));
+      return l[f] as string;
+    };
+    if (typeof l['gl_account_id'] !== 'string' || !UUID.test(l['gl_account_id'])) throw new Malformed(name('gl_account_id'));
+    if (!('memo' in l) || (l['memo'] !== null && (typeof l['memo'] !== 'string' || l['memo'].length > 300))) {
+      throw new Malformed(name('memo'));
+    }
+    return {
+      gl_account_id: l['gl_account_id'],
+      debit_minor: minor(l, 'debit_minor', name('debit_minor')),
+      credit_minor: minor(l, 'credit_minor', name('credit_minor')),
+      branch_id: stated('branch_id'),
+      supplier_id: stated('supplier_id'),
+      cost_centre_id: stated('cost_centre_id'),
+      memo: l['memo'] as string | null,
+    };
+  });
+}
+
+/** A month is named in the path by its first day. */
+function monthOf(segment: string): string {
+  const m = day({ month: segment }, 'month');
+  if (!m.endsWith('-01')) throw new Malformed('month');
+  return m;
+}
+
+async function journals(request: Request, path: string[], actor: string, deps: Deps): Promise<Reply> {
+  if (request.method === 'GET') {
+    if (path.length === 1) {
+      const q = new URL(request.url).searchParams.get('state');
+      if (q !== null && !JOURNAL_STATES.has(q)) throw new Malformed('state');
+      return ok({ journals: await deps.db.glJournals(actor, q) });
+    }
+    if (path.length === 3 && path[2] === 'lines') {
+      return ok({ lines: await deps.db.glJournalLines(actor, uuid({ id: path[1] }, 'id')) });
+    }
+    return noSuchRoute;
+  }
+  if (path.length === 2) {
+    const journalId = uuid({ journal_id: path[1] }, 'journal_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    const number = await deps.db.writeGlJournal(actor, {
+      decisionId, journalId, entryDate: day(b, 'entry_date'), memo: text(b, 'memo', 300), lines: journalLines(b),
+    });
+    return ok({ decision_id: decisionId, number });
+  }
+  if (path.length === 3 && path[2] === 'reverse') {
+    const journalId = uuid({ journal_id: path[1] }, 'journal_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    const number = await deps.db.reverseGlJournal(actor, {
+      decisionId, journalId, reversalId: uuid(b, 'reversal_id'), entryDate: day(b, 'entry_date'), reason: text(b, 'reason', 500),
+    });
+    return ok({ decision_id: decisionId, number });
+  }
+  if (path.length === 3 && path[2]! in JOURNAL_STEPS) {
+    const journalId = uuid({ journal_id: path[1] }, 'journal_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await deps.db.decideGlJournal(actor, {
+      decisionId, journalId, kind: JOURNAL_STEPS[path[2] as keyof typeof JOURNAL_STEPS], reason: statedText(b, 'reason', 500),
+    });
+    return ok({ decision_id: decisionId });
+  }
+  return noSuchRoute;
+}
+
+async function periods(request: Request, path: string[], actor: string, deps: Deps): Promise<Reply> {
+  if (request.method === 'GET') return path.length === 1 ? ok({ periods: await deps.db.glPeriods(actor) }) : noSuchRoute;
+  if (path.length !== 3 || (path[2] !== 'close' && path[2] !== 'reopen')) return noSuchRoute;
+  const month = monthOf(path[1]!);
+  const b = await form(request);
+  const decisionId = uuid(b, 'decision_id');
+  await deps.db.decideGlPeriod(actor, { decisionId, month, close: path[2] === 'close', reason: statedText(b, 'reason', 500) });
+  return ok({ decision_id: decisionId });
+}
+
 async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply> {
   const path = routeOf(request, 'books');
   const actor = s.personId;
@@ -61,6 +179,8 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     const q = Object.fromEntries(new URL(request.url).searchParams);
     return ok({ accounts: await deps.db.glTrialBalance(actor, { from: day(q, 'from'), to: day(q, 'to') }) });
   }
+  if (path[0] === 'journals') return journals(request, path, actor, deps);
+  if (path[0] === 'periods') return periods(request, path, actor, deps);
   if (path[0] !== 'accounts') return noSuchRoute;
 
   if (request.method === 'GET') {

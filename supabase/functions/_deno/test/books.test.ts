@@ -148,6 +148,47 @@ Deno.test('every books route, as erp_edge, through the router and the driver, ro
         equal([long.http, long.body['constraint']], [422, 'gl_period_is_bounded'], 'too long');
       });
 
+      await t.step('a journal written by the accountant waits for the CFO, who posts and reverses it (0317)', async () => {
+        const rows = (await a('GET', '/accounts')).body['accounts'] as Row[];
+        const key = (k: string) => rows.find((r) => r['sys_key'] === k)?.['gl_account_id'] as string;
+        const journal = id();
+        const line = (acc: string, dr: number, cr: number) =>
+          ({ gl_account_id: acc, debit_minor: dr, credit_minor: cr, branch_id: null, supplier_id: null, cost_centre_id: null, memo: null });
+        const body = { decision_id: id(), entry_date: '2026-12-10', memo: 'Accrued rent',
+          lines: [line(key('CASH_HQ'), 0, 50000), line(AP, 50000, 0)] };
+        const written = await a('POST', `/journals/${journal}`, body);
+        equal([written.http, typeof written.body['number']], [200, 'string'], 'written');
+        const again = await a('POST', `/journals/${journal}`, body);
+        equal([again.http, again.body['status']], [409, 'already_recorded'], 'a retry');
+        const own = await a('POST', `/journals/${journal}/post`, { decision_id: id(), reason: null });
+        equal(own.http, 403, 'the accountant posts nothing');
+        const waiting = await a('GET', '/journals?state=written');
+        equal((waiting.body['journals'] as Row[]).some((j) => j['journal_id'] === journal), true, 'waiting');
+        const posted = await through(cfo.token, 'POST', `/journals/${journal}/post`, { decision_id: id(), reason: null });
+        equal(posted.http, 200, 'posted by the CFO');
+        const lines = await a('GET', `/journals/${journal}/lines`);
+        equal((lines.body['lines'] as Row[]).map((l) => l['amount_minor']), [-50000, 50000], 'lines as halalas');
+        const reversed = await through(cfo.token, 'POST', `/journals/${journal}/reverse`,
+          { decision_id: id(), reversal_id: id(), entry_date: '2026-12-11', reason: 'Booked twice.' });
+        equal([reversed.http, typeof reversed.body['number']], [200, 'string'], 'reversed by a new journal');
+        const unbalanced = await a('POST', `/journals/${id()}`, { ...body, decision_id: id(),
+          lines: [line(key('CASH_HQ'), 0, 100), line(AP, 90, 0)] });
+        equal([unbalanced.http, unbalanced.body['constraint']], [422, 'gl_journal_balances'], 'must balance');
+      });
+
+      await t.step('a month is closed and opened again saying why (0317)', async () => {
+        const list = await a('GET', '/periods');
+        equal([list.http, (list.body['periods'] as Row[]).length >= 12], [200, true], 'twelve months');
+        equal((await a('POST', '/periods/2026-11-01/close', { decision_id: id(), reason: null })).http, 200, 'closed');
+        const late = await a('POST', `/journals/${id()}`, { decision_id: id(), entry_date: '2026-11-15', memo: 'Late',
+          lines: [{ gl_account_id: AP, debit_minor: 1, credit_minor: 0, branch_id: null, supplier_id: null, cost_centre_id: null, memo: null },
+            { gl_account_id: AP, debit_minor: 0, credit_minor: 1, branch_id: null, supplier_id: null, cost_centre_id: null, memo: null }] });
+        equal([late.http, late.body['constraint']], [422, 'gl_month_closed'], 'nothing written in a closed month');
+        const bare = await a('POST', '/periods/2026-11-01/reopen', { decision_id: id(), reason: null });
+        equal([bare.http, bare.body['constraint']], [422, 'gl_period_reopened_says_why'], 'a reopen says why');
+        equal((await a('POST', '/periods/2026-11-01/reopen', { decision_id: id(), reason: 'Invoice found.' })).http, 200, 'reopened');
+      });
+
       await t.step('the cashier is refused every route', async () => {
         for (const answer of [
           await through(cashier.token, 'GET', '/accounts'),
