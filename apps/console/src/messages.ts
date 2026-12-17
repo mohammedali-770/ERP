@@ -468,6 +468,22 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   supplier_statement_line_date: 'rule_stm_line_date',
   supplier_statement_page: 'rule_stm_page',
   supplier_statement_exists: 'rule_stm_exists',
+  // 0055's, for recurring payments and the payables calendar. Not recurring_payment_decision_pkey (a retry, answered
+  // as one) nor recurring_payment_never_deleted (the owner's).
+  recurring_payment_stale: 'rule_rec_stale',
+  recurring_payment_occurrence_raised: 'rule_rec_raised',
+  recurring_payment_retired_is_final: 'rule_rec_retired',
+  recurring_payment_fixed: 'rule_rec_fixed',
+  recurring_payment_supplier_is_active: 'rule_rec_supplier',
+  recurring_payment_title_is_canonical: 'rule_rec_title',
+  recurring_payment_amount_is_minor_units: 'rule_rec_amount',
+  recurring_payment_every_months_in_range: 'rule_rec_every',
+  recurring_payment_next_due_is_stated: 'rule_rec_next_due',
+  recurring_payment_ends_after_it_starts: 'rule_rec_ends',
+  recurring_payment_reason_is_canonical: 'rule_rec_reason',
+  recurring_payment_exists: 'rule_rec_exists',
+  recurring_payment_pkey: 'rule_rec_set_once',
+  payables_calendar_period: 'rule_paycal_period',
   // 0052's, for payment changes. Not payment_change_decision_pkey; the guards are the owner's.
   payment_change_more_than_left: 'rule_pch_more_than_left',
   payment_change_invoice_not_payable: 'rule_pch_invoice_not_payable',

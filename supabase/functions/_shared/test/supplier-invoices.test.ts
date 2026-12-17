@@ -136,6 +136,8 @@ const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   decidePaymentRequest: true, markPaymentRequestPaid: true, paymentChanges: true, getPaymentChange: true,
   requestPaymentChange: true, decidePaymentChange: true,
   supplierStatements: true, getSupplierStatement: true, recordSupplierStatement: true,
+  recurringPayments: true, getRecurringPayment: true, setRecurringPayment: true, retireRecurringPayment: true,
+  payablesCalendar: true,
 });
 
 /** A supplier invoices database that records every call, signed in as `person`. */

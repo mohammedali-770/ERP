@@ -682,6 +682,15 @@ try {
        (now() at time zone 'Asia/Riyadh')::date, (now() at time zone 'Asia/Riyadh')::date - 30,
        (now() at time zone 'Asia/Riyadh')::date, 1495, '[{"number": "INV-PAY", "amount_minor": 1495}]'::jsonb,
        'db-check retry probe', ${id('000000000907')}, now())`, 'supplier_statement_decision_pkey'],
+    // 0055's two write routes. The accountant sets up a yearly payment to INV-PAY's supplier
+    // (…d5501), first due a year ahead so no read raises it, then retires it against that decision.
+    ['set_recurring_payment', (d) => `select erp.set_recurring_payment(${d}, ${id('0000000d5501')},
+       (select supplier_id from erp.purchase_order where purchase_order_id = ${id('0000000d0801')}),
+       'db-check rent', 100000, 12, (now() at time zone 'Asia/Riyadh')::date + 365, null, null,
+       'db-check retry probe', ${id('000000000907')}, now())`, 'recurring_payment_decision_pkey'],
+    ['retire_recurring_payment', (d) => `select erp.retire_recurring_payment(${d}, ${id('0000000d5501')},
+       ${decisionOf('set_recurring_payment')}, 'db-check retry probe', ${id('000000000907')}, now())`,
+     'recurring_payment_decision_pkey'],
     // 0070's route, and 0020's at a branch. BR-002, which has no closing time, given one at 23:00
     // from none; then two kilograms of rice taken in at BR-001 by its own branch worker, dated by
     // its 02:00 closing time. The stock route answers on stock_decision_pkey wherever it acts.

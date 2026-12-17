@@ -52,6 +52,10 @@ export type Route =
   | { readonly screen: 'supplier_statements' }
   | { readonly screen: 'supplier_statement_new' }
   | { readonly screen: 'supplier_statement'; readonly supplierStatementId: string }
+  | { readonly screen: 'recurring_payments' }
+  | { readonly screen: 'recurring_payment_new' }
+  | { readonly screen: 'recurring_payment'; readonly recurringPaymentId: string }
+  | { readonly screen: 'payables_calendar' }
   | { readonly screen: 'maintenance_jobs' }
   | { readonly screen: 'maintenance_job_new' }
   | { readonly screen: 'maintenance_job'; readonly maintenanceJobId: string }
@@ -239,6 +243,17 @@ export function parseRoute(hash: string): Route {
       }
       return unknown;
     }
+    // Recurring payments and the payables calendar (0055) raise and show requests: under the same entry.
+    if (path[1] === 'recurring') {
+      if (path.length === 2) return { screen: 'recurring_payments' };
+      if (path.length === 3 && path[2] === 'new') return { screen: 'recurring_payment_new' };
+      const recurring = path[2];
+      if (path.length === 3 && recurring !== undefined && UUID.test(recurring)) {
+        return { screen: 'recurring_payment', recurringPaymentId: recurring.toLowerCase() };
+      }
+      return unknown;
+    }
+    if (path.length === 2 && path[1] === 'calendar') return { screen: 'payables_calendar' };
     if (path.length === 2 && path[1] === 'new') return { screen: 'payment_request_new' };
     const id = path[1];
     if (path.length === 2 && id !== undefined && UUID.test(id)) return { screen: 'payment_request', paymentRequestId: id.toLowerCase() };
@@ -499,6 +514,10 @@ export function formatRoute(route: Route): string {
     case 'supplier_statements': return '#payment_requests/statements';
     case 'supplier_statement_new': return '#payment_requests/statements/new';
     case 'supplier_statement': return `#payment_requests/statements/${route.supplierStatementId}`;
+    case 'recurring_payments': return '#payment_requests/recurring';
+    case 'recurring_payment_new': return '#payment_requests/recurring/new';
+    case 'recurring_payment': return `#payment_requests/recurring/${route.recurringPaymentId}`;
+    case 'payables_calendar': return '#payment_requests/calendar';
     case 'maintenance_jobs': return '#maintenance';
     case 'maintenance_job_new': return '#maintenance/new';
     case 'maintenance_job': return `#maintenance/${route.maintenanceJobId}`;
@@ -586,7 +605,9 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'payment_requests' || route.screen === 'payment_request_new' || route.screen === 'payment_request'
       || route.screen === 'payment_changes' || route.screen === 'payment_change_new' || route.screen === 'payment_change'
       || route.screen === 'supplier_statements' || route.screen === 'supplier_statement_new'
-      || route.screen === 'supplier_statement') return 'payment_requests';
+      || route.screen === 'supplier_statement' || route.screen === 'recurring_payments'
+      || route.screen === 'recurring_payment_new' || route.screen === 'recurring_payment'
+      || route.screen === 'payables_calendar') return 'payment_requests';
   if (route.screen === 'maintenance_jobs' || route.screen === 'maintenance_job_new' || route.screen === 'maintenance_job'
       || route.screen === 'maintenance_schedules' || route.screen === 'maintenance_schedule_new' || route.screen === 'maintenance_schedule'
       || route.screen === 'maintenance_licenses' || route.screen === 'maintenance_license_new' || route.screen === 'maintenance_license'

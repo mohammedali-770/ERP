@@ -870,6 +870,27 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'recurring-payment-guard-triggers-exist',
+    title: 'erp.recurring_payment refuses a delete, a change of supplier and any change once retired, TRUNCATE included',
+    because:
+      'ADR-0065: a recurring payment stays its supplier\'s and is retired, never deleted, and a retired one ' +
+      'stays retired — only because 0055\'s triggers say so, binding the owner too. The log is covered by ' +
+      'every-decision-log-is-append-only; the projection is not a log by name, so it is named here. A ' +
+      'consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.recurring_payment'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.recurring_payment_is_kept()'::regprocedure),
+                  ('erp.recurring_payment'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.recurring_payment_is_kept()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'maintenance-job-guard-triggers-exist',
     title: 'erp.maintenance_job refuses every change but its state moving on, TRUNCATE included',
     because:
@@ -3327,9 +3348,11 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
     sql: `select 'payment request ' || r.payment_request_id || ' is not its raise' as violation
           from erp.payment_request r
           join erp.payment_request_decision d on d.decision_id = r.raised_decision_id
-          where (d.supplier_invoice_id, d.supplier_id, d.currency, d.amount_minor, d.pay_by, d.actor_id, d.decided_at)
+          where (d.supplier_invoice_id, d.recurring_payment_id, d.due_on, d.supplier_id, d.currency, d.amount_minor,
+                 d.pay_by, d.actor_id, d.decided_at)
                 is distinct from
-                (r.supplier_invoice_id, r.supplier_id, r.currency, r.amount_minor, r.pay_by, r.requested_by, r.requested_at)
+                (r.supplier_invoice_id, r.recurring_payment_id, r.due_on, r.supplier_id, r.currency, r.amount_minor,
+                 r.pay_by, r.requested_by, r.requested_at)
           union all
           select 'payment request ' || r.payment_request_id || ' is not in the state of its latest decision'
           from erp.payment_request r
@@ -3421,6 +3444,55 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
             and not exists (select 1 from erp.payment_request_decision u
                              where u.decision_id = c.as_of_decision_id and u.kind = 'request_unpaid'
                                and u.payment_request_id = c.payment_request_id)`,
+  },
+  {
+    id: 'recurring-payments-match-their-decisions',
+    title: 'every recurring payment equals its latest decision, and every request it raised is its occurrence\'s',
+    because:
+      'I-8 and ADR-0065: the sweep reads the projection to raise payment requests, so a recurring payment ' +
+      'that drifted from its decisions would ask for money nobody set, or on a day nobody chose. Keys bind ' +
+      'the stamps and a request\'s supplier; these are the rules no key states: the recurring payment is its ' +
+      'latest decision whole, a raise names a request of that recurring payment, due on the day raised for, ' +
+      'for its amount, raised by whoever set it in the same moment, and every occurrence falls on its ' +
+      'start moved on by whole periods. Asked of the seed and again after the probes.',
+    sql: `select 'recurring payment ' || p.recurring_payment_id || ' is not its latest decision' as violation
+          from erp.recurring_payment p
+          join erp.recurring_payment_decision d on d.decision_id = p.as_of_decision_id
+          where (d.supplier_id, d.title, d.currency, d.amount_minor, d.every_months, d.starts_on, d.next_due,
+                 d.ends_on, d.status, d.set_by)
+                is distinct from (p.supplier_id, p.title, p.currency, p.amount_minor, p.every_months, p.starts_on,
+                                  p.next_due, p.ends_on, p.status, p.set_by)
+             or exists (select 1 from erp.recurring_payment_decision l
+                         where l.recurring_payment_id = p.recurring_payment_id and l.seq > d.seq)
+          union all
+          select 'recurring payment ' || d.recurring_payment_id || ' has no projection'
+          from erp.recurring_payment_decision d
+          where not exists (select 1 from erp.recurring_payment p where p.recurring_payment_id = d.recurring_payment_id)
+          union all
+          select 'recurring payment ' || d.recurring_payment_id || ' raised request ' || d.payment_request_id
+                 || ' that is not its occurrence'
+          from erp.recurring_payment_decision d
+          left join erp.payment_request r on r.payment_request_id = d.payment_request_id
+          left join erp.payment_request_decision q on q.decision_id = r.raised_decision_id
+          where d.kind = 'recurring_raised'
+            and (r.payment_request_id is null
+                 or (r.recurring_payment_id, r.due_on, r.pay_by, r.supplier_id, r.amount_minor, r.requested_by)
+                    is distinct from (d.recurring_payment_id, d.raised_for, d.raised_for, d.supplier_id,
+                                      d.amount_minor, d.set_by)
+                 or q.decided_at <> d.decided_at
+                 or d.next_due <> erp.recurring_payment_next_after(d.starts_on, d.every_months, d.raised_for)
+                 or d.raised_for <> (d.starts_on + make_interval(months => d.every_months * (
+                      ((extract(year from d.raised_for)::integer - extract(year from d.starts_on)::integer) * 12
+                       + extract(month from d.raised_for)::integer - extract(month from d.starts_on)::integer)
+                      / d.every_months)))::date)
+          union all
+          select 'payment request ' || r.payment_request_id || ' stands on recurring payment '
+                 || r.recurring_payment_id || ' but no raise of it names it'
+          from erp.payment_request r
+          where r.recurring_payment_id is not null
+            and not exists (select 1 from erp.recurring_payment_decision d
+                             where d.payment_request_id = r.payment_request_id and d.kind = 'recurring_raised'
+                               and d.recurring_payment_id = r.recurring_payment_id)`,
   },
   {
     id: 'calendar-matches-its-decisions',

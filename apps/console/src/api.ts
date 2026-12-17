@@ -3598,8 +3598,13 @@ export interface InvoiceToPay {
 export interface PaymentRequestRow {
   readonly payment_request_id: string;
   readonly seq: string;
-  readonly supplier_invoice_id: string;
-  readonly invoice_number: string;
+  /** The invoice it pays, or null for a recurring payment's request (0055). */
+  readonly supplier_invoice_id: string | null;
+  readonly invoice_number: string | null;
+  /** 0055: the recurring payment raised for, its title and the day due; null for an invoice's. */
+  readonly recurring_payment_id: string | null;
+  readonly recurring_title: string | null;
+  readonly due_on: string | null;
   readonly supplier_id: string;
   readonly supplier_code: string;
   readonly supplier_name_en: string;
@@ -3630,10 +3635,14 @@ export interface PaymentRequestDecision {
 /** One request whole (erp.get_payment_request()). */
 export interface PaymentRequest {
   readonly payment_request_id: string;
-  readonly supplier_invoice_id: string;
-  readonly invoice_number: string;
-  readonly invoice_total_minor: number;
-  readonly invoice_due_date: string;
+  /** The invoice's fields are null on a recurring payment's request (0055). */
+  readonly supplier_invoice_id: string | null;
+  readonly invoice_number: string | null;
+  readonly invoice_total_minor: number | null;
+  readonly invoice_due_date: string | null;
+  readonly recurring_payment_id: string | null;
+  readonly recurring_title: string | null;
+  readonly due_on: string | null;
   readonly supplier_id: string;
   readonly supplier_code: string;
   readonly supplier_name_en: string;
@@ -3789,6 +3798,93 @@ export interface MarkLoadedInput {
 export interface MarkDeliveredInput {
   readonly decision_id: string;
   readonly position: Position | null;
+}
+
+// --- recurring payments and the payables calendar (0055, ADR-0065) ------------------------------
+
+/** One recurring payment as erp.recurring_payments() lists it. */
+export interface RecurringPaymentRow {
+  readonly recurring_payment_id: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly title: string;
+  readonly currency: string;
+  readonly amount_minor: number;
+  readonly every_months: number;
+  readonly starts_on: string;
+  readonly next_due: string;
+  readonly ends_on: string | null;
+  readonly status: string;
+  /** Past its last day: it raises nothing more. */
+  readonly ended: boolean;
+  readonly set_by: string;
+  readonly as_of_decision_id: string;
+  readonly last_request_id: string | null;
+  readonly last_due_on: string | null;
+  readonly last_request_state: string | null;
+}
+
+export interface RecurringPaymentDecision {
+  readonly decision_id: string;
+  readonly kind: string;
+  readonly title: string;
+  readonly amount_minor: number;
+  readonly every_months: number;
+  readonly next_due: string;
+  readonly ends_on: string | null;
+  readonly status: string;
+  readonly payment_request_id: string | null;
+  readonly raised_for: string | null;
+  readonly reason: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+}
+
+/** One recurring payment whole (erp.get_recurring_payment()), with every request it raised. */
+export interface RecurringPayment extends Omit<RecurringPaymentRow, 'last_request_id' | 'last_due_on' | 'last_request_state'> {
+  readonly requests: readonly { payment_request_id: string; due_on: string; amount_minor: number; state: string }[];
+  readonly history: readonly RecurringPaymentDecision[];
+}
+
+/** A recurring payment set: both ids minted by the console; the last day, stamp and reason stated. */
+export interface SetRecurringPaymentInput {
+  readonly decision_id: string;
+  readonly recurring_payment_id: string;
+  readonly supplier_id: string;
+  readonly title: string;
+  readonly amount_minor: number;
+  readonly every_months: number;
+  readonly next_due: string;
+  readonly ends_on: string | null;
+  readonly expected_decision_id: string | null;
+  readonly reason: string | null;
+}
+
+export interface RetireRecurringPaymentInput {
+  readonly decision_id: string;
+  readonly expected_decision_id: string;
+  readonly reason: string;
+}
+
+/** One line of the payables calendar. */
+export interface PayablesCalendarLine {
+  readonly due_on: string;
+  readonly line_kind: 'invoice' | 'request' | 'recurring';
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly currency: string;
+  readonly amount_minor: number;
+  readonly supplier_invoice_id: string | null;
+  readonly invoice_number: string | null;
+  readonly payment_request_id: string | null;
+  readonly request_state: string | null;
+  readonly recurring_payment_id: string | null;
+  readonly recurring_title: string | null;
+  readonly overdue: boolean;
 }
 
 // --- maintenance (Wave 8, 0100, ADR-0110) -------------------------------------------------------
@@ -4348,8 +4444,9 @@ export interface PaymentChangeRow {
   readonly payment_change_id: string;
   readonly seq: string;
   readonly change_kind: string;
-  readonly supplier_invoice_id: string;
-  readonly invoice_number: string;
+  /** Null on a payment taken back from a recurring payment's request (0055). */
+  readonly supplier_invoice_id: string | null;
+  readonly invoice_number: string | null;
   readonly supplier_id: string;
   readonly supplier_code: string;
   readonly supplier_name_en: string;
@@ -4376,16 +4473,17 @@ export interface PaymentChangeDecision {
 export interface PaymentChange {
   readonly payment_change_id: string;
   readonly change_kind: string;
-  readonly supplier_invoice_id: string;
-  readonly invoice_number: string;
+  /** Null on a payment taken back from a recurring payment's request (0055). */
+  readonly supplier_invoice_id: string | null;
+  readonly invoice_number: string | null;
   readonly supplier_id: string;
   readonly supplier_code: string;
   readonly supplier_name_en: string;
   readonly supplier_name_ar: string;
   readonly currency: string;
-  readonly invoice_total_minor: number;
-  readonly invoice_payable_minor: number;
-  readonly invoice_requested_minor: number;
+  readonly invoice_total_minor: number | null;
+  readonly invoice_payable_minor: number | null;
+  readonly invoice_requested_minor: number | null;
   readonly adjustment: string | null;
   readonly amount_minor: number | null;
   readonly payment_request_id: string | null;
@@ -4695,6 +4793,12 @@ export interface Api {
   supplierStatements(query: SupplierStatementQuery): Promise<Answer<{ statements: readonly SupplierStatementRow[]; next_before: string | null }>>;
   getSupplierStatement(supplierStatementId: string): Promise<Answer<SupplierStatement>>;
   recordSupplierStatement(input: RecordSupplierStatementInput): Promise<Answer<{ decision_id: string }>>;
+  recurringPayments(): Promise<Answer<readonly RecurringPaymentRow[]>>;
+  getRecurringPayment(recurringPaymentId: string): Promise<Answer<RecurringPayment>>;
+  setRecurringPayment(input: SetRecurringPaymentInput): Promise<Answer<{ decision_id: string }>>;
+  retireRecurringPayment(recurringPaymentId: string, input: RetireRecurringPaymentInput): Promise<Answer<{ decision_id: string }>>;
+  /** From one day up to, not including, another. */
+  payablesCalendar(from: string, to: string): Promise<Answer<readonly PayablesCalendarLine[]>>;
   maintenanceJobs(query: MaintenanceJobQuery): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   myMaintenanceJobs(query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   getMaintenanceJob(maintenanceJobId: string): Promise<Answer<MaintenanceJob>>;
@@ -5310,6 +5414,14 @@ export function createApi(config: ApiConfig): Api {
     getSupplierStatement: (id) =>
       call('GET', `/payment-requests/statements/${encodeURIComponent(id)}`, undefined, (b) => b['statement'] as SupplierStatement),
     recordSupplierStatement: (input) => call('POST', '/payment-requests/statements', input, decision),
+    recurringPayments: () => call('GET', '/payment-requests/recurring', undefined, (b) => b['recurring'] as RecurringPaymentRow[]),
+    getRecurringPayment: (id) =>
+      call('GET', `/payment-requests/recurring/${encodeURIComponent(id)}`, undefined, (b) => b['recurring'] as RecurringPayment),
+    setRecurringPayment: (input) => call('POST', '/payment-requests/recurring', input, decision),
+    retireRecurringPayment: (id, input) =>
+      call('POST', `/payment-requests/recurring/${encodeURIComponent(id)}/retire`, input, decision),
+    payablesCalendar: (from, to) =>
+      call('GET', `/payment-requests/calendar${query({ from, to })}`, undefined, (b) => b['lines'] as PayablesCalendarLine[]),
     maintenanceJobs: (q) =>
       call('GET', `/maintenance/jobs${query({ facility_id: q.facilityId, state: q.state, before: q.before, limit: q.limit })}`,
         undefined, (b) => ({ jobs: b['jobs'] as MaintenanceJobRow[], next_before: text(b['next_before']) })),

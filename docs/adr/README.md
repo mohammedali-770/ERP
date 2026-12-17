@@ -83,6 +83,7 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0062](./ADR-0062-payment-changes.md) | Payment changes: adjustments and payments taken back, only as the CFO approves |
 | [ADR-0063](./ADR-0063-possible-repeated-payments.md) | Possible repeated payments: an invoice like another is approved for payment only once checked |
 | [ADR-0064](./ADR-0064-supplier-statement-check.md) | Supplier statement check: a statement typed in, checked line by line against the ERP |
+| [ADR-0065](./ADR-0065-recurring-payments-and-payables-calendar.md) | Recurring payments and the payables calendar: rent and the like raise their own requests |
 | [ADR-0080](./ADR-0080-branch-business-day-and-branch-stock.md) | Branch stock: a branch's business day ends at its closing time |
 | [ADR-0090](./ADR-0090-drivers-and-deliveries.md) | Drivers and deliveries: who carries a branch order, in what order, loaded and delivered |
 | [ADR-0100](./ADR-0100-teams-and-messages.md) | Teams and messages: people write to each other, and to a team, inside the ERP |
