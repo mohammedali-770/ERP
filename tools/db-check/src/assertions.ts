@@ -1098,6 +1098,27 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'lazywait-staff-guard-triggers-exist',
+    title: 'erp.lazywait_employee carries its enabled guard triggers, TRUNCATE included',
+    because:
+      'ADR-0121: a Lazywait employee stays linked to the ERP person they were linked to, and the link is ' +
+      'never deleted, only because 0160\'s triggers say so, binding the owner too. The two staff logs are ' +
+      'covered by every-decision-log-is-append-only; this link is not a log by name, so it is named here. ' +
+      'A consistent seed passes with either trigger gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.lazywait_employee'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.lazywait_employee_is_kept()'::regprocedure),
+                  ('erp.lazywait_employee'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.lazywait_employee_is_kept()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'ordering-setup-guard-triggers-exist',
     title: 'erp.replenishment_source, erp.order_cutoff and erp.par_level carry their enabled guard triggers, TRUNCATE included',
     because:
@@ -1352,7 +1373,7 @@ export const ASSERTIONS: readonly Assertion[] = [
             and p.prosecdef
             and has_function_privilege('erp_app', p.oid, 'EXECUTE')
             and p.oid::regprocedure::text not in
-                ('erp.sign_in(text,text)', 'erp.resolve_session(text)', 'erp.sign_out(text)',
+                ('erp.sign_in(text,text,text)', 'erp.resolve_session(text)', 'erp.sign_out(text)',
                  'erp.save_my_preference(uuid,uuid,text,text,text,timestamp with time zone)')
             and (exists (select 1 from unnest(p.proconfig) c where c ilike 'standard_conforming_strings=%')
                  or regexp_replace(p.prosrc,
@@ -1767,6 +1788,41 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           where i.actor_id <> p.actor_id or i.brand_id <> p.brand_id
              or (i.first_day, i.last_day) is distinct from (p.sales_day, p.sales_day)
              or i.amounts_vat_bp <> 0`,
+  },
+  {
+    id: 'lazywait-staff-holds-together',
+    title: 'every Lazywait staff line made the identity decision it names, as by its sync\'s actor, and every link was made by a line of its sync',
+    because:
+      'ADR-0121: a staff sync adds, switches off and switches on people only through 0011\'s own routes, as ' +
+      'by whoever connected Lazywait, so a line naming a decision it did not make, or a decision of another ' +
+      'kind, person or actor, would credit the sync with a change somebody else made — and the switch-on ' +
+      'rule reads those lines to tell a sync\'s switch-off from an administrator\'s. A link with no line ' +
+      'of its sync was made by nothing the log records. Asked of the seed and again after the probes.',
+    sql: `select 'staff line ' || l.sync_id || '/' || l.line_no || ' does not match its identity decision' as violation
+          from erp.lazywait_staff_line_log l
+          join erp.lazywait_staff_sync_log s on s.sync_id = l.sync_id
+          left join erp.identity_decision d on d.decision_id = l.identity_decision_id
+          where l.outcome in ('added', 'switched_off', 'switched_on')
+            and (d.decision_id is null or d.subject_person_id <> l.person_id or d.actor_id <> s.actor_id
+                 or (d.kind, d.status) is distinct from (case l.outcome when 'added' then 'person_created'
+                                                         else 'status_changed' end,
+                                                         case l.outcome when 'switched_off' then 'suspended'
+                                                         else 'active' end))
+          union all
+          select 'staff sync ' || s.sync_id || ' is not its connection''s'
+          from erp.lazywait_staff_sync_log s
+          join erp.lazywait_connection_decision d on d.decision_id = s.connection_decision_id
+          where d.kind <> 'connected' or d.actor_id <> s.actor_id
+          union all
+          select 'failed staff sync ' || s.sync_id || ' has lines'
+          from erp.lazywait_staff_sync_log s
+          where s.outcome = 'failed' and exists (select 1 from erp.lazywait_staff_line_log l where l.sync_id = s.sync_id)
+          union all
+          select 'Lazywait employee ' || e.lazywait_employee_id || ' was linked by no line of its sync'
+          from erp.lazywait_employee e
+          where not exists (select 1 from erp.lazywait_staff_line_log l
+                             where l.sync_id = e.as_of_sync_id and l.lazywait_employee_id = e.lazywait_employee_id
+                               and l.person_id = e.person_id and l.outcome in ('added', 'linked'))`,
   },
   {
     id: 'branch-closings-match-their-decisions',

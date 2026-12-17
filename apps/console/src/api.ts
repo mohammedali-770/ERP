@@ -61,6 +61,7 @@ export type SignInResult =
   | { readonly status: 'wrong'; readonly attempts_left?: number }
   | { readonly status: 'locked'; readonly locked_until: string }
   | { readonly status: 'disabled' }
+  | { readonly status: 'throttled' }
   | { readonly status: 'malformed' };
 
 export interface ViewerFacility {
@@ -2863,6 +2864,40 @@ export interface LazywaitPullPage {
   readonly next_before: string | null;
 }
 
+/** One night's staff sync of one brand (erp.lazywait_staff_syncs(), ADR-0121), newest first. */
+export interface LazywaitStaffSyncRow {
+  readonly seq: string;
+  readonly sync_id: string;
+  readonly outcome: 'synced' | 'failed';
+  readonly reason: string | null;
+  readonly staff_count: number;
+  readonly added_count: number;
+  readonly linked_count: number;
+  readonly switched_off_count: number;
+  readonly switched_on_count: number;
+  readonly skipped_count: number;
+  readonly actor_id: string;
+  readonly started_at: string;
+  readonly recorded_at: string;
+}
+
+export interface LazywaitStaffSyncPage {
+  readonly syncs: readonly LazywaitStaffSyncRow[];
+  readonly next_before: string | null;
+}
+
+/** What one staff sync did to one Lazywait employee (erp.lazywait_staff_lines()). */
+export interface LazywaitStaffLineRow {
+  readonly line_no: number;
+  readonly lazywait_employee_id: string;
+  readonly outcome: 'added' | 'linked' | 'switched_off' | 'switched_on' | 'skipped';
+  readonly reason: string | null;
+  readonly person_id: string | null;
+  readonly employee_number: string | null;
+  readonly full_name_en: string | null;
+  readonly full_name_ar: string | null;
+}
+
 // --- cash purchases (0034, module 15) ------------------------------------------
 
 /** One line of a cash purchase as sent: a pack, a quantity as decimal text, what was paid in whole halalas, and the label's expiry where the item expires. */
@@ -3037,6 +3072,68 @@ export interface CapabilityRow {
 export interface RolesData {
   readonly roles: readonly RoleRow[];
   readonly capabilities: readonly CapabilityRow[];
+}
+
+/** A capability's state at one facility that has its own (0172). */
+export interface CapabilityFacilityState {
+  readonly facility_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly state: string;
+  readonly decision_id: string;
+}
+
+/** A capability as the switches page reads it (0172): its state organisation-wide and where it differs. */
+export interface CapabilitySwitchRow {
+  readonly capability_key: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly protected: boolean;
+  readonly requirement_refs: readonly string[];
+  readonly state: string;
+  /** The decision in force organisation-wide; null where none was ever taken (hidden). */
+  readonly decision_id: string | null;
+  readonly facilities: readonly CapabilityFacilityState[];
+  readonly depends_on: readonly string[];
+  readonly needed_by: readonly string[];
+}
+
+/** An open facility a state may be set at. */
+export interface CapabilityFacility {
+  readonly facility_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly facility_type: string;
+}
+
+export interface CapabilitiesData {
+  readonly capabilities: readonly CapabilitySwitchRow[];
+  readonly facilities: readonly CapabilityFacility[];
+}
+
+export interface CapabilityDecision {
+  readonly decision_id: string;
+  readonly facility_id: string | null;
+  readonly facility_code: string | null;
+  readonly facility_name_en: string | null;
+  readonly facility_name_ar: string | null;
+  readonly state: string;
+  readonly reason: string;
+  readonly actor_type: 'administrator' | 'system';
+  readonly actor_name_en: string | null;
+  readonly actor_name_ar: string | null;
+  readonly decided_at: string;
+}
+
+/** One decision at one scope: `facility_id` null for organisation-wide, the stamp read, null for none. */
+export interface SetCapabilityStateInput {
+  readonly decision_id: string;
+  readonly facility_id: string | null;
+  readonly state: string;
+  readonly expected_decision_id: string | null;
+  readonly reason: string;
 }
 
 export interface RoleDecision {
@@ -4808,6 +4905,8 @@ export interface Api {
   /** The Lazywait branch is the one the path names. */
   setLazywaitBranch(lazywaitBranchId: string, input: SetLazywaitBranchInput): Promise<Answer<{ decision_id: string }>>;
   lazywaitPulls(brandId: string, before?: string | null): Promise<Answer<LazywaitPullPage>>;
+  lazywaitStaffSyncs(brandId: string, before?: string | null): Promise<Answer<LazywaitStaffSyncPage>>;
+  lazywaitStaffLines(syncId: string): Promise<Answer<readonly LazywaitStaffLineRow[]>>;
   cashPurchases(query: CashPurchaseQuery): Promise<Answer<readonly CashPurchaseRow[]>>;
   getCashPurchase(facilityId: string, decisionId: string): Promise<Answer<CashPurchase>>;
   /** The day is stated, never "today": the console's Riyadh day, sent as 'YYYY-MM-DD'. */
@@ -4837,6 +4936,11 @@ export interface Api {
   setLotRule(itemId: string, input: SetLotRuleInput): Promise<Answer<{ decision_id: string }>>;
   clearLotRule(itemId: string, input: ClearLotRuleInput): Promise<Answer<{ decision_id: string }>>;
   changeLog(query: ChangeLogQuery): Promise<Answer<readonly ChangeLogRow[]>>;
+  /** Every capability, its states, and the open facilities (0172): capability administration's read. */
+  listCapabilities(): Promise<Answer<CapabilitiesData>>;
+  capabilityHistory(capabilityKey: string): Promise<Answer<readonly CapabilityDecision[]>>;
+  /** The capability switched is the one the path names. */
+  setCapabilityState(capabilityKey: string, input: SetCapabilityStateInput): Promise<Answer<{ decision_id: string }>>;
   /** Every role and the capabilities they are ticked against (0060): identity administration's read. */
   listRoles(): Promise<Answer<RolesData>>;
   roleHistory(roleKey: string): Promise<Answer<readonly RoleDecision[]>>;
@@ -5010,7 +5114,7 @@ export function createApi(config: ApiConfig): Api {
     return failure(response.status, parsed);
   }
 
-  const SIGN_IN: Readonly<Record<string, number>> = { ok: 200, wrong: 401, disabled: 403, locked: 423, malformed: 400 };
+  const SIGN_IN: Readonly<Record<string, number>> = { ok: 200, wrong: 401, disabled: 403, locked: 423, throttled: 429, malformed: 400 };
   const asIs = <T>(b: Record<string, unknown>) => b as unknown as T;
   const decision = (b: Record<string, unknown>) => ({ decision_id: String(b['decision_id']) });
   const summary = (b: Record<string, unknown>): ImportSummary => ({
@@ -5407,6 +5511,12 @@ export function createApi(config: ApiConfig): Api {
     lazywaitPulls: (brandId, before = null) =>
       call('GET', `/lazywait/pulls${query({ brand_id: brandId, before, limit: 30 })}`, undefined,
         (b) => ({ pulls: b['pulls'] as LazywaitPullRow[], next_before: text(b['next_before']) })),
+    lazywaitStaffSyncs: (brandId, before = null) =>
+      call('GET', `/lazywait/staff-syncs${query({ brand_id: brandId, before, limit: 30 })}`, undefined,
+        (b) => ({ syncs: b['syncs'] as LazywaitStaffSyncRow[], next_before: text(b['next_before']) })),
+    lazywaitStaffLines: (syncId) =>
+      call('GET', `/lazywait/staff-syncs/${encodeURIComponent(syncId)}/lines`, undefined,
+        (b) => b['lines'] as LazywaitStaffLineRow[]),
 
     cashPurchases: (q) =>
       call('GET', `/cash-purchases${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`, undefined,
@@ -5450,6 +5560,12 @@ export function createApi(config: ApiConfig): Api {
         facility_id: q.facilityId, source: q.source, from: q.from, to: q.to, search: q.search,
         mine: q.mineOnly ? 'true' : null, before_at: q.before?.at, before_id: q.before?.id, limit: q.limit,
       })}`, undefined, (b) => b['changes'] as ChangeLogRow[]),
+    listCapabilities: () => call('GET', '/capabilities', undefined, (b) => ({
+      capabilities: b['capabilities'] as CapabilitySwitchRow[], facilities: b['facilities'] as CapabilityFacility[],
+    })),
+    capabilityHistory: (key) => call('GET', `/capabilities/${encodeURIComponent(key)}/history`, undefined,
+      (b) => b['decisions'] as CapabilityDecision[]),
+    setCapabilityState: (key, input) => call('POST', `/capabilities/${encodeURIComponent(key)}/state`, input, decision),
     listRoles: () => call('GET', '/roles', undefined, (b) => ({
       roles: b['roles'] as RoleRow[], capabilities: b['capabilities'] as CapabilityRow[],
     })),

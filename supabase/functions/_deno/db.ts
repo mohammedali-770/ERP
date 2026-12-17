@@ -61,6 +61,7 @@ import type {
 } from '../_shared/till-sales-db.ts';
 import { HOME_CARDS, MANAGEMENT_FIGURES, type HomeCard, type ManagementFigure } from '../_shared/home-db.ts';
 import type { RolesAnswer } from '../_shared/roles-db.ts';
+import type { CapabilitiesAnswer } from '../_shared/capabilities-db.ts';
 import type { CostEntryRow, LossRow, RecipeCostRow, UsageCostRow, ValuationRow, ValueOnRow } from '../_shared/costing-db.ts';
 import type { OrderToInvoiceRow, SupplierInvoiceRow } from '../_shared/supplier-invoices-db.ts';
 import type {
@@ -101,8 +102,8 @@ function fromHex(hex: string): Uint8Array {
 
 export function makeDb(sql: Sql): Db {
   return {
-    async signIn(employeeNumber, pin) {
-      const [row] = await sql`select erp.sign_in(${employeeNumber}::text, ${pin}::text) as answer`;
+    async signIn(employeeNumber, pin, source) {
+      const [row] = await sql`select erp.sign_in(${employeeNumber}::text, ${pin}::text, ${source}::text) as answer`;
       return asSignInAnswer(row?.['answer']);
     },
     async resolveSession(token) {
@@ -980,6 +981,20 @@ export function makeDb(sql: Sql): Db {
     }),
     // 0060 (ADR-0070). The reads answer jsonb whole; a permission list goes as jsonb, built by
     // sql.json() from the objects the router built, never from a client's own text.
+    // 0172 (ADR-0130 §6): the capability switches. The reads answer jsonb whole.
+    listCapabilities: (actor) => run(async () => {
+      const [row] = await sql`select erp.list_capabilities(${actor}::uuid) as c`;
+      return (row as { c: CapabilitiesAnswer }).c;
+    }),
+    capabilityHistory: (actor, capabilityKey) => run(async () => {
+      const [row] = await sql`select erp.capability_history(${actor}::uuid, ${capabilityKey}::text) as h`;
+      return (row as { h: Record<string, unknown>[] }).h;
+    }),
+    setCapabilityState: (actor, i) => run(async () => {
+      await sql`select erp.set_capability_state(
+        ${i.decisionId}::uuid, ${i.capabilityKey}::text, ${i.facilityId}::uuid, ${i.state}::text,
+        ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
     listRoles: (actor) => run(async () => {
       const [row] = await sql`select erp.list_roles(${actor}::uuid) as r`;
       return (row as { r: RolesAnswer }).r;
@@ -1730,6 +1745,33 @@ export function makeLazywaitDb(sql: Sql): LazywaitDb {
         ${i.pullId}::uuid, ${i.brandId}::uuid, ${i.connectionDecisionId}::uuid, ${i.salesDay}::date, ${i.reason}::text,
         now())`;
     }),
+    // 0160's (ADR-0121): the staff list goes through sql.json(), and the answer is read field by field.
+    syncLazywaitStaff: (i) => run(async () => {
+      const [row] = await sql`select erp.sync_lazywait_staff(
+        ${i.syncId}::uuid, ${i.brandId}::uuid, ${i.connectionDecisionId}::uuid,
+        ${sql.json(i.staff as unknown as postgres.JSONValue)}::jsonb, now()) as answer`;
+      const answer = row?.['answer'] as Record<string, unknown> | undefined;
+      if (answer === undefined || (answer['outcome'] !== 'synced' && answer['outcome'] !== 'failed')) {
+        throw new Error('sync_lazywait_staff answered nothing');
+      }
+      if (answer['outcome'] === 'failed') return { outcome: 'failed', reason: 'too_many_leavers' };
+      const n = (k: string) => (typeof answer[k] === 'number' ? answer[k] as number : 0);
+      return { outcome: 'synced', added: n('added'), linked: n('linked'), switched_off: n('switched_off'),
+               switched_on: n('switched_on'), skipped: n('skipped') };
+    }),
+    recordLazywaitStaffFailure: (i) => run(async () => {
+      await sql`select erp.record_lazywait_staff_failure(
+        ${i.syncId}::uuid, ${i.brandId}::uuid, ${i.connectionDecisionId}::uuid, ${i.reason}::text, now())`;
+    }),
+    lazywaitStaffSyncs: (actor, q) => run(async () => (await sql`
+      select seq::text as seq, sync_id, outcome, reason, staff_count, added_count, linked_count,
+             switched_off_count, switched_on_count, skipped_count, actor_id, started_at, recorded_at
+        from erp.lazywait_staff_syncs(${actor}::uuid, ${q.brandId}::uuid, ${q.beforeSeq}::bigint, ${q.limit}::integer)`
+    ) as unknown as Awaited<ReturnType<LazywaitDb['lazywaitStaffSyncs']>>),
+    lazywaitStaffLines: (actor, syncId) => run(async () => (await sql`
+      select line_no, lazywait_employee_id, outcome, reason, person_id, employee_number, full_name_en, full_name_ar
+        from erp.lazywait_staff_lines(${actor}::uuid, ${syncId}::uuid)`
+    ) as unknown as Awaited<ReturnType<LazywaitDb['lazywaitStaffLines']>>),
   };
 }
 

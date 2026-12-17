@@ -12,6 +12,7 @@
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
+import { testSource } from './source.ts';
 import postgres from 'postgres';
 import { makeDb } from '../db.ts';
 import { roles } from '../../_shared/roles.ts';
@@ -74,9 +75,9 @@ Deno.test('every roles and people route, as erp_edge, through the routers and th
       const deps = { db, allowedOrigins: new Set<string>() };
       // The seed gives the administrator no PIN (0015): one is set inside the rolled-back transaction.
       await tx`select erp.set_pin(${id()}::uuid, ${ADMIN}::uuid, '100900', 'Integration test.', ${ADMIN}::uuid, now())`;
-      const admin = await db.signIn('1000', '100900');
+      const admin = await db.signIn('1000', '100900', testSource());
       assert(admin.status === 'ok', 'the seeded administrator signs in');
-      const cashier = await db.signIn('1001', '100001');
+      const cashier = await db.signIn('1001', '100001', testSource());
       assert(cashier.status === 'ok', 'the seeded cashier signs in');
       const through = async (token: string, fn: string, method: string, path: string, body?: unknown) => {
         try {
