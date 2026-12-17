@@ -161,6 +161,8 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
   purchase_limits: {
     what: ['The amount, before VAT, under which an order here needs no approval.', 'المبلغ قبل الضريبة الذي لا يحتاج الطلب دونه إلى موافقة هنا.'],
     steps: [['Set or clear the limit for the place you are working at.', 'حدّد الحد للمكان الذي تعمل فيه أو امسحه.']],
+    tips: [['Orders to **one supplier on one day** count together, pending or approved, so splitting an order does not get round the limit.',
+      'تُحتسب أوامر **مورد واحد في يوم واحد** معًا، المعلّقة والمعتمدة، فتقسيم الأمر لا يتجاوز الحد.']],
   },
   production: {
     what: ['Recipes, and the batches the factory makes from them.', 'الوصفات، والدفعات التي يصنعها المصنع منها.'],

@@ -66,7 +66,6 @@ export const SETTINGS: readonly SettingsSection[] = [
   {
     titleKey: 'settings_purchasing',
     rows: [row('purchase_limits', 'settings_purchase_limits')],
-    soon: [{ labelKey: 'settings_supplier_day_limit', descKey: 'settings_supplier_day_limit_desc' }],
   },
   {
     titleKey: 'settings_places',
