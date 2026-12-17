@@ -314,17 +314,60 @@ export function rowFailures(detail: string | null): Array<{ line: number | null;
   });
 }
 
-export type BankLineStatus = 'to_match' | 'partly' | 'matched' | 'aside' | 'money_in' | 'voided';
-export type BankAction = 'match' | 'aside' | 'bring_back' | 'void';
+export type BankLineStatus = 'to_match' | 'partly' | 'matched' | 'aside' | 'money_in' | 'voided' | 'booked';
+export type BankAction = 'match' | 'aside' | 'bring_back' | 'book' | 'void';
 
-/** What may be done to a line, as 0319 allows it: match and set aside money out, bring back, and void with nothing matched. */
+/**
+ * What may be done to a line, as 0319 and 0327 allow it: match and set aside money out, bring back,
+ * book a whole line with nothing matched to an account, and void one with nothing matched or booked.
+ */
 export function bankLineActions(line: { status: BankLineStatus; matched_minor: number },
                                 rights: { writes: boolean; posts: boolean }): BankAction[] {
   const out: BankAction[] = [];
   if (rights.writes && (line.status === 'to_match' || line.status === 'partly')) out.push('match', 'aside');
   if (rights.writes && line.status === 'aside') out.push('bring_back');
-  if (rights.posts && line.status !== 'voided' && line.matched_minor === 0) out.push('void');
+  if (rights.writes && line.matched_minor === 0 && (line.status === 'to_match' || line.status === 'aside' || line.status === 'money_in')) {
+    out.push('book');
+  }
+  if (rights.posts && line.status !== 'voided' && line.status !== 'booked' && line.matched_minor === 0) out.push('void');
   return out;
+}
+
+/** 0327's rule bounds: 3 to 80 letters the bank's description contains, money in, out or either. */
+export const MIN_BANK_RULE = 3;
+export const MAX_BANK_RULE = 80;
+export const BANK_RULE_DIRECTIONS = ['out', 'in', 'any'] as const;
+
+/** A rule's letters as 0327 keeps them: trimmed, its spaces run together; null where too few or too many. */
+export function ruleText(raw: string): string | null {
+  const v = raw.trim().replace(/\s+/g, ' ');
+  const n = [...v].length;
+  return n < MIN_BANK_RULE || n > MAX_BANK_RULE ? null : v;
+}
+
+/** Whether a rule fits a line, as 0327's sweep reads it: its letters in the description, in any case. */
+export function ruleFits(rule: { contains: string; direction: 'in' | 'out' | 'any'; active: boolean },
+                         line: { description: string; direction: 'in' | 'out' }): boolean {
+  return rule.active && (rule.direction === 'any' || rule.direction === line.direction)
+    && line.description.replace(/\s+/g, ' ').toLowerCase().includes(rule.contains.toLowerCase());
+}
+
+/** Whether a line read holds the lost booking: the booking standing on it is it. */
+export function bookingHolds(seen: unknown, decisionId: string): boolean {
+  const rows = seen as readonly { booking_id: string | null }[] | null;
+  return rows !== null && rows.some((r) => r.booking_id === decisionId);
+}
+
+/** Whether a line's bookings read hold the lost taking back. */
+export function unbookingHolds(seen: unknown, decisionId: string): boolean {
+  const rows = seen as readonly { undo_decision_id: string | null }[] | null;
+  return rows !== null && rows.some((r) => r.undo_decision_id === decisionId);
+}
+
+/** Whether the rules read hold the lost decision: a rule stands at it. */
+export function ruleHolds(seen: unknown, decisionId: string): boolean {
+  const rows = seen as readonly { as_of_decision_id: string }[] | null;
+  return rows !== null && rows.some((r) => r.as_of_decision_id === decisionId);
 }
 
 /** Whether what was read holds the lost decision: a line's latest decision is it. */

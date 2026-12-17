@@ -34,6 +34,17 @@
  *   POST  /books/bank/lines/{id}/aside         erp.set_bank_line_aside()
  *   POST  /books/bank/lines/{id}/void          erp.void_bank_line()
  *   POST  /books/bank/matches/{id}/undo        erp.undo_bank_match()
+ *   GET   /books/bank/lines/{id}/bookings      erp.bank_line_bookings()    (ADR-0328)
+ *   GET   /books/bank/rules                    erp.bank_rules()
+ *   POST  /books/bank/lines/{id}/book          erp.book_bank_line()
+ *   POST  /books/bank/bookings/{id}/undo       erp.unbook_bank_line()
+ *   POST  /books/bank/rules/{id}               erp.set_bank_rule()
+ *   GET   /books/vat/figures?from&to           erp.vat_return_figures()    (ADR-0329)
+ *   GET   /books/vat/entries?from&to           erp.vat_return_entries()
+ *   GET   /books/vat/returns                   erp.vat_returns()
+ *   POST  /books/vat/returns/{id}              erp.file_vat_return()
+ *   POST  /books/vat/returns/{id}/pay          erp.pay_vat_return()
+ *   POST  /books/vat/returns/{id}/cancel       erp.cancel_vat_return()
  *   …     /books/customers, /books/customer-invoices, /books/customer-receipts   (ADR-0327; ./customers.ts)
  *
  *   A JOURNAL LINE carries on only its account, `debit_minor` and `credit_minor` as whole JSON
@@ -328,6 +339,10 @@ async function bank(request: Request, path: string[], actor: string, deps: Deps)
       return ok({ lines: await deps.db.bankLines(actor, account, { from: day(q, 'from'), to: day(q, 'to') }) });
     }
     if (path.length === 2 && path[1] === 'imports') return ok({ imports: await deps.db.bankImports(actor) });
+    if (path.length === 2 && path[1] === 'rules') return ok({ rules: await deps.db.bankRules(actor) });
+    if (path.length === 4 && path[1] === 'lines' && path[3] === 'bookings') {
+      return ok({ bookings: await deps.db.bankLineBookings(actor, uuid({ id: path[2] }, 'id')) });
+    }
     if (path.length === 2 && path[1] === 'reconciliation') {
       const account = uuid(q, 'account');
       return ok({ reconciliation: await deps.db.bankReconciliation(actor, account, monthOf(q['month'] ?? '')) });
@@ -355,6 +370,37 @@ async function bank(request: Request, path: string[], actor: string, deps: Deps)
     });
     return ok({ import_id: importId, ...result });
   }
+  if (path.length === 3 && path[1] === 'rules') {
+    const ruleId = uuid({ rule_id: path[2] }, 'rule_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await deps.db.setBankRule(actor, {
+      decisionId,
+      ruleId,
+      contains: text(b, 'contains', 80),
+      direction: text(b, 'direction', 3),
+      glAccountId: uuid(b, 'gl_account_id'),
+      active: flag(b, 'active'),
+      expectedDecisionId: statedUuid(b, 'expected_decision_id'),
+    });
+    return ok({ decision_id: decisionId });
+  }
+  if (path.length === 4 && path[1] === 'bookings' && path[3] === 'undo') {
+    const bookingId = uuid({ booking_id: path[2] }, 'booking_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await deps.db.unbookBankLine(actor, { decisionId, bookingId, reason: text(b, 'reason', 300) });
+    return ok({ decision_id: decisionId });
+  }
+  if (path.length === 4 && path[1] === 'lines' && path[3] === 'book') {
+    const lineId = uuid({ line_id: path[2] }, 'line_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await deps.db.bookBankLine(actor, {
+      decisionId, lineId, glAccountId: uuid(b, 'gl_account_id'), note: statedText(b, 'note', 300),
+    });
+    return ok({ decision_id: decisionId });
+  }
   if (path.length === 4 && path[1] === 'matches' && path[3] === 'undo') {
     const matchId = uuid({ match_id: path[2] }, 'match_id');
     const b = await form(request);
@@ -380,6 +426,41 @@ async function bank(request: Request, path: string[], actor: string, deps: Deps)
   return noSuchRoute;
 }
 
+/** The VAT return (0328; ADR-0329): its figures read, and a return filed, paid or cancelled by its path. */
+async function vat(request: Request, path: string[], actor: string, deps: Deps): Promise<Reply> {
+  if (request.method === 'GET') {
+    const q = Object.fromEntries(new URL(request.url).searchParams);
+    if (path.length === 2 && path[1] === 'figures') {
+      return ok({ figures: await deps.db.vatReturnFigures(actor, { from: day(q, 'from'), to: day(q, 'to') }) });
+    }
+    if (path.length === 2 && path[1] === 'entries') {
+      return ok({ entries: await deps.db.vatReturnEntries(actor, { from: day(q, 'from'), to: day(q, 'to') }) });
+    }
+    if (path.length === 2 && path[1] === 'returns') return ok({ returns: await deps.db.vatReturns(actor) });
+    return noSuchRoute;
+  }
+  if (path[1] !== 'returns' || path.length < 3 || path.length > 4) return noSuchRoute;
+  const vatReturnId = uuid({ vat_return_id: path[2] }, 'vat_return_id');
+  const b = await form(request);
+  const decisionId = uuid(b, 'decision_id');
+  if (path.length === 3) {
+    await deps.db.fileVatReturn(actor, {
+      decisionId, vatReturnId, from: day(b, 'from'), to: day(b, 'to'), filedOn: day(b, 'filed_on'),
+      reference: statedText(b, 'reference', 80),
+    });
+  } else if (path[3] === 'pay') {
+    await deps.db.payVatReturn(actor, {
+      decisionId, vatReturnId, paidOn: day(b, 'paid_on'), glAccountId: uuid(b, 'gl_account_id'),
+      reference: statedText(b, 'reference', 80),
+    });
+  } else if (path[3] === 'cancel') {
+    await deps.db.cancelVatReturn(actor, { decisionId, vatReturnId, reason: text(b, 'reason', 300) });
+  } else {
+    return noSuchRoute;
+  }
+  return ok({ decision_id: decisionId });
+}
+
 async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply> {
   const path = routeOf(request, 'books');
   const actor = s.personId;
@@ -395,6 +476,7 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   if (path[0] === 'periods') return periods(request, path, actor, deps);
   if (path[0] === 'fixed-assets') return fixedAssets(request, path, actor, deps);
   if (path[0] === 'bank') return bank(request, path, actor, deps);
+  if (path[0] === 'vat') return vat(request, path, actor, deps);
   if (path[0] === 'customers') return customers(request, path, actor, deps);
   if (path[0] === 'customer-invoices') return customerInvoices(request, path, actor, deps);
   if (path[0] === 'customer-receipts') return customerReceipts(request, path, actor, deps);

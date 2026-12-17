@@ -252,6 +252,57 @@ Deno.test('every books route, as erp_edge, through the router and the driver, ro
         equal(own.http, 403, 'the accountant voids nothing');
       });
 
+      await t.step('a bank line is booked to an account, taken back, and booked again by a rule (0327)', async () => {
+        const chart = (await a('GET', '/accounts')).body['accounts'] as Row[];
+        const charges = chart.find((r) => r['sys_key'] === 'BANK_CHARGES')!['gl_account_id'] as string;
+        const bank = chart.find((r) => r['code'] === '1121')!['gl_account_id'] as string;
+        const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+        const next = new Date(Date.parse(today) + 86400_000).toISOString().slice(0, 10);
+        const read = async () => ((await a('GET', `/bank/lines?account=${bank}&from=${today}&to=${next}`)).body['lines'] as Row[])
+          .find((l) => l['description'] === 'Card fee')!;
+        const card = await read();
+        const booking = id();
+        equal((await a('POST', `/bank/lines/${card['line_id']}/book`, { decision_id: booking, gl_account_id: charges, note: null })).http,
+          200, 'booked');
+        equal((await a('POST', `/bank/lines/${card['line_id']}/book`, { decision_id: booking, gl_account_id: charges, note: null }))
+          .body['status'], 'already_recorded', 'a retry');
+        const booked = await read();
+        equal([booked['status'], booked['booked_account_code'], booked['rest_minor']], ['booked', '6830', 0], 'the line reads booked');
+        const own = await a('POST', `/bank/lines/${card['line_id']}/book`, { decision_id: id(), gl_account_id: bank, note: null });
+        equal([own.http, own.body['constraint']], [422, 'bank_line_is_booked'], 'booked once');
+        equal((await a('POST', `/bank/bookings/${booking}/undo`, { decision_id: id(), reason: 'Card, not bank' })).http, 200, 'taken back');
+        equal((await a('GET', `/bank/lines/${card['line_id']}/bookings`)).body['bookings'][0]['undone'], true, 'its history says so');
+        const rule = id();
+        equal((await a('POST', `/bank/rules/${rule}`, { decision_id: id(), contains: 'transfer', direction: 'out',
+          gl_account_id: charges, active: true, expected_decision_id: null })).http, 200, 'a rule set');
+        const rules = (await a('GET', '/bank/rules')).body['rules'] as Row[];
+        equal([rules.length, rules[0]?.['lines_booked']], [1, 1], 'the rule booked the transfer when the books were read');
+        equal((await read())['status'], 'to_match', 'a line taken back out is left for a person');
+      });
+
+      await t.step('a VAT return is read, filed by the CFO, paid and listed (0328)', async () => {
+        const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+        const first = today.slice(0, 8) + '01';
+        const back = (n: number) => { const d = new Date(Date.parse(first)); d.setUTCMonth(d.getUTCMonth() - n); return d.toISOString().slice(0, 10); };
+        const from = back(6);
+        const to = back(5);
+        const fig = await a('GET', `/vat/figures?from=${from}&to=${to}`);
+        equal([fig.http, (fig.body['figures'] as Row)['net_minor']], [200, 0], 'a quiet month owes nothing');
+        const own = await a('POST', `/vat/returns/${id()}`, { decision_id: id(), from, to, filed_on: today, reference: null });
+        equal(own.http, 403, 'the accountant files nothing');
+        const ret = id();
+        const c = (method: string, path: string, body?: unknown) => through(cfo.token, method, path, body);
+        const filed = await c('POST', `/vat/returns/${ret}`, { decision_id: id(), from, to, filed_on: today, reference: 'Z-1' });
+        equal(filed.http, 200, 'the CFO records it as filed');
+        const list = (await a('GET', '/vat/returns')).body['returns'] as Row[];
+        equal([list.length, list[0]?.['status']], [1, 'filed'], 'listed, nothing to pay');
+        const pay = await c('POST', `/vat/returns/${ret}/pay`, { decision_id: id(), paid_on: today,
+          gl_account_id: (((await a('GET', '/accounts')).body['accounts'] as Row[]).find((r) => r['sys_key'] === 'CASH_HQ')!)['gl_account_id'],
+          reference: null });
+        equal([pay.http, pay.body['constraint']], [422, 'vat_return_has_vat_to_pay'], 'nothing to pay is not paid');
+        equal((await c('POST', `/vat/returns/${ret}/cancel`, { decision_id: id(), reason: 'Test' })).http, 200, 'cancelled');
+      });
+
       await t.step('every line of a period is read for the auditor, and balances (0320)', async () => {
         const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
         const from = new Date(Date.parse(today) - 300 * 86400_000).toISOString().slice(0, 10);

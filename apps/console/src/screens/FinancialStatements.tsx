@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react';
-import type { Failure, GlAccountRow, TrialBalanceRow } from '../api.ts';
+import type { Failure, TrialBalanceRow } from '../api.ts';
 import { monthOf, monthPeriod, shiftMonth } from '../branch-order-reports.ts';
 import { ledgerRights } from '../chart-of-accounts.ts';
 import type { Ctx } from '../context.ts';
 import { localName, t, type Key } from '../i18n.ts';
-import { balanceSheet, profitAndLoss, statementPeriod, vatReturn, type StatementGroup } from '../statements.ts';
+import { balanceSheet, profitAndLoss, statementPeriod, type StatementGroup } from '../statements.ts';
 import { formatMinor } from '../transfer-prices.ts';
 import { FailureNotice, Loading, Notice } from './ui.tsx';
 
 const money = (lang: Ctx['lang'], v: bigint) => <bdi dir="ltr">{formatMinor(lang, Number(v))}</bdi>;
 
-export type StatementView = 'pl' | 'bs' | 'vat';
+export type StatementView = 'pl' | 'bs';
 type Span = 'month' | 'year' | 'quarter';
 
 function Group({ lang, g }: { lang: Ctx['lang']; g: StatementGroup }) {
@@ -41,9 +41,8 @@ export function FinancialStatements({ ctx, view: first }: { ctx: Ctx; view: Stat
   const [view, setView] = useState<StatementView>(first);
   const [month, setMonth] = useState(() => monthOf(new Date()));
   const [picked, setPicked] = useState(month);
-  const [span, setSpan] = useState<Span>(first === 'vat' ? 'quarter' : 'month');
+  const [span, setSpan] = useState<Span>('month');
   const [rows, setRows] = useState<readonly TrialBalanceRow[] | null>(null);
-  const [accounts, setAccounts] = useState<readonly GlAccountRow[]>([]);
   const [failure, setFailure] = useState<Failure | null>(null);
   // The balance sheet is at the month's end; the others cover the span chosen.
   const period = statementPeriod(month, view === 'bs' ? 'month' : span);
@@ -66,15 +65,6 @@ export function FinancialStatements({ ctx, view: first }: { ctx: Ctx; view: Stat
     };
   }, [api, onFailure, rights.reads, period.from, period.to]);
 
-  useEffect(() => {
-    if (!rights.reads || view !== 'vat') return;
-    let live = true;
-    void api.glAccounts().then((a) => { if (live && a.ok) setAccounts(a.value); });
-    return () => {
-      live = false;
-    };
-  }, [api, rights.reads, view]);
-
   if (!rights.reads) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
 
   function chooseMonth(raw: string) {
@@ -82,20 +72,18 @@ export function FinancialStatements({ ctx, view: first }: { ctx: Ctx; view: Stat
     if (monthPeriod(raw).ok) setMonth(raw);
   }
 
-  const spans: readonly Span[] = view === 'vat' ? ['month', 'quarter'] : view === 'pl' ? ['month', 'quarter', 'year'] : [];
+  const spans: readonly Span[] = view === 'pl' ? ['month', 'quarter', 'year'] : [];
 
   return (
     <section>
-      <header className="page-header"><h1>{t(lang, view === 'vat' ? 'fs_vat_title' : 'fs_title')}</h1></header>
-      <p className="muted">{t(lang, view === 'vat' ? 'fs_vat_hint' : 'fs_hint')}</p>
-      {view !== 'vat' ? (
-        <div className="actions" role="group" aria-label={t(lang, 'fs_title')}>
-          {(['pl', 'bs'] as const).map((v) => (
-            <button key={v} type="button" className={view === v ? 'primary' : undefined} aria-pressed={view === v}
-              onClick={() => setView(v)}>{t(lang, `fs_view_${v}`)}</button>
-          ))}
-        </div>
-      ) : null}
+      <header className="page-header"><h1>{t(lang, 'fs_title')}</h1></header>
+      <p className="muted">{t(lang, 'fs_hint')}</p>
+      <div className="actions" role="group" aria-label={t(lang, 'fs_title')}>
+        {(['pl', 'bs'] as const).map((v) => (
+          <button key={v} type="button" className={view === v ? 'primary' : undefined} aria-pressed={view === v}
+            onClick={() => setView(v)}>{t(lang, `fs_view_${v}`)}</button>
+        ))}
+      </div>
       <p className="actions">
         <button type="button" onClick={() => chooseMonth(shiftMonth(month, -1))}>{t(lang, 'bor_prev_month')}</button>
         <input type="month" aria-label={t(lang, 'bor_month')} value={picked} onChange={(e) => chooseMonth(e.target.value)} dir="ltr" />
@@ -114,7 +102,7 @@ export function FinancialStatements({ ctx, view: first }: { ctx: Ctx; view: Stat
       {!monthPeriod(picked).ok ? <Notice tone="error" text={t(lang, 'bor_problem_month')} /> : null}
       {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
       {rows === null ? (failure ? null : <Loading lang={lang} />) : view === 'pl' ? <PL lang={lang} rows={rows} />
-        : view === 'bs' ? <BS lang={lang} rows={rows} /> : <VAT lang={lang} rows={rows} accounts={accounts} />}
+        : <BS lang={lang} rows={rows} />}
     </section>
   );
 }
@@ -170,20 +158,5 @@ function BS({ lang, rows }: { lang: Ctx['lang']; rows: readonly TrialBalanceRow[
         </tbody>
       </table>
     </>
-  );
-}
-
-function VAT({ lang, rows, accounts }: { lang: Ctx['lang']; rows: readonly TrialBalanceRow[]; accounts: readonly GlAccountRow[] }) {
-  if (accounts.length === 0) return <Loading lang={lang} />;
-  const v = vatReturn(rows, accounts);
-  return (
-    <table className="table statement">
-      <tbody>
-        <tr><th colSpan={2}>{t(lang, 'fs_vat_sales')}</th><td>{money(lang, v.sales)}</td></tr>
-        <tr><th colSpan={2}>{t(lang, 'fs_vat_output')}</th><td>{money(lang, v.output)}</td></tr>
-        <tr><th colSpan={2}>{t(lang, 'fs_vat_input')}</th><td>{money(lang, v.input)}</td></tr>
-        <Total lang={lang} label={v.net >= 0n ? 'fs_vat_due' : 'fs_vat_refund'} v={v.net >= 0n ? v.net : -v.net} />
-      </tbody>
-    </table>
   );
 }

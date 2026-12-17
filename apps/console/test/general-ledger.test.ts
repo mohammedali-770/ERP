@@ -66,6 +66,11 @@ test('every kind 0314 books is worded in both languages, and a reversal names wh
   assert.deepEqual(aboutKeys({ about: 'mystery', reverses_kind: null }), { key: null, reverses: null });
   assert.deepEqual(aboutKeys({ about: '01936f00-0000-7000-8000-000000000001', reverses_kind: null, source_kind: 'fixed_asset_depreciation' }),
     { key: 'gl_about_fixed_asset_depreciation', reverses: null });
+  assert.deepEqual(aboutKeys({ about: 'credit', reverses_kind: null, source_kind: 'customer_invoice' }),
+    { key: 'gl_about_customer_credit', reverses: null }, 'a customer credit note is no supplier invoice');
+  assert.deepEqual(aboutKeys({ about: 'invoice', reverses_kind: null, source_kind: 'customer_invoice' }),
+    { key: 'gl_about_customer_invoice', reverses: null });
+  assert.deepEqual(aboutKeys({ about: 'reversal', reverses_kind: 'bank_booking' }), { key: 'gl_about_reversal', reverses: 'gl_about_bank_booking' });
   for (const k of BOOKED_KINDS) if (k !== 'cost_set') assert.match(MIGRATION + read('supabase/migrations/20261219501100_stock_below_zero_with_a_warning.sql') + PAYABLES, new RegExp(`'${k}'`), k);
 });
 
@@ -77,7 +82,10 @@ const PAYABLES = read('supabase/migrations/20261219501500_books_keep_payables.sq
   + read('supabase/migrations/20261219501600_books_keep_branches.sql')
   + read('supabase/migrations/20261219501700_journals_and_month_close.sql')
   + read('supabase/migrations/20261219501800_fixed_assets.sql')
-  + read('supabase/migrations/20261219501900_bank_statements.sql');
+  + read('supabase/migrations/20261219501900_bank_statements.sql')
+  + read('supabase/migrations/20261219502600_customers.sql')
+  + read('supabase/migrations/20261219502700_bank_lines_booked.sql')
+  + read('supabase/migrations/20261219502800_vat_returns_filed_and_paid.sql');
 
 test('every entry 0315 and 0316 book is worded: what erp.gl_book() and erp.gl_book_mirror() are told it is about', () => {
   const abouts = new Set<string>();

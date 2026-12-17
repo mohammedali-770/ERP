@@ -3,9 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  BANK_FIELDS, BANK_ROW_REASONS, bankHolds, bankImportBody, bankLineActions, decimalMark, guessLayout, guessMapping, guessOrder,
-  MAX_BANK_BENEFICIARY, MAX_BANK_DESCRIPTION, MAX_BANK_REASON, MAX_BANK_REFERENCE, MAX_BANK_ROWS, monthPeriod, parseAmount,
-  parseDate, readStatement, rowFailures,
+  BANK_FIELDS, BANK_ROW_REASONS, BANK_RULE_DIRECTIONS, bankHolds, bankImportBody, bankLineActions, bookingHolds, decimalMark,
+  guessLayout, guessMapping, guessOrder, MAX_BANK_BENEFICIARY, MAX_BANK_DESCRIPTION, MAX_BANK_REASON, MAX_BANK_REFERENCE,
+  MAX_BANK_ROWS, MAX_BANK_RULE, MIN_BANK_RULE, monthPeriod, parseAmount, parseDate, readStatement, rowFailures, ruleFits,
+  ruleHolds, ruleText, unbookingHolds,
 } from '../src/bank.ts';
 import { parseCsv } from '../src/csv.ts';
 import { t, type Key } from '../src/i18n.ts';
@@ -125,11 +126,14 @@ test('0319\'s failing rows are read back in the reader\'s language, every reason
 
 test('each step is offered only to whom 0319 takes it from', () => {
   const line = (status: Parameters<typeof bankLineActions>[0]['status'], matched_minor = 0) => ({ status, matched_minor });
-  assert.deepEqual(bankLineActions(line('to_match'), { writes: true, posts: false }), ['match', 'aside']);
+  assert.deepEqual(bankLineActions(line('to_match'), { writes: true, posts: false }), ['match', 'aside', 'book']);
   assert.deepEqual(bankLineActions(line('partly', 5), { writes: true, posts: true }), ['match', 'aside']);
-  assert.deepEqual(bankLineActions(line('aside'), { writes: true, posts: false }), ['bring_back']);
-  assert.deepEqual(bankLineActions(line('money_in'), { writes: true, posts: true }), ['void']);
+  assert.deepEqual(bankLineActions(line('aside'), { writes: true, posts: false }), ['bring_back', 'book']);
+  assert.deepEqual(bankLineActions(line('money_in'), { writes: true, posts: true }), ['book', 'void']);
   assert.deepEqual(bankLineActions(line('voided'), { writes: true, posts: true }), []);
+  // 0327: a booked line is matched, set aside and voided by nothing until it is taken back out.
+  assert.deepEqual(bankLineActions(line('booked'), { writes: true, posts: true }), []);
+  assert.deepEqual(bankLineActions(line('to_match'), { writes: false, posts: false }), []);
   assert.match(MIGRATION, /function erp\.void_bank_line[\s\S]*?'finance\.ledger', 'approve'/);
   assert.match(MIGRATION, /function erp\.match_bank_line[\s\S]*?'finance\.ledger', 'write'/);
   assert.equal(bankHolds([{ last_decision_id: 'd' }], 'd'), true);
@@ -167,6 +171,49 @@ test('every refusal 0319 raises by name is worded in both languages', () => {
       if (silent.has(c)) continue;
       const text = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: c, detail: null, field: null }).text;
       assert.notEqual(text, generic, `${lang} ${c}`);
+    }
+  }
+});
+
+// 0327 (ADR-0328): bank lines booked to an account, and rules.
+
+const BOOKED = read('supabase/migrations/20261219502700_bank_lines_booked.sql');
+
+test('a rule\'s letters are 0327\'s bounds, kept as 0327 keeps them, and fit a line as its sweep reads it', () => {
+  assert.match(BOOKED, new RegExp(`length\\(contains\\) between ${MIN_BANK_RULE} and ${MAX_BANK_RULE}`));
+  assert.match(BOOKED, /direction in \('in', 'out', 'any'\)/);
+  assert.deepEqual([...BANK_RULE_DIRECTIONS].sort(), ['any', 'in', 'out']);
+  assert.equal(ruleText('  card   fee '), 'card fee');
+  assert.equal(ruleText('fe'), null);
+  assert.equal(ruleText('x'.repeat(81)), null);
+  assert.equal(ruleText('رسم'), 'رسم', 'three Arabic letters are three');
+  const rule = { contains: 'FEE', direction: 'out' as const, active: true };
+  assert.equal(ruleFits(rule, { description: 'Transfer  fee', direction: 'out' }), true);
+  assert.equal(ruleFits(rule, { description: 'Transfer fee', direction: 'in' }), false, 'money in is not money out');
+  assert.equal(ruleFits({ ...rule, active: false }, { description: 'fee', direction: 'out' }), false, 'a rule off fits nothing');
+  assert.equal(ruleFits({ ...rule, direction: 'any' }, { description: 'card fee', direction: 'in' }), true);
+});
+
+test('a lost booking, taking back or rule is known by its own id in what is read again', () => {
+  assert.equal(bookingHolds([{ booking_id: 'd' }], 'd'), true);
+  assert.equal(bookingHolds([{ booking_id: null }], 'd'), false);
+  assert.equal(unbookingHolds([{ undo_decision_id: 'd' }], 'd'), true);
+  assert.equal(unbookingHolds([{ undo_decision_id: null }], 'd'), false);
+  assert.equal(ruleHolds([{ as_of_decision_id: 'd' }], 'd'), true);
+  assert.equal(ruleHolds([{ as_of_decision_id: 'x' }], 'd'), false);
+  assert.match(BOOKED, /function erp\.book_bank_line[\s\S]*?'finance\.ledger', 'write'/);
+  assert.match(BOOKED, /function erp\.set_bank_rule[\s\S]*?'finance\.ledger', 'write'/);
+});
+
+test('every 0327 refusal is worded in both languages', () => {
+  const names = [...new Set([...BOOKED.matchAll(/constraint = '([a-z_]+)'/g)].map((m) => m[1]!))]
+    .filter((n) => n.startsWith('bank_') && n !== 'bank_line_exists' && n !== 'bank_booking_exists' && n !== 'bank_rule_is_named'
+      && !n.endsWith('_pkey') && n !== 'bank_rule_active_is_stated');
+  for (const lang of ['en', 'ar'] as const) {
+    const generic = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: null, detail: null, field: null }).text;
+    for (const n of names) {
+      assert.notEqual(failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: n, detail: null, field: null }).text,
+        generic, `${lang} ${n}`);
     }
   }
 });

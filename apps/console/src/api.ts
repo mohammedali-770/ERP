@@ -5098,12 +5098,100 @@ export interface BankLineRow {
   readonly import_id: string;
   readonly import_row: number;
   readonly kept: boolean;
-  readonly status: 'to_match' | 'partly' | 'matched' | 'aside' | 'money_in' | 'voided';
+  readonly status: 'to_match' | 'partly' | 'matched' | 'aside' | 'money_in' | 'voided' | 'booked';
   readonly matched_minor: number;
   readonly rest_minor: number;
   readonly aside_reason: string | null;
   readonly void_reason: string | null;
   readonly last_decision_id: string | null;
+  /** 0327: the booking standing, the account it is booked to and the rule that booked it, null where none. */
+  readonly booking_id: string | null;
+  readonly booked_account_id: string | null;
+  readonly booked_account_code: string | null;
+  readonly booked_account_en: string | null;
+  readonly booked_account_ar: string | null;
+  readonly booked_rule_id: string | null;
+  readonly booked_note: string | null;
+}
+
+/** 0327: a line's booking to an account, standing or taken back. */
+export interface BankBookingRow {
+  readonly booking_id: string;
+  readonly gl_account_id: string;
+  readonly account_code: string;
+  readonly account_en: string;
+  readonly account_ar: string;
+  readonly rule_id: string | null;
+  readonly rule_contains: string | null;
+  readonly note: string | null;
+  readonly booked_by_en: string;
+  readonly booked_by_ar: string;
+  readonly booked_at: string;
+  readonly undone: boolean;
+  readonly undo_decision_id: string | null;
+  readonly undo_reason: string | null;
+  readonly undone_by_en: string | null;
+  readonly undone_by_ar: string | null;
+  readonly undone_at: string | null;
+}
+
+/** 0328: a period's VAT as the books hold it, and the return standing over it, if any. */
+export interface VatFiguresRow {
+  readonly output_minor: number;
+  readonly input_minor: number;
+  readonly net_minor: number;
+  readonly entries: number;
+  readonly vat_return_id: string | null;
+}
+
+/** 0328: an entry behind a period's VAT. */
+export interface VatEntryRow {
+  readonly entry_id: string;
+  readonly entry_date: string;
+  readonly source_kind: string;
+  readonly about: string | null;
+  readonly reverses_kind: string | null;
+  readonly side: 'output' | 'input';
+  readonly vat_minor: number;
+}
+
+/** 0328: a VAT return recorded, with what became of it. */
+export interface VatReturnRow {
+  readonly vat_return_id: string;
+  readonly period_from: string;
+  readonly period_to: string;
+  readonly output_minor: number;
+  readonly input_minor: number;
+  readonly net_minor: number;
+  readonly filed_on: string;
+  readonly reference: string | null;
+  readonly filed_by_en: string;
+  readonly filed_by_ar: string;
+  readonly status: 'filed' | 'to_pay' | 'paid' | 'cancelled';
+  readonly paid_on: string | null;
+  readonly paid_account_code: string | null;
+  readonly paid_account_en: string | null;
+  readonly paid_account_ar: string | null;
+  readonly paid_reference: string | null;
+  readonly cancel_reason: string | null;
+  readonly last_decision_id: string;
+}
+
+/** 0327: a bank rule as it stands. */
+export interface BankRuleRow {
+  readonly rule_id: string;
+  readonly contains: string;
+  readonly direction: 'in' | 'out' | 'any';
+  readonly gl_account_id: string;
+  readonly account_code: string;
+  readonly account_en: string;
+  readonly account_ar: string;
+  readonly active: boolean;
+  readonly lines_booked: number;
+  readonly set_by_en: string;
+  readonly set_by_ar: string;
+  readonly set_at: string;
+  readonly as_of_decision_id: string;
 }
 
 /** 0319: a line's match, standing or undone. */
@@ -5157,6 +5245,9 @@ export interface BankReconciliationRow {
   readonly to_match_minor: number;
   readonly aside_minor: number;
   readonly matched_minor: number;
+  /** 0327: what is booked to an account, and how many lines of money in wait to be booked. */
+  readonly booked_minor: number;
+  readonly in_to_book: number;
 }
 
 /** 0319: a statement file imported. */
@@ -6400,6 +6491,23 @@ export interface Api {
   setBankLineAside(lineId: string, body: { decision_id: string; aside: boolean; reason: string | null }):
     Promise<Answer<{ decision_id: string }>>;
   voidBankLine(lineId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
+  bankLineBookings(lineId: string): Promise<Answer<readonly BankBookingRow[]>>;
+  bankRules(): Promise<Answer<readonly BankRuleRow[]>>;
+  vatFigures(from: string, to: string): Promise<Answer<VatFiguresRow | null>>;
+  vatEntries(from: string, to: string): Promise<Answer<readonly VatEntryRow[]>>;
+  vatReturns(): Promise<Answer<readonly VatReturnRow[]>>;
+  fileVatReturn(vatReturnId: string, body: { decision_id: string; from: string; to: string; filed_on: string; reference: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  payVatReturn(vatReturnId: string, body: { decision_id: string; paid_on: string; gl_account_id: string; reference: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  cancelVatReturn(vatReturnId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
+  bookBankLine(lineId: string, body: { decision_id: string; gl_account_id: string; note: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  unbookBankLine(bookingId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
+  setBankRule(ruleId: string, body: {
+    decision_id: string; contains: string; direction: BankRuleRow['direction']; gl_account_id: string; active: boolean;
+    expected_decision_id: string | null;
+  }): Promise<Answer<{ decision_id: string }>>;
   fixedAssets(): Promise<Answer<readonly FixedAssetRow[]>>;
   addFixedAsset(fixedAssetId: string, body: { decision_id: string; name: string; category: FixedAssetRow['category'];
     facility_id: string | null; acquired_on: string; cost_minor: number; vat_minor: number; salvage_minor: number; life_months: number;
@@ -7223,6 +7331,19 @@ export function createApi(config: ApiConfig): Api {
     undoBankMatch: (id, body) => call('POST', `/books/bank/matches/${encodeURIComponent(id)}/undo`, body, decision),
     setBankLineAside: (id, body) => call('POST', `/books/bank/lines/${encodeURIComponent(id)}/aside`, body, decision),
     voidBankLine: (id, body) => call('POST', `/books/bank/lines/${encodeURIComponent(id)}/void`, body, decision),
+    bankLineBookings: (id) =>
+      call('GET', `/books/bank/lines/${encodeURIComponent(id)}/bookings`, undefined, (b) => b['bookings'] as BankBookingRow[]),
+    bankRules: () => call('GET', '/books/bank/rules', undefined, (b) => b['rules'] as BankRuleRow[]),
+    vatFigures: (from, to) => call('GET', `/books/vat/figures${query({ from, to })}`, undefined,
+      (b) => (b['figures'] ?? null) as VatFiguresRow | null),
+    vatEntries: (from, to) => call('GET', `/books/vat/entries${query({ from, to })}`, undefined, (b) => b['entries'] as VatEntryRow[]),
+    vatReturns: () => call('GET', '/books/vat/returns', undefined, (b) => b['returns'] as VatReturnRow[]),
+    fileVatReturn: (id, body) => call('POST', `/books/vat/returns/${encodeURIComponent(id)}`, body, decision),
+    payVatReturn: (id, body) => call('POST', `/books/vat/returns/${encodeURIComponent(id)}/pay`, body, decision),
+    cancelVatReturn: (id, body) => call('POST', `/books/vat/returns/${encodeURIComponent(id)}/cancel`, body, decision),
+    bookBankLine: (id, body) => call('POST', `/books/bank/lines/${encodeURIComponent(id)}/book`, body, decision),
+    unbookBankLine: (id, body) => call('POST', `/books/bank/bookings/${encodeURIComponent(id)}/undo`, body, decision),
+    setBankRule: (id, body) => call('POST', `/books/bank/rules/${encodeURIComponent(id)}`, body, decision),
     fixedAssets: () => call('GET', '/books/fixed-assets', undefined, (b) => b['assets'] as FixedAssetRow[]),
     addFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}`, body, decision),
     changeFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}/change`, body, decision),

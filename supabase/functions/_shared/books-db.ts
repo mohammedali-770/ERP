@@ -223,6 +223,58 @@ export interface VoidBankLineInput {
   readonly reason: string;
 }
 
+/** A whole bank line booked to an account (0327; ADR-0328). */
+export interface BookBankLineInput {
+  readonly decisionId: string;
+  readonly lineId: string;
+  readonly glAccountId: string;
+  readonly note: string | null;
+}
+
+/** A booking taken back out of the books, saying why. */
+export interface UnbookBankLineInput {
+  readonly decisionId: string;
+  readonly bookingId: string;
+  readonly reason: string;
+}
+
+/** A bank rule set whole, against the decision read; null for a new rule. */
+export interface SetBankRuleInput {
+  readonly decisionId: string;
+  readonly ruleId: string;
+  readonly contains: string;
+  readonly direction: string;
+  readonly glAccountId: string;
+  readonly active: boolean;
+  readonly expectedDecisionId: string | null;
+}
+
+/** A whole month or quarter recorded as filed on ZATCA's portal (0328; ADR-0329). */
+export interface FileVatReturnInput {
+  readonly decisionId: string;
+  readonly vatReturnId: string;
+  readonly from: string;
+  readonly to: string;
+  readonly filedOn: string;
+  readonly reference: string | null;
+}
+
+/** A return with VAT to pay recorded as paid from a cash or bank account. */
+export interface PayVatReturnInput {
+  readonly decisionId: string;
+  readonly vatReturnId: string;
+  readonly paidOn: string;
+  readonly glAccountId: string;
+  readonly reference: string | null;
+}
+
+/** A return not paid cancelled, saying why. */
+export interface CancelVatReturnInput {
+  readonly decisionId: string;
+  readonly vatReturnId: string;
+  readonly reason: string;
+}
+
 /** A customer stated whole against the decision read; null for a new one (0326; ADR-0327). */
 export interface SetCustomerInput {
   readonly decisionId: string;
@@ -316,6 +368,17 @@ export interface BooksDb {
   undoBankMatch(actor: string, input: UndoBankMatchInput): Promise<void>;
   setBankLineAside(actor: string, input: SetBankLineAsideInput): Promise<void>;
   voidBankLine(actor: string, input: VoidBankLineInput): Promise<void>;
+  bankLineBookings(actor: string, lineId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  bankRules(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  bookBankLine(actor: string, input: BookBankLineInput): Promise<void>;
+  unbookBankLine(actor: string, input: UnbookBankLineInput): Promise<void>;
+  setBankRule(actor: string, input: SetBankRuleInput): Promise<void>;
+  vatReturnFigures(actor: string, period: BooksPeriod): Promise<Readonly<Record<string, unknown>> | null>;
+  vatReturnEntries(actor: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  vatReturns(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  fileVatReturn(actor: string, input: FileVatReturnInput): Promise<void>;
+  payVatReturn(actor: string, input: PayVatReturnInput): Promise<void>;
+  cancelVatReturn(actor: string, input: CancelVatReturnInput): Promise<void>;
   fixedAssets(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   fixedAssetHistory(actor: string, fixedAssetId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   addFixedAsset(actor: string, input: AddFixedAssetInput): Promise<string>;
