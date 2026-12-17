@@ -412,6 +412,8 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
           decision_id: id(), box_id: box, box_facility_id: BRANCH, code: 'PC-T1', name: 'Test box', keeper_id: CASHIER,
           float_minor: 50000, cap_minor: 5000, expected_decision_id: null, reason: null,
         };
+        const keepers = (await byAccountant('GET', `/petty-cash/keepers/${BRANCH}`)).body.keepers as Row[];
+        assert(keepers.some((k) => k.person_id === CASHIER), 'the BR-001 cashier is offered as its keeper');
         const proposed = await byAccountant('POST', '/petty-cash/boxes', proposal);
         equal([proposed.http, proposed.body.box_id], [200, box], 'proposed');
         equal((await byAccountant('POST', '/petty-cash/boxes', proposal)).body.constraint, 'petty_cash_box_decision_pkey', 'retry');

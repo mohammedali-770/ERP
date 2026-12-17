@@ -98,7 +98,9 @@ Petty cash is served under the payment-requests function at `/payment-requests/p
 rights and the fakes, and one more function would be one more deploy.
 
 - **The facility.** A box is the one finance record kept at a facility. A proposal states it as
-  `box_facility_id`; a list at one facility names it in the path, `/boxes/at/{facility_id}`. A
+  `box_facility_id`; a list at one facility names it in the path, `/boxes/at/{facility_id}`, and so
+  does the list of who may keep a box there, `/keepers/{facility_id}` (`erp.petty_cash_keepers()`:
+  the active people holding petty cash write at it, read by whoever proposes boxes). A
   `facility_id` sent in a body or a query is still never passed on (ADR-0060 F4).
 - **The decision is the path.** A box's approve, reject, withdraw and retire; a top-up's approve,
   reject, cancel and handed-over. Every decision states its reason, `null` for none; a box's states

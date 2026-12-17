@@ -488,6 +488,14 @@ export interface PettyCashBoxRow {
   readonly as_of_decision_id: string;
 }
 
+/** Someone who may keep a box at a facility (0220). */
+export interface PettyCashKeeperRow {
+  readonly person_id: string;
+  readonly employee_number: string | null;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
+}
+
 /** A top-up waiting for a decision or to be handed over (0220). */
 export interface PettyCashTopUpRow {
   readonly top_up_id: string;
@@ -623,6 +631,8 @@ export interface PaymentRequestsDb {
   pettyCashReceipts(actor: string, spendId: string): Promise<readonly PettyCashReceiptRow[]>;
   pettyCashReceiptContent(actor: string, spendId: string, seq: number): Promise<PettyCashReceiptContent>;
   pettyCashTopUps(actor: string): Promise<readonly PettyCashTopUpRow[]>;
+  /** Who may keep a box at a facility, for whoever proposes one. */
+  pettyCashKeepers(actor: string, facilityId: string): Promise<readonly PettyCashKeeperRow[]>;
   raisePettyCashTopUp(actor: string, input: RaisePettyCashTopUp): Promise<void>;
   decidePettyCashTopUp(actor: string, input: DecidePettyCashTopUp): Promise<void>;
 }

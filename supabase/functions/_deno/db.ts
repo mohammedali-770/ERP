@@ -69,7 +69,7 @@ import type {
 import type {
   BudgetRow, CostCentreDepartmentRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine,
   PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentRequestRow, PettyCashBoxRow,
-  PettyCashReceiptContent, PettyCashReceiptRow, PettyCashTopUpRow, RecurringPaymentRow, SupplierStatementRow,
+  PettyCashKeeperRow, PettyCashReceiptContent, PettyCashReceiptRow, PettyCashTopUpRow, RecurringPaymentRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 import type { LazywaitDb, PullOutcome } from '../_shared/lazywait-db.ts';
@@ -1548,6 +1548,10 @@ export function makeDb(sql: Sql): Db {
       select top_up_id, box_id, box_code, facility_code, amount_minor, state, requested_by, requested_at, as_of_decision_id
         from erp.petty_cash_top_ups(${actor}::uuid)`
     ).map((r) => withMinor<PettyCashTopUpRow>('erp.petty_cash_top_ups', r, ['amount_minor']))),
+    pettyCashKeepers: (actor, facilityId) => run(async () => (await sql`
+      select person_id, employee_number, full_name_en, full_name_ar
+        from erp.petty_cash_keepers(${actor}::uuid, ${facilityId}::uuid)`
+    ) as unknown as PettyCashKeeperRow[]),
     raisePettyCashTopUp: (actor, i) => run(async () => {
       await sql`select erp.raise_petty_cash_top_up(
         ${i.decisionId}::uuid, ${i.topUpId}::uuid, ${i.boxId}::uuid, ${actor}::uuid, now())`;

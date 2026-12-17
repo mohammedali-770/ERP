@@ -15,7 +15,7 @@
 -- Fixture ids are …0f20NN, a range no seed row and no other suite uses.
 
 begin;
-select plan(31);
+select plan(33);
 
 create function pg_temp.u(p text) returns uuid language sql immutable as $f$
   select case when p is null then null else ('01936f00-0000-7000-8000-' || lpad(p, 12, '0'))::uuid end
@@ -219,6 +219,10 @@ select is(pg_temp.refusal(variadic pg_temp.funded() || pg_temp.decide('f2006', '
 select is(pg_temp.refusal(variadic pg_temp.funded() || pg_temp.spend('f2011', 100)
   || $$delete from erp.petty_cash_spend where spend_id = pg_temp.u('f2011')$$::text),
   '23001 petty_cash_record_is_kept', 'CONTROL: a spend is never deleted, by the owner either');
+select ok((select bool_or(k.person_id = pg_temp.u('901')) from erp.petty_cash_keepers(pg_temp.u('907'), pg_temp.u('401')) k),
+  'the accountant is offered the BR-001 cashier as a keeper there');
+select is(pg_temp.refusal($$select * from erp.petty_cash_keepers(pg_temp.u('901'), pg_temp.u('401'))$$),
+  '23001 -', 'CONTROL: a keeper is not offered the list of keepers');
 
 select * from finish();
 rollback;

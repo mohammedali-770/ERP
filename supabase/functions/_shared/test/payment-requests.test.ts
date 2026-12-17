@@ -165,7 +165,7 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     if (method === 'supplierStatements') return [];
     if (method === 'getSupplierStatement') return { supplier_statement_id: STATEMENT, lines: [] };
     if (method === 'paymentProofs') return [];
-    if (method === 'pettyCashBoxes' || method === 'pettyCashTopUps' || method === 'pettyCashReceipts') return [];
+    if (method === 'pettyCashBoxes' || method === 'pettyCashTopUps' || method === 'pettyCashReceipts' || method === 'pettyCashKeepers') return [];
     if (method === 'getPettyCashBox') return { box_id: BOX, spends: [], top_ups: [], history: [] };
     if (method === 'pettyCashReceiptContent') {
       return { content_type: 'image/jpeg', content: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]) };
@@ -255,6 +255,7 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     pettyCashTopUps: record('pettyCashTopUps') as PaymentRequestsDb['pettyCashTopUps'],
     raisePettyCashTopUp: record('raisePettyCashTopUp') as PaymentRequestsDb['raisePettyCashTopUp'],
     decidePettyCashTopUp: record('decidePettyCashTopUp') as PaymentRequestsDb['decidePettyCashTopUp'],
+    pettyCashKeepers: record('pettyCashKeepers') as PaymentRequestsDb['pettyCashKeepers'],
   };
 }
 
@@ -973,6 +974,9 @@ test('boxes at one facility name it in the path; organisation-wide names none', 
   const at = fakeDb(KEEPER);
   assert.equal((await paymentRequests(get(`/petty-cash/boxes/at/${BRANCH}?facility_id=${WAREHOUSE}`), deps(at))).status, 200);
   assert.deepEqual(at.calls[0]!.args, [BRANCH]);
+  const keepers = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(get(`/petty-cash/keepers/${BRANCH}?facility_id=${WAREHOUSE}`), deps(keepers))).status, 200);
+  assert.deepEqual(keepers.calls[0]!.args, [BRANCH], 'the keepers of the facility the path names');
   const all = fakeDb(CFO);
   assert.equal((await paymentRequests(get(`/petty-cash/boxes?facility_id=${WAREHOUSE}`), deps(all))).status, 200);
   assert.deepEqual(all.calls[0]!.args, [null]);

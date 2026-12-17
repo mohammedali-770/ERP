@@ -1112,6 +1112,36 @@ begin
 end;
 $$;
 
+-- Who may keep a box at a facility: the active people holding petty cash write there (P1), for
+-- the accountant choosing a keeper. Asked as a proposal is: payment requests and petty cash
+-- write, organisation-wide.
+create or replace function erp.petty_cash_keepers(p_actor_id uuid, p_facility_id uuid)
+returns table (person_id uuid, employee_number text, full_name_en text, full_name_ar text)
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+#variable_conflict use_column
+begin
+  perform erp.assert_permitted(p_actor_id, 'finance.payment_requests', 'write', null);
+  perform erp.assert_permitted(p_actor_id, 'finance.petty_cash', 'write', null);
+  if p_facility_id is null then
+    raise exception 'a keeper is chosen at a facility'
+      using errcode = 'check_violation', constraint = 'petty_cash_box_at_an_open_facility';
+  end if;
+  return query
+  select p.person_id, p.employee_number, p.full_name_en, p.full_name_ar
+    from erp.person p
+   where p.status = 'active'
+     and erp.permission_granted(p.person_id, 'finance.petty_cash', 'write', p_facility_id)
+   order by p.full_name_en, p.person_id;
+end;
+$$;
+
+comment on function erp.petty_cash_keepers(uuid, uuid) is
+  'ADR-0068 P1. The active people who may keep a petty cash box at a facility, for whoever proposes one.';
+
 -- A spend's receipt photos without their bytes, and one's bytes when asked for.
 create or replace function erp.petty_cash_receipts(p_actor_id uuid, p_spend_id uuid)
 returns table (seq integer, content_type text, byte_size integer, sha256 text)
@@ -1249,6 +1279,7 @@ grant execute on function
   erp.petty_cash_boxes(uuid, uuid),
   erp.get_petty_cash_box(uuid, uuid, date),
   erp.petty_cash_top_ups(uuid),
+  erp.petty_cash_keepers(uuid, uuid),
   erp.petty_cash_receipts(uuid, uuid),
   erp.petty_cash_receipt_content(uuid, uuid, integer)
 to erp_app;
