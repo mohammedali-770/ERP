@@ -519,3 +519,14 @@ test('the export reads a stated period as the signed-in person, never the edge\'
   assert.equal((await books(post('/export', {}), deps(strict))).status, 404);
   assert.deepEqual(strict.calls, []);
 });
+
+test('a statement of 3000 full rows, and a journal of 200 full lines, fit their bodies: never the 8 KiB a form is', async () => {
+  const full = { ...BANK_ROW, description: 'و'.repeat(200), reference: 'R'.repeat(60), beneficiary: 'ب'.repeat(80) };
+  const rows = Array.from({ length: 3000 }, (_, i) => ({ ...full, line: i + 1 }));
+  const db = fakeDb(ACCOUNTANT);
+  assert.equal((await books(post(`/bank/imports/${IMPORT}`, { ...STATEMENT, rows }), deps(db))).status, 200);
+  const lines = Array.from({ length: 200 }, (_, i) => ({ ...LINE, debit_minor: i % 2 === 0 ? 500 : 0, credit_minor: i % 2 === 0 ? 0 : 500,
+    memo: 'م'.repeat(100) }));
+  const journal = fakeDb(ACCOUNTANT);
+  assert.equal((await books(post(`/journals/${JOURNAL}`, { ...WRITE, lines }), deps(journal))).status, 200);
+});

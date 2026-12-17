@@ -165,7 +165,7 @@ async function journals(request: Request, path: string[], actor: string, deps: D
   }
   if (path.length === 2) {
     const journalId = uuid({ journal_id: path[1] }, 'journal_id');
-    const b = await form(request);
+    const b = await form(request, JOURNAL_FORM_LIMIT);
     const decisionId = uuid(b, 'decision_id');
     const number = await deps.db.writeGlJournal(actor, {
       decisionId, journalId, entryDate: day(b, 'entry_date'), memo: text(b, 'memo', 300), lines: journalLines(b),
@@ -313,6 +313,10 @@ function bankRows(source: Source): BankRowInput[] {
 }
 
 const SHA256 = /^[0-9a-f]{64}$/;
+/** 3000 rows, each up to a long description, a reference and a beneficiary in Arabic: 8 MiB, never the 8 KiB a form is. */
+export const BANK_FORM_LIMIT = 8 * 1024 * 1024;
+/** 200 journal lines with their memos: 128 KiB. */
+export const JOURNAL_FORM_LIMIT = 128 * 1024;
 
 async function bank(request: Request, path: string[], actor: string, deps: Deps): Promise<Reply> {
   const q = Object.fromEntries(new URL(request.url).searchParams);
@@ -336,7 +340,7 @@ async function bank(request: Request, path: string[], actor: string, deps: Deps)
   }
   if (path.length === 3 && path[1] === 'imports') {
     const importId = uuid({ import_id: path[2] }, 'import_id');
-    const b = await form(request);
+    const b = await form(request, BANK_FORM_LIMIT);
     const sha = b['file_sha256'];
     if (typeof sha !== 'string' || !SHA256.test(sha)) throw new Malformed('file_sha256');
     const result = await deps.db.importBankStatement(actor, {
