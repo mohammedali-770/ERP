@@ -15,6 +15,7 @@
 import type { Failure, SignInResult } from './api.ts';
 import type { ImportProblem } from './csv.ts';
 import { label, t, type Key, type Lang } from './i18n.ts';
+import { COST_CENTRE_LINE_REASONS } from './cost-centre-import.ts';
 
 export interface Message {
   readonly text: string;
@@ -52,10 +53,16 @@ export const OPENING_LINE_REASONS: ReadonlyArray<{ readonly re: RegExp; readonly
 
 /** One of 0030's failing lines in the reader's language, or as written when unknown. */
 export function openingLine(lang: Lang, raw: string): string {
+  return fileLine(lang, raw, OPENING_LINE_REASONS);
+}
+
+/** A file's failing line ('line <n>: <reason>') in the reader's language, or as written when unknown. */
+export function fileLine(lang: Lang, raw: string,
+                         reasons: ReadonlyArray<{ readonly re: RegExp; readonly key: Key; readonly vars: readonly string[] }>): string {
   const m = /^line (.+?): (.*)$/.exec(raw);
   if (m === null) return raw;
   const [, line, reason] = m as unknown as [string, string, string];
-  for (const r of OPENING_LINE_REASONS) {
+  for (const r of reasons) {
     const hit = r.re.exec(reason);
     if (hit === null) continue;
     const vars: Record<string, string> = { line };
@@ -187,6 +194,11 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   stock_count_moment_taken: 'rule_stock_count_moment',
   // 0030's: an opening file whose lines failed. Its detail names each line.
   opening_stock_import_refused: 'rule_opening_refused',
+  // 0304's (ADR-0304). Not cost_centre_import_log_pkey: a retry's answer.
+  cost_centre_import_refused: 'rule_cc_import_refused',
+  cost_centre_import_shape: 'rule_cc_import_shape',
+  cost_centre_import_file_name_is_canonical: 'rule_cc_import_shape',
+  cost_centre_import_reason_is_canonical: 'rule_spend_reason',
   opening_lots_item_holds_stock: 'rule_opening_lots_held',
   stock_reversal_counted_since: 'rule_stock_counted_since',
   stock_decision_is_not_reversible: 'rule_stock_not_reversible',
@@ -554,6 +566,46 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   budget_self_approval: 'rule_bud_self_approval',
   budget_decision_kind_is_known: 'rule_bud_kind',
   budget_pkey: 'rule_bud_set_once',
+  // 0303's, for a payment split. Not payment_split_decision_pkey (a retry, answered as one) nor
+  // payment_split_share_written_once (the owner's).
+  payment_split_stale: 'rule_split_stale',
+  payment_split_while_requested: 'rule_split_while_requested',
+  payment_split_parts_are_stated: 'rule_split_parts',
+  payment_split_reason_is_canonical: 'rule_split_reason',
+  payment_split_nothing_to_clear: 'rule_split_nothing_to_clear',
+  payment_split_two_to_thirty: 'rule_split_parts',
+  payment_split_part_is_stated: 'rule_split_part',
+  payment_split_share_more_than_nothing: 'rule_split_part',
+  payment_split_share_centre_once: 'rule_split_centre_once',
+  payment_split_adds_up: 'rule_split_adds_up',
+  // 0305's, for a payment paid in parts. Not payment_part_pkey or payment_part_void_pkey
+  // (retries, answered as ones) nor payment_part_is_kept / payment_part_is_fixed (the owner's).
+  payment_part_exists: 'rule_part_exists',
+  payment_part_more_than_left: 'rule_part_more_than_left',
+  payment_part_more_than_nothing: 'rule_part_amount',
+  payment_part_paid_on_is_stated: 'rule_part_paid_on',
+  payment_part_method_is_known: 'rule_part_method',
+  payment_part_reference_is_canonical: 'rule_part_reference',
+  payment_part_reason_is_canonical: 'rule_part_reason',
+  payment_part_void_reason_is_canonical: 'rule_part_reason',
+  payment_part_still_open: 'rule_part_still_open',
+  payment_second_approval_waiting: 'rule_second_waiting',
+  payment_second_approval_refused: 'rule_second_refused',
+  payment_second_approval_not_waiting: 'rule_second_not_waiting',
+  payment_second_approval_self: 'rule_second_self',
+  payment_second_approval_kind_is_known: 'rule_second_kind',
+  payment_second_approval_reason_is_canonical: 'rule_second_reason',
+  payment_second_approval_limit_is_minor_units: 'rule_second_limit',
+  payment_second_approval_limit_stale: 'rule_second_limit_stale',
+  purchase_budget_stale: 'rule_pbud_stale',
+  purchase_budget_unchanged: 'rule_pbud_unchanged',
+  purchase_budget_month_is_a_first: 'rule_pbud_month',
+  purchase_budget_area_is_known: 'rule_pbud_area',
+  purchase_budget_amount_is_minor_units: 'rule_pbud_amount',
+  purchase_budget_reason_is_canonical: 'rule_pbud_reason',
+  payment_second_approval_limit_unchanged: 'rule_second_limit_unchanged',
+  payment_second_approval_limit_reason_is_canonical: 'rule_second_reason',
+  payment_request_part_paid: 'rule_part_cancel_paid',
   // 0220's, for petty cash. Not its decision, spend or void pkeys (retries, answered as one), nor
   // petty_cash_box_fixed/_never_deleted, petty_cash_top_up_fixed/_never_deleted or petty_cash_record_is_* (the owner's).
   petty_cash_box_at_an_open_facility: 'rule_pc_open_facility',
@@ -634,6 +686,7 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   item_barcode_is_well_formed: 'rule_barcode',
   item_barcode_is_one_items: 'rule_barcode_taken',
   item_barcode_is_no_items_code: 'rule_barcode_is_a_code',
+  item_code_is_no_barcode: 'rule_code_is_a_barcode',
   scan_matches_an_item: 'rule_scan_no_match',
   lot_rule_warning_days_is_valid: 'rule_lot_warning_days',
   lot_rule_shelf_life_is_valid: 'rule_lot_shelf_life',
@@ -912,6 +965,11 @@ export function failureMessage(lang: Lang, f: Failure): Message {
   // the rule's name stays, which is what a person quotes when they ask for help.
   if (f.constraint === 'opening_stock_import_refused' && rule !== undefined && f.detail !== null && f.detail !== '') {
     const lines = f.detail.split('\n').filter((l) => l !== '').map((l) => openingLine(lang, l));
+    return { text: t(lang, rule), detail: `[${f.constraint}]`, lines };
+  }
+  // A cost centre file's failing lines, the same way (0304).
+  if (f.constraint === 'cost_centre_import_refused' && rule !== undefined && f.detail !== null && f.detail !== '') {
+    const lines = f.detail.split('\n').filter((l) => l !== '').map((l) => fileLine(lang, l, COST_CENTRE_LINE_REASONS));
     return { text: t(lang, rule), detail: `[${f.constraint}]`, lines };
   }
   // The database's words, then the rule's name: what a person quotes when they ask for help.

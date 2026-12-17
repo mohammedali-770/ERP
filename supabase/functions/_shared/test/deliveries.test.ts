@@ -54,7 +54,7 @@ const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   expenseCategories: true, setExpenseCategory: true, retireExpenseCategory: true, costCentres: true,
   costCentreDepartments: true, setCostCentre: true, retireCostCentre: true,
   paymentProofs: true, paymentProofContent: true, addPaymentProof: true,
-  budgets: true, getBudget: true, paymentRequestBudget: true, proposeBudget: true, decideBudget: true,
+  budgets: true, getBudget: true, paymentRequestBudget: true, paymentRequestSplit: true, setPaymentSplit: true, importCostCentres: true, costCentreImports: true, recordPaymentPart: true, voidPaymentPart: true, paymentRequestParts: true, paymentsOverview: true, paymentsBreakdown: true, expenseAlerts: true, paymentReminders: true, markPaymentRemindersRead: true, secondApprovalLimit: true, setSecondApprovalLimit: true, paymentSecondApprovals: true, decideSecondApproval: true, purchaseBudgets: true, setPurchaseBudget: true, proposeBudget: true, decideBudget: true,
   pettyCashBoxes: true, getPettyCashBox: true, proposePettyCashBox: true, decidePettyCashBox: true, recordPettyCashSpend: true,
   voidPettyCashSpend: true, pettyCashReceipts: true, pettyCashReceiptContent: true, pettyCashTopUps: true,
   raisePettyCashTopUp: true, decidePettyCashTopUp: true, pettyCashKeepers: true, pettyCashSpendLists: true,
@@ -125,7 +125,7 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
   receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true, addDeliveryPhoto: true, deliveryPhotos: true, deliveryPhotoContent: true,
 });
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
-  branchOrderItemSummary: true, branchOrderBranchTotals: true, branchScorecard: true,
+  branchOrderItemSummary: true, branchOrderBranchTotals: true, branchScorecard: true, branchScores: true,
 });
 const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,

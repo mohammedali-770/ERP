@@ -24,6 +24,19 @@
  *   POST  /payment-requests/recurring                   erp.set_recurring_payment()
  *   POST  /payment-requests/recurring/{id}/retire       erp.retire_recurring_payment()
  *   GET   /payment-requests/calendar?from=&to=          erp.payables_calendar()
+ *   GET   /payment-requests/dashboard                   erp.payments_overview()
+ *   GET   /payment-requests/report?from=&to=&by=        erp.payments_breakdown()
+ *   GET   /payment-requests/alerts                      erp.expense_alerts()
+ *   GET   /payment-requests/reminders                   erp.payment_reminders() (0307)
+ *   POST  /payment-requests/reminders/read              erp.mark_payment_reminders_read() (0307)
+ *   GET   /payment-requests/purchase-budgets?month=     erp.purchase_budgets() (0309)
+ *   POST  /payment-requests/purchase-budgets            erp.set_purchase_budget() (0309)
+ *   GET   /payment-requests/second-approval-limit       erp.payment_second_approval_limit() (0308)
+ *   POST  /payment-requests/second-approval-limit       erp.set_payment_second_approval_limit() (0308)
+ *   GET   /payment-requests/second-approvals            erp.payment_second_approvals() (0308)
+ *   GET   /payment-requests/{id}/second-approval        erp.payment_second_approvals() (0308)
+ *   POST  /payment-requests/{id}/second-approval/give   erp.decide_payment_second_approval() (0308)
+ *   POST  /payment-requests/{id}/second-approval/refuse erp.decide_payment_second_approval() (0308)
  *   GET   /payment-requests/categories                  erp.expense_categories()
  *   POST  /payment-requests/categories                  erp.set_expense_category()
  *   POST  /payment-requests/categories/{id}/retire      erp.retire_expense_category()
@@ -31,6 +44,15 @@
  *   GET   /payment-requests/cost-centres/departments    erp.cost_centre_departments()
  *   POST  /payment-requests/cost-centres                erp.set_cost_centre()
  *   POST  /payment-requests/cost-centres/{id}/retire    erp.retire_cost_centre()
+ *   GET   /payment-requests/cost-centres/imports        erp.cost_centre_imports() (0304)
+ *   POST  /payment-requests/cost-centres/import         erp.import_cost_centres() (0304)
+ *
+ * A COST CENTRE FILE (0304, ADR-0304) crosses as rows of text: each carries on only its `line`, a
+ * whole JSON number, its `code`, `name_en` and `name_ar`, and `facility_code` and
+ * `department_code`, text or `null`; 1 to 500 rows in up to 128 KiB. The import names itself by
+ * `import_id`, its file by `file_name`, and states `reason`, `null` for none. Every failing line
+ * is 0304's to name, at once, in the refusal's detail; nothing is saved unless all pass. A retry
+ * is 409 on cost_centre_import_log_pkey.
  *   GET   /payment-requests/{id}/proofs                 erp.payment_proofs() (0057), no bytes
  *   GET   /payment-requests/{id}/proofs/{copy_id}       erp.payment_proof_content(), whole as base64
  *   POST  /payment-requests/{id}/proofs                 erp.add_payment_proof() (0057)
@@ -47,6 +69,21 @@
  *   POST  /payment-requests/budgets/{id}/reject         erp.decide_budget(), budget_rejected
  *   POST  /payment-requests/budgets/{id}/withdraw       erp.decide_budget(), budget_withdrawn
  *   GET   /payment-requests/{payment_request_id}/budget erp.payment_request_budget()
+ *   GET   /payment-requests/{id}/parts                  erp.payment_request_parts() (0305)
+ *   POST  /payment-requests/{id}/parts                  erp.record_payment_part() (0305)
+ *   POST  /payment-requests/{id}/parts/{part_id}/void   erp.void_payment_part() (0305)
+ *
+ * A PART PAID (0305, ADR-0305) states `part_id`, `amount_minor` as a whole JSON number more than
+ * nothing, `paid_on` as calendar text, `method`, and `reference` and `reason`, `null` for none. That
+ * it is no more than is left, and that the part paying the rest marks the request paid, are
+ * 0305's. A void states its `reason`. A retry is 409 on payment_part_pkey or payment_part_void_pkey.
+ *   GET   /payment-requests/{payment_request_id}/split  erp.payment_request_split() (0303)
+ *   POST  /payment-requests/{payment_request_id}/split  erp.set_payment_split() (0303)
+ *
+ * A SPLIT (0303, ADR-0303) states its parts, an empty list to clear it, each carrying on only
+ * its cost_centre_id and amount_minor, a whole JSON number more than nothing; 0 to 30 parts.
+ * expected_decision_id and reason are stated, null for none. That the parts add up, and that
+ * the request still waits for approval, are 0303's. A retry is 409 on payment_split_decision_pkey.
  *   GET|POST /payment-requests/petty-cash/...           0220's petty cash boxes: see ./petty-cash.ts
  *
  * The changes are 0052's (ADR-0062): an adjustment to what an invoice costs, or a payment
@@ -127,10 +164,34 @@ import { day } from './branch-order-reports.ts';
 import { base64Of } from './branch-orders.ts';
 import { COPY_BODY_LIMIT, copyBytes } from './maintenance.ts';
 import { readPettyCash, writePettyCash } from './petty-cash.ts';
+import { PAYMENT_REMINDER_STAGES, PAYMENTS_REPORT_GROUPS, PURCHASE_BUDGET_AREAS } from './payment-requests-db.ts';
 import type {
+  PaymentSplitShare,
   DecideBudget, DecidePaymentChange, DecidePaymentRequest, ProposeBudget, RecordSupplierStatement, RequestPaymentChange,
+  CostCentreImportRow, ImportCostCentres, PaymentReminderMark, PaymentReminderStage, PaymentsReportGroup, PurchaseBudgetArea,
   RetireListEntry, SetCostCentre, SetExpenseCategory, SetRecurringPayment, SupplierStatementLine,
 } from './payment-requests-db.ts';
+
+/** 400 marks of a uuid and a stage, with room: 64 KiB. */
+export const REMINDER_MARK_LIMIT = 64 * 1024;
+
+/**
+ * 0307 (ADR-0307): the reminders marked read, 1 to 400, each its `subject_id` and `stage` and
+ * nothing else; nothing to mark is a 400, never read as every one.
+ */
+export function reminderMarks(b: Record<string, unknown>): PaymentReminderMark[] {
+  const v = b['items'];
+  if (!Array.isArray(v) || v.length < 1 || v.length > 400) throw new Malformed('items');
+  return v.map((item, i) => {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new Malformed(`items[${i}]`);
+    const x = item as Record<string, unknown>;
+    const stage = x['stage'];
+    if (typeof stage !== 'string' || !(PAYMENT_REMINDER_STAGES as readonly string[]).includes(stage)) {
+      throw new Malformed(`items[${i}].stage`);
+    }
+    return { subjectId: uuid(x, 'subject_id'), stage: stage as PaymentReminderStage };
+  });
+}
 
 /** 500 lines of a 64-character number, an amount and a day, with room: 128 KiB. */
 export const STATEMENT_LIMIT = 128 * 1024;
@@ -255,6 +316,57 @@ function months(source: Source, field: string): number {
   const v = source[field];
   if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 1) throw new Malformed(field);
   return v;
+}
+
+/** A split's parts: 0 to 30, each carrying on only its cost centre and whole halalas. */
+function splitShares(source: Source): PaymentSplitShare[] {
+  const v = source['shares'];
+  if (!Array.isArray(v) || v.length > 30) throw new Malformed('shares');
+  return v.map((part: unknown, i: number) => {
+    if (typeof part !== 'object' || part === null || Array.isArray(part)) throw new Malformed(`shares[${i}]`);
+    const p = part as Source;
+    let costCentreId: string;
+    try {
+      costCentreId = uuid(p, 'cost_centre_id');
+    } catch {
+      throw new Malformed(`shares[${i}].cost_centre_id`);
+    }
+    const amountMinor = p['amount_minor'];
+    if (typeof amountMinor !== 'number' || !Number.isSafeInteger(amountMinor) || amountMinor < 1) {
+      throw new Malformed(`shares[${i}].amount_minor`);
+    }
+    return { cost_centre_id: costCentreId, amount_minor: amountMinor };
+  });
+}
+
+/** 1 to 500 rows of a cost centre file; each carries on only its line, codes and names (0304). */
+function costCentreRows(source: Source): CostCentreImportRow[] {
+  const v = source['rows'];
+  if (!Array.isArray(v) || v.length < 1 || v.length > 500) throw new Malformed('rows');
+  return v.map((row: unknown, i: number) => {
+    if (typeof row !== 'object' || row === null || Array.isArray(row)) throw new Malformed(`rows[${i}]`);
+    const r = row as Source;
+    const line = r['line'];
+    if (typeof line !== 'number' || !Number.isSafeInteger(line) || line < 1) throw new Malformed(`rows[${i}].line`);
+    const field = (name: string, max: number, nullable: boolean): string | null => {
+      const x = r[name];
+      if (nullable && x === null) return null;
+      if (typeof x !== 'string' || x.length > max) throw new Malformed(`rows[${i}].${name}`);
+      return x;
+    };
+    return {
+      line, code: field('code', 20, false)!, name_en: field('name_en', 120, false)!,
+      name_ar: field('name_ar', 120, false)!, facility_code: field('facility_code', 20, true),
+      department_code: field('department_code', 20, true),
+    };
+  });
+}
+
+function costCentreImport(b: Source): ImportCostCentres {
+  return {
+    importId: uuid(b, 'import_id'), fileName: text(b, 'file_name', 255), rows: costCentreRows(b),
+    reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+  };
 }
 
 /** A field that must be present: null says none. */
@@ -404,11 +516,51 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
     if (path.length === 2 && path[1] === 'departments') {
       return ok({ departments: await db.costCentreDepartments(actor) });
     }
+    if (path.length === 2 && path[1] === 'imports') {
+      return ok({ imports: await db.costCentreImports(actor) });
+    }
     return noSuchRoute;
   }
   if (path[0] === 'calendar') {
     if (path.length !== 1) return noSuchRoute;
     return ok({ lines: await db.payablesCalendar(actor, day(q, 'from'), day(q, 'to')) });
+  }
+  // 0306 (ADR-0306): the dashboard and the alerts read Riyadh's today in the database, as the
+  // calendar's overdue does; a report's period is stated, never defaulted, and its grouping named.
+  if (path[0] === 'dashboard') {
+    if (path.length !== 1) return noSuchRoute;
+    return ok({ overview: await db.paymentsOverview(actor) });
+  }
+  if (path[0] === 'report') {
+    if (path.length !== 1) return noSuchRoute;
+    const from = day(q, 'from');
+    const to = day(q, 'to');
+    const by = q['by'];
+    if (typeof by !== 'string' || !(PAYMENTS_REPORT_GROUPS as readonly string[]).includes(by)) throw new Malformed('by');
+    return ok({ rows: await db.paymentsBreakdown(actor, from, to, by as PaymentsReportGroup) });
+  }
+  if (path[0] === 'alerts') {
+    if (path.length !== 1) return noSuchRoute;
+    return ok({ alerts: await db.expenseAlerts(actor) });
+  }
+  // 0307 (ADR-0307): reminders are worked out when asked; nothing is sent anywhere.
+  if (path[0] === 'reminders') {
+    if (path.length !== 1) return noSuchRoute;
+    return ok({ reminders: await db.paymentReminders(actor) });
+  }
+  // 0309 (ADR-0309): a month's purchase budgets, its month stated, never defaulted.
+  if (path[0] === 'purchase-budgets') {
+    if (path.length !== 1) return noSuchRoute;
+    return ok({ budgets: await db.purchaseBudgets(actor, day(q, 'month')) });
+  }
+  // 0308 (ADR-0308): the second approval's limit, and the requests waiting for one.
+  if (path[0] === 'second-approval-limit') {
+    if (path.length !== 1) return noSuchRoute;
+    return ok({ limit: await db.secondApprovalLimit(actor) });
+  }
+  if (path[0] === 'second-approvals') {
+    if (path.length !== 1) return noSuchRoute;
+    return ok({ requests: await db.paymentSecondApprovals(actor, null) });
   }
   if (path.length === 0) {
     const limit = listLimit(q);
@@ -438,6 +590,19 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
     const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
     return ok({ budget: await db.paymentRequestBudget(actor, paymentRequestId) });
   }
+  if (path.length === 2 && path[1] === 'split') {
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    return ok({ shares: await db.paymentRequestSplit(actor, paymentRequestId) });
+  }
+  if (path.length === 2 && path[1] === 'parts') {
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    return ok({ parts: await db.paymentRequestParts(actor, paymentRequestId) });
+  }
+  if (path.length === 2 && path[1] === 'second-approval') {
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    const [row] = await db.paymentSecondApprovals(actor, paymentRequestId);
+    return ok({ second_approval: row ?? null });
+  }
   return noSuchRoute;
 }
 
@@ -455,7 +620,50 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     await db.recordSupplierStatement(actor, recorded);
     return ok({ decision_id: recorded.decisionId, supplier_statement_id: recorded.supplierStatementId });
   }
-  if (path[0] === 'calendar') return noSuchRoute;
+  if (path[0] === 'calendar' || path[0] === 'dashboard' || path[0] === 'report' || path[0] === 'alerts') return noSuchRoute;
+  if (path[0] === 'second-approval-limit') {
+    if (path.length !== 1) return noSuchRoute;
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await db.setSecondApprovalLimit(actor, {
+      decisionId, limitMinor: stated(b, 'limit_minor', () => amount(b, 'limit_minor')),
+      expectedDecisionId: stated(b, 'expected_decision_id', () => uuid(b, 'expected_decision_id')),
+      reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+    });
+    return ok({ decision_id: decisionId });
+  }
+  if (path[0] === 'second-approvals') return noSuchRoute;
+  if (path[0] === 'purchase-budgets') {
+    if (path.length !== 1) return noSuchRoute;
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    const area = b['area'];
+    if (typeof area !== 'string' || !(PURCHASE_BUDGET_AREAS as readonly string[]).includes(area)) throw new Malformed('area');
+    await db.setPurchaseBudget(actor, {
+      decisionId, month: day(b, 'month'), area: area as PurchaseBudgetArea,
+      amountMinor: stated(b, 'amount_minor', () => budgetAmount(b)),
+      expectedDecisionId: stated(b, 'expected_decision_id', () => uuid(b, 'expected_decision_id')),
+      reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+    });
+    return ok({ decision_id: decisionId });
+  }
+  if (path.length === 3 && path[1] === 'second-approval') {
+    const kind = path[2] === 'give' ? 'given' : path[2] === 'refuse' ? 'refused' : null;
+    if (kind === null) return noSuchRoute;
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await db.decideSecondApproval(actor, {
+      decisionId, paymentRequestId, kind,
+      reason: kind === 'refused' ? text(b, 'reason', 500) : stated(b, 'reason', () => text(b, 'reason', 500)),
+    });
+    return ok({ decision_id: decisionId });
+  }
+  if (path[0] === 'reminders') {
+    if (path.length !== 2 || path[1] !== 'read') return noSuchRoute;
+    const items = reminderMarks(await form(request, REMINDER_MARK_LIMIT));
+    return ok({ marked: await db.markPaymentRemindersRead(actor, items) });
+  }
   if (path[0] === 'categories') {
     if (path.length === 1) {
       const set = categorySet(await form(request));
@@ -472,6 +680,13 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
       const set = costCentreSet(await form(request));
       await db.setCostCentre(actor, set);
       return ok({ decision_id: set.decisionId, cost_centre_id: set.costCentreId });
+    }
+    if (path.length === 2 && path[1] === 'import') {
+      const imported = costCentreImport(await form(request, STATEMENT_LIMIT));
+      const result = await db.importCostCentres(actor, imported);
+      return ok({
+        import_id: imported.importId, added: result.added, renamed: result.renamed, unchanged: result.unchanged,
+      });
     }
     if (path.length !== 3 || path[2] !== 'retire') return noSuchRoute;
     const retired = await retirement(request, 'cost_centre_id', path[1]);
@@ -535,7 +750,36 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     });
     return ok({ decision_id: decisionId, payment_request_id: paymentRequestId });
   }
+  if (path.length === 4 && path[1] === 'parts' && path[3] === 'void'
+      && !['invoices', 'statements', 'categories', 'cost-centres', 'budgets', 'petty-cash', 'changes', 'recurring'].includes(path[0]!)) {
+    uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    const partId = uuid({ part_id: path[2] }, 'part_id');
+    const b = await form(request);
+    await db.voidPaymentPart(actor, { partId, reason: text(b, 'reason', 500) });
+    return ok({ part_id: partId });
+  }
   if (path.length !== 2 || ['invoices', 'statements', 'categories', 'cost-centres', 'budgets', 'petty-cash'].includes(path[0]!)) return noSuchRoute;
+  if (path[1] === 'split') {
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await db.setPaymentSplit(actor, {
+      decisionId, paymentRequestId, shares: splitShares(b),
+      expectedDecisionId: stated(b, 'expected_decision_id', () => uuid(b, 'expected_decision_id')),
+      reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+    });
+    return ok({ decision_id: decisionId });
+  }
+  if (path[1] === 'parts') {
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    const b = await form(request);
+    const partId = uuid(b, 'part_id');
+    const result = await db.recordPaymentPart(actor, {
+      partId, paymentRequestId, amountMinor: amount(b, 'amount_minor'), paidOn: day(b, 'paid_on'),
+      method: text(b, 'method', 16), reference: reference(b), reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+    });
+    return ok({ part_id: partId, paid_minor: result.paid_minor, left_minor: result.left_minor, state: result.state });
+  }
   if (path[1] === 'proofs') {
     const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
     const b = await form(request, COPY_BODY_LIMIT);

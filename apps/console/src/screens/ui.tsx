@@ -61,8 +61,8 @@ export function InDoubt({ lang, busy, onRetry, onStartOver }: {
 }
 
 /** Hands the person a file of what is shown. Nothing is sent anywhere: the text is already here. */
-export function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+export function download(name: string, text: string, type = 'text/csv;charset=utf-8') {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;

@@ -172,7 +172,7 @@ type Built = { readonly row: Record<string, string | null> } | { readonly proble
  * short lines, at most 20 problems reported as the database reports 20 lines — is the
  * same for every upload.
  */
-function prepareRows(records: readonly CsvRecord[], known: readonly string[], required: readonly string[],
+export function prepareRows(records: readonly CsvRecord[], known: readonly string[], required: readonly string[],
                      build: (value: (column: string) => string | null, line: number) => Built,
                      maxRows: number = MAX_ROWS): Prepared {
   const [header, ...all] = records;

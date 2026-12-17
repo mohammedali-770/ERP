@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Failure, InvoiceToPay, PaymentRequest, PaymentRequestBudget, PaymentRequestRow, PossibleRepeat, RaisePaymentRequestInput } from '../api.ts';
+import type { CostCentreRow, Failure, InvoiceToPay, PaymentRequest, PaymentRequestBudget, PaymentRequestRow, PaymentSplitRow, PossibleRepeat, RaisePaymentRequestInput } from '../api.ts';
+import { leftToSplit, maySplit, percentPlaced, splitBody, splitHolds, splitShares, splitStamp, SPLIT_MAX_PARTS, type SplitLine, type SplitMode } from '../payment-split.ts';
+import { activeOnly } from '../spend-lists.ts';
 import { budgetWarning } from '../budgets.ts';
 import { isDay } from '../branch-order-reports.ts';
 import { dayIn } from '../cash-purchases.ts';
@@ -19,9 +21,12 @@ import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
 import { statementRights } from '../supplier-statements.ts';
 import { spendChosen } from '../spend-lists.ts';
 import { SpendPicker } from './SpendLists.tsx';
+import { SecondApprovalPanel } from './SecondApproval.tsx';
 import { PaymentProofs } from './PayablesDocuments.tsx';
 import { useWrite } from './useWrite.tsx';
 import { quietRead } from '../refresh.ts';
+import { mayPayPart, mayVoidPart, partBody, partsHold, partsLeft, partsPaid } from '../payment-parts.ts';
+import type { PaymentPartRow } from '../api.ts';
 
 type Banner = { tone: 'ok' | 'info'; text: string } | null;
 
@@ -63,11 +68,13 @@ export function RequestsList({ ctx }: { ctx: Ctx }) {
   // while older pages the person opened are shown, which a first page would fold away.
   const lastTick = useRef(ctx.refreshTick);
   const paged = useRef(false);
+  // An older page still being read: a quiet read now would drop its answer and leave the button held.
+  const paging = useRef(false);
 
   useEffect(() => {
     const quiet = quietRead(lastTick.current, ctx.refreshTick);
     lastTick.current = ctx.refreshTick;
-    if (quiet && paged.current) return;
+    if (quiet && (paged.current || paging.current)) return;
     paged.current = false;
     const mine = ++seq.current;
     if (!quiet) {
@@ -94,7 +101,9 @@ export function RequestsList({ ctx }: { ctx: Ctx }) {
     if (next === null) return;
     const mine = seq.current;
     setLoadingMore(true);
+    paging.current = true;
     const answer = await api.paymentRequests({ state: state === '' ? null : state, before: next, limit: REQUEST_PAGE });
+    paging.current = false;
     if (mine !== seq.current) return;
     setLoadingMore(false);
     if (answer.ok) {
@@ -359,6 +368,7 @@ export function RequestPage({ ctx, paymentRequestId }: { ctx: Ctx; paymentReques
   const [request, setRequest] = useState<PaymentRequest | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [banner, setBanner] = useState<Banner>(null);
+  const [partsCounting, setPartsCounting] = useState(0);
   const seq = useRef(0);
 
   const load = useCallback(async () => {
@@ -440,8 +450,16 @@ export function RequestPage({ ctx, paymentRequestId }: { ctx: Ctx; paymentReques
         <dd>{formatRiyadh(lang, request.requested_at)} · <span dir="ltr" title={request.requested_by}>{personLabel(ctx, request.requested_by)}</span></dd>
       </dl>
 
+      <SplitPanel ctx={ctx} request={request} onDone={onDone} />
+
+      {request.state === 'approved' || request.state === 'paid'
+        ? <SecondApprovalPanel ctx={ctx} request={request} onDone={onDone} /> : null}
+
+      {request.state === 'approved' || request.state === 'paid'
+        ? <PartsPanel ctx={ctx} request={request} onDone={onDone} onCount={setPartsCounting} /> : null}
+
       {actions.map((a) => a === 'paid'
-        ? <MarkPaid key={a} ctx={ctx} request={request} onDone={onDone} />
+        ? (partsCounting > 0 ? null : <MarkPaid key={a} ctx={ctx} request={request} onDone={onDone} />)
         : <DecideRequest key={a} ctx={ctx} request={request} decision={a} onDone={onDone} />)}
       {mayTakeBack(request, ctx.paymentRequests) ? <TakeBack ctx={ctx} request={request} /> : null}
 
@@ -475,6 +493,173 @@ export function RequestPage({ ctx, paymentRequestId }: { ctx: Ctx; paymentReques
         </tbody>
       </table>
     </section>
+  );
+}
+
+/**
+ * Which cost centres bear the payment (0303, ADR-0303): its one cost centre, or its parts.
+ * Whoever raises requests splits it, by percentage or by amount, while it waits for approval;
+ * the CFO approves the split with the payment. A percentage is turned into halalas here, so
+ * the parts sent always add up (payment-split.ts). Read when the page opens, never on a timer.
+ */
+function SplitPanel({ ctx, request, onDone }: { ctx: Ctx; request: PaymentRequest; onDone: Done }) {
+  const { api, lang, onFailure } = ctx;
+  const [rows, setRows] = useState<readonly PaymentSplitRow[] | null>(null);
+  const [centres, setCentres] = useState<readonly CostCentreRow[] | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [open, setOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [mode, setMode] = useState<SplitMode>('percent');
+  const [lines, setLines] = useState<SplitLine[]>([]);
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
+  const editable = maySplit(request, ctx.paymentRequests);
+  const id = request.payment_request_id;
+
+  const read = useCallback(async () => {
+    const a = await api.paymentRequestSplit(id);
+    if (a.ok) setRows(a.value);
+    else if (!onFailure(a)) setFailure(a);
+  }, [api, onFailure, id]);
+  useEffect(() => {
+    void read();
+  }, [read]);
+
+  const w = useWrite(ctx, () => api.paymentRequestSplit(id), (outcome) => { void read(); onDone(outcome); }, () => {
+    setIds(formIds(['decision_id'] as const));
+    setOpen(false);
+    setClearing(false);
+    setReason('');
+  }, (seen) => splitHolds(seen, ids.decision_id, clearing));
+
+  function start() {
+    if (centres === null) {
+      void api.costCentres().then((a) => {
+        if (a.ok) setCentres(activeOnly(a.value));
+        else if (!onFailure(a)) setFailure(a);
+      });
+    }
+    const current = rows ?? [];
+    setMode(current.length > 0 ? 'amount' : 'percent');
+    setLines(current.length > 0
+      ? current.map((r) => ({ costCentreId: r.cost_centre_id, value: riyalsOf(r.amount_minor) }))
+      : [{ costCentreId: request.cost_centre_id, value: '' }, { costCentreId: '', value: '' }]);
+    setProblem(null);
+    setReason('');
+    setClearing(false);
+    setOpen(true);
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const expected = splitStamp(rows ?? []);
+    if (clearing) {
+      setProblem(null);
+      const body = splitBody(ids, [], expected, reason);
+      void w.run(() => api.setPaymentSplit(id, body));
+      return;
+    }
+    const r = splitShares(lines, mode, request.amount_minor);
+    if (!r.ok) return setProblem(t(lang, `split_problem_${r.problem}`, { line: String(r.line ?? '') }));
+    setProblem(null);
+    const body = splitBody(ids, r.shares, expected, reason);
+    void w.run(() => api.setPaymentSplit(id, body));
+  }
+
+  const set = (i: number, patch: Partial<SplitLine>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  const centreName = (r: { name_en: string; name_ar: string }) => localName(lang, r);
+
+  if (failure) return <FailureNotice lang={lang} failure={failure} />;
+  if (rows === null) return null;
+  return (
+    <>
+      <h2>{t(lang, 'split_title')}</h2>
+      {rows.length === 0 ? <p className="muted">{t(lang, 'split_none')}</p> : (
+        <table className="table">
+          <thead><tr><th>{t(lang, 'split_centre')}</th><th>{t(lang, 'pay_amount')}</th><th>{t(lang, 'split_share')}</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.line_no}>
+                <td><bdi dir="ltr">{r.cost_centre_code}</bdi> — {localName(lang, { name_en: r.cost_centre_name_en, name_ar: r.cost_centre_name_ar })}</td>
+                <td><bdi dir="ltr">{formatMinor(lang, r.amount_minor, request.currency)}</bdi></td>
+                <td><bdi dir="ltr">{((r.amount_minor * 100) / request.amount_minor).toFixed(2)}%</bdi></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {!editable ? (request.state === 'requested' ? null : rows.length > 0 ? <p className="muted">{t(lang, 'split_locked')}</p> : null) : !open ? (
+        <p className="actions">
+          <button type="button" onClick={start}>{t(lang, rows.length > 0 ? 'split_change' : 'split_edit')}</button>
+          {rows.length > 0 ? (
+            <button type="button" onClick={() => { setClearing(true); setReason(''); setProblem(null); setOpen(true); }}>{t(lang, 'split_clear')}</button>
+          ) : null}
+        </p>
+      ) : (
+        <form className="inline-form compact" onSubmit={submit}>
+          <p className="muted">{t(lang, clearing ? 'split_clear_hint' : 'split_hint')}</p>
+          {problem ? <Notice tone="error" text={problem} /> : null}
+          {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+          {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+          <fieldset className="plain" disabled={w.locked}>
+            {clearing ? null : centres === null ? <Loading lang={lang} /> : (
+              <>
+                <Field label={t(lang, 'split_mode')}>
+                  <select value={mode} onChange={(e) => setMode(e.target.value as SplitMode)}>
+                    <option value="percent">{t(lang, 'split_by_percent')}</option>
+                    <option value="amount">{t(lang, 'split_by_amount')}</option>
+                  </select>
+                </Field>
+                <table className="table">
+                  <thead>
+                    <tr><th>{t(lang, 'split_centre')}</th><th>{t(lang, mode === 'percent' ? 'split_percent' : 'split_amount')}</th><th /></tr>
+                  </thead>
+                  <tbody>
+                    {lines.map((l, i) => (
+                      <tr key={i}>
+                        <td>
+                          <select required aria-label={t(lang, 'split_centre')} value={l.costCentreId} onChange={(e) => set(i, { costCentreId: e.target.value })}>
+                            <option value="">{t(lang, 'spend_choose')}</option>
+                            {centres.map((c) => <option key={c.cost_centre_id} value={c.cost_centre_id}>{c.code} — {centreName(c)}</option>)}
+                          </select>
+                        </td>
+                        <td>
+                          <input type="text" inputMode="decimal" dir="ltr" required aria-label={t(lang, mode === 'percent' ? 'split_percent' : 'split_amount')}
+                                 value={l.value} onChange={(e) => set(i, { value: e.target.value })} />
+                        </td>
+                        <td>
+                          {lines.length > 2 ? (
+                            <button type="button" onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}>{t(lang, 'split_remove_line')}</button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="muted">
+                  {mode === 'percent'
+                    ? <>{t(lang, 'split_left_percent')}: <bdi dir="ltr">{(percentPlaced(lines) / 100).toFixed(2)}%</bdi></>
+                    : <>{t(lang, 'split_left_amount')}: <bdi dir="ltr">{formatMinor(lang, leftToSplit(lines, request.amount_minor), request.currency)}</bdi></>}
+                </p>
+                {lines.length < SPLIT_MAX_PARTS ? (
+                  <p className="actions">
+                    <button type="button" onClick={() => setLines((ls) => [...ls, { costCentreId: '', value: '' }])}>{t(lang, 'split_add_line')}</button>
+                  </p>
+                ) : null}
+              </>
+            )}
+            <Field label={t(lang, 'reason')}>
+              <input type="text" maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </Field>
+            <button type="submit" className="primary" disabled={w.busy}>
+              {w.busy ? t(lang, 'saving') : t(lang, clearing ? 'split_clear' : 'split_save')}
+            </button>
+            <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
+          </fieldset>
+        </form>
+      )}
+    </>
   );
 }
 
@@ -660,6 +845,171 @@ function MarkPaid({ ctx, request, onDone }: { ctx: Ctx; request: PaymentRequest;
           <input type="text" required maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         <button type="submit" className="primary" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'pay_mark_paid')}</button>
+        <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
+  );
+}
+
+/**
+ * A payment paid in parts (0305, ADR-0305): the parts recorded against the request as it stands,
+ * and, while it is approved, a part paid on its own day, way and reference, never more than is
+ * left. The part that pays what is left marks the request paid. A part recorded by mistake is
+ * voided with why; nothing is sent anywhere. Read when the page opens, never on a timer.
+ */
+function PartsPanel({ ctx, request, onDone, onCount }: {
+  ctx: Ctx; request: PaymentRequest; onDone: Done; onCount: (n: number) => void;
+}) {
+  const { api, lang, onFailure } = ctx;
+  const id = request.payment_request_id;
+  const [parts, setParts] = useState<readonly PaymentPartRow[] | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [open, setOpen] = useState(false);
+  const [ids, setIds] = useState(() => formIds(['part_id'] as const));
+  const [amount, setAmount] = useState('');
+  const [paidOn, setPaidOn] = useState(() => dayIn(new Date()));
+  const [method, setMethod] = useState<string>(PAYMENT_METHODS[0]);
+  const [reference, setReference] = useState('');
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const read = useCallback(async () => {
+    const answer = await api.paymentRequestParts(id);
+    if (answer.ok) {
+      setParts(answer.value);
+      setFailure(null);
+      onCount(answer.value.filter((p) => p.counts).length);
+    } else if (!onFailure(answer)) {
+      setFailure(answer);
+    }
+  }, [api, id, onCount, onFailure]);
+
+  useEffect(() => {
+    void read();
+  }, [read, request.state]);
+
+  const w = useWrite(ctx, () => api.paymentRequestParts(id), (outcome) => { void read(); onDone(outcome); }, () => {
+    setIds(formIds(['part_id'] as const));
+    setOpen(false);
+    setAmount('');
+    setReference('');
+    setReason('');
+  }, (seen) => partsHold(seen, ids.part_id));
+
+  if (parts === null) return failure ? <FailureNotice lang={lang} failure={failure} /> : null;
+  const paid = partsPaid(parts);
+  const left = partsLeft(request.amount_minor, parts);
+  const payable = mayPayPart(request, ctx.paymentRequests);
+  if (parts.length === 0 && !payable) return null;
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const a = requestAmount(amount, Number(left));
+    if (!a.ok) return setProblem(t(lang, a.problem === 'amount' ? 'part_bad_amount' : 'part_more_than_left'));
+    if (!isDay(paidOn)) return setProblem(t(lang, 'pay_bad_paid_on'));
+    setProblem(null);
+    const body = partBody(ids, { amountMinor: a.value, paidOn, method, reference, reason });
+    void w.run(() => api.recordPaymentPart(id, body));
+  }
+
+  return (
+    <>
+      <h2>{t(lang, 'part_title')}</h2>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      <p className="muted">
+        {t(lang, 'part_paid_so_far')} <bdi dir="ltr">{formatMinor(lang, Number(paid), request.currency)}</bdi>
+        {' · '}{t(lang, 'part_left')} <bdi dir="ltr">{formatMinor(lang, Number(left), request.currency)}</bdi>
+      </p>
+      {parts.length > 0 ? (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t(lang, 'pay_paid_on')}</th><th>{t(lang, 'pay_amount')}</th><th>{t(lang, 'pay_method')}</th>
+              <th>{t(lang, 'pay_reference')}</th><th>{t(lang, 'decided_by')}</th><th />
+            </tr>
+          </thead>
+          <tbody>
+            {parts.map((p) => (
+              <tr key={p.part_id} className={p.counts ? undefined : 'muted'}>
+                <td><bdi dir="ltr">{p.paid_on}</bdi></td>
+                <td><bdi dir="ltr">{formatMinor(lang, p.amount_minor, request.currency)}</bdi></td>
+                <td>{label(lang, `pay_method_${p.method}`)}</td>
+                <td>{p.reference !== null ? <bdi dir="ltr">{p.reference}</bdi> : null}</td>
+                <td dir="ltr" title={p.actor_id}>{personLabel(ctx, p.actor_id)}</td>
+                <td>
+                  {p.voided ? <>{t(lang, 'part_voided')}{p.void_reason !== null ? <> · <bdi>{p.void_reason}</bdi></> : null}</>
+                    : !p.counts ? t(lang, 'part_taken_back')
+                    : mayVoidPart(request, p, ctx.paymentRequests)
+                      ? <VoidPart ctx={ctx} requestId={id} part={p} onDone={(o) => { void read(); onDone(o); }} /> : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {payable && left > 0n ? (!open ? (
+        <p className="actions">
+          <button type="button" onClick={() => { setProblem(null); setOpen(true); }}>{t(lang, 'part_pay')}</button>
+        </p>
+      ) : (
+        <form className="inline-form compact" onSubmit={submit}>
+          <p className="muted">{t(lang, 'part_hint')}</p>
+          {problem ? <Notice tone="error" text={problem} /> : null}
+          {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+          {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+          <fieldset className="plain" disabled={w.locked}>
+            <Field label={t(lang, 'pay_amount')}>
+              <input type="text" inputMode="decimal" dir="ltr" required value={amount} placeholder={riyalsOf(Number(left))}
+                onChange={(e) => setAmount(e.target.value)} />
+            </Field>
+            <Field label={t(lang, 'pay_paid_on')}>
+              <input type="date" dir="ltr" required value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+            </Field>
+            <Field label={t(lang, 'pay_method')}>
+              <select value={method} onChange={(e) => setMethod(e.target.value)}>
+                {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{label(lang, `pay_method_${m}`)}</option>)}
+              </select>
+            </Field>
+            <Field label={t(lang, 'pay_reference')} hint={t(lang, 'pay_reference_hint')}>
+              <input type="text" dir="ltr" maxLength={MAX_REFERENCE} value={reference} onChange={(e) => setReference(e.target.value)} />
+            </Field>
+            <Field label={t(lang, 'part_note')}>
+              <input type="text" maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </Field>
+            <button type="submit" className="primary" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'part_pay')}</button>
+            <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
+          </fieldset>
+        </form>
+      )) : null}
+    </>
+  );
+}
+
+/** Void a part recorded by mistake, saying why (0305's erp.void_payment_part()). */
+function VoidPart({ ctx, requestId, part, onDone }: { ctx: Ctx; requestId: string; part: PaymentPartRow; onDone: Done }) {
+  const { api, lang } = ctx;
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const w = useWrite(ctx, () => api.paymentRequestParts(requestId), onDone, () => {
+    setOpen(false);
+    setReason('');
+  }, (seen) => partsHold(seen, part.part_id, true));
+
+  if (!open) return <button type="button" className="small" onClick={() => setOpen(true)}>{t(lang, 'part_void')}</button>;
+  return (
+    <form className="inline-form compact" onSubmit={(e) => {
+      e.preventDefault();
+      const partId = part.part_id;
+      const body = { reason: reason.trim() };
+      void w.run(() => api.voidPaymentPart(requestId, partId, body));
+    }}>
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        <Field label={t(lang, 'reason')}>
+          <input type="text" required maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <button type="submit" className="danger" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'part_void')}</button>
         <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
       </fieldset>
     </form>

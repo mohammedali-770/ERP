@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Failure, MaintenanceAsset, MaintenanceAssetRow, SetMaintenanceAssetInput } from '../api.ts';
+import type { Failure, MaintenanceAsset, MaintenanceAssetDriver, MaintenanceAssetRow, SetMaintenanceAssetInput } from '../api.ts';
 import { isDay } from '../branch-order-reports.ts';
 import { dayIn } from '../cash-purchases.ts';
 import type { Ctx } from '../context.ts';
@@ -30,10 +30,38 @@ function personLabel(ctx: Ctx, id: string): string {
     : shortId(id);
 }
 
+/**
+ * Whom a vehicle may be given to (0302's erp.maintenance_asset_drivers()), read once where the form
+ * opens. Null while it is read, or where it could not be: the form then keeps the driver it has.
+ */
+function useAssetDrivers(ctx: Ctx, facilityId: string | null): readonly MaintenanceAssetDriver[] | null {
+  const { api } = ctx;
+  const [drivers, setDrivers] = useState<readonly MaintenanceAssetDriver[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void api.maintenanceAssetDrivers(facilityId).then((answer) => {
+      if (live && answer.ok) setDrivers(answer.value);
+    });
+    return () => { live = false; };
+  }, [api, facilityId]);
+  return drivers;
+}
+
+/** A driver as the form names them: their name in the reader's language and their employee number. */
+function driverLabel(lang: Lang, d: { full_name_en: string | null; full_name_ar: string | null; employee_number?: string }): string {
+  const name = localName(lang, { name_en: d.full_name_en ?? '', name_ar: d.full_name_ar ?? '' });
+  return d.employee_number === undefined ? name : `${name} (${d.employee_number})`;
+}
+
 /** The asset's fields, shared by the new form and the change form. Its code and kind are set once. */
-function AssetInputs({ lang, f, set, fixed }: {
+function AssetInputs({ lang, f, set, fixed, drivers, current }: {
   lang: Lang; f: AssetFields; set: (next: Partial<AssetFields>) => void; fixed: boolean;
+  /** Whom a vehicle may be given to; null while not read. */
+  drivers: readonly MaintenanceAssetDriver[] | null;
+  /** The driver the vehicle has now, named even if they are no longer a driver. */
+  current?: { id: string; label: string } | null;
 }) {
+  const others = (drivers ?? []).filter((d) => d.driver_id !== current?.id);
   return (
     <>
       <Field label={t(lang, 'mnt_asset_kind')}>
@@ -51,6 +79,15 @@ function AssetInputs({ lang, f, set, fixed }: {
       {f.assetKind === 'vehicle' ? (
         <Field label={t(lang, 'mnt_asset_plate')} hint={t(lang, 'mnt_reason_optional')}>
           <input type="text" dir="ltr" maxLength={MAX_PLATE} value={f.plateNumber} onChange={(e) => set({ plateNumber: e.target.value })} />
+        </Field>
+      ) : null}
+      {f.assetKind === 'vehicle' && (drivers !== null || (current ?? null) !== null) ? (
+        <Field label={t(lang, 'mnt_asset_driver')} hint={t(lang, 'mnt_asset_driver_hint')}>
+          <select value={f.driverId} onChange={(e) => set({ driverId: e.target.value })}>
+            <option value="">{t(lang, 'mnt_asset_no_driver')}</option>
+            {current ? <option value={current.id}>{current.label}</option> : null}
+            {others.map((d) => <option key={d.driver_id} value={d.driver_id}>{driverLabel(lang, d)}</option>)}
+          </select>
         </Field>
       ) : null}
       <Field label={t(lang, 'mnt_asset_make_model')} hint={t(lang, 'mnt_reason_optional')}>
@@ -72,7 +109,7 @@ function AssetInputs({ lang, f, set, fixed }: {
 function fieldsOf(a: MaintenanceAsset): AssetFields {
   return {
     assetKind: a.asset_kind, code: a.code, name: a.name, plateNumber: a.plate_number ?? '', makeModel: a.make_model ?? '',
-    serialNumber: a.serial_number ?? '', inServiceOn: a.in_service_on ?? '', reason: '',
+    serialNumber: a.serial_number ?? '', inServiceOn: a.in_service_on ?? '', driverId: a.driver_id ?? '', reason: '',
   };
 }
 
@@ -133,6 +170,8 @@ export function AssetsList({ ctx }: { ctx: Ctx }) {
                   <div className="muted">
                     {label(lang, `mnt_asset_kind_${r.asset_kind}`)}
                     {r.plate_number !== null ? <> · <bdi dir="ltr">{r.plate_number}</bdi></> : null}
+                    {r.driver_id !== null
+                      ? <> · <bdi>{driverLabel(lang, { full_name_en: r.driver_name_en, full_name_ar: r.driver_name_ar })}</bdi></> : null}
                   </div>
                   {r.status === 'retired' ? <div><em>{t(lang, 'mnt_asset_retired')}</em></div> : null}
                 </td>
@@ -155,7 +194,7 @@ export function AssetsList({ ctx }: { ctx: Ctx }) {
 // --- a new asset ------------------------------------------------------------------------
 
 const BLANK: AssetFields = {
-  assetKind: ASSET_KINDS[1], code: '', name: '', plateNumber: '', makeModel: '', serialNumber: '', inServiceOn: '', reason: '',
+  assetKind: ASSET_KINDS[1], code: '', name: '', plateNumber: '', makeModel: '', serialNumber: '', inServiceOn: '', driverId: '', reason: '',
 };
 
 /** An asset registered (0104's erp.set_maintenance_asset(), stamp null) AT the facility worked at. */
@@ -177,6 +216,7 @@ export function AssetNew({ ctx }: { ctx: Ctx }) {
   }, [setLeaveGuard, f.code, f.name]);
 
   const facilityId = ctx.facilityId;
+  const drivers = useAssetDrivers(ctx, facilityId);
   if (!setsNewSchedule(ctx.maintenance, facilityId) || facilityId === null) return <Notice tone="info" text={t(lang, 'mnt_asset_at_facility')} />;
 
   async function send(body: SetMaintenanceAssetInput) {
@@ -238,7 +278,7 @@ export function AssetNew({ ctx }: { ctx: Ctx }) {
         ? <InDoubt lang={lang} busy={busy} onRetry={() => void send(sent.current!)} onStartOver={() => void startOver()} /> : null}
       <form className="form" onSubmit={submit}>
         <fieldset className="plain" disabled={inDoubt || busy}>
-          <AssetInputs lang={lang} f={f} set={(next) => setF((cur) => ({ ...cur, ...next }))} fixed={false} />
+          <AssetInputs lang={lang} f={f} set={(next) => setF((cur) => ({ ...cur, ...next }))} fixed={false} drivers={drivers} />
           <button type="submit" className="primary" disabled={busy}>{busy ? t(lang, 'saving') : t(lang, 'mnt_asset_new')}</button>
         </fieldset>
       </form>
@@ -314,7 +354,10 @@ export function AssetPage({ ctx, maintenanceAssetId }: { ctx: Ctx; maintenanceAs
         <dt>{t(lang, 'mnt_asset_kind')}</dt><dd>{label(lang, `mnt_asset_kind_${asset.asset_kind}`)}</dd>
         <dt>{t(lang, 'facility')}</dt><dd><bdi>{facilityName(lang, asset)}</bdi></dd>
         {asset.asset_kind === 'vehicle' ? (
-          <><dt>{t(lang, 'mnt_asset_plate')}</dt><dd>{asset.plate_number === null ? '—' : <bdi dir="ltr">{asset.plate_number}</bdi>}</dd></>
+          <><dt>{t(lang, 'mnt_asset_plate')}</dt><dd>{asset.plate_number === null ? '—' : <bdi dir="ltr">{asset.plate_number}</bdi>}</dd>
+            <dt>{t(lang, 'mnt_asset_driver')}</dt>
+            <dd>{asset.driver_id === null ? '—'
+              : <bdi>{driverLabel(lang, { full_name_en: asset.driver_name_en, full_name_ar: asset.driver_name_ar })}</bdi>}</dd></>
         ) : null}
         <dt>{t(lang, 'mnt_asset_make_model')}</dt><dd>{asset.make_model === null ? '—' : <bdi>{asset.make_model}</bdi>}</dd>
         <dt>{t(lang, 'mnt_asset_serial')}</dt><dd>{asset.serial_number === null ? '—' : <bdi dir="ltr">{asset.serial_number}</bdi>}</dd>
@@ -378,6 +421,9 @@ function ChangeAsset({ ctx, asset, onDone, page }: { ctx: Ctx; asset: Maintenanc
   const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
   const [f, setF] = useState<AssetFields>(() => fieldsOf(asset));
   const [problem, setProblem] = useState<string | null>(null);
+  const drivers = useAssetDrivers(ctx, asset.facility_id);
+  const current = asset.driver_id === null ? null
+    : { id: asset.driver_id, label: driverLabel(lang, { full_name_en: asset.driver_name_en, full_name_ar: asset.driver_name_ar }) };
   const w = useWrite(ctx, () => ctx.api.getMaintenanceAsset(asset.maintenance_asset_id), onDone, () => {
     setIds(formIds(['decision_id'] as const));
     setOpen(false);
@@ -409,7 +455,7 @@ function ChangeAsset({ ctx, asset, onDone, page }: { ctx: Ctx; asset: Maintenanc
       {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
       {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
       <fieldset className="plain" disabled={w.locked}>
-        <AssetInputs lang={lang} f={f} set={(next) => setF((cur) => ({ ...cur, ...next }))} fixed />
+        <AssetInputs lang={lang} f={f} set={(next) => setF((cur) => ({ ...cur, ...next }))} fixed drivers={drivers} current={current} />
         <button type="submit" className="primary" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'mnt_asset_change')}</button>
         <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
       </fieldset>

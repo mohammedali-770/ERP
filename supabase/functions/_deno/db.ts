@@ -40,7 +40,7 @@ import type { OrderCutoff, ParLevel, ReplenishmentSource } from '../_shared/orde
 import type {
   BranchOrderRow, CatalogueRow, DeliveryPhotoContent, DeliveryPhotoRow, QuickFillRow,
 } from '../_shared/branch-orders-db.ts';
-import type { BranchTotalRow, ItemSummaryRow, ScorecardRow } from '../_shared/branch-order-reports-db.ts';
+import type { BranchScoreRow, BranchTotalRow, ItemSummaryRow, ScorecardRow } from '../_shared/branch-order-reports-db.ts';
 import type { BatchRow, PlanIngredientRow, PlanRow, RecipeRow, RecipeVersion, RequirementRow, YieldRow } from '../_shared/production-db.ts';
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
@@ -49,7 +49,7 @@ import type {
   BranchClosing, BranchTransfer, BranchTransferLine, BranchUsageRow, ClosingCountDue, TillDeduction, TransferBranch, WastePhotoRow,
 } from '../_shared/branch-stock-db.ts';
 import type {
-  MaintenanceAssetRow, MaintenanceBillCopy, MaintenanceBillRow, MaintenanceBillToInvoiceRow, MaintenanceContractor, MaintenanceCostRow, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
+  MaintenanceAssetRow, MaintenanceAssetDriver, MaintenanceBillCopy, MaintenanceBillRow, MaintenanceBillToInvoiceRow, MaintenanceContractor, MaintenanceCostRow, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
 } from '../_shared/maintenance-db.ts';
 import type {
   DeliveryBoardRow, DriverPerformanceRow, DriverRouteRow, MyDeliveryRow, PickingLine,
@@ -67,8 +67,8 @@ import type {
   OrderToInvoiceRow, SupplierInvoiceCopyContent, SupplierInvoiceCopyRow, SupplierInvoiceRow,
 } from '../_shared/supplier-invoices-db.ts';
 import type {
-  BudgetRow, CostCentreDepartmentRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine,
-  PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentRequestRow, PettyCashBoxRow,
+  BudgetRow, CostCentreDepartmentRow, CostCentreImportLogRow, PaymentPartResult, PaymentPartRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine, PaymentsOverview, PaymentsBreakdownRow, ExpenseAlertRow, PaymentReminderRow, PurchaseBudgetRow, SecondApprovalLimitRow, SecondApprovalRow,
+  PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentSplitRow, PaymentRequestRow, PettyCashBoxRow,
   PettyCashKeeperRow, PettyCashReceiptContent, PettyCashSpendListRow, PettyCashReceiptRow, PettyCashTopUpRow, RecurringPaymentRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
@@ -735,6 +735,14 @@ export function makeDb(sql: Sql): Db {
     ).map((row) => withMinor<ScorecardRow>('erp.branch_scorecard', row,
       ['written_off_minor', 'unexplained_minor', 'shortfall_minor']))),
 
+    // 0310. Each branch's 100-point score.
+    branchScores: (actor, q) => run(async () => (await sql`
+      select branch_id, code, name_en, name_ar, status, orders, received_minor, written_off_minor, waste_permille,
+             deliveries, deliveries_with_difference, closing_counts, counts_needed, rejected,
+             lost_waste, lost_differences, lost_no_count, lost_rejected, score
+        from erp.branch_scores(${actor}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((row) => withMinor<BranchScoreRow>('erp.branch_scores', row, ['received_minor', 'written_off_minor']))),
+
     // 0028. Quantities and factors come as text already; days are cast to text, so none is
     // read as a JavaScript Date, UTC midnight, a day early in Riyadh. A moment goes as text
     // with its offset, cast to timestamptz, or null for the database's clock. Lines go
@@ -1328,6 +1336,22 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.kind}::text, ${i.repeatChecked}::boolean, ${i.reason}::text,
         ${actor}::uuid, now())`;
     }),
+    // 0305: a part paid, its voiding, and the parts of a request.
+    recordPaymentPart: (actor, i) => run(async () => {
+      const [r] = await sql`
+        select paid_minor, left_minor, state from erp.record_payment_part(
+          ${i.partId}::uuid, ${i.paymentRequestId}::uuid, ${i.amountMinor}::bigint, ${i.paidOn}::date, ${i.method}::text,
+          ${i.reference}::text, ${i.reason}::text, ${actor}::uuid, now())`;
+      return withMinor<PaymentPartResult>('erp.record_payment_part', r!, ['paid_minor', 'left_minor']);
+    }),
+    voidPaymentPart: (actor, i) => run(async () => {
+      await sql`select erp.void_payment_part(${i.partId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    paymentRequestParts: (actor, paymentRequestId) => run(async () => (await sql`
+      select part_id, amount_minor, paid_on::text as paid_on, method, reference, reason, actor_id, decided_at, voided,
+             void_reason, counts
+        from erp.payment_request_parts(${actor}::uuid, ${paymentRequestId}::uuid)`
+    ).map((r) => withMinor<PaymentPartRow>('erp.payment_request_parts', r, ['amount_minor']))),
     markPaymentRequestPaid: (actor, i) => run(async () => {
       await sql`select erp.mark_payment_request_paid(
         ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.paidOn}::date, ${i.method}::text, ${i.reference}::text,
@@ -1427,6 +1451,69 @@ export function makeDb(sql: Sql): Db {
              recurring_title, overdue
         from erp.payables_calendar(${actor}::uuid, ${from}::date, ${to}::date)`
     ).map((r) => withMinor<PayablesCalendarLine>('erp.payables_calendar', r, ['amount_minor']))),
+    // 0306 (ADR-0306). The payments dashboard, a period grouped, and the expense alerts.
+    paymentsOverview: (actor) => run(async () => {
+      const [r] = await sql`
+        select today::text as today, overdue_count, overdue_minor, waiting_count, waiting_minor, due_7_count, due_7_minor,
+               due_15_count, due_15_minor, due_30_count, due_30_minor, to_request_count, to_request_minor,
+               month_due_minor, month_paid_minor
+          from erp.payments_overview(${actor}::uuid)`;
+      return withMinor<PaymentsOverview>('erp.payments_overview', r!, ['overdue_minor', 'waiting_minor', 'due_7_minor',
+        'due_15_minor', 'due_30_minor', 'to_request_minor', 'month_due_minor', 'month_paid_minor']);
+    }),
+    paymentsBreakdown: (actor, from, to, by) => run(async () => (await sql`
+      select group_id, code, name_en, name_ar, requests, due_minor, paid_minor
+        from erp.payments_breakdown(${actor}::uuid, ${from}::date, ${to}::date, ${by})`
+    ).map((r) => withMinor<PaymentsBreakdownRow>('erp.payments_breakdown', r, ['due_minor', 'paid_minor']))),
+    expenseAlerts: (actor) => run(async () => (await sql`
+      select kind, certainty, day::text as day, payment_request_id, supplier_invoice_id, recurring_payment_id, cost_centre_id,
+             code, name_en, name_ar, amount_minor, compare_minor, periods, days
+        from erp.expense_alerts(${actor}::uuid)`
+    ).map((r) => withMinor<ExpenseAlertRow>('erp.expense_alerts', r, ['amount_minor', 'compare_minor']))),
+    // 0307 (ADR-0307). Payment reminders and the reader's own marks.
+    paymentReminders: (actor) => run(async () => (await sql`
+      select subject, subject_id, stage, due_on::text as due_on, days, amount_minor, supplier_id, supplier_code,
+             supplier_name_en, supplier_name_ar, invoice_number, recurring_title, request_state, seen
+        from erp.payment_reminders(${actor}::uuid)`
+    ).map((r) => withMinor<PaymentReminderRow>('erp.payment_reminders', r, ['amount_minor']))),
+    markPaymentRemindersRead: (actor, items) => run(async () => {
+      const marks = items.map((m) => ({ subject_id: m.subjectId, stage: m.stage }));
+      const [r] = await sql`select erp.mark_payment_reminders_read(${actor}::uuid, ${sql.json(marks as postgres.JSONValue)}::jsonb, now()) as marked`;
+      return Number(r!.marked);
+    }),
+    // 0309 (ADR-0309). Purchase budgets: spent, on order and left.
+    purchaseBudgets: (actor, month) => run(async () => (await sql`
+      select area, decision_id, budget_minor, budget_month::text as budget_month, set_by, set_by_en, set_by_ar,
+             set_at::text as set_at, spent_minor, on_order_minor, left_minor
+        from erp.purchase_budgets(${actor}::uuid, ${month}::date)`
+    ).map((r) => withMinor<PurchaseBudgetRow>('erp.purchase_budgets', r,
+      ['budget_minor', 'spent_minor', 'on_order_minor', 'left_minor']))),
+    setPurchaseBudget: (actor, i) => run(async () => {
+      await sql`select erp.set_purchase_budget(${i.decisionId}::uuid, ${i.month}::date, ${i.area}::text,
+        ${i.amountMinor}::bigint, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0308 (ADR-0308). A second approval for large payments.
+    secondApprovalLimit: (actor) => run(async () => {
+      const [r] = await sql`
+        select decision_id, limit_minor, actor_id, actor_name_en, actor_name_ar, decided_at::text as decided_at
+          from erp.payment_second_approval_limit(${actor}::uuid)`;
+      return r === undefined ? null : withMinor<SecondApprovalLimitRow>('erp.payment_second_approval_limit', r, ['limit_minor']);
+    }),
+    setSecondApprovalLimit: (actor, i) => run(async () => {
+      await sql`select erp.set_payment_second_approval_limit(
+        ${i.decisionId}::uuid, ${i.limitMinor}::bigint, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    paymentSecondApprovals: (actor, paymentRequestId) => run(async () => (await sql`
+      select payment_request_id, state, supplier_id, supplier_code, supplier_name_en, supplier_name_ar, invoice_number,
+             amount_minor, pay_by::text as pay_by, limit_minor, total_minor, approved_by, approved_by_name_en,
+             approved_by_name_ar, needed_at::text as needed_at, answered_by, answered_by_name_en, answered_by_name_ar,
+             answered_at::text as answered_at, reason
+        from erp.payment_second_approvals(${actor}::uuid, ${paymentRequestId}::uuid)`
+    ).map((r) => withMinor<SecondApprovalRow>('erp.payment_second_approvals', r, ['amount_minor', 'limit_minor', 'total_minor']))),
+    decideSecondApproval: (actor, i) => run(async () => {
+      await sql`select erp.decide_payment_second_approval(
+        ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.kind}::text, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
     // 0056 (ADR-0066). The two lists every payment names, kept by the accountant.
     expenseCategories: (actor) => run(async () => (await sql`
       select expense_category_id, code, name_en, name_ar, status, as_of_decision_id
@@ -1459,6 +1546,18 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.retire_cost_centre(
         ${i.decisionId}::uuid, ${i.id}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    // 0304: the rows cross as JSON, each only its line, codes and names.
+    importCostCentres: (actor, i) => run(async () => {
+      const [r] = await sql`
+        select added, renamed, unchanged from erp.import_cost_centres(
+          ${i.importId}::uuid, ${i.fileName}::text, ${sql.json(i.rows as unknown as postgres.JSONValue)}::jsonb,
+          ${i.reason}::text, ${actor}::uuid, now())`;
+      return { added: Number(r!.added), renamed: Number(r!.renamed), unchanged: Number(r!.unchanged) };
+    }),
+    costCentreImports: (actor) => run(async () => (await sql`
+      select import_id, file_name, rows_read, added, renamed, unchanged, reason, actor_id, decided_at
+        from erp.cost_centre_imports(${actor}::uuid)`
+    ) as unknown as CostCentreImportLogRow[]),
     // 0057 (ADR-0066's documents addendum). Bytes cross as hex, never through a JSON string.
     paymentProofs: (actor, paymentRequestId) => run(async () => (await sql`
       select copy_id, paid_decision_id, seq, content_type, byte_size, sha256, added_by, added_at, current
@@ -1500,6 +1599,17 @@ export function makeDb(sql: Sql): Db {
           from erp.payment_request_budget(${actor}::uuid, ${paymentRequestId}::uuid)`;
       return withMinor<PaymentRequestBudget>('erp.payment_request_budget', row ?? {},
         ['approved_minor', 'spent_minor', 'amount_minor', 'over_minor']);
+    }),
+    // 0303 (ADR-0303). A split's parts cross as JSON: halalas are numbers there already.
+    paymentRequestSplit: (actor, paymentRequestId) => run(async () => (await sql`
+      select split_decision_id, line_no, cost_centre_id, cost_centre_code, cost_centre_name_en, cost_centre_name_ar,
+             amount_minor
+        from erp.payment_request_split(${actor}::uuid, ${paymentRequestId}::uuid)`
+    ).map((r) => withMinor<PaymentSplitRow>('erp.payment_request_split', r, ['amount_minor']))),
+    setPaymentSplit: (actor, i) => run(async () => {
+      await sql`select erp.set_payment_split(
+        ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${sql.json(i.shares as unknown as postgres.JSONValue)}::jsonb,
+        ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
     proposeBudget: (actor, i) => run(async () => {
       await sql`select erp.propose_budget(
@@ -1706,14 +1816,15 @@ export function makeDb(sql: Sql): Db {
     // 0104 (ADR-0113). Days as text.
     maintenanceAssets: (actor, facilityId) => run(async () => (await sql`
       select maintenance_asset_id, facility_id, facility_code, facility_name_en, facility_name_ar, asset_kind, code, name,
-             plate_number, make_model, status, open_jobs, last_job_id, last_job_state, last_reported_at, as_of_decision_id
+             plate_number, make_model, status, driver_id, driver_name_en, driver_name_ar,
+             open_jobs, last_job_id, last_job_state, last_reported_at, as_of_decision_id
         from erp.maintenance_assets(${actor}::uuid, ${facilityId}::uuid)`
     ) as unknown as MaintenanceAssetRow[]),
     getMaintenanceAsset: (actor, maintenanceAssetId) => run(async () => {
       const [row] = await sql`
         select maintenance_asset_id, facility_id, facility_code, facility_name_en, facility_name_ar, asset_kind, code, name,
-               plate_number, make_model, serial_number, in_service_on::text as in_service_on, status, as_of_decision_id,
-               history, jobs
+               plate_number, make_model, serial_number, in_service_on::text as in_service_on, status,
+               driver_id, driver_name_en, driver_name_ar, as_of_decision_id, history, jobs
           from erp.get_maintenance_asset(${actor}::uuid, ${maintenanceAssetId}::uuid)`;
       return (row ?? {}) as Record<string, unknown>;
     }),
@@ -1721,8 +1832,12 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.set_maintenance_asset(
         ${i.decisionId}::uuid, ${i.maintenanceAssetId}::uuid, ${i.facilityId}::uuid, ${i.assetKind}::text, ${i.code}::text,
         ${i.name}::text, ${i.plateNumber}::text, ${i.makeModel}::text, ${i.serialNumber}::text, ${i.inServiceOn}::date,
-        ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+        ${i.driverId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    maintenanceAssetDrivers: (actor, facilityId) => run(async () => (await sql`
+      select driver_id, employee_number, full_name_en, full_name_ar
+        from erp.maintenance_asset_drivers(${actor}::uuid, ${facilityId}::uuid)`
+    ) as unknown as MaintenanceAssetDriver[]),
     retireMaintenanceAsset: (actor, i) => run(async () => {
       await sql`select erp.retire_maintenance_asset(
         ${i.decisionId}::uuid, ${i.maintenanceAssetId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text,

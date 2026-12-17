@@ -113,7 +113,7 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
   addDeliveryPhoto: true, deliveryPhotos: true, deliveryPhotoContent: true,
 });
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
-  branchOrderItemSummary: true, branchOrderBranchTotals: true, branchScorecard: true,
+  branchOrderItemSummary: true, branchOrderBranchTotals: true, branchScorecard: true, branchScores: true,
 });
 const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
   importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
@@ -166,6 +166,15 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     if (method === 'supplierStatements') return [];
     if (method === 'getSupplierStatement') return { supplier_statement_id: STATEMENT, lines: [] };
     if (method === 'paymentProofs') return [];
+    if (method === 'importCostCentres') return { added: 1, renamed: 0, unchanged: 0 };
+    if (method === 'recordPaymentPart') return { paid_minor: 400, left_minor: 600, state: 'approved' };
+    if (method === 'paymentRequestParts') return [];
+    if (method === 'paymentsOverview') return { today: '2026-12-17', overdue_count: 0 };
+    if (method === 'paymentsBreakdown' || method === 'expenseAlerts' || method === 'paymentReminders') return [];
+    if (method === 'markPaymentRemindersRead') return 1;
+    if (method === 'secondApprovalLimit') return null;
+    if (method === 'paymentSecondApprovals' || method === 'purchaseBudgets') return [];
+    if (method === 'costCentreImports') return [];
     if (method === 'pettyCashBoxes' || method === 'pettyCashTopUps' || method === 'pettyCashReceipts' || method === 'pettyCashKeepers'
         || method === 'pettyCashSpendLists') return [];
     if (method === 'getPettyCashBox') return { box_id: BOX, spends: [], top_ups: [], history: [] };
@@ -244,6 +253,24 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     budgets: record('budgets') as PaymentRequestsDb['budgets'],
     getBudget: record('getBudget') as PaymentRequestsDb['getBudget'],
     paymentRequestBudget: record('paymentRequestBudget') as PaymentRequestsDb['paymentRequestBudget'],
+    paymentRequestSplit: record('paymentRequestSplit') as PaymentRequestsDb['paymentRequestSplit'],
+    setPaymentSplit: record('setPaymentSplit') as PaymentRequestsDb['setPaymentSplit'],
+    importCostCentres: record('importCostCentres') as PaymentRequestsDb['importCostCentres'],
+    recordPaymentPart: record('recordPaymentPart') as PaymentRequestsDb['recordPaymentPart'],
+    voidPaymentPart: record('voidPaymentPart') as PaymentRequestsDb['voidPaymentPart'],
+    paymentRequestParts: record('paymentRequestParts') as PaymentRequestsDb['paymentRequestParts'],
+    paymentsOverview: record('paymentsOverview') as PaymentRequestsDb['paymentsOverview'],
+    paymentsBreakdown: record('paymentsBreakdown') as PaymentRequestsDb['paymentsBreakdown'],
+    expenseAlerts: record('expenseAlerts') as PaymentRequestsDb['expenseAlerts'],
+    paymentReminders: record('paymentReminders') as PaymentRequestsDb['paymentReminders'],
+    markPaymentRemindersRead: record('markPaymentRemindersRead') as PaymentRequestsDb['markPaymentRemindersRead'],
+    secondApprovalLimit: record('secondApprovalLimit') as PaymentRequestsDb['secondApprovalLimit'],
+    setSecondApprovalLimit: record('setSecondApprovalLimit') as PaymentRequestsDb['setSecondApprovalLimit'],
+    paymentSecondApprovals: record('paymentSecondApprovals') as PaymentRequestsDb['paymentSecondApprovals'],
+    decideSecondApproval: record('decideSecondApproval') as PaymentRequestsDb['decideSecondApproval'],
+    purchaseBudgets: record('purchaseBudgets') as PaymentRequestsDb['purchaseBudgets'],
+    setPurchaseBudget: record('setPurchaseBudget') as PaymentRequestsDb['setPurchaseBudget'],
+    costCentreImports: record('costCentreImports') as PaymentRequestsDb['costCentreImports'],
     proposeBudget: record('proposeBudget') as PaymentRequestsDb['proposeBudget'],
     decideBudget: record('decideBudget') as PaymentRequestsDb['decideBudget'],
     pettyCashBoxes: record('pettyCashBoxes') as PaymentRequestsDb['pettyCashBoxes'],
@@ -337,8 +364,35 @@ const TOP_UP_SET = { decision_id: D1, top_up_id: TOP_UP, box_id: BOX };
 const TOP_UP_DECIDE = { decision_id: D2, reason: null };
 const HANDED_OVER = { decision_id: D2, handed_on: '2026-12-17', way: 'cash', reference: null, reason: null };
 
+const CENTRE_TWO = '01936f00-0000-7000-8000-000000000601';
+const SPLIT = {
+  decision_id: D1, shares: [{ cost_centre_id: CENTRE, amount_minor: 600 }, { cost_centre_id: CENTRE_TWO, amount_minor: 400 }],
+  expected_decision_id: null, reason: null,
+};
+
+const IMPORT_ID = '01936f00-0000-7000-8000-0000000f3048';
+const CENTRE_FILE = {
+  import_id: IMPORT_ID, file_name: 'centres.csv', reason: null,
+  rows: [{ line: 2, code: 'CC-HQ', name_en: 'Head office', name_ar: 'المكتب الرئيسي', facility_code: null, department_code: null },
+         { line: 3, code: 'CC-BOH-01', name_en: 'Kitchen', name_ar: 'المطبخ', facility_code: 'BR-001', department_code: 'BOH' }],
+};
+
+const PART_ID = '01936f00-0000-7000-8000-0000000f3058';
+const PART = { part_id: PART_ID, amount_minor: 400, paid_on: '2026-12-17', method: 'cash', reference: null, reason: null };
+const PART_VOID = { reason: 'Typed twice.' };
+
 const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ['raisePaymentRequest', '', RAISE],
+  ['markPaymentRemindersRead', '/reminders/read', { items: [{ subject_id: REQUEST, stage: 'd7' }] }],
+  ['setSecondApprovalLimit', '/second-approval-limit', { decision_id: D1, limit_minor: 500000, expected_decision_id: null, reason: null }],
+  ['decideSecondApproval', `/${REQUEST}/second-approval/give`, { decision_id: D1, reason: null }],
+  ['setPurchaseBudget', '/purchase-budgets', { decision_id: D1, month: '2027-01-01', area: 'warehouse', amount_minor: 0,
+                                               expected_decision_id: null, reason: null }],
+  ['decideSecondApproval', `/${REQUEST}/second-approval/refuse`, { decision_id: D1, reason: 'Too much.' }],
+  ['recordPaymentPart', `/${REQUEST}/parts`, PART],
+  ['voidPaymentPart', `/${REQUEST}/parts/${PART_ID}/void`, PART_VOID],
+  ['importCostCentres', '/cost-centres/import', CENTRE_FILE],
+  ['setPaymentSplit', `/${REQUEST}/split`, SPLIT],
   ['addPaymentProof', `/${REQUEST}/proofs`, PROOF],
   ['decidePaymentRequest', `/${REQUEST}/approve`, DECIDE],
   ['decidePaymentRequest', `/${REQUEST}/reject`, DECIDE],
@@ -399,10 +453,15 @@ test('every payment requests read asks as the signed-in person, and never at a f
                  ['recurringPayments', '/recurring?'], ['getRecurringPayment', `/recurring/${RECURRING}?`],
                  ['payablesCalendar', '/calendar?from=2026-12-01&to=2027-01-01'],
                  ['expenseCategories', '/categories?'], ['costCentres', '/cost-centres?'],
-                 ['costCentreDepartments', '/cost-centres/departments?'],
+                 ['costCentreDepartments', '/cost-centres/departments?'], ['costCentreImports', '/cost-centres/imports?'],
                  ['paymentProofs', `/${REQUEST}/proofs?`], ['paymentProofContent', `/${REQUEST}/proofs/${PROOF_ID}?`],
                  ['budgets', '/budgets?month=2027-01-01'], ['getBudget', `/budgets/${BUDGET}?`],
-                 ['paymentRequestBudget', `/${REQUEST}/budget?`],
+                 ['paymentRequestBudget', `/${REQUEST}/budget?`], ['paymentRequestSplit', `/${REQUEST}/split?`],
+                 ['paymentRequestParts', `/${REQUEST}/parts?`],
+                 ['paymentsOverview', '/dashboard?'], ['expenseAlerts', '/alerts?'], ['paymentReminders', '/reminders?'],
+                 ['secondApprovalLimit', '/second-approval-limit?'], ['paymentSecondApprovals', '/second-approvals?'],
+                 ['paymentSecondApprovals', `/${REQUEST}/second-approval?`], ['purchaseBudgets', '/purchase-budgets?month=2027-01-01'],
+                 ['paymentsBreakdown', '/report?from=2026-12-01&to=2027-01-01&by=supplier'],
                  ['pettyCashBoxes', '/petty-cash/boxes?'], ['getPettyCashBox', `/petty-cash/boxes/${BOX}?from=2026-12-01`],
                  ['pettyCashTopUps', '/petty-cash/top-ups?'], ['pettyCashSpendLists', `/petty-cash/boxes/${BOX}/spend-lists?`], ['pettyCashReceipts', `/petty-cash/spends/${SPEND}/photos?`],
                  ['pettyCashReceiptContent', `/petty-cash/spends/${SPEND}/photos/1?`]] as const;
@@ -427,6 +486,77 @@ test('without a session nothing reaches a payment requests route', async () => {
 });
 
 // --- each route ------------------------------------------------------------------
+
+test('a payments report states its period and names its grouping, never defaulted (ADR-0306)', async () => {
+  const db = fakeDb(CFO);
+  const response = await paymentRequests(get('/report?from=2026-12-01&to=2027-01-01&by=cost_centre'), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', rows: [] });
+  assert.deepEqual(db.calls[0]!.args, ['2026-12-01', '2027-01-01', 'cost_centre']);
+  for (const path of ['/report?from=2026-12-01&to=2027-01-01', '/report?from=2026-12-01&to=2027-01-01&by=payee',
+                      '/report?to=2027-01-01&by=supplier', '/report?from=2026-02-30&to=2027-01-01&by=supplier',
+                      '/dashboard/x', '/alerts/x']) {
+    const none = fakeDb(CFO);
+    const refused = await paymentRequests(get(path), deps(none));
+    assert.ok(refused.status === 400 || refused.status === 404, `${path}: ${refused.status}`);
+    assert.deepEqual(none.calls, [], path);
+  }
+  const posted = fakeDb(CFO);
+  assert.equal((await paymentRequests(post('/alerts', {}), deps(posted))).status, 404, 'the alerts are only read');
+  assert.deepEqual(posted.calls, []);
+});
+
+test('reminders are marked read by subject and stage alone, 1 to 400, never read as every one (ADR-0307)', async () => {
+  const db = fakeDb(CFO);
+  const response = await paymentRequests(post('/reminders/read', {
+    items: [{ subject_id: REQUEST, stage: 'overdue', person_id: ADMIN, facility_id: WAREHOUSE }],
+  }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', marked: 1 });
+  assert.deepEqual(db.calls[0]!.args, [[{ subjectId: REQUEST, stage: 'overdue' }]]);
+  const many = Array.from({ length: 401 }, () => ({ subject_id: REQUEST, stage: 'd7' }));
+  for (const body of [{}, { items: [] }, { items: many }, { items: 'all' }, { items: [{ subject_id: REQUEST }] },
+                      { items: [{ subject_id: REQUEST, stage: 'd5' }] }, { items: [{ subject_id: 'x', stage: 'd7' }] },
+                      { items: [[REQUEST, 'd7']] }]) {
+    const none = fakeDb(CFO);
+    const refused = await paymentRequests(post('/reminders/read', body), deps(none));
+    assert.equal(refused.status, 400, JSON.stringify(body).slice(0, 60));
+    assert.deepEqual(none.calls, []);
+  }
+  for (const [path, request] of [['/reminders/x', get('/reminders/x')], ['/reminders', post('/reminders', { items: [] })],
+                                 ['/reminders/read/x', post('/reminders/read/x', {})]] as const) {
+    const none = fakeDb(CFO);
+    assert.equal((await paymentRequests(request, deps(none))).status, 404, path);
+    assert.deepEqual(none.calls, []);
+  }
+});
+
+test('a second approval names its request and answer in the path, and a limit states its stamp (ADR-0308)', async () => {
+  const given = fakeDb(ADMIN);
+  assert.equal((await paymentRequests(post(`/${REQUEST}/second-approval/give`, { decision_id: D1, reason: null,
+    kind: 'refused', payment_request_id: D2 }), deps(given))).status, 200);
+  assert.deepEqual(given.calls[0]!.args, [{ decisionId: D1, paymentRequestId: REQUEST, kind: 'given', reason: null }]);
+  const set = fakeDb(ADMIN);
+  assert.equal((await paymentRequests(post('/second-approval-limit', { decision_id: D1, limit_minor: null,
+    expected_decision_id: D2, reason: null }), deps(set))).status, 200);
+  assert.deepEqual(set.calls[0]!.args, [{ decisionId: D1, limitMinor: null, expectedDecisionId: D2, reason: null }]);
+  for (const [path, body] of [
+    [`/${REQUEST}/second-approval/refuse`, { decision_id: D1, reason: null }],
+    [`/${REQUEST}/second-approval/give`, { decision_id: D1 }],
+    ['/second-approval-limit', { decision_id: D1, limit_minor: 500000, reason: null }],
+    ['/second-approval-limit', { decision_id: D1, expected_decision_id: null, reason: null }],
+    ['/second-approval-limit', { decision_id: D1, limit_minor: '5000', expected_decision_id: null, reason: null }],
+    ['/second-approval-limit', { decision_id: D1, limit_minor: 0, expected_decision_id: null, reason: null }],
+  ] as const) {
+    const none = fakeDb(ADMIN);
+    assert.equal((await paymentRequests(post(path, body), deps(none))).status, 400, `${path} ${JSON.stringify(body)}`);
+    assert.deepEqual(none.calls, []);
+  }
+  for (const path of [`/${REQUEST}/second-approval/maybe`, '/second-approvals', '/second-approval-limit/x']) {
+    const none = fakeDb(ADMIN);
+    assert.equal((await paymentRequests(post(path, { decision_id: D1, reason: 'x' }), deps(none))).status, 404, path);
+  }
+});
 
 test('raising passes every field in its place, and nothing else', async () => {
   const db = fakeDb(ACCOUNTANT);
@@ -629,6 +759,119 @@ test('a budget passes every field in its place; its decision is the path, and ov
   assert.deepEqual(against.calls[0]!.args, [REQUEST]);
 });
 
+test('a split carries on only its parts, each its cost centre and halalas, and names its request only in the path (0303)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const response = await paymentRequests(post(`/${REQUEST}/split`, { ...SPLIT, payment_request_id: CENTRE, facility_id: WAREHOUSE,
+    shares: [{ ...SPLIT.shares[0], percent: 60, line_no: 9 }, SPLIT.shares[1]] }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1 });
+  assert.deepEqual(db.calls[0]!.args, [{
+    decisionId: D1, paymentRequestId: REQUEST, expectedDecisionId: null, reason: null,
+    shares: [{ cost_centre_id: CENTRE, amount_minor: 600 }, { cost_centre_id: CENTRE_TWO, amount_minor: 400 }],
+  }], 'a percentage or a line number typed on a part is dropped: only halalas pass');
+  const cleared = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(post(`/${REQUEST}/split`, { ...SPLIT, shares: [], expected_decision_id: D2, reason: 'One centre.' }),
+    deps(cleared))).status, 200);
+  assert.deepEqual(cleared.calls[0]!.args, [{ decisionId: D1, paymentRequestId: REQUEST, shares: [], expectedDecisionId: D2,
+    reason: 'One centre.' }], 'an empty list clears it');
+  const read = fakeDb(CFO);
+  assert.equal((await paymentRequests(get(`/${REQUEST}/split`), deps(read))).status, 200);
+  assert.deepEqual(read.calls[0]!.args, [REQUEST]);
+});
+
+test('CONTROL: a split part sent as text, a fraction or nothing, or a split missing its stamp, is a 400, and nothing reaches the database', async () => {
+  const cases: Array<[Record<string, unknown>, string]> = [
+    [without(SPLIT, 'shares'), 'shares'],
+    [{ ...SPLIT, shares: 'all' }, 'shares'],
+    [{ ...SPLIT, shares: Array.from({ length: 31 }, () => SPLIT.shares[0]) }, 'shares'],
+    [{ ...SPLIT, shares: [SPLIT.shares[0], 'x'] }, 'shares[1]'],
+    [{ ...SPLIT, shares: [{ cost_centre_id: CENTRE, amount_minor: '600' }] }, 'shares[0].amount_minor'],
+    [{ ...SPLIT, shares: [{ cost_centre_id: CENTRE, amount_minor: 600.5 }] }, 'shares[0].amount_minor'],
+    [{ ...SPLIT, shares: [{ cost_centre_id: CENTRE, amount_minor: 0 }] }, 'shares[0].amount_minor'],
+    [{ ...SPLIT, shares: [{ cost_centre_id: 'HQ', amount_minor: 600 }] }, 'shares[0].cost_centre_id'],
+    [without(SPLIT, 'expected_decision_id'), 'expected_decision_id'],
+    [without(SPLIT, 'reason'), 'reason'],
+    [without(SPLIT, 'decision_id'), 'decision_id'],
+  ];
+  for (const [body, field] of cases) {
+    const db = fakeDb(ACCOUNTANT);
+    const response = await paymentRequests(post(`/${REQUEST}/split`, body), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, [], field);
+  }
+});
+
+test('a cost centre file carries on only each row\'s line, codes and names, and answers what it did (0304)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const response = await paymentRequests(post('/cost-centres/import', { ...CENTRE_FILE, facility_id: WAREHOUSE,
+    rows: [{ ...CENTRE_FILE.rows[0], cost_centre_id: CENTRE, status: 'retired' }, CENTRE_FILE.rows[1]] }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', import_id: IMPORT_ID, added: 1, renamed: 0, unchanged: 0 });
+  assert.deepEqual(db.calls[0]!.args, [{ importId: IMPORT_ID, fileName: 'centres.csv', reason: null, rows: CENTRE_FILE.rows }],
+    'an id or a state typed on a row is dropped');
+  const read = fakeDb(CFO);
+  assert.equal((await paymentRequests(get('/cost-centres/imports'), deps(read))).status, 200);
+  assert.equal(read.calls[0]!.method, 'costCentreImports');
+});
+
+test('CONTROL: a cost centre row whose line is not a whole number, or whose code is not text, is a 400, and nothing reaches the database', async () => {
+  const row = CENTRE_FILE.rows[0]!;
+  const cases: Array<[Record<string, unknown>, string]> = [
+    [without(CENTRE_FILE, 'rows'), 'rows'],
+    [{ ...CENTRE_FILE, rows: [] }, 'rows'],
+    [{ ...CENTRE_FILE, rows: Array.from({ length: 501 }, () => row) }, 'rows'],
+    [{ ...CENTRE_FILE, rows: [row, 'x'] }, 'rows[1]'],
+    [{ ...CENTRE_FILE, rows: [{ ...row, line: '2' }] }, 'rows[0].line'],
+    [{ ...CENTRE_FILE, rows: [{ ...row, line: 2.5 }] }, 'rows[0].line'],
+    [{ ...CENTRE_FILE, rows: [{ ...row, code: 7 }] }, 'rows[0].code'],
+    [{ ...CENTRE_FILE, rows: [{ ...row, code: null }] }, 'rows[0].code'],
+    [{ ...CENTRE_FILE, rows: [{ ...row, facility_code: 401 }] }, 'rows[0].facility_code'],
+    [{ ...CENTRE_FILE, rows: [without(row, 'department_code')] }, 'rows[0].department_code'],
+    [without(CENTRE_FILE, 'reason'), 'reason'],
+    [without(CENTRE_FILE, 'import_id'), 'import_id'],
+  ];
+  for (const [body, field] of cases) {
+    const db = fakeDb(ACCOUNTANT);
+    const response = await paymentRequests(post('/cost-centres/import', body), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, [], field);
+  }
+});
+
+test('a part paid carries on only its amount, day, way, reference and reason, names its request only in the path, and answers what is left (0305)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const response = await paymentRequests(post(`/${REQUEST}/parts`, { ...PART, payment_request_id: CENTRE, facility_id: WAREHOUSE, state: 'paid' }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', part_id: PART_ID, paid_minor: 400, left_minor: 600, state: 'approved' });
+  assert.deepEqual(db.calls[0]!.args, [{ partId: PART_ID, paymentRequestId: REQUEST, amountMinor: 400, paidOn: '2026-12-17',
+    method: 'cash', reference: null, reason: null }]);
+  const voided = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(post(`/${REQUEST}/parts/${PART_ID}/void`, { ...PART_VOID, part_id: CENTRE }), deps(voided))).status, 200);
+  assert.deepEqual(voided.calls[0]!.args, [{ partId: PART_ID, reason: 'Typed twice.' }], 'the part voided is its path');
+});
+
+test('CONTROL: a part sent as text, a fraction or nothing, or missing its day, reference or reason, is a 400, and nothing reaches the database', async () => {
+  const cases: Array<[Record<string, unknown>, string]> = [
+    [{ ...PART, amount_minor: '400' }, 'amount_minor'],
+    [{ ...PART, amount_minor: 400.5 }, 'amount_minor'],
+    [{ ...PART, amount_minor: 0 }, 'amount_minor'],
+    [without(PART, 'paid_on'), 'paid_on'],
+    [{ ...PART, paid_on: '2026-02-30' }, 'paid_on'],
+    [without(PART, 'reference'), 'reference'],
+    [without(PART, 'reason'), 'reason'],
+    [without(PART, 'part_id'), 'part_id'],
+  ];
+  for (const [body, field] of cases) {
+    const db = fakeDb(ACCOUNTANT);
+    const response = await paymentRequests(post(`/${REQUEST}/parts`, body), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, [], field);
+  }
+});
+
 test('a path that is no route is 404 before any field is read', async () => {
   for (const request of [
     post(`/${REQUEST}/send`, DECIDE), post(`/${REQUEST}/refund`, DECIDE), post(`/${REQUEST}`, DECIDE), post('/invoices', RAISE),
@@ -823,6 +1066,14 @@ test('each kind of payment requests refusal is answered as the person can act on
     ['setRecurringPayment', new Refusal('23514', 'a recurring payment falls due every 1 to 12 months', 'recurring_payment_every_months_in_range', null, null), 422, 'invalid'],
     ['retireRecurringPayment', new Refusal('23505', 'decision is already recorded', 'recurring_payment_decision_pkey', null, null), 409, 'already_recorded'],
     ['retireRecurringPayment', new Refusal('P0002', `no recurring payment ${RECURRING}`, 'recurring_payment_exists', null, null), 404, 'not_found'],
+    ['setPaymentSplit', new Refusal('23505', 'decision is already recorded', 'payment_split_decision_pkey', null, null), 409, 'already_recorded'],
+    ['recordPaymentPart', new Refusal('23505', 'payment part is already recorded', 'payment_part_pkey', null, null), 409, 'already_recorded'],
+    ['recordPaymentPart', new Refusal('23001', 'only 600 halalas of this payment request are left to pay', 'payment_part_more_than_left', null, null), 422, 'refused'],
+    ['voidPaymentPart', new Refusal('23505', 'payment part is already voided', 'payment_part_void_pkey', null, null), 409, 'already_recorded'],
+    ['importCostCentres', new Refusal('23505', 'import is already recorded', 'cost_centre_import_log_pkey', null, null), 409, 'already_recorded'],
+    ['importCostCentres', new Refusal('23514', 'cost centre import refused: 2 line(s) failed and nothing was saved', 'cost_centre_import_refused', 'line 2: there is no facility NOPE\nline 5: cost centre CC-A is listed twice', null), 422, 'invalid'],
+    ['setPaymentSplit', new Refusal('23514', 'the parts add up to 999 halalas, and the payment is 1000', 'payment_split_adds_up', null, null), 422, 'invalid'],
+    ['setPaymentSplit', new Refusal('23001', 'this payment request is approved: only one waiting for approval is split', 'payment_split_while_requested', null, null), 422, 'refused'],
     ['proposeBudget', new Refusal('23505', 'decision is already recorded', 'budget_decision_pkey', null, null), 409, 'already_recorded'],
     ['proposeBudget', new Refusal('23001', 'this budget has changed since it was read: read it again', 'budget_stale', null, null), 422, 'refused'],
     ['proposeBudget', new Refusal('23514', 'a budget is for a month, named by its first day', 'budget_month_is_a_first', null, null), 422, 'invalid'],
@@ -1055,4 +1306,29 @@ test('a top-up names only its box; handing it over states its day, way and refer
     assert.equal((await paymentRequests(post(`/petty-cash/top-ups/${TOP_UP}/handed-over`, body), deps(bad))).status, 400, label);
     assert.deepEqual(bad.calls, [], label);
   }
+});
+
+test('a purchase budget names its month, area and stamp, and a month read is stated (ADR-0309)', async () => {
+  const set = fakeDb(CFO);
+  assert.equal((await paymentRequests(post('/purchase-budgets', { decision_id: D1, month: '2027-01-01', area: 'factory',
+    amount_minor: null, expected_decision_id: D2, reason: 'Season over.', facility_id: WAREHOUSE }), deps(set))).status, 200);
+  assert.deepEqual(set.calls[0]!.args, [{ decisionId: D1, month: '2027-01-01', area: 'factory', amountMinor: null,
+                                          expectedDecisionId: D2, reason: 'Season over.' }]);
+  for (const body of [
+    { decision_id: D1, month: '2027-01-01', area: 'branch', amount_minor: 1, expected_decision_id: null, reason: null },
+    { decision_id: D1, month: '2027-01-01', area: 'warehouse', amount_minor: '100', expected_decision_id: null, reason: null },
+    { decision_id: D1, month: '2027-01-01', area: 'warehouse', amount_minor: -1, expected_decision_id: null, reason: null },
+    { decision_id: D1, month: '2027-01-01', area: 'warehouse', expected_decision_id: null, reason: null },
+    { decision_id: D1, month: '2027-01-01', area: 'warehouse', amount_minor: 1, reason: null },
+    { decision_id: D1, area: 'warehouse', amount_minor: 1, expected_decision_id: null, reason: null },
+  ]) {
+    const none = fakeDb(CFO);
+    assert.equal((await paymentRequests(post('/purchase-budgets', body), deps(none))).status, 400, JSON.stringify(body));
+    assert.deepEqual(none.calls, []);
+  }
+  const unstated = fakeDb(CFO);
+  assert.equal((await paymentRequests(get('/purchase-budgets?'), deps(unstated))).status, 400);
+  assert.deepEqual(unstated.calls, []);
+  const deeper = fakeDb(CFO);
+  assert.equal((await paymentRequests(post('/purchase-budgets/x', {}), deps(deeper))).status, 404);
 });

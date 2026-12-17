@@ -26,7 +26,7 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
       ['Open a line to go to what it is about; it is marked read once it opens.', 'افتح أي سطر للذهاب إلى موضوعه؛ ويُعلَّم كمقروء عند فتحه.'],
       ['**Mark all read** marks only the lines listed, so one that arrives meanwhile stays unread.', '**تعليم الكل كمقروء** يعلّم الأسطر المعروضة فقط، فما يصل أثناء ذلك يبقى غير مقروء.'],
     ],
-    tips: [['The bell asks only when you open it; it never checks by itself.', 'الجرس لا يتحقق إلا عند فتحه؛ ولا يتحقق من تلقاء نفسه.']],
+    tips: [['The bell checks again every 20 seconds while this tab is in front and you are not typing.', 'يتحقق الجرس مجددًا كل 20 ثانية ما دامت هذه النافذة في المقدمة ولا تكتب.']],
   },
   messages: {
     what: ['Conversations with people or a team.', 'محادثات مع أشخاص أو فريق.'],
@@ -87,7 +87,10 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
       ['Record a **count**, an **adjustment** or a **write-off** when stock differs from the book.', 'سجّل **جردًا** أو **تسوية** أو **إتلافًا** عندما يختلف المخزون عن الدفتر.'],
       ['Load **opening stock** from a file once, when a place starts using the system.', 'حمّل **المخزون الافتتاحي** من ملف مرة واحدة عند بدء استخدام المكان للنظام.'],
     ],
-    tips: [['Nothing is ever deleted: a mistake is corrected by a reversal that says why.', 'لا يُحذف شيء أبدًا: يُصحَّح الخطأ بعكس الحركة مع ذكر السبب.']],
+    tips: [
+      ['Nothing is ever deleted: a mistake is corrected by a reversal that says why.', 'لا يُحذف شيء أبدًا: يُصحَّح الخطأ بعكس الحركة مع ذكر السبب.'],
+      ['Stock may go **below zero**: the movement is saved with a warning, and the bell tells you and everyone who reads that stock. Count or put it right soon.', 'يمكن أن ينزل المخزون **تحت الصفر**: تُحفظ الحركة مع تنبيه، ويُبلغك الجرس ويُبلغ كل من يقرأ ذلك المخزون. قم بالجرد أو صحّحها قريبًا.'],
+    ],
   },
   stock_day: {
     what: ['One day of stock: what was held at the start, what moved by kind, and the balance at the end.', 'يوم واحد من المخزون: الرصيد في البداية، والحركات حسب النوع، والرصيد في النهاية.'],
@@ -161,11 +164,13 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
   purchase_limits: {
     what: ['The amount, before VAT, under which an order here needs no approval.', 'المبلغ قبل الضريبة الذي لا يحتاج الطلب دونه إلى موافقة هنا.'],
     steps: [['Set or clear the limit for the place you are working at.', 'حدّد الحد للمكان الذي تعمل فيه أو امسحه.']],
+    tips: [['Orders to **one supplier on one day** count together, pending or approved, so splitting an order does not get round the limit.',
+      'تُحتسب أوامر **مورد واحد في يوم واحد** معًا، المعلّقة والمعتمدة، فتقسيم الأمر لا يتجاوز الحد.']],
   },
   production: {
     what: ['Recipes, and the batches the factory makes from them.', 'الوصفات، والدفعات التي يصنعها المصنع منها.'],
     steps: [
-      ['Set a **recipe**: what goes into an item, from a day onward.', 'حدّد **الوصفة**: ما يدخل في الصنف، ابتداءً من يوم معين.'],
+      ['**Edit a recipe** on its page: change what goes into it and save. The recipe before is kept under **Earlier versions**, so past batches keep what they were made by.', '**عدّل الوصفة** من صفحتها: غيّر ما يدخل فيها ثم احفظ. تُحفظ الوصفة السابقة تحت **النسخ السابقة**، فتحتفظ الدفعات السابقة بما صُنعت به.'],
       ['Record a **batch**: it starts from the recipe in force and you enter what was really used.', 'سجّل **دفعة**: تبدأ من الوصفة السارية وتُدخل ما استُخدم فعليًا.'],
       ['Read the **plan** and the batches made.', 'اقرأ **الخطة** والدفعات المصنوعة.'],
     ],
@@ -185,7 +190,17 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
       ['Someone who did not raise it **approves** or **rejects** it.', 'يوافق عليه أو يرفضه شخص غير الذي أنشأه.'],
       ['Once paid outside the system, **mark it paid** with the day, the way and the reference.', 'بعد الدفع خارج النظام، **علّمه كمدفوع** مع اليوم والطريقة والمرجع.'],
     ],
-    tips: [['Nothing here sends money anywhere.', 'لا شيء هنا يرسل مالًا إلى أي جهة.']],
+    tips: [
+      ['While a request waits, you can **split it across cost centres** by percentage or amount; each budget counts only its own part.', 'ما دام الطلب بانتظار الاعتماد، يمكنك **توزيعه على مراكز التكلفة** بالنسبة أو بالمبلغ؛ وتحسب كل ميزانية جزأها فقط.'],
+      ['On **Expense categories and cost centres**, **Import from a file** takes your cost centre list as a CSV: new codes are added, changed names renamed, and a file with any wrong line saves nothing.', 'في **فئات المصروفات ومراكز التكلفة**، يأخذ **استيراد من ملف** قائمة مراكز التكلفة كملف CSV: تُضاف الرموز الجديدة، ويُعاد تسمية ما تغيّر اسمه، ولا يُحفظ شيء من ملف فيه سطر خاطئ.'],
+      ['An approved payment can be **paid in parts**, each on its own day; the part that pays what is left marks it paid.', 'يمكن **دفع الطلب المعتمد على دفعات**، كل دفعة في يومها؛ والدفعة التي تسدد المتبقي تجعله مدفوعًا.'],
+      ['**Dashboard** shows what is overdue, waiting and due soon, and a report of a month, a week or chosen days beside the period before; **Expense alerts** lists late payments and amounts unusual next to their own history.', 'تعرض **لوحة المدفوعات** المتأخر وما ينتظر وما يستحق قريبًا، وتقريرًا لشهر أو أسبوع أو أيام مختارة بجانب الفترة السابقة؛ وتسرد **تنبيهات المصروفات** الدفعات المتأخرة والمبالغ غير المعتادة مقارنة بتاريخها.'],
+      ['**Payment reminders** lists what falls due within 7 days or is overdue, reminding 7, 3 and 1 day before, on the day and when late; **Download calendar file** on the calendar puts the same days in your phone\'s calendar.', 'تسرد **تذكيرات الدفع** ما يستحق خلال 7 أيام أو تأخر، وتذكّر قبل 7 أيام و3 أيام ويوم وفي اليوم وعند التأخر؛ ويضع **تنزيل ملف التقويم** في صفحة التقويم الأيام نفسها في تقويم هاتفك.'],
+      ['**Branch scores** start at 100 and lose points for waste above 2%, deliveries with differences, no stock count in 30 days and rejected orders; they sit above the figures on the reports\' scorecard.', 'يبدأ **تقييم الفروع** من 100 ويخسر نقاطًا على الهدر فوق 2%، والاستلامات التي فيها فروقات، وعدم الجرد خلال 30 يومًا، والطلبات المرفوضة؛ ويظهر فوق الأرقام في بطاقة التقارير.'],
+      ['**Purchase budgets** set a monthly figure for the warehouse, the factory and maintenance; the page shows what was spent before VAT, what approved orders still have to deliver, and what is left.', 'تحدد **ميزانيات المشتريات** رقمًا شهريًا للمستودع والمصنع والصيانة؛ وتعرض الصفحة ما صُرف قبل الضريبة، وما بقي على أوامر الشراء المعتمدة أن تسلّمه، والمتبقي.'],
+      ['Above the **second approval** limit, a payment the CFO approves also waits for the administrator before it is paid; the limit counts the same supplier\'s week, so splitting it does not avoid it.', 'فوق حد **الموافقة الثانية**، تنتظر الدفعة التي يوافق عليها المدير المالي موافقة مدير النظام قبل دفعها؛ ويُحسب الحد مع أسبوع المورد نفسه، فلا يفيد تقسيمها.'],
+      ['Nothing here sends money anywhere.', 'لا شيء هنا يرسل مالًا إلى أي جهة.'],
+    ],
   },
   petty_cash: {
     what: ['Cash boxes kept at a place, what is spent from them and their top-ups.', 'صناديق النثرية في كل مكان، وما يُصرف منها وتعبئتها.'],
@@ -268,6 +283,26 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     steps: [
       ['Open a module to see its state and history.', 'افتح الوحدة لرؤية حالتها وسجلها.'],
       ['Change its state; a module others depend on cannot be closed while they are on.', 'غيّر حالتها؛ والوحدة التي تعتمد عليها وحدات أخرى لا تُغلق وهي تعمل.'],
+    ],
+  },
+  settings: {
+    what: ['Every setting in one place, by what it is about. Each one opens the page that keeps it, with its history.',
+      'كل الإعدادات في مكان واحد، حسب موضوعها. يفتح كل إعداد الصفحة التي تحفظه، مع سجله.'],
+    steps: [
+      ['Find the setting under its heading, such as **Ordering** or **Finance**.', 'ابحث عن الإعداد تحت عنوانه، مثل **الطلبات** أو **المالية**.'],
+      ['Open it to see its value at each place and change it there.', 'افتحه لترى قيمته في كل موقع وغيّره هناك.'],
+    ],
+    tips: [
+      ['You see only the settings your role may open.', 'ترى فقط الإعدادات التي يسمح دورك بفتحها.'],
+      ['Settings marked **Soon** are on their way.', 'الإعدادات المعلَّمة بـ**قريبًا** قيد الإعداد.'],
+    ],
+  },
+  help: {
+    what: ['The guide to every screen you may open, gathered by application: your own user manual.',
+      'دليل كل شاشة يمكنك فتحها، مجمّعة حسب التطبيق: دليل الاستخدام الخاص بك.'],
+    steps: [
+      ['Open a screen\'s name to read its guide.', 'افتح اسم أي شاشة لقراءة دليلها.'],
+      ['Use **Open this screen** to go straight to it.', 'استخدم **افتح هذه الشاشة** للانتقال إليها مباشرة.'],
     ],
   },
   lazywait: {

@@ -259,7 +259,8 @@ test('CONTROL: the bell is asked on the person\'s doing and on the one refresh t
   assert.match(effect, /\[api, seesBell, facilityId, route, bellAsk, refreshTick, onFailure\]/,
     'read again on another facility, another screen, a mark, and the tick');
   assert.match(SCREEN, /\[api, facilityId, ctx\.bellPage, reload, ctx\.refreshTick\]/, 'the page reads again on the tick');
-  assert.match(SCREEN, /if \(quiet && paged\.current\) return;/, 'and never folds away the pages the person opened');
+  assert.match(SCREEN, /if \(quiet && \(paged\.current \|\| paging\.current\)\) return;/,
+    'and never folds away the pages the person opened, nor drops one still being read');
   assert.match(APP, /visibilitychange/, 'and on coming back to the tab');
   const bell = APP.slice(APP.indexOf('className="hud-btn bell"'), APP.indexOf('className="hud-btn hud-lang"'));
   assert.match(bell, /if \(current !== 'notifications'\) return;\s+setBellAsk\(\(n\) => n \+ 1\);\s+setBellPage\(\(n\) => n \+ 1\);/,

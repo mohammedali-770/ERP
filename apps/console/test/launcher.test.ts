@@ -34,7 +34,7 @@ const ALL_ITEMS = NAVIGATION.flatMap((g) => g.items);
 const PLANNED = ALL_ITEMS.filter((i) => i.planned === true);
 
 test('a planned entry is shown to everyone signed in, even with no right at all, and never as a door', () => {
-  assert.ok(PLANNED.length >= 20, 'every feature of the plan not built yet has its entry');
+  assert.ok(PLANNED.length >= 15, 'every feature of the plan not built yet has its entry (barcodes, settings and help since built)');
   const groups = menuGroups(NAVIGATION, NOBODY);
   const shown = groups.flatMap((g) => g.entries);
   for (const item of PLANNED) {
@@ -136,7 +136,7 @@ test('the launcher\'s search finds applications by name or description and scree
   assert.deepEqual(found('ledger').screens.map((s) => s.entry.id), ['general_ledger']);
   assert.equal(found('ledger').screens[0]?.app.id, 'finance');
   assert.ok(found('الرواتب').screens.some((s) => s.entry.id === 'payroll'), 'found by its Arabic name');
-  assert.ok(found('payments').apps.some((a) => a.id === 'payments'));
+  assert.ok(found('finance').apps.some((a) => a.id === 'finance'), 'an application with a Soon screen is found by its name');
   assert.equal(found('accounting').screens.length, 0, 'a screen is not found by its application\'s name alone');
   assert.deepEqual(found('  '), { apps: [], screens: [] }, 'an empty search finds nothing; the tiles show');
   assert.deepEqual(found('zzzz'), { apps: [], screens: [] });

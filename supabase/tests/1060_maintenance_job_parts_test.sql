@@ -103,7 +103,7 @@ select is(pg_temp.refusal($$select erp.issue_maintenance_parts(pg_temp.u('ea703'
                                                                 null, pg_temp.u('904'), now())$$),
   '23514 stock_lines_are_stated', 'parts issued name at least one line');
 select is(pg_temp.refusal($$select pg_temp.issue('ea704', p_qty => '101')$$),
-  '23001 stock_would_go_negative', 'a part the stock does not hold is refused, as 0020 refuses any');
+  'none', 'a part the stock does not hold is issued below zero, with a warning, as 0020 takes any');
 
 -- ---------------------------------------------------------------------------
 -- Who, and to which job

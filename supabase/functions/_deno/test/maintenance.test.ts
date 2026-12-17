@@ -246,7 +246,7 @@ Deno.test('a job reported, given out, done and closed, as erp_edge, through the 
         const asset = id();
         const code = `FRY-${asset.slice(-8).toUpperCase()}`;
         const set = { decision_id: id(), facility_id: BRANCH_ONE, asset_kind: 'equipment', code, name: 'Fryer one',
-          plate_number: null, make_model: 'Frymaster', serial_number: null, in_service_on: null,
+          plate_number: null, make_model: 'Frymaster', serial_number: null, in_service_on: null, driver_id: null,
           expected_decision_id: null, reason: null };
         equal((await through(supervisor, 'POST', `/assets/${asset}`, set)).http, 200, 'registered');
         const again = await through(supervisor, 'POST', `/assets/${asset}`, set);
@@ -260,6 +260,8 @@ Deno.test('a job reported, given out, done and closed, as erp_edge, through the 
           'its page lists the job');
         const listed = await through(cashier, 'GET', `/assets?facility_id=${BRANCH_ONE}`);
         equal((listed.body.assets as Row[]).find((r) => r.maintenance_asset_id === asset)!.open_jobs, 1, 'one open');
+        const drivers = await through(supervisor, 'GET', `/asset-drivers?facility_id=${BRANCH_ONE}`);
+        equal([drivers.http, (drivers.body.drivers as Row[]).length > 0], [200, true], 'the drivers a vehicle may be given to');
         const wrong = await through(supervisor, 'POST', '/jobs', { decision_id: id(), maintenance_job_id: id(),
           facility_id: BRANCH_TWO, maintenance_asset_id: asset, title: 'x', description: note, category: 'equipment',
           priority: 'low' });

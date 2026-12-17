@@ -938,6 +938,24 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'payment-split-guard-triggers-exist',
+    title: 'erp.payment_split_share refuses a change, a delete and TRUNCATE',
+    because:
+      'ADR-0303: a split\'s parts are written once with their decision, so a budget counts what was approved — ' +
+      'only because 0303\'s triggers say so, binding the owner too. The log is covered by ' +
+      'every-decision-log-is-append-only; the parts are not a log by name, so they are named here.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.payment_split_share'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.payment_split_share_is_kept()'::regprocedure),
+                  ('erp.payment_split_share'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.payment_split_share_is_kept()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'petty-cash-guard-triggers-exist',
     title: 'erp.petty_cash_box, its top-ups, spends, receipts and voidings refuse a delete and every change their rules forbid, TRUNCATE included',
     because:
@@ -964,6 +982,39 @@ export const ASSERTIONS: readonly Assertion[] = [
             where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
               and t.tgenabled in ('O', 'A') and t.tgqual is null
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
+    id: 'payment-part-guard-triggers-exist',
+    title: 'erp.payment_part and erp.payment_part_void refuse every change and a delete, TRUNCATE included',
+    because:
+      'ADR-0305: a part of a payment and its voiding are written once and kept for good — only because ' +
+      '0305\'s triggers say so, binding the owner too. They are not logs by name, so they are named here. ' +
+      'A consistent seed passes with any gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.payment_part'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.payment_part_is_kept()'::regprocedure),
+                  ('erp.payment_part'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.payment_part_is_kept()'::regprocedure),
+                  ('erp.payment_part_void'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger', 'erp.payment_part_is_kept()'::regprocedure),
+                  ('erp.payment_part_void'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger', 'erp.payment_part_is_kept()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
+    id: 'payment-parts-hold-together',
+    title: 'every payment request\'s counting parts add up to no more than it, and to less unless it is paid',
+    because:
+      'ADR-0305: a part is never more than is left, and the part that pays the rest marks the request paid. ' +
+      'An approved request whose parts reached its amount, or any request whose parts passed it, was paid twice.',
+    sql: `select r.payment_request_id::text || ': parts ' || q.parts || ' of ' || r.amount_minor || ', ' || r.state as violation
+          from erp.payment_request r
+          cross join lateral (select erp.payment_request_parts_paid(r.payment_request_id, null) as parts) q
+          where q.parts > r.amount_minor
+             or (r.state = 'approved' and q.parts >= r.amount_minor)
+             or (r.state not in ('approved', 'paid') and q.parts > 0)`,
   },
   {
     id: 'maintenance-job-guard-triggers-exist',
@@ -1796,9 +1847,9 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           from erp.maintenance_asset a
           join erp.maintenance_asset_decision d on d.decision_id = a.as_of_decision_id
           where (d.facility_id, d.asset_kind, d.code, d.name, d.plate_number, d.make_model, d.serial_number,
-                 d.in_service_on, d.status)
+                 d.in_service_on, d.driver_id, d.status)
                 is distinct from (a.facility_id, a.asset_kind, a.code, a.name, a.plate_number, a.make_model,
-                                  a.serial_number, a.in_service_on, a.status)
+                                  a.serial_number, a.in_service_on, a.driver_id, a.status)
              or exists (select 1 from erp.maintenance_asset_decision x
                          where x.maintenance_asset_id = a.maintenance_asset_id and x.seq > d.seq)
           union all
@@ -3935,6 +3986,32 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
             and a.actor_id = (select p.actor_id from erp.budget_decision p
                                where p.budget_id = a.budget_id and p.kind = 'budget_proposed' and p.seq < a.seq
                                order by p.seq desc limit 1)`,
+  },
+  {
+    id: 'payment-splits-match-their-decisions',
+    title: 'every payment request\'s split is its latest split decision, and a set split\'s parts add up to the request exactly',
+    because:
+      'ADR-0303: a budget counts a split request\'s parts where they fall, so a split that drifted from its ' +
+      'decisions, or parts that did not add up, would count money nobody charged there. Asked of the seed and ' +
+      'again after the probes.',
+    sql: `select 'payment request ' || r.payment_request_id || ' is not its latest split decision' as violation
+          from erp.payment_request r
+          left join lateral (select d.decision_id, d.kind from erp.payment_split_decision d
+                              where d.payment_request_id = r.payment_request_id order by d.seq desc limit 1) l on true
+          where r.split_decision_id is distinct from (case when l.kind = 'split_set' then l.decision_id end)
+          union all
+          select 'split ' || d.decision_id || ' has ' || count(s.line_no) || ' parts adding up to ' ||
+                 coalesce(sum(s.amount_minor), 0) || ' of ' || r.amount_minor
+          from erp.payment_split_decision d
+          join erp.payment_request r on r.payment_request_id = d.payment_request_id
+          left join erp.payment_split_share s on s.decision_id = d.decision_id
+          where d.kind = 'split_set'
+          group by d.decision_id, r.amount_minor
+          having count(s.line_no) not between 2 and 30 or coalesce(sum(s.amount_minor), 0) <> r.amount_minor
+          union all
+          select 'cleared split ' || d.decision_id || ' has parts'
+          from erp.payment_split_decision d
+          where d.kind = 'split_cleared' and exists (select 1 from erp.payment_split_share s where s.decision_id = d.decision_id)`,
   },
   {
     id: 'petty-cash-matches-its-decisions',

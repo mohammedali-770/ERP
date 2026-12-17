@@ -1034,6 +1034,12 @@ input[type="checkbox"], input[type="radio"] { box-shadow: none; accent-color: va
 .help-tips h3 { margin-block-start: 0; }
 .help-tips ul { display: flex; flex-direction: column; gap: 0.4rem; margin: 0; padding-inline-start: 1.1rem; line-height: 1.55; }
 @media (min-width: 861px) { .shell.help-open > .main { margin-inline-end: 25rem; } .shell.help-open .rail { padding-inline-end: 26rem; } }
+/* the guide and a record together: the record moves over, so neither covers the other */
+@media (min-width: 861px) {
+  .shell.peek-open.help-open > .main { margin-inline-end: calc(var(--peek-w) + 25rem); }
+  .shell.peek-open.help-open .rail { padding-inline-end: calc(var(--peek-w) + 26rem); }
+  .shell.peek-open.help-open > .peek { inset-inline-end: 25rem; }
+}
 @media (max-width: 860px) {
   .help-panel { inset-block: auto 0; inset-inline: 0; inline-size: auto; max-block-size: 85vh; border: 0; border-radius: 16px 16px 0 0; animation-name: tile-in; }
 }
@@ -1062,3 +1068,28 @@ input[type="checkbox"], input[type="radio"] { box-shadow: none; accent-color: va
 .scan-type { display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap; }
 .scan-type label { flex: 1 1 12rem; display: grid; gap: 0.25rem; }
 @media print { .scan-overlay { display: none; } }
+
+/* The settings page and the help page (Spicy Meal merge, Phase E; gaps 9 and 22): rows that
+   link to the pages that keep each setting, and every guide folded by application. */
+.settings-section, .help-chapter { margin-block-start: 1.25rem; }
+.settings-section h2, .help-chapter h2 { margin: 0 0 0.5rem; font-size: 1rem; }
+.settings-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.settings-row {
+  display: flex; align-items: center; gap: 0.75rem; block-size: 100%; padding: 0.7rem 0.85rem;
+  border-radius: var(--r-lg); background: var(--surface); color: var(--text); text-decoration: none;
+  box-shadow: var(--sh-sm), 0 0 0 1px var(--line); transition: box-shadow var(--dur-2) var(--ease-out);
+}
+a.settings-row:hover, a.settings-row:focus-visible { box-shadow: var(--sh-md), 0 0 0 1px var(--accent); }
+.settings-row svg { flex: none; inline-size: 1rem; block-size: 1rem; color: var(--muted); }
+[dir="rtl"] .settings-row svg { transform: scaleX(-1); }
+.settings-t { display: flex; flex: 1; flex-direction: column; gap: 0.15rem; min-inline-size: 0; }
+.settings-t .muted { font-size: var(--text-min); line-height: 1.45; }
+.settings-row.planned { background: var(--bg); border: 1px dashed var(--field-line); box-shadow: none; color: var(--muted); }
+.help-guide { margin-block-end: 0.5rem; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--sh-sm), 0 0 0 1px var(--line); }
+.help-guide > summary { padding: 0.65rem 0.85rem; font-weight: 600; cursor: pointer; }
+.help-guide > .help-body { padding-block-start: 0; }
+
+/* a recipe's earlier versions, kept underneath and folded away (Production.tsx, ADR-0312) */
+.earlier-versions { margin-block-start: 1rem; }
+.earlier-versions > summary { cursor: pointer; padding-block: 0.4rem; color: var(--muted); font-weight: 600; }
+.earlier-versions[open] > summary { margin-block-end: 0.5rem; }

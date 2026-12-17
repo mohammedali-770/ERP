@@ -24,8 +24,10 @@ import { Icon } from './screens/Icon.tsx';
 import { Launcher } from './screens/Launcher.tsx';
 import { PEEK_MIN_WIDTH, peekList } from './peek.ts';
 import { PeekPanel } from './screens/Peek.tsx';
-import { HelpPanel } from './screens/Help.tsx';
-import { helpFor } from './help.ts';
+import { HelpPage, HelpPanel } from './screens/Help.tsx';
+import { Settings } from './screens/Settings.tsx';
+import { settingsFor } from './settings.ts';
+import { helpChapters, helpFor } from './help.ts';
 import { HELP } from './help-content.ts';
 import { SupplierContact } from './screens/SupplierContact.tsx';
 import { SupplierDetail } from './screens/SupplierDetail.tsx';
@@ -70,6 +72,9 @@ import { DeliveryBoard, DriverPerformance, DriverRoutes, MyDeliveries, PickingSh
 import { ChangeNew, ChangePage, ChangesList } from './screens/PaymentChanges.tsx';
 import { StatementNew, StatementPage, StatementsList } from './screens/SupplierStatements.tsx';
 import { RecurringList, RecurringNew, RecurringPage } from './screens/RecurringPayments.tsx';
+import { ExpenseAlerts, PaymentReminders, PaymentsDashboard } from './screens/PaymentsDashboard.tsx';
+import { SecondApprovalPage } from './screens/SecondApproval.tsx';
+import { PurchaseBudgets } from './screens/PurchaseBudgets.tsx';
 import { PayablesCalendar } from './screens/PayablesCalendar.tsx';
 import { SpendLists } from './screens/SpendLists.tsx';
 import { Budgets } from './screens/Budgets.tsx';
@@ -155,6 +160,8 @@ const DELIVERY_ENTRIES = {
   mine: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'my_deliveries')!,
 };
 const CHANGE_LOG: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'change_log')!;
+const SETTINGS_ENTRY: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'settings')!;
+const HELP_ENTRY: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'help')!;
 
 function storage(kind: 'sessionStorage' | 'localStorage'): StorageLike | null {
   try {
@@ -215,6 +222,20 @@ export function App() {
     query.addEventListener('change', changed);
     return () => query.removeEventListener('change', changed);
   }, []);
+  // A list kept beside a record (peek.ts) is not read again while the record is changed in the
+  // panel; so a save there marks it, and closing the record then draws the list afresh, as
+  // opening the record without the panel always did. A save anywhere else changes nothing.
+  const peekShown = peekList(route, wide ? PEEK_MIN_WIDTH : 0) !== null;
+  const peekShownNow = useRef(peekShown);
+  peekShownNow.current = peekShown;
+  const savedInPeek = useRef(false);
+  const [listEpoch, setListEpoch] = useState(0);
+  const wroteInPeek = useCallback(() => { if (peekShownNow.current) savedInPeek.current = true; }, []);
+  useEffect(() => {
+    if (peekShown || !savedInPeek.current) return;
+    savedInPeek.current = false;
+    setListEpoch((n) => n + 1);
+  }, [peekShown]);
   /** Changes still out, so a slower read cannot undo them; and whether the last one failed. */
   const prefWrites = useMemo(() => preferenceWrites(), []);
   const [prefFailed, setPrefFailed] = useState(false);
@@ -567,6 +588,7 @@ export function App() {
     refreshBell: () => setBellAsk((n) => n + 1),
     bellPage,
     refreshTick,
+    saved: wroteInPeek,
     workAt: (id, r) => {
       if (!guard.allows()) return false;
       if (formatRoute(r) !== (window.location.hash || '#')) guard.bypassOnce();
@@ -597,7 +619,7 @@ export function App() {
   // A record opened from its list, on a wide window, is shown beside that list (peek.ts): the
   // list stays where it is in the tree, so it keeps its search, filters and place.
   const peekOf = peekList(route, wide ? PEEK_MIN_WIDTH : 0);
-  const screen = <Screen ctx={ctx} route={peekOf ?? route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />;
+  const screen = <Screen key={listEpoch} ctx={ctx} route={peekOf ?? route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />;
   const topic = helpFor(HELP, navId === null && route.screen !== 'home' ? 'none' : navId);
   const helpTitle = navId === null ? t(lang, 'home') : (currentScreen !== undefined ? label(lang, currentScreen.labelKey) : '');
   const peek = peekOf === null ? null : (
@@ -936,6 +958,19 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'till_sales_lazywait': return <LazywaitBranches ctx={ctx} />;
     }
   }
+  if (navIdOf(route) === 'settings') {
+    // A map of the pages that keep settings (settings.ts): each row only where its page opens.
+    return itemIsVisible(SETTINGS_ENTRY, ctx.viewer)
+      ? <Settings lang={lang} sections={settingsFor(ctx.viewer)} />
+      : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+  }
+  if (navIdOf(route) === 'help') {
+    // Every guide of the screens this person may open (help.ts helpChapters).
+    return itemIsVisible(HELP_ENTRY, ctx.viewer)
+      ? <HelpPage lang={lang} home={HELP['home'] ?? null}
+          chapters={helpChapters(visibleNavigation(NAVIGATION, ctx.viewer).map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'help') })), HELP)} />
+      : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+  }
   if (navIdOf(route) === 'lazywait') {
     // Refused without the right; with it, at a facility the page says the connection is the organisation's.
     if (!ctx.lazywait.holds) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
@@ -972,6 +1007,11 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'recurring_payment_new': return <RecurringNew ctx={ctx} />;
       case 'recurring_payment': return <RecurringPage ctx={ctx} recurringPaymentId={route.recurringPaymentId} />;
       case 'payables_calendar': return <PayablesCalendar ctx={ctx} />;
+      case 'payments_dashboard': return <PaymentsDashboard ctx={ctx} />;
+      case 'expense_alerts': return <ExpenseAlerts ctx={ctx} />;
+      case 'payment_reminders': return <PaymentReminders ctx={ctx} />;
+      case 'second_approval': return <SecondApprovalPage ctx={ctx} />;
+      case 'purchase_budgets': return <PurchaseBudgets ctx={ctx} />;
       case 'spend_lists': return <SpendLists ctx={ctx} />;
       case 'budgets': return <Budgets ctx={ctx} />;
     }

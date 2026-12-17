@@ -427,10 +427,11 @@ test('every constraint 0023 raises for a person to act on is worded, and neither
   const messages = read('apps/console/src/messages.ts');
   assert.doesNotMatch(messages, /purchase_(order|limit)_decision_pkey:/, 'a native collision is no "already saved"');
   // 0042 raises two of its own about a receipt and its returns (ADR-0052), and 0110 one about a
-  // receipt line's supplier batch number (ADR-0037, answer C).
-  const returns = read('supabase/migrations/20261216004200_supplier_returns.sql') + SUPPLIER_LOT;
+  // receipt line's supplier batch number (ADR-0037, answer C); 0309 its purchase budgets' (ADR-0309).
+  const returns = read('supabase/migrations/20261216004200_supplier_returns.sql') + SUPPLIER_LOT
+    + read('supabase/migrations/20261219500900_purchase_budgets.sql');
   for (const c of [...messages.matchAll(/^\s+(purchase_\w+): '/gm)].map((m) => m[1]!)) {
-    assert.match(MIGRATION + returns, new RegExp(`constraint = '${c}'`), `${c} is one 0023, 0042 or 0110 raises`);
+    assert.match(MIGRATION + returns, new RegExp(`constraint = '${c}'`), `${c} is one 0023, 0042, 0110 or 0309 raises`);
   }
 });
 

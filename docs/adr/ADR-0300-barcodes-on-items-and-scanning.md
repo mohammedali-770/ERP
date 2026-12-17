@@ -52,3 +52,12 @@ Where the browser cannot read barcodes, the dialog says so and takes the code ty
   `3000_item_barcodes_test.sql` holds B1 to B3.
 - Branch order screens enter quantities by category, with no item finder, so they gain no Scan
   button yet.
+
+## Addendum, 2026-12-17 — a new item's code is never a barcode (0312)
+
+Review found the reverse of B2 open: an item could be created with a code that was already
+another item's barcode, and a scan or a finder then found the barcode's item. Migration
+`20261219501200_item_code_is_no_barcode.sql` adds a row trigger before an item is inserted,
+under 0300's own advisory lock, refusing such a code as `item_code_is_no_barcode` (compared as
+0300 compares, the barcode upper-cased). Every path that makes an item passes through it; an
+item's code never changes, so inserting is enough. pgTAP `3120_item_code_is_no_barcode_test.sql`.

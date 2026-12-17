@@ -2253,6 +2253,31 @@ export interface BranchScorecardRow {
   readonly currency: string;
 }
 
+/** One branch's 100-point score (0310, ADR-0310): the Spicy Meal ERP's, which the owner chose (Q4). */
+export interface BranchScoreRow {
+  readonly branch_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly status: string;
+  readonly orders: number;
+  readonly received_minor: number;
+  readonly written_off_minor: number;
+  /** Waste as a share of received, in tenths of a percent; null where nothing was received. */
+  readonly waste_permille: number | null;
+  readonly deliveries: number;
+  readonly deliveries_with_difference: number;
+  readonly closing_counts: number;
+  readonly counts_needed: number;
+  readonly rejected: number;
+  readonly lost_waste: number;
+  readonly lost_differences: number;
+  readonly lost_no_count: number;
+  readonly lost_rejected: number;
+  /** null: nothing happened at the branch, so it is not scored. */
+  readonly score: number | null;
+}
+
 /** The scorecard's period: organisation-wide, so it names no facility (W3-I). */
 export interface BranchScorecardQuery {
   readonly from: string;
@@ -3806,6 +3831,39 @@ export interface PossibleRepeat {
 }
 
 /** A payment made by hand, marked paid: its day, its way, its reference or null. Nothing is sent anywhere. */
+/** A part paid (0305): its id minted by the console; reference and reason stated, null for none. */
+export interface RecordPaymentPartInput {
+  readonly part_id: string;
+  readonly amount_minor: number;
+  readonly paid_on: string;
+  readonly method: string;
+  readonly reference: string | null;
+  readonly reason: string | null;
+}
+
+/** What a part left (0305). */
+export interface PaymentPartResult {
+  readonly part_id: string;
+  readonly paid_minor: number;
+  readonly left_minor: number;
+  readonly state: 'approved' | 'paid';
+}
+
+/** One part of a request, oldest first (0305). */
+export interface PaymentPartRow {
+  readonly part_id: string;
+  readonly amount_minor: number;
+  readonly paid_on: string;
+  readonly method: string;
+  readonly reference: string | null;
+  readonly reason: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+  readonly voided: boolean;
+  readonly void_reason: string | null;
+  readonly counts: boolean;
+}
+
 export interface MarkPaymentRequestPaidInput {
   readonly decision_id: string;
   readonly paid_on: string;
@@ -4149,6 +4207,44 @@ export interface CostCentreRow {
   readonly as_of_decision_id: string;
 }
 
+/** A cost centre file's row as sent (0304): cells as typed, the file's own line. */
+export interface CostCentreImportRowInput {
+  readonly line: number;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly facility_code: string | null;
+  readonly department_code: string | null;
+}
+
+export interface ImportCostCentresInput {
+  readonly import_id: string;
+  readonly file_name: string;
+  readonly rows: readonly CostCentreImportRowInput[];
+  readonly reason: string | null;
+}
+
+/** One cost centre import as erp.cost_centre_imports() lists it, newest first (0304). */
+export interface CostCentreImportRow {
+  readonly import_id: string;
+  readonly file_name: string;
+  readonly rows_read: number;
+  readonly added: number;
+  readonly renamed: number;
+  readonly unchanged: number;
+  readonly reason: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+}
+
+/** What an import did (0304). */
+export interface CostCentreImportResult {
+  readonly import_id: string;
+  readonly added: number;
+  readonly renamed: number;
+  readonly unchanged: number;
+}
+
 export interface CostCentreDepartmentRow {
   readonly department_id: string;
   readonly facility_id: string;
@@ -4255,6 +4351,25 @@ export interface PaymentRequestBudget {
   readonly spent_minor: number;
   readonly amount_minor: number;
   readonly over_minor: number | null;
+}
+
+/** One part of a payment request's split (0303): the cost centre that bears it, in whole halalas. */
+export interface PaymentSplitRow {
+  readonly split_decision_id: string;
+  readonly line_no: number;
+  readonly cost_centre_id: string;
+  readonly cost_centre_code: string;
+  readonly cost_centre_name_en: string;
+  readonly cost_centre_name_ar: string;
+  readonly amount_minor: number;
+}
+
+/** A split set, or cleared with no parts, against the split read: null where the request had none (0303). */
+export interface SetPaymentSplitInput {
+  readonly decision_id: string;
+  readonly shares: ReadonlyArray<{ readonly cost_centre_id: string; readonly amount_minor: number }>;
+  readonly expected_decision_id: string | null;
+  readonly reason: string | null;
 }
 
 /** A budget proposed: against the decision read, null for one not yet set; a reason null for none. */
@@ -4450,6 +4565,129 @@ export type DecidePettyCashTopUpInput =
   };
 
 /** One line of the payables calendar. */
+/** The payments dashboard's figures (0306, ADR-0306), on Riyadh's today. */
+export interface PaymentsOverview {
+  readonly today: string;
+  readonly overdue_count: number;
+  readonly overdue_minor: number;
+  readonly waiting_count: number;
+  readonly waiting_minor: number;
+  readonly due_7_count: number;
+  readonly due_7_minor: number;
+  readonly due_15_count: number;
+  readonly due_15_minor: number;
+  readonly due_30_count: number;
+  readonly due_30_minor: number;
+  readonly to_request_count: number;
+  readonly to_request_minor: number;
+  readonly month_due_minor: number;
+  readonly month_paid_minor: number;
+}
+
+export type PaymentsReportGroup = 'category' | 'cost_centre' | 'supplier';
+
+/** One group of a period (0306): what fell due, and what was paid in it (null for a cost centre). */
+export interface PaymentsBreakdownRow {
+  readonly group_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly requests: number;
+  readonly due_minor: number;
+  readonly paid_minor: number | null;
+}
+
+/** One expense alert (0306): a fact, or a possible worth a look. */
+export interface ExpenseAlertRow {
+  readonly kind: string;
+  readonly certainty: 'fact' | 'possible';
+  readonly day: string;
+  readonly payment_request_id: string | null;
+  readonly supplier_invoice_id: string | null;
+  readonly recurring_payment_id: string | null;
+  readonly cost_centre_id: string | null;
+  readonly code: string | null;
+  readonly name_en: string | null;
+  readonly name_ar: string | null;
+  readonly amount_minor: number;
+  readonly compare_minor: number | null;
+  readonly periods: number | null;
+  readonly days: number | null;
+}
+
+/** 0307 (ADR-0307): 7, 3 and 1 days before, the day, and overdue. */
+export type PaymentReminderStage = 'd7' | 'd3' | 'd1' | 'd0' | 'overdue';
+
+/** One payment reminder (0307): a request not yet paid, or an invoice with something still to request. */
+export interface PaymentReminderRow {
+  readonly subject: 'request' | 'invoice';
+  readonly subject_id: string;
+  readonly stage: PaymentReminderStage;
+  readonly due_on: string;
+  readonly days: number;
+  readonly amount_minor: number;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly invoice_number: string | null;
+  readonly recurring_title: string | null;
+  readonly request_state: string | null;
+  readonly seen: boolean;
+}
+
+/** 0309: one area of a month's purchase budgets. */
+export interface PurchaseBudgetRow {
+  readonly area: 'warehouse' | 'factory' | 'maintenance';
+  /** This month's own decision, the stamp to set against; null for none. */
+  readonly decision_id: string | null;
+  readonly budget_minor: number | null;
+  /** 'YYYY-MM-DD': the month the figure in force was set for. */
+  readonly budget_month: string | null;
+  readonly set_by: string | null;
+  readonly set_by_en: string | null;
+  readonly set_by_ar: string | null;
+  readonly set_at: string | null;
+  readonly spent_minor: number;
+  /** The month in progress alone, never maintenance. */
+  readonly on_order_minor: number | null;
+  readonly left_minor: number | null;
+}
+
+/** 0308: the limit above which an approved payment needs a second approval; null when none was ever set. */
+export interface SecondApprovalLimit {
+  readonly decision_id: string;
+  readonly limit_minor: number | null;
+  readonly actor_id: string;
+  readonly actor_name_en: string;
+  readonly actor_name_ar: string;
+  readonly decided_at: string;
+}
+
+/** A request whose latest approval needed a second approval (0308). */
+export interface SecondApprovalRow {
+  readonly payment_request_id: string;
+  readonly state: 'waiting' | 'given' | 'refused';
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly invoice_number: string | null;
+  readonly amount_minor: number;
+  readonly pay_by: string;
+  readonly limit_minor: number;
+  readonly total_minor: number;
+  readonly approved_by: string;
+  readonly approved_by_name_en: string;
+  readonly approved_by_name_ar: string;
+  readonly needed_at: string;
+  readonly answered_by: string | null;
+  readonly answered_by_name_en: string | null;
+  readonly answered_by_name_ar: string | null;
+  readonly answered_at: string | null;
+  readonly reason: string | null;
+}
+
 export interface PayablesCalendarLine {
   readonly due_on: string;
   readonly line_kind: 'invoice' | 'request' | 'recurring';
@@ -4749,6 +4987,10 @@ export interface MaintenanceAssetRow {
   readonly plate_number: string | null;
   readonly make_model: string | null;
   readonly status: 'active' | 'retired';
+  /** The vehicle's usual driver (0302), or null. */
+  readonly driver_id: string | null;
+  readonly driver_name_en: string | null;
+  readonly driver_name_ar: string | null;
   readonly open_jobs: number;
   readonly last_job_id: string | null;
   readonly last_job_state: string | null;
@@ -4767,6 +5009,7 @@ export interface MaintenanceAssetDecision {
   readonly make_model: string | null;
   readonly serial_number: string | null;
   readonly in_service_on: string | null;
+  readonly driver_id: string | null;
   readonly reason: string | null;
   readonly actor_id: string;
   readonly decided_at: string;
@@ -4797,6 +5040,9 @@ export interface MaintenanceAsset {
   readonly serial_number: string | null;
   readonly in_service_on: string | null;
   readonly status: 'active' | 'retired';
+  readonly driver_id: string | null;
+  readonly driver_name_en: string | null;
+  readonly driver_name_ar: string | null;
   readonly as_of_decision_id: string;
   readonly history: readonly MaintenanceAssetDecision[];
   readonly jobs: readonly MaintenanceAssetJob[];
@@ -4813,8 +5059,18 @@ export interface SetMaintenanceAssetInput {
   readonly make_model: string | null;
   readonly serial_number: string | null;
   readonly in_service_on: string | null;
+  /** The vehicle's usual driver, stated: null for none (0302). */
+  readonly driver_id: string | null;
   readonly expected_decision_id: string | null;
   readonly reason: string | null;
+}
+
+/** A driver a vehicle may be given to (0302). */
+export interface MaintenanceAssetDriver {
+  readonly driver_id: string;
+  readonly employee_number: string;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
 }
 
 /** An asset retired, against the stamp read, saying why. */
@@ -5268,6 +5524,8 @@ export interface Api {
   branchOrderBranchTotals(query: BranchOrderReportQuery): Promise<Answer<readonly BranchOrderTotalRow[]>>;
   /** 0077, organisation-wide: no facility is sent. */
   branchScorecard(query: BranchScorecardQuery): Promise<Answer<readonly BranchScorecardRow[]>>;
+  /** 0310: each branch's 100-point score. */
+  branchScores(query: BranchScorecardQuery): Promise<Answer<readonly BranchScoreRow[]>>;
   homeCards(query: HomeQuery): Promise<Answer<readonly HomeCard[]>>;
   /** 0044, organisation-wide, for a day stated as 'YYYY-MM-DD' (Riyadh's, as the console reads it). */
   managementFigures(day: string): Promise<Answer<readonly ManagementFigure[]>>;
@@ -5382,6 +5640,10 @@ export interface Api {
   rejectPaymentRequest(paymentRequestId: string, input: DecidePaymentRequestInput): Promise<Answer<{ decision_id: string }>>;
   cancelPaymentRequest(paymentRequestId: string, input: DecidePaymentRequestInput): Promise<Answer<{ decision_id: string }>>;
   markPaymentRequestPaid(paymentRequestId: string, input: MarkPaymentRequestPaidInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0305: a part paid, its voiding, and a request's parts. */
+  recordPaymentPart(paymentRequestId: string, input: RecordPaymentPartInput): Promise<Answer<PaymentPartResult>>;
+  voidPaymentPart(paymentRequestId: string, partId: string, input: { reason: string }): Promise<Answer<{ part_id: string }>>;
+  paymentRequestParts(paymentRequestId: string): Promise<Answer<readonly PaymentPartRow[]>>;
   paymentChanges(query: PaymentChangeQuery): Promise<Answer<{ changes: readonly PaymentChangeRow[]; next_before: string | null }>>;
   getPaymentChange(paymentChangeId: string): Promise<Answer<PaymentChange>>;
   requestPaymentChange(input: RequestPaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
@@ -5397,6 +5659,25 @@ export interface Api {
   retireRecurringPayment(recurringPaymentId: string, input: RetireRecurringPaymentInput): Promise<Answer<{ decision_id: string }>>;
   /** From one day up to, not including, another. */
   payablesCalendar(from: string, to: string): Promise<Answer<readonly PayablesCalendarLine[]>>;
+  paymentsOverview(): Promise<Answer<PaymentsOverview>>;
+  /** From one day up to, not including, another, grouped. */
+  paymentsReport(from: string, to: string, by: PaymentsReportGroup): Promise<Answer<readonly PaymentsBreakdownRow[]>>;
+  expenseAlerts(): Promise<Answer<readonly ExpenseAlertRow[]>>;
+  /** 0307: what is due within 7 days or overdue, and the reader's own marks. */
+  paymentReminders(): Promise<Answer<readonly PaymentReminderRow[]>>;
+  markPaymentRemindersRead(items: readonly { subject_id: string; stage: PaymentReminderStage }[]): Promise<Answer<number>>;
+  /** 0309: purchase budgets, spent, on order and left. */
+  purchaseBudgets(month: string): Promise<Answer<readonly PurchaseBudgetRow[]>>;
+  setPurchaseBudget(body: { decision_id: string; month: string; area: PurchaseBudgetRow['area']; amount_minor: number | null;
+    expected_decision_id: string | null; reason: string | null }): Promise<Answer<{ decision_id: string }>>;
+  /** 0308: a second approval for large payments. */
+  secondApprovalLimit(): Promise<Answer<SecondApprovalLimit | null>>;
+  setSecondApprovalLimit(body: { decision_id: string; limit_minor: number | null; expected_decision_id: string | null;
+    reason: string | null }): Promise<Answer<{ decision_id: string }>>;
+  secondApprovals(): Promise<Answer<readonly SecondApprovalRow[]>>;
+  secondApprovalOf(paymentRequestId: string): Promise<Answer<SecondApprovalRow | null>>;
+  decideSecondApproval(paymentRequestId: string, answer: 'give' | 'refuse', body: { decision_id: string; reason: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
   expenseCategories(): Promise<Answer<readonly ExpenseCategoryRow[]>>;
   setExpenseCategory(input: SetExpenseCategoryInput): Promise<Answer<{ decision_id: string }>>;
   retireExpenseCategory(expenseCategoryId: string, input: RetireListEntryInput): Promise<Answer<{ decision_id: string }>>;
@@ -5404,6 +5685,9 @@ export interface Api {
   costCentreDepartments(): Promise<Answer<readonly CostCentreDepartmentRow[]>>;
   setCostCentre(input: SetCostCentreInput): Promise<Answer<{ decision_id: string }>>;
   retireCostCentre(costCentreId: string, input: RetireListEntryInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0304: a file's rows whole, all or nothing; every failing line named in the refusal. */
+  importCostCentres(input: ImportCostCentresInput): Promise<Answer<CostCentreImportResult>>;
+  costCentreImports(): Promise<Answer<readonly CostCentreImportRow[]>>;
   supplierInvoiceCopies(supplierInvoiceId: string): Promise<Answer<readonly PayablesDocumentRow[]>>;
   supplierInvoiceCopy(supplierInvoiceId: string, copyId: string): Promise<Answer<PayablesDocument>>;
   addSupplierInvoiceCopy(supplierInvoiceId: string, input: AddSupplierInvoiceCopyInput): Promise<Answer<{ copy_id: string }>>;
@@ -5413,6 +5697,9 @@ export interface Api {
   /** A month, named by its first day. */
   budgets(month: string): Promise<Answer<readonly BudgetRow[]>>;
   paymentRequestBudget(paymentRequestId: string): Promise<Answer<PaymentRequestBudget>>;
+  /** A request's split as it stands, in its order; none where it is not split (0303). */
+  paymentRequestSplit(paymentRequestId: string): Promise<Answer<readonly PaymentSplitRow[]>>;
+  setPaymentSplit(paymentRequestId: string, input: SetPaymentSplitInput): Promise<Answer<{ decision_id: string }>>;
   proposeBudget(input: ProposeBudgetInput): Promise<Answer<{ decision_id: string }>>;
   decideBudget(budgetId: string, decision: BudgetDecision, input: DecideBudgetInput): Promise<Answer<{ decision_id: string }>>;
   /** Organisation-wide with null; at one facility otherwise (0220). */
@@ -5456,6 +5743,8 @@ export interface Api {
   maintenanceAssets(facilityId: string | null): Promise<Answer<readonly MaintenanceAssetRow[]>>;
   getMaintenanceAsset(maintenanceAssetId: string): Promise<Answer<MaintenanceAsset>>;
   setMaintenanceAsset(maintenanceAssetId: string, input: SetMaintenanceAssetInput): Promise<Answer<{ decision_id: string }>>;
+  /** Whom a vehicle may be given to, where the supervisor registers assets (0302). */
+  maintenanceAssetDrivers(facilityId: string | null): Promise<Answer<readonly MaintenanceAssetDriver[]>>;
   retireMaintenanceAsset(maintenanceAssetId: string, input: RetireMaintenanceAssetInput): Promise<Answer<{ decision_id: string }>>;
   /** 0106: a job's spare parts, and parts handed over for it from the facility's stock. */
   maintenanceJobParts(maintenanceJobId: string): Promise<Answer<readonly MaintenanceJobPart[]>>;
@@ -5883,6 +6172,9 @@ export function createApi(config: ApiConfig): Api {
     branchScorecard: (q) =>
       call('GET', `/branch-order-reports/scorecard${query({ from: q.from, to: q.to })}`,
         undefined, (b) => b['scorecard'] as BranchScorecardRow[]),
+    branchScores: (q) =>
+      call('GET', `/branch-order-reports/scores${query({ from: q.from, to: q.to })}`,
+        undefined, (b) => b['scores'] as BranchScoreRow[]),
     homeCards: (q) =>
       call('GET', `/home${query({ facility_id: q.facilityId, month: q.month })}`, undefined, (b) => b['cards'] as HomeCard[]),
     managementFigures: (day) =>
@@ -6063,6 +6355,15 @@ export function createApi(config: ApiConfig): Api {
     rejectPaymentRequest: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/reject`, input, decision),
     cancelPaymentRequest: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/cancel`, input, decision),
     markPaymentRequestPaid: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/paid`, input, decision),
+    recordPaymentPart: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/parts`, input, (b) => ({
+      part_id: b['part_id'] as string, paid_minor: b['paid_minor'] as number, left_minor: b['left_minor'] as number,
+      state: b['state'] as 'approved' | 'paid',
+    })),
+    voidPaymentPart: (id, partId, input) => call('POST',
+      `/payment-requests/${encodeURIComponent(id)}/parts/${encodeURIComponent(partId)}/void`, input,
+      (b) => ({ part_id: b['part_id'] as string })),
+    paymentRequestParts: (id) =>
+      call('GET', `/payment-requests/${encodeURIComponent(id)}/parts`, undefined, (b) => b['parts'] as PaymentPartRow[]),
     paymentChanges: (q) =>
       call('GET', `/payment-requests/changes${query({ state: q.state, invoice: q.supplierInvoiceId, before: q.before, limit: q.limit })}`,
         undefined, (b) => ({ changes: b['changes'] as PaymentChangeRow[], next_before: text(b['next_before']) })),
@@ -6086,6 +6387,26 @@ export function createApi(config: ApiConfig): Api {
       call('POST', `/payment-requests/recurring/${encodeURIComponent(id)}/retire`, input, decision),
     payablesCalendar: (from, to) =>
       call('GET', `/payment-requests/calendar${query({ from, to })}`, undefined, (b) => b['lines'] as PayablesCalendarLine[]),
+    paymentsOverview: () => call('GET', '/payment-requests/dashboard', undefined, (b) => b['overview'] as PaymentsOverview),
+    paymentsReport: (from, to, by) =>
+      call('GET', `/payment-requests/report${query({ from, to, by })}`, undefined, (b) => b['rows'] as PaymentsBreakdownRow[]),
+    expenseAlerts: () => call('GET', '/payment-requests/alerts', undefined, (b) => b['alerts'] as ExpenseAlertRow[]),
+    paymentReminders: () => call('GET', '/payment-requests/reminders', undefined, (b) => b['reminders'] as PaymentReminderRow[]),
+    markPaymentRemindersRead: (items) =>
+      call('POST', '/payment-requests/reminders/read', { items }, (b) => Number(b['marked'])),
+    purchaseBudgets: (month) =>
+      call('GET', `/payment-requests/purchase-budgets?month=${encodeURIComponent(month)}`, undefined,
+        (b) => b['budgets'] as PurchaseBudgetRow[]),
+    setPurchaseBudget: (body) => call('POST', '/payment-requests/purchase-budgets', body, decision),
+    secondApprovalLimit: () =>
+      call('GET', '/payment-requests/second-approval-limit', undefined, (b) => (b['limit'] ?? null) as SecondApprovalLimit | null),
+    setSecondApprovalLimit: (body) => call('POST', '/payment-requests/second-approval-limit', body, decision),
+    secondApprovals: () => call('GET', '/payment-requests/second-approvals', undefined, (b) => b['requests'] as SecondApprovalRow[]),
+    secondApprovalOf: (paymentRequestId) =>
+      call('GET', `/payment-requests/${encodeURIComponent(paymentRequestId)}/second-approval`, undefined,
+        (b) => (b['second_approval'] ?? null) as SecondApprovalRow | null),
+    decideSecondApproval: (paymentRequestId, answer, body) =>
+      call('POST', `/payment-requests/${encodeURIComponent(paymentRequestId)}/second-approval/${answer}`, body, decision),
     expenseCategories: () => call('GET', '/payment-requests/categories', undefined, (b) => b['categories'] as ExpenseCategoryRow[]),
     setExpenseCategory: (input) => call('POST', '/payment-requests/categories', input, decision),
     retireExpenseCategory: (id, input) =>
@@ -6096,6 +6417,12 @@ export function createApi(config: ApiConfig): Api {
     setCostCentre: (input) => call('POST', '/payment-requests/cost-centres', input, decision),
     retireCostCentre: (id, input) =>
       call('POST', `/payment-requests/cost-centres/${encodeURIComponent(id)}/retire`, input, decision),
+    importCostCentres: (input) => call('POST', '/payment-requests/cost-centres/import', input, (b) => ({
+      import_id: b['import_id'] as string, added: b['added'] as number, renamed: b['renamed'] as number,
+      unchanged: b['unchanged'] as number,
+    })),
+    costCentreImports: () =>
+      call('GET', '/payment-requests/cost-centres/imports', undefined, (b) => b['imports'] as CostCentreImportRow[]),
     // 0057: an invoice's scanned copies and a payment's proofs, each read whole only when asked for.
     supplierInvoiceCopies: (id) =>
       call('GET', `/supplier-invoices/${encodeURIComponent(id)}/copies`, undefined, (b) => b['copies'] as PayablesDocumentRow[]),
@@ -6114,6 +6441,9 @@ export function createApi(config: ApiConfig): Api {
     budgets: (month) => call('GET', `/payment-requests/budgets${query({ month })}`, undefined, (b) => b['budgets'] as BudgetRow[]),
     paymentRequestBudget: (id) =>
       call('GET', `/payment-requests/${encodeURIComponent(id)}/budget`, undefined, (b) => b['budget'] as PaymentRequestBudget),
+    paymentRequestSplit: (id) =>
+      call('GET', `/payment-requests/${encodeURIComponent(id)}/split`, undefined, (b) => b['shares'] as PaymentSplitRow[]),
+    setPaymentSplit: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/split`, input, decision),
     proposeBudget: (input) => call('POST', '/payment-requests/budgets', input, decision),
     decideBudget: (id, kind, input) =>
       call('POST', `/payment-requests/budgets/${encodeURIComponent(id)}/${kind}`, input, decision),
@@ -6194,6 +6524,9 @@ export function createApi(config: ApiConfig): Api {
     getMaintenanceAsset: (id) =>
       call('GET', `/maintenance/assets/${encodeURIComponent(id)}`, undefined, (b) => b['asset'] as MaintenanceAsset),
     setMaintenanceAsset: (id, input) => call('POST', `/maintenance/assets/${encodeURIComponent(id)}`, input, decision),
+    maintenanceAssetDrivers: (facilityId) =>
+      call('GET', `/maintenance/asset-drivers${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['drivers'] as MaintenanceAssetDriver[]),
     retireMaintenanceAsset: (id, input) =>
       call('POST', `/maintenance/assets/${encodeURIComponent(id)}/retire`, input, decision),
     maintenanceJobParts: (id) =>

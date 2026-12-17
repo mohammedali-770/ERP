@@ -217,14 +217,17 @@ Deno.test('every stock route, as erp_edge, through the router and the driver, ro
         equal([future.http, future.body.constraint], [422, 'stock_not_in_future'], 'nor in the future');
       });
 
-      await t.step('stock never goes below zero without a person who may override, and their reason (D1)', async () => {
+      await t.step('stock goes below zero only with the warning, or a stated override by whoever may (D1, ADR-0311)', async () => {
         const body = {
           decision_id: id(), facility_id: WAREHOUSE, kind: 'waste', lines: [{ item_unit_id: CARTON, quantity: '20' }], reason,
         };
-        const refused = await send('POST', '/adjustments', body);
-        equal([refused.http, refused.body.status, refused.body.constraint], [422, 'refused', 'stock_would_go_negative'], 'refused');
-        assert(typeof refused.body.message === 'string' && refused.body.message.length > 0, 'in the route\'s words');
-        const unpermitted = await send('POST', '/adjustments', { ...body, override_reason: 'Delivery not yet entered.' });
+        const warned = await send('POST', '/adjustments', body);
+        equal([warned.http, warned.body.status], [200, 'ok'], 'recorded below zero, with the warning');
+        assert(String((await chicken()).on_hand).startsWith('-'), 'the warehouse stands below zero');
+        const undone = await send('POST', `/decisions/${body.decision_id}/reverse`, { decision_id: id(), facility_id: WAREHOUSE, reason });
+        equal(undone.http, 200, 'and is put right by a reversal');
+        equal((await chicken()).on_hand, '119', 'back to 119');
+        const unpermitted = await send('POST', '/adjustments', { ...body, decision_id: id(), override_reason: 'Delivery not yet entered.' });
         equal([unpermitted.http, unpermitted.body.status], [403, 'forbidden'], 'the warehouse manager may not override');
         equal((await chicken()).on_hand, '119', 'nothing moved');
 
@@ -257,13 +260,14 @@ Deno.test('every stock route, as erp_edge, through the router and the driver, ro
       await t.step('its history holds every decision, newest first, paged by seq', async () => {
         const page = await send('GET', `/items/${CHICKEN}?facility_id=${WAREHOUSE}`);
         const kinds = (page.body.decisions as Row[]).map((d) => d.kind);
-        equal(kinds, ['reversal', 'waste', 'count', 'waste', 'count'], 'history');
+        // The below-zero waste and its reversal (ADR-0311) sit between the earlier waste and its reversal.
+        equal(kinds, ['reversal', 'reversal', 'waste', 'waste', 'count', 'waste', 'count'], 'history');
         equal(page.body.next_before, null, 'one page');
         const first = await send('GET', `/items/${CHICKEN}?facility_id=${WAREHOUSE}&limit=2`);
-        equal((first.body.decisions as Row[]).map((d) => d.kind), ['reversal', 'waste'], 'the newest two');
+        equal((first.body.decisions as Row[]).map((d) => d.kind), ['reversal', 'reversal'], 'the newest two');
         assert(/^\d+$/.test(first.body.next_before), `the next page ends before a seq, as text: ${first.body.next_before}`);
         const second = await send('GET', `/items/${CHICKEN}?facility_id=${WAREHOUSE}&limit=2&before=${first.body.next_before}`);
-        equal((second.body.decisions as Row[]).map((d) => d.kind), ['count', 'waste'], 'the two before them');
+        equal((second.body.decisions as Row[]).map((d) => d.kind), ['waste', 'waste'], 'the two before them');
         const decision = (page.body.decisions as Row[]).find((d) => d.decision_id === counted);
         equal([decision?.counted, decision?.quantity_out, decision?.business_date], ['120.5', '1', '2026-10-01'],
           'a count shows what it found, its variance and its business day, as text');
