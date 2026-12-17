@@ -10,6 +10,8 @@
  *   POST  /supplier-invoices/{id}/approve                erp.decide_supplier_invoice(), invoice_approved
  *   POST  /supplier-invoices/{id}/reject                 erp.decide_supplier_invoice(), invoice_rejected
  *   POST  /supplier-invoices/{id}/void                   erp.decide_supplier_invoice(), invoice_voided
+ *   GET   /supplier-invoices/bills                       erp.maintenance_bills_to_invoice() (0108)
+ *   POST  /supplier-invoices/bills/{bill_id}             erp.record_supplier_invoice_for_bill() (0108)
  *
  * As ./cash-purchases.ts, line for line where the routes allow:
  *
@@ -37,6 +39,10 @@
  *
  *   THE DUE DATE IS STATED: a calendar day, or null for the supplier's payment terms. Missing
  *   is a 400, never read as either.
+ *
+ * AN INVOICE ON A CONTRACTOR'S BILL (0108, ADR-0116) names its bill only in the path, and states
+ * its due date as above, the VAT rate in basis points as a JSON integer of 0 to 10000, and the
+ * VAT and the total printed in halalas. Its supplier, number and date are the bill's, never sent.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
@@ -46,6 +52,13 @@ import {
 } from './fields.ts';
 import { day } from './branch-order-reports.ts';
 import type { DecideSupplierInvoice, SupplierInvoiceLine } from './supplier-invoices-db.ts';
+
+/** A VAT rate in basis points, as a JSON integer: 1500 is 15%. */
+function rateBp(source: Source): number {
+  const v = source['vat_rate_bp'];
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0 || v > 10000) throw new Malformed('vat_rate_bp');
+  return v;
+}
 
 /** Decimal text. How many digits, and that it is more than nothing, is 0050's rule. */
 const QUANTITY = /^\d{1,40}(\.\d{1,40})?$/;
@@ -114,6 +127,9 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
     const last = invoices[invoices.length - 1];
     return ok({ invoices, next_before: invoices.length === limit && last !== undefined ? last.seq : null });
   }
+  if (path.length === 1 && path[0] === 'bills') {
+    return ok({ bills: await db.maintenanceBillsToInvoice(actor) });
+  }
   if (path.length === 1 && path[0] === 'orders') {
     return ok({ orders: await db.purchaseOrdersToInvoice(actor, optionalUuid(q, 'supplier_id')) });
   }
@@ -146,7 +162,18 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     });
     return ok({ decision_id: decisionId, supplier_invoice_id: supplierInvoiceId });
   }
-  const kind = path.length === 2 && path[0] !== 'orders' ? DECISIONS[path[1]!] : undefined;
+  if (path.length === 2 && path[0] === 'bills') {
+    const billId = uuid({ bill_id: path[1] }, 'bill_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    const supplierInvoiceId = uuid(b, 'supplier_invoice_id');
+    await db.recordSupplierInvoiceForBill(actor, {
+      decisionId, supplierInvoiceId, billId, dueDate: dueDate(b), vatRateBp: rateBp(b), vatMinor: minor(b, 'vat_minor'),
+      totalMinor: minor(b, 'total_minor'), reason: text(b, 'reason', 500),
+    });
+    return ok({ decision_id: decisionId, supplier_invoice_id: supplierInvoiceId });
+  }
+  const kind = path.length === 2 && path[0] !== 'orders' && path[0] !== 'bills' ? DECISIONS[path[1]!] : undefined;
   if (kind !== undefined) {
     const supplierInvoiceId = uuid({ supplier_invoice_id: path[0] }, 'supplier_invoice_id');
     const b = await form(request);

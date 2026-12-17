@@ -2,6 +2,7 @@
  * What every screen is handed: the client, the reader's language, and who is signed in
  * where. Plain TypeScript so the screens' props are typechecked by both projects.
  */
+import type { LazywaitRights } from './lazywait.ts';
 import type { Api, Failure, ViewerData } from './api.ts';
 import type { Lang } from './i18n.ts';
 import type { Viewer } from './navigation.ts';
@@ -13,6 +14,7 @@ import type { TillSalesRights } from './till-sales.ts';
 import type { SupplierInvoiceRights } from './supplier-invoices.ts';
 import type { PaymentRequestRights } from './payment-requests.ts';
 import type { MaintenanceRights } from './maintenance.ts';
+import type { DeliveryRights } from './deliveries.ts';
 import type { CashPurchaseRights } from './cash-purchases.ts';
 import type { PurchaseRights } from './purchase-orders.ts';
 import type { Route } from './route.ts';
@@ -78,6 +80,8 @@ export interface Ctx {
   readonly production: ProductionRights;
   /** What the person may do with till sales, organisation-wide only, by 0031's gates (till-sales.ts, tillSalesRights). */
   readonly tillSales: TillSalesRights;
+  /** What the person may do with the Lazywait connection, organisation-wide only, by 0120's gates (lazywait.ts). */
+  readonly lazywait: LazywaitRights;
   /** What the person may do with cash purchases, and whether they read the day's sheet, where they work (cash-purchases.ts, 0034). */
   readonly cashPurchases: CashPurchaseRights;
   /** What the person may do with supplier invoices, organisation-wide only, by 0050's gates (supplier-invoices.ts). */
@@ -86,6 +90,8 @@ export interface Ctx {
   readonly paymentRequests: PaymentRequestRights;
   /** What the person may do with maintenance jobs where they work, and with their own jobs, by 0100's gates (maintenance.ts). */
   readonly maintenance: MaintenanceRights;
+  /** What the person may do with drivers' deliveries, and with their own stops, by 0080's gates (deliveries.ts). */
+  readonly deliveries: DeliveryRights;
   /** Whether the person has a bell here (notifications.ts, bellVisible). */
   readonly seesBell: boolean;
   /** Reads the bell's unread count again, after the person has marked something read. */

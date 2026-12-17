@@ -82,12 +82,14 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         payment_change_decision_pkey, supplier_statement_decision_pkey,
  *                         recurring_payment_decision_pkey,
  *                         delivery_photo_pkey, branch_closing_decision_pkey,
- *                         branch_transfer_outcome_pkey,
+ *                         branch_transfer_outcome_pkey, till_deduction_decision_pkey,
  *                         team_decision_pkey, conversation_pkey, message_pkey, request_decision_pkey,
  *                         maintenance_job_decision_pkey, maintenance_schedule_decision_pkey,
  *                         maintenance_license_decision_pkey,
  *                         maintenance_asset_decision_pkey,
- *                         maintenance_license_copy_pkey — RAISED by that log's
+ *                         maintenance_license_copy_pkey, maintenance_contractor_bill_pkey,
+ *                         maintenance_contractor_bill_void_pkey,
+ *                         driver_route_decision_pkey, delivery_decision_pkey — RAISED by that log's
  *                         assert_*_decision_is_new(), or re-raised whole by its import:
  *                         a retry of a write that already succeeded. The console reads the
  *                         record's history to confirm. The same constraint raised natively
@@ -100,7 +102,8 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         (item_stale, supplier_stale, supplier_item_stale, facility_stale,
  *                         stock_minimum_stale, purchase_limit_stale, replenishment_source_stale,
  *                         order_cutoff_stale, par_level_stale, branch_order_stale, lot_rule_stale,
- *                         stock_cost_stale, branch_closing_stale).
+ *                         stock_cost_stale, branch_closing_stale, till_deduction_stale,
+ *                         driver_route_stale).
  *   403 forbidden         23001 with no constraint: erp.assert_permitted() refused — the
  *                         capability is hidden or closed, or the person may not act here.
  *                         Every other 23001 a route reachable here raises names a
@@ -159,6 +162,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'branch_closing_decision_pkey',
   // 0073: how a transfer between branches ended, keyed by its own decision (ADR-0080 step 2c).
   'branch_transfer_outcome_pkey',
+  // 0076: a branch's till sales switch (ADR-0080 step 4).
+  'till_deduction_decision_pkey',
   // 0090: a team's log, and a conversation and a message, each keyed by its own id (ADR-0100).
   'team_decision_pkey', 'conversation_pkey', 'message_pkey',
   // 0091: a request's log (ADR-0101).
@@ -168,16 +173,22 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'maintenance_job_decision_pkey', 'maintenance_schedule_decision_pkey', 'maintenance_license_decision_pkey',
   'maintenance_asset_decision_pkey',
   // 0105: a license's scanned copy (ADR-0112's scanned copy addendum).
-  'maintenance_license_copy_pkey',
+  'maintenance_license_copy_pkey', 'maintenance_contractor_bill_pkey', 'maintenance_contractor_bill_void_pkey',
+  // 0080: a driver's usual route and a delivery (ADR-0090).
+  'driver_route_decision_pkey', 'delivery_decision_pkey',
+  // 0120: Lazywait's connection and branch logs, and the pull log (ADR-0120).
+  'lazywait_connection_decision_pkey', 'lazywait_branch_decision_pkey', 'lazywait_pull_log_pkey',
 ]);
 
 /** The stamps an edit form sends back, whose 23001 means someone changed the record since. */
 const STALE: ReadonlySet<string> = new Set([
   'item_stale', 'supplier_stale', 'supplier_item_stale', 'facility_stale', 'stock_minimum_stale', 'purchase_limit_stale',
   'replenishment_source_stale', 'order_cutoff_stale', 'par_level_stale', 'branch_order_stale', 'lot_rule_stale',
-  'stock_cost_stale', 'branch_closing_stale', 'notification_choice_is_current', 'maintenance_schedule_stale',
+  'stock_cost_stale', 'branch_closing_stale', 'till_deduction_stale', 'notification_choice_is_current', 'maintenance_schedule_stale',
   'maintenance_license_stale',
   'maintenance_asset_stale',
+  'driver_route_stale',
+  'lazywait_branch_stale', 'lazywait_connection_stale',
 ]);
 
 export function refusalReply(r: Refusal): Reply {

@@ -141,13 +141,13 @@ async function photos(request: Request, actor: string, deps: Deps, branchOrderId
 }
 
 /** Where a write acts from: present, and a UUID or null for the organisation. Absent or empty is malformed. */
-function actingFrom(source: Source): string | null {
+export function actingFrom(source: Source): string | null {
   if (!Object.hasOwn(source, 'facility_id')) throw new Malformed('facility_id');
   return source['facility_id'] === null ? null : uuid(source, 'facility_id');
 }
 
 /** The phone's position: present, and null or three decimal texts. */
-function position(source: Source): Position | null {
+export function position(source: Source): Position | null {
   if (!Object.hasOwn(source, 'position')) throw new Malformed('position');
   const p = source['position'];
   if (p === null) return null;

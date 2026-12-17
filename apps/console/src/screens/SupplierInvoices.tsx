@@ -133,7 +133,8 @@ export function InvoicesList({ ctx }: { ctx: Ctx }) {
               <tr key={r.supplier_invoice_id} className={r.state === 'rejected' || r.state === 'voided' ? 'retired' : undefined}>
                 <td><a href={`#supplier_invoices/${r.supplier_invoice_id}`} dir="ltr">{r.number}</a></td>
                 <td><bdi dir="ltr">{r.supplier_code}</bdi> — {supplierName(lang, r)}</td>
-                <td><bdi dir="ltr">{r.purchase_order_number}</bdi></td>
+                <td>{r.purchase_order_number !== null ? <bdi dir="ltr">{r.purchase_order_number}</bdi>
+                  : <>{t(lang, 'si_on_bill')} · {r.maintenance_job_title}</>}</td>
                 <td><bdi dir="ltr">{r.invoice_date}</bdi></td>
                 <td><bdi dir="ltr">{r.due_date}</bdi></td>
                 <td><bdi dir="ltr">{formatMinor(lang, r.total_minor, r.currency)}</bdi></td>
@@ -290,6 +291,8 @@ export function InvoiceNew({ ctx }: { ctx: Ctx }) {
         <a href="#supplier_invoices">{t(lang, 'back')}</a>
         <h1>{t(lang, 'si_record')}</h1>
         <p className="muted">{t(lang, 'si_choose_order_hint')}</p>
+        {/* 0108 (ADR-0116): a contractor's bill from maintenance is invoiced from its own page. */}
+        <p><a href="#supplier_invoices/bills">{t(lang, 'si_bills_link')}</a></p>
         {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
         {orders === null ? (failure ? null : <Loading lang={lang} />) : orders.length === 0 ? <p className="muted">{t(lang, 'si_no_orders')}</p> : (
           <table className="table">
@@ -479,7 +482,18 @@ export function InvoicePage({ ctx, supplierInvoiceId }: { ctx: Ctx; supplierInvo
       {ownPending ? <Notice tone="info" text={t(lang, 'si_own_invoice')} /> : null}
       <dl className="facts">
         <dt>{t(lang, 'supplier')}</dt><dd><bdi dir="ltr">{invoice.supplier_code}</bdi> — {supplierName(lang, invoice)}</dd>
-        <dt>{t(lang, 'si_order')}</dt><dd><bdi dir="ltr">{invoice.purchase_order_number}</bdi></dd>
+        {invoice.purchase_order_number !== null
+          ? <><dt>{t(lang, 'si_order')}</dt><dd><bdi dir="ltr">{invoice.purchase_order_number}</bdi></dd></>
+          : (
+            <>
+              <dt>{t(lang, 'si_on_bill')}</dt>
+              <dd>
+                {invoice.maintenance_job_title}
+                {invoice.bill_amount_minor !== null
+                  ? <> · <bdi dir="ltr">{formatMinor(lang, invoice.bill_amount_minor, invoice.currency)}</bdi></> : null}
+              </dd>
+            </>
+          )}
         <dt>{t(lang, 'si_invoice_date')}</dt><dd><bdi dir="ltr">{invoice.invoice_date}</bdi></dd>
         <dt>{t(lang, 'si_due_date')}</dt><dd><bdi dir="ltr">{invoice.due_date}</bdi></dd>
         <dt>{t(lang, 'si_subtotal')}</dt><dd><bdi dir="ltr">{formatMinor(lang, invoice.subtotal_minor, invoice.currency)}</bdi></dd>
@@ -493,13 +507,14 @@ export function InvoicePage({ ctx, supplierInvoiceId }: { ctx: Ctx; supplierInvo
         <dd>
           <strong><bdi dir="ltr">{formatMinor(lang, invoice.total_minor, invoice.currency)}</bdi></strong>
           {invoice.total_differs ? <div className="muted">{t(lang, 'si_total_differs')}</div> : null}
+          {invoice.bill_differs === true ? <div className="muted">{t(lang, 'si_bill_total_differs')}</div> : null}
         </dd>
         <dt>{t(lang, 'si_recorded')}</dt>
         <dd>{formatRiyadh(lang, invoice.recorded_at)} · <span dir="ltr" title={invoice.recorded_by}>{personLabel(ctx, invoice.recorded_by)}</span></dd>
       </dl>
 
-      <h2>{t(lang, 'si_lines')}</h2>
-      <table className="table">
+      {invoice.lines.length > 0 ? <h2>{t(lang, 'si_lines')}</h2> : null}
+      {invoice.lines.length > 0 ? (<table className="table">
         <thead>
           <tr>
             <th>#</th><th>{t(lang, 'item_code')}</th><th>{t(lang, 'quantity')}</th><th>{t(lang, 'si_price')}</th>
@@ -524,7 +539,7 @@ export function InvoicePage({ ctx, supplierInvoiceId }: { ctx: Ctx; supplierInvo
             </tr>
           ))}
         </tbody>
-      </table>
+      </table>) : null}
 
       {actions.map((a) => <DecideInvoice key={a} ctx={ctx} invoice={invoice} decision={a} onDone={onDone} />)}
       {/* An adjustment is asked of the CFO (0052), from the payment pages' own form; only a payable invoice takes one. */}
