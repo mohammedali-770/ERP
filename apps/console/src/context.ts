@@ -2,6 +2,7 @@
  * What every screen is handed: the client, the reader's language, and who is signed in
  * where. Plain TypeScript so the screens' props are typechecked by both projects.
  */
+import type { LazywaitRights } from './lazywait.ts';
 import type { Api, Failure, ViewerData } from './api.ts';
 import type { Lang } from './i18n.ts';
 import type { Viewer } from './navigation.ts';
@@ -78,6 +79,8 @@ export interface Ctx {
   readonly production: ProductionRights;
   /** What the person may do with till sales, organisation-wide only, by 0031's gates (till-sales.ts, tillSalesRights). */
   readonly tillSales: TillSalesRights;
+  /** What the person may do with the Lazywait connection, organisation-wide only, by 0120's gates (lazywait.ts). */
+  readonly lazywait: LazywaitRights;
   /** What the person may do with cash purchases, and whether they read the day's sheet, where they work (cash-purchases.ts, 0034). */
   readonly cashPurchases: CashPurchaseRights;
   /** What the person may do with supplier invoices, organisation-wide only, by 0050's gates (supplier-invoices.ts). */

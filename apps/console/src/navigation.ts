@@ -214,7 +214,12 @@ export const NAVIGATION: readonly NavGroup[] = [
     // 0031: read organisation-wide by the accountant and the general manager, written by the
     // accountant (ADR-0039 S8). Its reads ask for nothing besides; a product's mappings ask
     // read on items too, and a branch's usage reports and items, which the page asks apart.
-    items: [{ id: 'till_sales', labelKey: 'till_sales', capability: 'sales.till_sales', action: 'read' }],
+    items: [
+      { id: 'till_sales', labelKey: 'till_sales', capability: 'sales.till_sales', action: 'read' },
+      // 0120 (ADR-0120): the administrator connects Lazywait, organisation-wide (L4). Matching its
+      // branches and reading its pulls are till sales' own, on that page's Lazywait tab.
+      { id: 'lazywait', labelKey: 'lazywait', capability: 'sales.lazywait', action: 'read' },
+    ],
   },
   {
     labelKey: 'nav_people',
