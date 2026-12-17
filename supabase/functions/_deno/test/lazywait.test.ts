@@ -26,6 +26,7 @@ const ADMIN = '01936f00-0000-7000-8000-000000000900';
 const ACCOUNTANT = '01936f00-0000-7000-8000-000000000907';
 const BRAND = '01936f00-0000-7000-8000-000000000201';
 const BRANCH_ONE = '01936f00-0000-7000-8000-000000000401';
+const RICE = '01936f00-0000-7000-8000-000000004111';
 const SECRET = 'p'.repeat(48);
 const ORIGIN = 'http://localhost:5173';
 
@@ -83,6 +84,14 @@ const fakeLazywait: Fetch = async (url, init) => {
       { supplier_id: 'it-poultry', name: 'Al Waha Poultry (synthetic)', approval_status: 'active', payment_terms: 30 },
       { supplier_id: 'it-farm', name: 'IT Farm', name_ar: 'مزرعة', approval_status: 'active', payment_terms: 'Net 14',
         phone: '+966522222222' },
+    ] } } });
+  }
+  if (name === 'get_stock_levels') {
+    // Flour at both branches, counted once, and salt; quantities must not cross.
+    return Response.json({ jsonrpc: '2.0', id: m.id, result: { structuredContent: { next_cursor: null, stock_levels: [
+      { raw_material_id: 'it-flour', name: 'IT Flour', name_ar: 'طحين', unit: 'kg', branch_id: 'lwItA', quantity: 4 },
+      { raw_material_id: 'it-flour', name: 'IT Flour', name_ar: 'طحين', unit: 'kg', branch_id: 'lwItB', quantity: 9 },
+      { raw_material_id: 'it-salt', name: 'IT Salt', unit: 'g', branch_id: 'lwItA', quantity: 500 },
     ] } } });
   }
   const structured = name === 'list_branches'
@@ -231,6 +240,38 @@ Deno.test('every lazywait route, as erp_edge, through the router and the drivers
         const farm = (supplierLines.body.lines as Row[])[1];
         equal([/^LW-[0-9A-F]{12}$/.test(farm?.code), Object.keys(farm ?? {}).some((k) => /phone|contact|email/.test(k))],
           [true, false], 'an LW code, and no contact');
+        const raw = (night.body.raw_materials as Row[]).find((s) => s.brand_id === BRAND);
+        equal([raw?.outcome, raw?.new], ['synced', 2], 'flour and salt on the review list, flour once');
+      });
+
+      await t.step('the administrator adds flour as an item with its sack, links salt, and a stale review is refused', async () => {
+        const list = await through(accountant.token, 'GET', `/raw-materials?brand_id=${BRAND}`);
+        equal((list.body.raw_materials as Row[]).map((r) => [r.lazywait_raw_material_id, r.state, r.unit_name]),
+          [['it-flour', 'pending', 'kg'], ['it-salt', 'pending', 'g']], 'whoever reads items reads the list');
+        const flourItem = id();
+        const review = (lw: string, body: Row, token = admin.token) =>
+          through(token, 'POST', `/raw-materials/${lw}/review`, { brand_id: BRAND, reason: null, ...body });
+        const refused = await review('it-salt', { decision_id: id(), expected_decision_id: null, outcome: 'skipped' },
+          accountant.token);
+        equal(refused.http, 403, 'who may only read items reviews nothing');
+        const added = await review('it-flour', {
+          decision_id: id(), expected_decision_id: null, outcome: 'added', item_id: flourItem, code: 'LW-IT-FLOUR',
+          item_kind: 'raw_ingredient', base_unit_key: 'kg', name_en: 'IT Flour', name_ar: 'طحين',
+          pack_unit_key: 'sack', pack_factor: '25',
+        });
+        equal(added.http, 200, 'added');
+        const made = await main.getItem(ADMIN, null, flourItem) as unknown as Row;
+        const sack = (made['units'] as Row[]).find((u) => u.unit_key === 'sack');
+        equal([made['code'], String(sack?.factor)], ['LW-IT-FLOUR', '25'], 'through 0012, with its sack of 25 kg');
+        const linked = await review('it-salt', {
+          decision_id: id(), expected_decision_id: null, outcome: 'linked', item_id: RICE,
+        });
+        equal(linked.http, 200, 'linked');
+        const stale = await review('it-salt', { decision_id: id(), expected_decision_id: null, outcome: 'reopened' });
+        equal([stale.http, stale.body.status], [409, 'stale'], 'reviewed since: stated against nothing is stale');
+        const after = await through(accountant.token, 'GET', `/raw-materials?brand_id=${BRAND}`);
+        equal((after.body.raw_materials as Row[]).map((r) => [r.lazywait_raw_material_id, r.state, r.item_code]),
+          [['it-flour', 'added', 'LW-IT-FLOUR'], ['it-salt', 'linked', 'RM-RICE']], 'where each stands');
       });
 
       throw new Rollback();

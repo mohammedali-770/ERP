@@ -1,12 +1,16 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type {
-  Failure, LazywaitBranchesAnswer, LazywaitPullRow, LazywaitStaffLineRow, LazywaitStaffSyncRow, LazywaitStatusRow,
-  LazywaitSupplierLineRow, LazywaitSupplierSyncRow,
+  Failure, Item, LazywaitBranchesAnswer, LazywaitPullRow, LazywaitRawMaterialRow, LazywaitRawMaterialSyncRow,
+  LazywaitStaffLineRow, LazywaitStaffSyncRow, LazywaitStatusRow, LazywaitSupplierLineRow, LazywaitSupplierSyncRow,
 } from '../api.ts';
 import type { Ctx } from '../context.ts';
 import { shortId } from '../format.ts';
 import { formIds } from '../ids.ts';
 import { localName, t, type Key } from '../i18n.ts';
+import {
+  addProblem, holdsReview, RAW_MATERIAL_KINDS, rawReasonText, rawStateText, reviewBody, suggestBaseUnit, suggestItemCode,
+  type RawMaterialChoice,
+} from '../lazywait.ts';
 import {
   brandBranches, branchBody, branchRows, holdsBranchDecision, holdsConnection, lazywaitFailureText, newPkce, outcomeText,
   reasonText, redirectUriOf, savePending, staffOutcomeText, staffReasonText, suggestBranch, supplierOutcomeText, supplierReasonText, takeSignInReturn, type BranchChoice, type BranchRow, type SignInReturn,
@@ -163,6 +167,12 @@ export function LazywaitConnection({ ctx }: { ctx: Ctx }) {
           <p className="muted">{t(lang, 'lw_sup_hint')}</p>
           {rows.filter((r) => r.status === 'connected').map((r) => (
             <LazywaitSuppliers key={r.brand_id} ctx={ctx} brandId={r.brand_id}
+              brand={rows.length > 1 ? localName(lang, { name_en: r.brand_name_en, name_ar: r.brand_name_ar }) : null} />
+          ))}
+          <h2>{t(lang, 'lw_rm')}</h2>
+          <p className="muted">{t(lang, 'lw_rm_hint')}</p>
+          {rows.filter((r) => r.status === 'connected').map((r) => (
+            <LazywaitRawMaterials key={r.brand_id} ctx={ctx} brandId={r.brand_id}
               brand={rows.length > 1 ? localName(lang, { name_en: r.brand_name_en, name_ar: r.brand_name_ar }) : null} />
           ))}
         </>
@@ -756,5 +766,261 @@ function LazywaitSupplierLines({ ctx, syncId }: { ctx: Ctx; syncId: string }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+// --- raw materials (0210, ADR-0141) --------------------------------------------------
+
+/**
+ * One brand's raw materials from Lazywait, waiting first: each confirmed once by whoever changes
+ * items, as a new item, a link to one, or skipped, and reopened to change it (ADR-0141 R1).
+ */
+function LazywaitRawMaterials({ ctx, brandId, brand }: { ctx: Ctx; brandId: string; brand: string | null }) {
+  const { api, lang, onFailure } = ctx;
+  const [rows, setRows] = useState<readonly LazywaitRawMaterialRow[] | null>(null);
+  const [last, setLast] = useState<LazywaitRawMaterialSyncRow | null | undefined>(undefined);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [banner, setBanner] = useState<Banner>(null);
+  const [held, setHeld] = useState(0);
+  const seq = useRef(0);
+
+  const load = useCallback(async () => {
+    const mine = ++seq.current;
+    const [list, syncs] = await Promise.all([api.lazywaitRawMaterials(brandId), api.lazywaitRawMaterialSyncs(brandId)]);
+    if (mine !== seq.current) return;
+    if (!list.ok) {
+      if (!onFailure(list)) setFailure(list);
+      return;
+    }
+    setRows(list.value);
+    setLast(syncs.ok ? (syncs.value.syncs[0] ?? null) : undefined);
+    setFailure(null);
+  }, [api, onFailure, brandId]);
+
+  useEffect(() => {
+    setRows(null);
+    void load();
+    return () => {
+      seq.current++;
+    };
+  }, [load]);
+
+  const onDone: Done = (outcome) => {
+    setBanner(outcome === 'checked' ? null : outcome === 'already' ? { tone: 'info', key: 'lw_already_recorded' }
+      : outcome === 'saved' ? { tone: 'ok', key: 'saved' } : { tone: 'info', key: 'lw_moved' });
+    void load();
+  };
+  const page: PageHooks = {
+    started: () => setBanner(null),
+    doubt: (on) => setHeld((n) => n + (on ? 1 : -1)),
+    held: held > 0,
+  };
+  const waiting = rows === null ? 0 : rows.filter((r) => r.state === 'pending').length;
+  const shown = rows === null ? null : showAll ? rows : rows.filter((r) => r.state === 'pending');
+
+  return (
+    <>
+      {brand !== null ? <h3>{brand}</h3> : null}
+      {last === null ? <p className="muted">{t(lang, 'lw_rm_never_read')}</p> : null}
+      {last != null && last.outcome === 'failed'
+        ? <Notice tone="error" text={t(lang, 'lw_rm_read_failed', { reason: rawReasonText(lang, last.reason) })} /> : null}
+      {last != null && last.outcome === 'synced'
+        ? <p className="muted">{t(lang, 'lw_rm_last_read', { when: formatRiyadh(lang, last.recorded_at) })}</p> : null}
+      {banner ? <Notice tone={banner.tone} text={t(lang, banner.key)} /> : null}
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {rows === null && failure === null ? <Loading lang={lang} /> : null}
+      {rows !== null && rows.length === 0 ? <p className="muted">{t(lang, 'lw_rm_none')}</p> : null}
+      {rows !== null && rows.length > 0 ? (
+        <div className="filters">
+          <strong>{t(lang, 'lw_rm_waiting', { n: String(waiting) })}</strong>
+          <label className="check">
+            <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+            {t(lang, 'lw_rm_show_all')}
+          </label>
+        </div>
+      ) : null}
+      {shown !== null && shown.length > 0 ? (
+        <table className="table">
+          <thead>
+            <tr><th>{t(lang, 'lw_rm_material')}</th><th>{t(lang, 'lw_rm_unit')}</th><th>{t(lang, 'lw_rm_stands')}</th><th /></tr>
+          </thead>
+          <tbody>
+            {shown.map((r) => (
+              <tr key={r.lazywait_raw_material_id} className={r.listed ? undefined : 'retired'}>
+                <td>
+                  {r.name_en !== null || r.name_ar !== null
+                    ? <bdi>{localName(lang, { name_en: r.name_en ?? r.name_ar ?? '', name_ar: r.name_ar ?? r.name_en ?? '' })}</bdi>
+                    : <bdi dir="ltr">{r.lazywait_raw_material_id}</bdi>}
+                  {!r.listed ? <div className="muted">{t(lang, 'lw_rm_gone')}</div> : null}
+                </td>
+                <td><bdi>{r.unit_name ?? '—'}</bdi></td>
+                <td>
+                  {r.state === 'pending' ? <em>{rawStateText(lang, r.state)}</em> : rawStateText(lang, r.state)}
+                  {r.item_id !== null ? (
+                    <div><bdi dir="ltr">{r.item_code}</bdi> — {localName(lang, { name_en: r.item_name_en ?? '', name_ar: r.item_name_ar ?? '' })}</div>
+                  ) : null}
+                  {r.decided_at !== null ? <div className="muted">{formatRiyadh(lang, r.decided_at)}</div> : null}
+                </td>
+                <td>
+                  {ctx.writable
+                    ? <RawMaterialForm key={r.decision_id ?? 'none'} ctx={ctx} brandId={brandId} row={r} page={page} onDone={onDone} />
+                    : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+    </>
+  );
+}
+
+type RawMode = 'add' | 'link' | 'skip';
+
+/**
+ * One review, against the decision the list read: a waiting raw material added, linked or
+ * skipped; a reviewed one reopened.
+ */
+function RawMaterialForm({ ctx, brandId, row, page, onDone }: {
+  ctx: Ctx; brandId: string; row: LazywaitRawMaterialRow; page: PageHooks; onDone: Done;
+}) {
+  const { api, lang, data } = ctx;
+  const lazywaitRawMaterialId = row.lazywait_raw_material_id;
+  const pending = row.state === 'pending';
+  const [open, setOpen] = useState(false);
+  const [ids, setIds] = useState(() => formIds(['decision_id', 'item_id'] as const));
+  const [mode, setMode] = useState<RawMode>('add');
+  const [code, setCode] = useState(() => suggestItemCode(row));
+  const [itemKind, setItemKind] = useState<string>('raw_ingredient');
+  const [baseUnit, setBaseUnit] = useState(() => suggestBaseUnit(row.unit_name, data.units));
+  const [nameEn, setNameEn] = useState(row.name_en ?? row.name_ar ?? '');
+  const [nameAr, setNameAr] = useState(row.name_ar ?? row.name_en ?? '');
+  const [packUnit, setPackUnit] = useState('');
+  const [packFactor, setPackFactor] = useState('');
+  const [linkTo, setLinkTo] = useState('');
+  const [items, setItems] = useState<readonly Item[] | null>(null);
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState<Key | null>(null);
+  const w = useWrite(ctx, () => api.lazywaitRawMaterials(brandId), onDone, () => {
+    setIds(formIds(['decision_id', 'item_id'] as const));
+    setOpen(false);
+  }, (seen) => holdsReview(seen, ids.decision_id), undefined, page);
+
+  // The brand's active items, read once when a link is first offered.
+  useEffect(() => {
+    if (!open || mode !== 'link' || items !== null) return undefined;
+    let live = true;
+    void api.listItems({ facilityId: null, brandId, status: 'active', limit: 500 }).then((answer) => {
+      if (!live) return;
+      if (answer.ok) setItems(answer.value.items);
+      else if (!ctx.onFailure(answer)) setItems([]);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, brandId, open, mode, items]);
+
+  function choice(): RawMaterialChoice {
+    if (!pending) return { kind: 'reopen' };
+    if (mode === 'skip') return { kind: 'skip' };
+    if (mode === 'link') return { kind: 'link', itemId: linkTo };
+    return { kind: 'add', itemId: ids.item_id, code, itemKind, baseUnitKey: baseUnit, nameEn, nameAr,
+             packUnitKey: packUnit, packFactor };
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const c = choice();
+    const p = c.kind === 'add' ? addProblem(c) : null;
+    setProblem(p);
+    if (p !== null || (c.kind === 'link' && c.itemId === '')) return;
+    page.started?.();
+    const body = reviewBody(ids, brandId, row, c, reason);
+    void w.run(() => api.reviewLazywaitRawMaterial(lazywaitRawMaterialId, body));
+  }
+
+  if (!open) {
+    return (
+      <button type="button" className={pending ? 'primary small' : 'small'} disabled={page.held} onClick={() => setOpen(true)}>
+        {t(lang, pending ? 'lw_rm_review' : 'lw_rm_reopen')}
+      </button>
+    );
+  }
+  return (
+    <form className="inline-form compact" onSubmit={submit}>
+      {!pending ? <p className="muted">{t(lang, 'lw_rm_reopen_hint')}</p> : null}
+      {problem !== null ? <Notice tone="error" text={t(lang, problem)} /> : null}
+      {w.failure ? <LazywaitFailure ctx={ctx} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        {pending ? (
+          <div className="field" role="radiogroup" aria-label={t(lang, 'lw_rm_choice')}>
+            <span className="field-label">{t(lang, 'lw_rm_choice')}</span>
+            {(['add', 'link', 'skip'] as const).map((m) => (
+              <label key={m} className="check">
+                <input type="radio" name={`rm-${lazywaitRawMaterialId}`} checked={mode === m} onChange={() => setMode(m)} />
+                {t(lang, m === 'add' ? 'lw_rm_add' : m === 'link' ? 'lw_rm_link' : 'lw_rm_skip')}
+              </label>
+            ))}
+          </div>
+        ) : null}
+        {pending && mode === 'add' ? (
+          <>
+            <p className="muted">{t(lang, 'lw_rm_fixed_hint')}</p>
+            <Field label={t(lang, 'item_code')}>
+              <input dir="ltr" required maxLength={24} value={code} onChange={(e) => setCode(e.target.value)} />
+            </Field>
+            <Field label={t(lang, 'item_kind')}>
+              <select required value={itemKind} onChange={(e) => setItemKind(e.target.value)}>
+                {RAW_MATERIAL_KINDS.map((k) => <option key={k} value={k}>{t(lang, `kind_${k}` as Key)}</option>)}
+              </select>
+            </Field>
+            <Field label={t(lang, 'base_unit')}>
+              <select required value={baseUnit} onChange={(e) => setBaseUnit(e.target.value)}>
+                <option value="" disabled>—</option>
+                {data.units.map((u) => <option key={u.unit_key} value={u.unit_key}>{lang === 'ar' ? u.name_ar : u.name_en}</option>)}
+              </select>
+            </Field>
+            <Field label={t(lang, 'name_en')}>
+              <input dir="ltr" required maxLength={120} value={nameEn} onChange={(e) => setNameEn(e.target.value)} />
+            </Field>
+            <Field label={t(lang, 'name_ar')}>
+              <input dir="rtl" required maxLength={120} value={nameAr} onChange={(e) => setNameAr(e.target.value)} />
+            </Field>
+            <Field label={t(lang, 'lw_rm_pack')}>
+              <select value={packUnit} onChange={(e) => setPackUnit(e.target.value)}>
+                <option value="">{t(lang, 'lw_rm_no_pack')}</option>
+                {data.units.filter((u) => u.unit_key !== baseUnit).map((u) => (
+                  <option key={u.unit_key} value={u.unit_key}>{lang === 'ar' ? u.name_ar : u.name_en}</option>
+                ))}
+              </select>
+            </Field>
+            {packUnit !== '' ? (
+              <Field label={t(lang, 'lw_rm_pack_size')}>
+                <input dir="ltr" inputMode="decimal" required maxLength={19} value={packFactor} onChange={(e) => setPackFactor(e.target.value)} />
+              </Field>
+            ) : null}
+          </>
+        ) : null}
+        {pending && mode === 'link' ? (
+          items === null ? <Loading lang={lang} /> : items.length === 0 ? <p className="muted">{t(lang, 'lw_rm_no_items')}</p> : (
+            <Field label={t(lang, 'lw_rm_item')}>
+              <select required value={linkTo} onChange={(e) => setLinkTo(e.target.value)}>
+                <option value="" disabled>—</option>
+                {items.map((i) => <option key={i.item_id} value={i.item_id}>{i.code} — {localName(lang, i)}</option>)}
+              </select>
+            </Field>
+          )
+        ) : null}
+        <Field label={t(lang, 'reason')} hint={t(lang, 'reason_hint')}>
+          <input maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <button type="submit" className="primary small" disabled={w.busy || (pending && mode === 'link' && linkTo === '')}>
+          {w.busy ? t(lang, 'saving') : t(lang, pending ? 'lw_save' : 'lw_rm_reopen')}
+        </button>
+        <button type="button" className="small" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
   );
 }
