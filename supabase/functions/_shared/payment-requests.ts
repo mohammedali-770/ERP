@@ -29,6 +29,8 @@
  *   GET   /payment-requests/alerts                      erp.expense_alerts()
  *   GET   /payment-requests/reminders                   erp.payment_reminders() (0307)
  *   POST  /payment-requests/reminders/read              erp.mark_payment_reminders_read() (0307)
+ *   GET   /payment-requests/purchase-budgets?month=     erp.purchase_budgets() (0309)
+ *   POST  /payment-requests/purchase-budgets            erp.set_purchase_budget() (0309)
  *   GET   /payment-requests/second-approval-limit       erp.payment_second_approval_limit() (0308)
  *   POST  /payment-requests/second-approval-limit       erp.set_payment_second_approval_limit() (0308)
  *   GET   /payment-requests/second-approvals            erp.payment_second_approvals() (0308)
@@ -162,11 +164,11 @@ import { day } from './branch-order-reports.ts';
 import { base64Of } from './branch-orders.ts';
 import { COPY_BODY_LIMIT, copyBytes } from './maintenance.ts';
 import { readPettyCash, writePettyCash } from './petty-cash.ts';
-import { PAYMENT_REMINDER_STAGES, PAYMENTS_REPORT_GROUPS } from './payment-requests-db.ts';
+import { PAYMENT_REMINDER_STAGES, PAYMENTS_REPORT_GROUPS, PURCHASE_BUDGET_AREAS } from './payment-requests-db.ts';
 import type {
   PaymentSplitShare,
   DecideBudget, DecidePaymentChange, DecidePaymentRequest, ProposeBudget, RecordSupplierStatement, RequestPaymentChange,
-  CostCentreImportRow, ImportCostCentres, PaymentReminderMark, PaymentReminderStage, PaymentsReportGroup,
+  CostCentreImportRow, ImportCostCentres, PaymentReminderMark, PaymentReminderStage, PaymentsReportGroup, PurchaseBudgetArea,
   RetireListEntry, SetCostCentre, SetExpenseCategory, SetRecurringPayment, SupplierStatementLine,
 } from './payment-requests-db.ts';
 
@@ -546,6 +548,11 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
     if (path.length !== 1) return noSuchRoute;
     return ok({ reminders: await db.paymentReminders(actor) });
   }
+  // 0309 (ADR-0309): a month's purchase budgets, its month stated, never defaulted.
+  if (path[0] === 'purchase-budgets') {
+    if (path.length !== 1) return noSuchRoute;
+    return ok({ budgets: await db.purchaseBudgets(actor, day(q, 'month')) });
+  }
   // 0308 (ADR-0308): the second approval's limit, and the requests waiting for one.
   if (path[0] === 'second-approval-limit') {
     if (path.length !== 1) return noSuchRoute;
@@ -626,6 +633,20 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     return ok({ decision_id: decisionId });
   }
   if (path[0] === 'second-approvals') return noSuchRoute;
+  if (path[0] === 'purchase-budgets') {
+    if (path.length !== 1) return noSuchRoute;
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    const area = b['area'];
+    if (typeof area !== 'string' || !(PURCHASE_BUDGET_AREAS as readonly string[]).includes(area)) throw new Malformed('area');
+    await db.setPurchaseBudget(actor, {
+      decisionId, month: day(b, 'month'), area: area as PurchaseBudgetArea,
+      amountMinor: stated(b, 'amount_minor', () => budgetAmount(b)),
+      expectedDecisionId: stated(b, 'expected_decision_id', () => uuid(b, 'expected_decision_id')),
+      reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+    });
+    return ok({ decision_id: decisionId });
+  }
   if (path.length === 3 && path[1] === 'second-approval') {
     const kind = path[2] === 'give' ? 'given' : path[2] === 'refuse' ? 'refused' : null;
     if (kind === null) return noSuchRoute;

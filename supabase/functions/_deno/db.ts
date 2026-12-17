@@ -67,7 +67,7 @@ import type {
   OrderToInvoiceRow, SupplierInvoiceCopyContent, SupplierInvoiceCopyRow, SupplierInvoiceRow,
 } from '../_shared/supplier-invoices-db.ts';
 import type {
-  BudgetRow, CostCentreDepartmentRow, CostCentreImportLogRow, PaymentPartResult, PaymentPartRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine, PaymentsOverview, PaymentsBreakdownRow, ExpenseAlertRow, PaymentReminderRow, SecondApprovalLimitRow, SecondApprovalRow,
+  BudgetRow, CostCentreDepartmentRow, CostCentreImportLogRow, PaymentPartResult, PaymentPartRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine, PaymentsOverview, PaymentsBreakdownRow, ExpenseAlertRow, PaymentReminderRow, PurchaseBudgetRow, SecondApprovalLimitRow, SecondApprovalRow,
   PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentSplitRow, PaymentRequestRow, PettyCashBoxRow,
   PettyCashKeeperRow, PettyCashReceiptContent, PettyCashSpendListRow, PettyCashReceiptRow, PettyCashTopUpRow, RecurringPaymentRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
@@ -1472,6 +1472,17 @@ export function makeDb(sql: Sql): Db {
       const marks = items.map((m) => ({ subject_id: m.subjectId, stage: m.stage }));
       const [r] = await sql`select erp.mark_payment_reminders_read(${actor}::uuid, ${sql.json(marks as postgres.JSONValue)}::jsonb, now()) as marked`;
       return Number(r!.marked);
+    }),
+    // 0309 (ADR-0309). Purchase budgets: spent, on order and left.
+    purchaseBudgets: (actor, month) => run(async () => (await sql`
+      select area, decision_id, budget_minor, budget_month::text as budget_month, set_by, set_by_en, set_by_ar,
+             set_at::text as set_at, spent_minor, on_order_minor, left_minor
+        from erp.purchase_budgets(${actor}::uuid, ${month}::date)`
+    ).map((r) => withMinor<PurchaseBudgetRow>('erp.purchase_budgets', r,
+      ['budget_minor', 'spent_minor', 'on_order_minor', 'left_minor']))),
+    setPurchaseBudget: (actor, i) => run(async () => {
+      await sql`select erp.set_purchase_budget(${i.decisionId}::uuid, ${i.month}::date, ${i.area}::text,
+        ${i.amountMinor}::bigint, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
     // 0308 (ADR-0308). A second approval for large payments.
     secondApprovalLimit: (actor) => run(async () => {

@@ -81,6 +81,7 @@ export const SETTINGS: readonly SettingsSection[] = [
       row('payment_requests', 'settings_spend_lists', { hash: '#payment_requests/lists', labelKey: 'spend_title' }),
       row('payment_requests', 'settings_reminders_desc', { hash: '#payment_requests/reminders', labelKey: 'settings_reminders' }),
       row('payment_requests', 'settings_second_approval_desc', { hash: '#payment_requests/second-approval', labelKey: 'settings_second_approval' }),
+      row('payment_requests', 'settings_purchase_budgets_desc', { hash: '#payment_requests/purchase-budgets', labelKey: 'settings_purchase_budgets' }),
     ],
     soon: [
       { labelKey: 'settings_due_horizon', descKey: 'settings_due_horizon_desc' },

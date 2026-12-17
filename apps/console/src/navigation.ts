@@ -384,6 +384,7 @@ export const NAVIGATION: readonly NavGroup[] = [
           { hash: '#payment_requests/alerts', labelKey: 'alerts_title' },
           { hash: '#payment_requests/reminders', labelKey: 'rem_title' },
           { hash: '#payment_requests/second-approval', labelKey: 'second_title' },
+          { hash: '#payment_requests/purchase-budgets', labelKey: 'pbud_title' },
           { hash: '#payment_requests/changes', labelKey: 'pch_title' },
           { hash: '#payment_requests/statements', labelKey: 'stm_open' },
           { hash: '#payment_requests/recurring', labelKey: 'rec_title' },

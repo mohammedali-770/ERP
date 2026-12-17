@@ -74,6 +74,7 @@ import { StatementNew, StatementPage, StatementsList } from './screens/SupplierS
 import { RecurringList, RecurringNew, RecurringPage } from './screens/RecurringPayments.tsx';
 import { ExpenseAlerts, PaymentReminders, PaymentsDashboard } from './screens/PaymentsDashboard.tsx';
 import { SecondApprovalPage } from './screens/SecondApproval.tsx';
+import { PurchaseBudgets } from './screens/PurchaseBudgets.tsx';
 import { PayablesCalendar } from './screens/PayablesCalendar.tsx';
 import { SpendLists } from './screens/SpendLists.tsx';
 import { Budgets } from './screens/Budgets.tsx';
@@ -995,6 +996,7 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'expense_alerts': return <ExpenseAlerts ctx={ctx} />;
       case 'payment_reminders': return <PaymentReminders ctx={ctx} />;
       case 'second_approval': return <SecondApprovalPage ctx={ctx} />;
+      case 'purchase_budgets': return <PurchaseBudgets ctx={ctx} />;
       case 'spend_lists': return <SpendLists ctx={ctx} />;
       case 'budgets': return <Budgets ctx={ctx} />;
     }

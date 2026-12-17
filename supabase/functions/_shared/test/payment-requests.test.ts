@@ -173,7 +173,7 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     if (method === 'paymentsBreakdown' || method === 'expenseAlerts' || method === 'paymentReminders') return [];
     if (method === 'markPaymentRemindersRead') return 1;
     if (method === 'secondApprovalLimit') return null;
-    if (method === 'paymentSecondApprovals') return [];
+    if (method === 'paymentSecondApprovals' || method === 'purchaseBudgets') return [];
     if (method === 'costCentreImports') return [];
     if (method === 'pettyCashBoxes' || method === 'pettyCashTopUps' || method === 'pettyCashReceipts' || method === 'pettyCashKeepers'
         || method === 'pettyCashSpendLists') return [];
@@ -268,6 +268,8 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     setSecondApprovalLimit: record('setSecondApprovalLimit') as PaymentRequestsDb['setSecondApprovalLimit'],
     paymentSecondApprovals: record('paymentSecondApprovals') as PaymentRequestsDb['paymentSecondApprovals'],
     decideSecondApproval: record('decideSecondApproval') as PaymentRequestsDb['decideSecondApproval'],
+    purchaseBudgets: record('purchaseBudgets') as PaymentRequestsDb['purchaseBudgets'],
+    setPurchaseBudget: record('setPurchaseBudget') as PaymentRequestsDb['setPurchaseBudget'],
     costCentreImports: record('costCentreImports') as PaymentRequestsDb['costCentreImports'],
     proposeBudget: record('proposeBudget') as PaymentRequestsDb['proposeBudget'],
     decideBudget: record('decideBudget') as PaymentRequestsDb['decideBudget'],
@@ -384,6 +386,8 @@ const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> 
   ['markPaymentRemindersRead', '/reminders/read', { items: [{ subject_id: REQUEST, stage: 'd7' }] }],
   ['setSecondApprovalLimit', '/second-approval-limit', { decision_id: D1, limit_minor: 500000, expected_decision_id: null, reason: null }],
   ['decideSecondApproval', `/${REQUEST}/second-approval/give`, { decision_id: D1, reason: null }],
+  ['setPurchaseBudget', '/purchase-budgets', { decision_id: D1, month: '2027-01-01', area: 'warehouse', amount_minor: 0,
+                                               expected_decision_id: null, reason: null }],
   ['decideSecondApproval', `/${REQUEST}/second-approval/refuse`, { decision_id: D1, reason: 'Too much.' }],
   ['recordPaymentPart', `/${REQUEST}/parts`, PART],
   ['voidPaymentPart', `/${REQUEST}/parts/${PART_ID}/void`, PART_VOID],
@@ -456,7 +460,7 @@ test('every payment requests read asks as the signed-in person, and never at a f
                  ['paymentRequestParts', `/${REQUEST}/parts?`],
                  ['paymentsOverview', '/dashboard?'], ['expenseAlerts', '/alerts?'], ['paymentReminders', '/reminders?'],
                  ['secondApprovalLimit', '/second-approval-limit?'], ['paymentSecondApprovals', '/second-approvals?'],
-                 ['paymentSecondApprovals', `/${REQUEST}/second-approval?`],
+                 ['paymentSecondApprovals', `/${REQUEST}/second-approval?`], ['purchaseBudgets', '/purchase-budgets?month=2027-01-01'],
                  ['paymentsBreakdown', '/report?from=2026-12-01&to=2027-01-01&by=supplier'],
                  ['pettyCashBoxes', '/petty-cash/boxes?'], ['getPettyCashBox', `/petty-cash/boxes/${BOX}?from=2026-12-01`],
                  ['pettyCashTopUps', '/petty-cash/top-ups?'], ['pettyCashSpendLists', `/petty-cash/boxes/${BOX}/spend-lists?`], ['pettyCashReceipts', `/petty-cash/spends/${SPEND}/photos?`],
@@ -1302,4 +1306,29 @@ test('a top-up names only its box; handing it over states its day, way and refer
     assert.equal((await paymentRequests(post(`/petty-cash/top-ups/${TOP_UP}/handed-over`, body), deps(bad))).status, 400, label);
     assert.deepEqual(bad.calls, [], label);
   }
+});
+
+test('a purchase budget names its month, area and stamp, and a month read is stated (ADR-0309)', async () => {
+  const set = fakeDb(CFO);
+  assert.equal((await paymentRequests(post('/purchase-budgets', { decision_id: D1, month: '2027-01-01', area: 'factory',
+    amount_minor: null, expected_decision_id: D2, reason: 'Season over.', facility_id: WAREHOUSE }), deps(set))).status, 200);
+  assert.deepEqual(set.calls[0]!.args, [{ decisionId: D1, month: '2027-01-01', area: 'factory', amountMinor: null,
+                                          expectedDecisionId: D2, reason: 'Season over.' }]);
+  for (const body of [
+    { decision_id: D1, month: '2027-01-01', area: 'branch', amount_minor: 1, expected_decision_id: null, reason: null },
+    { decision_id: D1, month: '2027-01-01', area: 'warehouse', amount_minor: '100', expected_decision_id: null, reason: null },
+    { decision_id: D1, month: '2027-01-01', area: 'warehouse', amount_minor: -1, expected_decision_id: null, reason: null },
+    { decision_id: D1, month: '2027-01-01', area: 'warehouse', expected_decision_id: null, reason: null },
+    { decision_id: D1, month: '2027-01-01', area: 'warehouse', amount_minor: 1, reason: null },
+    { decision_id: D1, area: 'warehouse', amount_minor: 1, expected_decision_id: null, reason: null },
+  ]) {
+    const none = fakeDb(CFO);
+    assert.equal((await paymentRequests(post('/purchase-budgets', body), deps(none))).status, 400, JSON.stringify(body));
+    assert.deepEqual(none.calls, []);
+  }
+  const unstated = fakeDb(CFO);
+  assert.equal((await paymentRequests(get('/purchase-budgets?'), deps(unstated))).status, 400);
+  assert.deepEqual(unstated.calls, []);
+  const deeper = fakeDb(CFO);
+  assert.equal((await paymentRequests(post('/purchase-budgets/x', {}), deps(deeper))).status, 404);
 });

@@ -453,6 +453,40 @@ export interface DecideSecondApproval {
   readonly reason: string | null;
 }
 
+/** 0309 (ADR-0309): the purchase budget areas. */
+export const PURCHASE_BUDGET_AREAS = ['warehouse', 'factory', 'maintenance'] as const;
+export type PurchaseBudgetArea = typeof PURCHASE_BUDGET_AREAS[number];
+
+/** One area of a month's purchase budgets (0309). */
+export interface PurchaseBudgetRow {
+  readonly area: PurchaseBudgetArea;
+  /** This month's own decision, the stamp to set against; null for none. */
+  readonly decision_id: string | null;
+  /** The figure in force, this month's or carried; null for none. */
+  readonly budget_minor: number | null;
+  /** 'YYYY-MM-DD', the month the figure was set for. */
+  readonly budget_month: string | null;
+  readonly set_by: string | null;
+  readonly set_by_en: string | null;
+  readonly set_by_ar: string | null;
+  readonly set_at: string | null;
+  readonly spent_minor: number;
+  /** The month in progress alone, never maintenance. */
+  readonly on_order_minor: number | null;
+  readonly left_minor: number | null;
+}
+
+export interface SetPurchaseBudget {
+  readonly decisionId: string;
+  /** 'YYYY-MM-DD', a first of the month. */
+  readonly month: string;
+  readonly area: PurchaseBudgetArea;
+  /** null clears this month's own figure. */
+  readonly amountMinor: number | null;
+  readonly expectedDecisionId: string | null;
+  readonly reason: string | null;
+}
+
 /** One line of the payables calendar (0055 §3). */
 export interface PayablesCalendarLine {
   /** 'YYYY-MM-DD'. */
@@ -846,6 +880,9 @@ export interface PaymentRequestsDb {
   /** 0307: what is due within 7 days or overdue, and the reader's own marks. */
   paymentReminders(actor: string): Promise<readonly PaymentReminderRow[]>;
   markPaymentRemindersRead(actor: string, items: readonly PaymentReminderMark[]): Promise<number>;
+  /** 0309: purchase budgets, spent, on order and left. */
+  purchaseBudgets(actor: string, month: string): Promise<readonly PurchaseBudgetRow[]>;
+  setPurchaseBudget(actor: string, input: SetPurchaseBudget): Promise<void>;
   /** 0308: a second approval for large payments. */
   secondApprovalLimit(actor: string): Promise<SecondApprovalLimitRow | null>;
   setSecondApprovalLimit(actor: string, input: SetSecondApprovalLimit): Promise<void>;

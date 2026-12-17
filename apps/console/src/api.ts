@@ -4611,6 +4611,24 @@ export interface PaymentReminderRow {
   readonly seen: boolean;
 }
 
+/** 0309: one area of a month's purchase budgets. */
+export interface PurchaseBudgetRow {
+  readonly area: 'warehouse' | 'factory' | 'maintenance';
+  /** This month's own decision, the stamp to set against; null for none. */
+  readonly decision_id: string | null;
+  readonly budget_minor: number | null;
+  /** 'YYYY-MM-DD': the month the figure in force was set for. */
+  readonly budget_month: string | null;
+  readonly set_by: string | null;
+  readonly set_by_en: string | null;
+  readonly set_by_ar: string | null;
+  readonly set_at: string | null;
+  readonly spent_minor: number;
+  /** The month in progress alone, never maintenance. */
+  readonly on_order_minor: number | null;
+  readonly left_minor: number | null;
+}
+
 /** 0308: the limit above which an approved payment needs a second approval; null when none was ever set. */
 export interface SecondApprovalLimit {
   readonly decision_id: string;
@@ -5621,6 +5639,10 @@ export interface Api {
   /** 0307: what is due within 7 days or overdue, and the reader's own marks. */
   paymentReminders(): Promise<Answer<readonly PaymentReminderRow[]>>;
   markPaymentRemindersRead(items: readonly { subject_id: string; stage: PaymentReminderStage }[]): Promise<Answer<number>>;
+  /** 0309: purchase budgets, spent, on order and left. */
+  purchaseBudgets(month: string): Promise<Answer<readonly PurchaseBudgetRow[]>>;
+  setPurchaseBudget(body: { decision_id: string; month: string; area: PurchaseBudgetRow['area']; amount_minor: number | null;
+    expected_decision_id: string | null; reason: string | null }): Promise<Answer<{ decision_id: string }>>;
   /** 0308: a second approval for large payments. */
   secondApprovalLimit(): Promise<Answer<SecondApprovalLimit | null>>;
   setSecondApprovalLimit(body: { decision_id: string; limit_minor: number | null; expected_decision_id: string | null;
@@ -6342,6 +6364,10 @@ export function createApi(config: ApiConfig): Api {
     paymentReminders: () => call('GET', '/payment-requests/reminders', undefined, (b) => b['reminders'] as PaymentReminderRow[]),
     markPaymentRemindersRead: (items) =>
       call('POST', '/payment-requests/reminders/read', { items }, (b) => Number(b['marked'])),
+    purchaseBudgets: (month) =>
+      call('GET', `/payment-requests/purchase-budgets?month=${encodeURIComponent(month)}`, undefined,
+        (b) => b['budgets'] as PurchaseBudgetRow[]),
+    setPurchaseBudget: (body) => call('POST', '/payment-requests/purchase-budgets', body, decision),
     secondApprovalLimit: () =>
       call('GET', '/payment-requests/second-approval-limit', undefined, (b) => (b['limit'] ?? null) as SecondApprovalLimit | null),
     setSecondApprovalLimit: (body) => call('POST', '/payment-requests/second-approval-limit', body, decision),

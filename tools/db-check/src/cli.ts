@@ -760,6 +760,10 @@ try {
        ${id('0000000c5641')}, 100000, null, 'db-check retry probe', ${id('000000000907')}, now())`, 'budget_decision_pkey'],
     ['decide_budget', (d) => `select erp.decide_budget(${d}, ${id('0000000d5901')}, 'budget_approved',
        ${decisionOf('propose_budget')}, 'db-check retry probe', ${id('000000000950')}, now())`, 'budget_decision_pkey'],
+    // 0309's write route: the CFO sets the warehouse's purchase budget for a month two years ahead.
+    ['set_purchase_budget', (d) => `select erp.set_purchase_budget(${d},
+       (date_trunc('month', (now() at time zone 'Asia/Riyadh')) + interval '2 years')::date, 'warehouse', 100000, null,
+       'db-check retry probe', ${id('000000000950')}, now())`, 'purchase_budget_decision_pkey'],
     // 0220's six write routes. The accountant proposes box PC-PROBE at BR-001 (…e2001), kept by
     // the seed's branch worker …0901, and the CFO approves it; its first top-up (…e2002) is
     // raised, approved and handed over; the keeper spends 10.00 riyals with one receipt photo,

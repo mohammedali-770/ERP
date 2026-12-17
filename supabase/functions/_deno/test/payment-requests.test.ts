@@ -601,6 +601,25 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         })).http, 200, 'switched off');
       });
 
+      await t.step('a purchase budget is set by the CFO against the one read, and read back with what is left (0309)', async () => {
+        const month = `${riyadhDay().slice(0, 7)}-01`;
+        const read = async () => (await byCfo('GET', `/purchase-budgets?month=${month}`)).body.budgets as Row[];
+        const before = (await read()).find((r) => r.area === 'factory')!;
+        const set = { decision_id: id(), month, area: 'factory', amount_minor: 250000,
+                      expected_decision_id: before.decision_id ?? null, reason: null };
+        equal((await byAccountant('POST', '/purchase-budgets', set)).http, 403, 'the accountant sets none');
+        equal((await byCfo('POST', '/purchase-budgets', set)).http, 200, 'the CFO sets it');
+        const after = (await read()).find((r) => r.area === 'factory')!;
+        equal([after.decision_id, after.budget_minor, typeof after.spent_minor, after.budget_month],
+              [set.decision_id, 250000, 'number', month], 'read back, its figures numbers');
+        equal(after.left_minor, 250000 - (after.spent_minor as number) - ((after.on_order_minor as number | null) ?? 0), 'left');
+        const again = await byCfo('POST', '/purchase-budgets', set);
+        equal([again.http, again.body.constraint], [409, 'purchase_budget_decision_pkey'], 'retry');
+        const stale = await byCfo('POST', '/purchase-budgets', { ...set, decision_id: id(), amount_minor: 1 });
+        equal(stale.body.constraint, 'purchase_budget_stale', 'set against the one read');
+        equal((await byCfo('GET', '/purchase-budgets')).http, 400, 'a month is stated');
+      });
+
       throw new Rollback();
     });
   } catch (error) {
