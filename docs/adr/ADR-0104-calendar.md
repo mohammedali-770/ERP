@@ -1,7 +1,8 @@
 # ADR-0104 — Calendar: private and shared entries, and invitations a person answers
 
-- **Status:** Proposed. Built 2026-12-17 as recommended below; the owner's answers to C1 to C3
-  are pending
+- **Status:** Proposed. Built 2026-12-17 as recommended below. The owner answered C1 on
+  2026-12-17 the other way: a company-wide calendar, built as 0231 (addendum below); C2 and C3 as
+  built
 - **Date:** 2026-12-17
 - **Requirements:** SUP-007 · IAM-006 · PRG-014
 - **Related:** ADR-0100 (teams and messages) · ADR-0101 (requests) · ADR-0102 (people on the bell) ·
@@ -74,10 +75,14 @@ entry, and offers each step only to whom 0095 takes it from.
 ## Owner questions
 
 - **C1.** Who reads an entry: as built, private, a team its owner belongs to, or the people
-  invited. The alternative is a company-wide shared calendar that everyone reads.
+  invited. The alternative is a company-wide shared calendar that everyone reads. **Answered
+  2026-12-17: add a company-wide calendar** — built as 0231, below; the three ways stay.
 - **C2.** Whether a team an entry is shared with is told on the bell. As built, it is not.
+  **Answered 2026-12-17: no, only people invited by name are told, as built; a company-wide entry
+  (C1) tells nobody either.**
 - **C3.** Whether a change of time should reset everyone's answer to "not answered". As built,
   answers stand and the bell tells everyone invited of the change.
+  **Answered 2026-12-17: keep answers and tell them, as built.**
 
 ## Consequences
 
@@ -85,3 +90,28 @@ entry, and offers each step only to whom 0095 takes it from.
   answered on `calendar_decision_pkey`; six routes join db:check's retry probes.
 - Recurring entries, reminders before an entry starts and a calendar file to import elsewhere are
   not built. Each would be its own step.
+
+## Addendum 2026-12-17 — a company-wide calendar (C1)
+
+The owner answered C1: add a company-wide calendar. `supabase/migrations/20261218003100_company_calendar.sql`
+(0231) keeps 0095's three ways and adds a fourth:
+
+- **Company-wide.** An entry made with `company` true is read by everyone who may read the calendar
+  where they work, as their own entries are; anyone who may not read the calendar reads none of it.
+- **Who makes one.** Only someone holding the new right `people.company_calendar`'s write,
+  organisation-wide, as teams are a right of their own kept organisation-wide (ADR-0100, T1). The
+  administrator holds it and may tick it for any role on the roles screen. It depends on
+  `people.calendar` (CAP-P07) and ships hidden, as every module's capability does.
+- **Fixed when made.** An entry is company-wide from its making and stays so, as its team does; it
+  shares with no team, since the company holds every one (`calendar_entry_company_shares_no_team`).
+  `make_calendar_entry()` states it on every call (`calendar_entry_company_is_stated`): 0095's
+  signature is dropped, so no caller makes an entry without saying.
+- **The rest is 0095's.** One owner changes, invites to and cancels it; people may still be invited
+  and answer. Being company-wide tells nobody on the bell, as a team an entry is shared with is not
+  told (C2, answered 2026-12-17: only people invited by name are told).
+
+Over the edge, a new entry states `company` as a JSON boolean, never read from its absence;
+`GET /calendar/people` answers whether the asker may make one. The console offers the choice only
+there, hides the team choice while it is ticked, and shows "Company-wide" on the list and the
+entry. `db:check`'s `calendar-matches-its-decisions` holds the entry's flag to its making. pgTAP:
+`supabase/tests/2310_company_calendar_test.sql`.

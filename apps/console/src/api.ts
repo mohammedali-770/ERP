@@ -868,6 +868,8 @@ export interface OpeningStockSummary {
   readonly decision_id: string;
   readonly lines: number;
   readonly items: number;
+  /** The lots stated for items that expire, one per row (0173). */
+  readonly lots: number;
 }
 
 /** An import made at a facility (erp.opening_stock_imports()). */
@@ -1274,6 +1276,8 @@ export interface CalendarRow {
   readonly team_id: string | null;
   readonly team_name_en: string | null;
   readonly team_name_ar: string | null;
+  /** Company-wide: everyone who may read the calendar reads it (0231, C1). */
+  readonly company: boolean;
   /** The reader owns it. */
   readonly mine: boolean;
   /** The reader's own answer, where they are invited; null otherwise. */
@@ -1322,6 +1326,8 @@ export interface CalendarDetail extends CalendarRow {
 export interface CalendarPeople {
   readonly people: readonly PersonChoice[];
   readonly teams: readonly { readonly team_id: string; readonly name_en: string; readonly name_ar: string }[];
+  /** Whether the asker may make an entry company-wide: the company calendar's write, organisation-wide (0231). */
+  readonly company: boolean;
 }
 
 /** What and when, stated whole: an all-day entry's two days and no moment, or a timed one's two moments and no day. */
@@ -1342,6 +1348,8 @@ export interface MakeCalendarEntryInput extends CalendarWhatInput {
   readonly decision_id: string;
   readonly entry_id: string;
   readonly team_id: string | null;
+  /** Company-wide (0231, C1), always stated. */
+  readonly company: boolean;
   readonly people: readonly string[];
 }
 
@@ -5454,6 +5462,7 @@ export function createApi(config: ApiConfig): Api {
       call('POST', `/stock/decisions/${encodeURIComponent(targetDecisionId)}/reverse`, input, decision),
     importOpeningStock: (input) => call('POST', '/stock/openings', input, (b) => ({
       decision_id: String(b['decision_id']), lines: Number(b['lines']), items: Number(b['items']),
+      lots: Number(b['lots'] ?? 0),
     })),
     openingStockImports: (facilityId) =>
       call('GET', `/stock/openings${query({ facility_id: facilityId })}`, undefined, (b) => b['imports'] as OpeningImport[]),
