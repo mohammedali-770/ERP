@@ -8,9 +8,10 @@
  *   (dynamic client registration), PKCE, and a refresh token kept going. The server lets no
  *   program in without a person signing in once (ADR-0120, Context).
  *
- *   ONLY FOUR TOOLS are ever called: `list_branches`, `get_top_items` and, for the staff and
- *   supplier syncs (ADR-0121, ADR-0140), `search_employees` and `list_suppliers`. All are marked
- *   read-only by the server. Nothing here can
+ *   ONLY FIVE TOOLS are ever called: `list_branches`, `get_top_items` and, for the staff and
+ *   supplier syncs and the raw-material review list (ADR-0121, ADR-0140, ADR-0141),
+ *   `search_employees`, `list_suppliers` and `get_stock_levels`. All are marked read-only by the
+ *   server. Nothing here can
  *   name another tool (ONLY_TOOLS), so a write cannot be reached however Lazywait's grant reads.
  *
  *   NO FLOAT REACHES THE DATABASE. Lazywait states money in riyals as JSON numbers; one is
@@ -20,14 +21,18 @@
  * Every failure is one of 0120's words (`PullFailure`), never Lazywait's text, so nothing
  * Lazywait says reaches the database or a person unchecked.
  */
-import type { PulledBranch, PulledEmployee, PulledItem, PulledSupplier, PullFailure } from './lazywait-db.ts';
+import type {
+  PulledBranch, PulledEmployee, PulledItem, PulledRawMaterial, PulledSupplier, PullFailure,
+} from './lazywait-db.ts';
 
 export const LAZYWAIT_ORIGIN = 'https://apiv2.lazywait.com';
 export const MCP_URL = `${LAZYWAIT_ORIGIN}/mcp`;
 const PROTOCOL = '2025-06-18';
 
 /** The tools this edge may call. */
-export const ONLY_TOOLS = ['list_branches', 'get_top_items', 'search_employees', 'list_suppliers'] as const;
+export const ONLY_TOOLS = [
+  'list_branches', 'get_top_items', 'search_employees', 'list_suppliers', 'get_stock_levels',
+] as const;
 type Tool = typeof ONLY_TOOLS[number];
 
 /** get_top_items answers at most 50 items; a branch that sold more cannot be read whole. */
@@ -40,12 +45,17 @@ const STAFF_PAGE = 100;
 /** The supplier sync reads at most this many active suppliers, 100 to a page (0200's bound). */
 export const SUPPLIER_LIMIT = 2000;
 
+/** The raw-material read takes at most this many raw materials (0210's bound)... */
+export const RAW_MATERIAL_LIMIT = 5000;
+/** ...from at most this many pages of get_stock_levels, one row per raw material per place. */
+export const RAW_MATERIAL_PAGES = 200;
+
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 /** A failure in 0120's words. */
 export class LazywaitFailure extends Error {
-  readonly reason: PullFailure | 'too_many_staff' | 'too_many_suppliers';
-  constructor(reason: PullFailure | 'too_many_staff' | 'too_many_suppliers') {
+  readonly reason: PullFailure | 'too_many_staff' | 'too_many_suppliers' | 'too_many_raw_materials';
+  constructor(reason: PullFailure | 'too_many_staff' | 'too_many_suppliers' | 'too_many_raw_materials') {
     super(`lazywait: ${reason}`);
     this.name = 'LazywaitFailure';
     this.reason = reason;
@@ -323,6 +333,39 @@ export class LazywaitSession {
     }
     return [...seen.values()];
   }
+
+  /**
+   * Every raw material, read from get_stock_levels page by page, whole or not at all (ADR-0141
+   * §2). The tool answers one row per raw material per branch or stock location; rows of one raw
+   * material count once, its first names and unit kept.
+   */
+  async rawMaterials(): Promise<PulledRawMaterial[]> {
+    const seen = new Map<string, PulledRawMaterial>();
+    let cursor: string | null = null;
+    for (let page = 1; ; page++) {
+      if (page > RAW_MATERIAL_PAGES) throw new LazywaitFailure('too_many_raw_materials');
+      const args: Record<string, unknown> = { level: 'raw_material', limit: STAFF_PAGE };
+      if (cursor !== null) args['cursor'] = cursor;
+      const s = await this.tool('get_stock_levels', args);
+      const list = s['stock_levels'] ?? s['levels'] ?? s['stock'] ?? s['items'] ?? s['rows'] ?? s['results'];
+      if (!Array.isArray(list) || s['truncated'] === true) throw unreadable();
+      for (const x of list) {
+        const m = rawMaterialOf(x);
+        if (m === null) continue;
+        const before = seen.get(m.lazywait_raw_material_id);
+        seen.set(m.lazywait_raw_material_id, before === undefined ? m : {
+          lazywait_raw_material_id: m.lazywait_raw_material_id, name_en: before.name_en ?? m.name_en,
+          name_ar: before.name_ar ?? m.name_ar, unit_name: before.unit_name ?? m.unit_name,
+        });
+      }
+      if (seen.size > RAW_MATERIAL_LIMIT) throw new LazywaitFailure('too_many_raw_materials');
+      const next = s['next_cursor'];
+      if (next === undefined || next === null || next === '') break;
+      if (typeof next !== 'string' || next.length > 512 || next === cursor || list.length === 0) throw unreadable();
+      cursor = next;
+    }
+    return [...seen.values()];
+  }
 }
 
 /** Text of at most `max` characters, trimmed, or null where Lazywait gives none. */
@@ -368,6 +411,30 @@ export function supplierOf(s: unknown): PulledSupplier | null {
     name_en: textOrNull(x['name_en'] ?? x['name'], 160),
     name_ar: textOrNull(x['name_ar'], 160),
     payment_terms_days: termsDays(x['payment_terms_days'] ?? x['payment_terms']),
+  };
+}
+
+/**
+ * One raw material as get_stock_levels lists it: its id, its names and its unit's name only
+ * (ADR-0141 §2). Quantities, alert levels and places are dropped here. A row of another level
+ * is not this list's: null.
+ */
+export function rawMaterialOf(r: unknown): PulledRawMaterial | null {
+  if (typeof r !== 'object' || r === null) throw unreadable();
+  const x = r as Record<string, unknown>;
+  const level = x['level'];
+  if (typeof level === 'string' && level !== 'raw_material') return null;
+  const rawId = x['raw_material_id'] ?? x['source_id'] ?? x['id'];
+  const id = typeof rawId === 'number' && Number.isSafeInteger(rawId) ? String(rawId) : rawId;
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw unreadable();
+  const unit = x['unit_name'] ?? x['unit'] ?? x['uom'];
+  const unitName = typeof unit === 'object' && unit !== null
+    ? (unit as Record<string, unknown>)['name_en'] ?? (unit as Record<string, unknown>)['name'] : unit;
+  return {
+    lazywait_raw_material_id: id,
+    name_en: textOrNull(x['name_en'] ?? x['name'], 160),
+    name_ar: textOrNull(x['name_ar'], 160),
+    unit_name: typeof unitName === 'string' ? textOrNull(unitName, 40) : null,
   };
 }
 

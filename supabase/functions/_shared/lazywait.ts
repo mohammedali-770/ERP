@@ -13,9 +13,12 @@
  *   GET   /lazywait/staff-syncs/{sync_id}/lines   erp.lazywait_staff_lines() (ADR-0121)
  *   GET   /lazywait/supplier-syncs?brand_id[&before][&limit] erp.lazywait_supplier_syncs() (ADR-0140)
  *   GET   /lazywait/supplier-syncs/{sync_id}/lines erp.lazywait_supplier_lines() (ADR-0140)
+ *   GET   /lazywait/raw-materials?brand_id         erp.lazywait_raw_materials(), the review list (ADR-0141)
+ *   GET   /lazywait/raw-material-syncs?brand_id[&before][&limit] erp.lazywait_raw_material_syncs() (ADR-0141)
+ *   POST  /lazywait/raw-materials/{id}/review    erp.review_lazywait_raw_material() (ADR-0141)
  *   POST  /lazywait/pull                         the night's pull: no session, a secret header;
- *                                                yesterday's till sales, then the staff list, then
- *                                                the supplier list
+ *                                                yesterday's till sales, then the staff list, the
+ *                                                supplier list and the raw materials
  *
  * The console's routes are as every module's: THE ACTOR is the token's person, through
  * withSession (ADR-0025), and no body names one; SHAPE ONLY is checked here, and every rule
@@ -39,7 +42,10 @@ import { endpoint, type Deps, type Endpoint, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
 import { form, listLimit, Malformed, noSuchRoute, ok, routeOf, shaped, text, uuid, type Source } from './fields.ts';
 import { Refusal } from './refusal.ts';
-import type { LazywaitDb, PullFailure, PullTarget, PulledItem, StaffFailure, SupplierFailure } from './lazywait-db.ts';
+import type {
+  LazywaitDb, PullFailure, PullTarget, PulledItem, RawMaterialFailure, RawMaterialItem, RawMaterialOutcome, StaffFailure,
+  SupplierFailure,
+} from './lazywait-db.ts';
 import {
   authorizeUrl, exchangeCode, LazywaitFailure, LazywaitSession, refresh, registerClient, type Fetch, type Granted,
 } from './lazywait-mcp.ts';
@@ -154,6 +160,40 @@ function nameAr(source: Source): string | null {
   return v;
 }
 
+function lazywaitId(segment: string | undefined, field: string): string {
+  if (segment === undefined || !/^[A-Za-z0-9_-]{1,64}$/.test(segment)) throw new Malformed(field);
+  return segment;
+}
+
+const OUTCOMES: readonly RawMaterialOutcome[] = ['added', 'linked', 'skipped', 'reopened'];
+
+function reviewOutcome(source: Source): RawMaterialOutcome {
+  const v = source['outcome'];
+  if (typeof v !== 'string' || !(OUTCOMES as readonly string[]).includes(v)) throw new Malformed('outcome');
+  return v as RawMaterialOutcome;
+}
+
+/** Text, or null stated as null. Absent is a 400, never read as none. */
+function statedText(source: Source, field: string, max: number): string | null {
+  if (!Object.hasOwn(source, field)) throw new Malformed(field);
+  return source[field] === null ? null : text(source, field, max);
+}
+
+/** Up to six decimal places, as erp.item_unit.factor holds, and as text: never a JSON number. */
+const FACTOR = /^\d{1,12}(\.\d{1,6})?$/;
+
+/** An added item, whole: 0012's fields, and a pack with its size or neither, both stated. */
+function reviewedItem(source: Source): RawMaterialItem {
+  const pack = statedText(source, 'pack_unit_key', 24);
+  if (!Object.hasOwn(source, 'pack_factor')) throw new Malformed('pack_factor');
+  const f = source['pack_factor'];
+  if (f !== null && (typeof f !== 'string' || !FACTOR.test(f))) throw new Malformed('pack_factor');
+  return {
+    code: text(source, 'code', 24), itemKind: text(source, 'item_kind', 32), baseUnitKey: text(source, 'base_unit_key', 24),
+    nameEn: text(source, 'name_en', 120), nameAr: text(source, 'name_ar', 120), packUnitKey: pack, packFactor: f as string | null,
+  };
+}
+
 function beforeSeq(query: Source): string | null {
   const v = query['before'];
   if (v === undefined) return null;
@@ -264,7 +304,7 @@ export async function pullBrand(config: LazywaitConfig, target: PullTarget, sale
     }
     let reason: PullFailure;
     if (error instanceof LazywaitFailure) reason = error.reason === 'too_many_staff' || error.reason === 'too_many_suppliers'
-      ? 'lazywait_answer_unreadable' : error.reason;
+      || error.reason === 'too_many_raw_materials' ? 'lazywait_answer_unreadable' : error.reason;
     else if (error instanceof Refusal) reason = 'refused_by_import';
     else throw error;
     console.error(`lazywait: the pull of ${salesDay} for brand ${target.brand_id} failed: ${reason}`);
@@ -304,7 +344,8 @@ export async function syncStaffBrand(config: LazywaitConfig, target: PullTarget)
   } catch (error) {
     let reason: StaffFailure;
     if (error instanceof LazywaitFailure) reason = error.reason === 'too_many_items' || error.reason === 'refused_by_import'
-      || error.reason === 'too_many_suppliers' ? 'lazywait_answer_unreadable' : error.reason;
+      || error.reason === 'too_many_suppliers' || error.reason === 'too_many_raw_materials'
+      ? 'lazywait_answer_unreadable' : error.reason;
     else if (error instanceof Refusal) reason = 'refused_by_identity';
     else throw error;
     console.error(`lazywait: the staff sync for brand ${target.brand_id} failed: ${reason}`);
@@ -358,6 +399,45 @@ export async function syncSuppliersBrand(config: LazywaitConfig, target: PullTar
   }
 }
 
+export interface BrandRawMaterials {
+  readonly brand_id: string;
+  readonly outcome: 'synced' | 'failed';
+  readonly reason?: string;
+  readonly new?: number;
+  readonly changed?: number;
+  readonly gone?: number;
+  readonly back?: number;
+}
+
+/**
+ * Brings one brand's review list of raw materials into step with Lazywait's (ADR-0141). Read
+ * whole first, as the other lists are. Nothing here touches an item; every way it ends is recorded.
+ */
+export async function syncRawMaterialsBrand(config: LazywaitConfig, target: PullTarget): Promise<BrandRawMaterials> {
+  const syncId = config.mint();
+  const base = { syncId, brandId: target.brand_id, connectionDecisionId: target.connection_decision_id };
+  try {
+    const materials = await (await sessionFor(config, target)).rawMaterials();
+    const answer = await config.db.syncLazywaitRawMaterials({ ...base, materials });
+    return { brand_id: target.brand_id, ...answer };
+  } catch (error) {
+    let reason: RawMaterialFailure;
+    if (error instanceof LazywaitFailure) {
+      reason = error.reason === 'too_many_raw_materials' || error.reason === 'signed_out'
+          || error.reason === 'lazywait_unreachable' || error.reason === 'lazywait_refused'
+        ? error.reason : 'lazywait_answer_unreadable';
+    } else if (error instanceof Refusal) reason = 'lazywait_answer_unreadable';
+    else throw error;
+    console.error(`lazywait: the raw-material read for brand ${target.brand_id} failed: ${reason}`);
+    try {
+      await config.db.recordLazywaitRawMaterialFailure({ ...base, reason });
+    } catch (recording) {
+      if (!(recording instanceof Refusal)) throw recording;
+    }
+    return { brand_id: target.brand_id, outcome: 'failed', reason };
+  }
+}
+
 async function pullNight(request: Request, config: LazywaitConfig): Promise<Reply> {
   const given = request.headers.get('x-lazywait-pull-secret');
   if (config.pullSecret === null) return noSuchRoute;
@@ -370,7 +450,9 @@ async function pullNight(request: Request, config: LazywaitConfig): Promise<Repl
   for (const target of await config.db.lazywaitPullTargets()) staff.push(await syncStaffBrand(config, target));
   const suppliers: BrandSuppliers[] = [];
   for (const target of await config.db.lazywaitPullTargets()) suppliers.push(await syncSuppliersBrand(config, target));
-  return ok({ sales_day: day, pulls, staff, suppliers });
+  const raw_materials: BrandRawMaterials[] = [];
+  for (const target of await config.db.lazywaitPullTargets()) raw_materials.push(await syncRawMaterialsBrand(config, target));
+  return ok({ sales_day: day, pulls, staff, suppliers, raw_materials });
 }
 
 // ---------------------------------------------------------------------------
@@ -425,6 +507,15 @@ function dispatch(config: LazywaitConfig) {
       if (path.length === 3 && path[0] === 'supplier-syncs' && path[2] === 'lines') {
         const syncId = uuid({ sync_id: path[1] }, 'sync_id');
         return ok({ lines: await db.lazywaitSupplierLines(actor, syncId) });
+      }
+      if (path.length === 1 && path[0] === 'raw-materials') {
+        return ok({ raw_materials: await db.lazywaitRawMaterials(actor, uuid(q, 'brand_id')) });
+      }
+      if (path.length === 1 && path[0] === 'raw-material-syncs') {
+        const limit = listLimit(q);
+        const syncs = await db.lazywaitRawMaterialSyncs(actor, { brandId: uuid(q, 'brand_id'), beforeSeq: beforeSeq(q), limit });
+        const last = syncs[syncs.length - 1];
+        return ok({ syncs, next_before: syncs.length === limit && last !== undefined ? last.seq : null });
       }
       return noSuchRoute;
     }
@@ -492,6 +583,20 @@ function dispatch(config: LazywaitConfig) {
       await db.setLazywaitBranch(actor, {
         decisionId, brandId: uuid(b, 'brand_id'), lazywaitBranchId: id, nameEn: text(b, 'name_en', 200),
         nameAr: nameAr(b), facilityId: stated(b, 'facility_id'), expectedDecisionId: stated(b, 'expected_decision_id'),
+      });
+      return ok({ decision_id: decisionId });
+    }
+    if (path.length === 3 && path[0] === 'raw-materials' && path[2] === 'review') {
+      const id = lazywaitId(path[1], 'lazywait_raw_material_id');
+      const b = await form(request);
+      const decisionId = uuid(b, 'decision_id');
+      const outcome = reviewOutcome(b);
+      // Only an added item's fields pass, and only a link or an addition names an item.
+      const itemId = outcome === 'added' || outcome === 'linked' ? uuid(b, 'item_id') : null;
+      await db.reviewLazywaitRawMaterial(actor, {
+        decisionId, brandId: uuid(b, 'brand_id'), lazywaitRawMaterialId: id,
+        expectedDecisionId: stated(b, 'expected_decision_id'), outcome, itemId,
+        item: outcome === 'added' ? reviewedItem(b) : null, reason: statedText(b, 'reason', 500),
       });
       return ok({ decision_id: decisionId });
     }

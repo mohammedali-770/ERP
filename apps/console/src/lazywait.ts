@@ -15,11 +15,15 @@
  * compared without case, among the brand's branches; confirmed by the person, or left out on
  * purpose. Each decision states the one it read, null for a branch never decided.
  *
- * Requirements: POS-P01 · PRG-014 · ADR-0120
+ * THE ITEM KEEPER CONFIRMS EACH RAW MATERIAL ONCE (ADR-0141 R1): added as a new item with its
+ * unit and a pack, linked to an item the brand has, or skipped; a review is reopened to change
+ * it. Each review states the one it read, null where none was made.
+ *
+ * Requirements: POS-P01 · INV-002 · INV-005 · PRG-014 · ADR-0120 · ADR-0141
  */
 import type {
-  Failure, LazywaitBranchesAnswer, LazywaitDecidedRow, LazywaitLiveBranch, LazywaitStatusRow, SetLazywaitBranchInput,
-  ViewerFacility,
+  Failure, LazywaitBranchesAnswer, LazywaitDecidedRow, LazywaitLiveBranch, LazywaitRawMaterialRow, LazywaitStatusRow,
+  ReviewRawMaterialInput, SetLazywaitBranchInput, ViewerFacility, ViewerUnit,
 } from './api.ts';
 import type { Key, Lang } from './i18n.ts';
 import { t } from './i18n.ts';
@@ -338,4 +342,120 @@ export const SUPPLIER_OUTCOMES: readonly string[] = Object.keys(SUPPLIER_OUTCOME
 export function supplierOutcomeText(lang: Lang, outcome: string): string {
   const key = SUPPLIER_OUTCOME_KEY[outcome];
   return key === undefined ? outcome : t(lang, key);
+}
+
+// --- raw materials (0210, ADR-0141) -------------------------------------------------
+
+/** The kinds a raw material may be added as (0210's lazywait_raw_material_kind_is_a_material). */
+export const RAW_MATERIAL_KINDS = ['raw_ingredient', 'packaging', 'cleaning_supply', 'operating_supply'] as const;
+
+/** 0012's item code pattern (item_code_is_canonical), as erp.normalise_item_code() leaves a code. */
+export const ITEM_CODE = /^[A-Z0-9][A-Z0-9._-]{0,23}$/;
+
+/** A pack's size: more than nothing, up to six decimal places, as erp.item_unit.factor holds, and the edge's FACTOR. */
+export const PACK_FACTOR = /^\d{1,12}(\.\d{1,6})?$/;
+
+/**
+ * A code to start from: 'RM-' and the English name's letters and digits, upper-cased, others as
+ * '-', within 24 characters. The keeper changes it as they like; 0012 checks it is free.
+ */
+export function suggestItemCode(row: LazywaitRawMaterialRow): string {
+  const from = (row.name_en ?? row.lazywait_raw_material_id).toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return `RM-${from}`.slice(0, 24).replace(/-+$/, '');
+}
+
+/**
+ * The storage unit Lazywait's unit name reads as, by key, symbol or name in either language,
+ * without case; '' where none does, so the keeper chooses.
+ */
+export function suggestBaseUnit(unitName: string | null, units: readonly ViewerUnit[]): string {
+  if (unitName === null) return '';
+  const n = unitName.trim().toLowerCase();
+  const u = units.find((x) => [x.unit_key, x.symbol_en, x.symbol_ar, x.name_en, x.name_ar].some((v) => v.toLowerCase() === n));
+  return u?.unit_key ?? '';
+}
+
+/** What the keeper chose for one raw material. */
+export type RawMaterialChoice =
+  | { readonly kind: 'skip' }
+  | { readonly kind: 'reopen' }
+  | { readonly kind: 'link'; readonly itemId: string }
+  | {
+      readonly kind: 'add'; readonly itemId: string; readonly code: string; readonly itemKind: string;
+      readonly baseUnitKey: string; readonly nameEn: string; readonly nameAr: string;
+      readonly packUnitKey: string; readonly packFactor: string;
+    };
+
+/**
+ * Why an addition cannot be sent as typed, or null. A pack is chosen with its size or not at all,
+ * and is not the storage unit; whether its size fits is 0012's to say.
+ */
+export function addProblem(c: Extract<RawMaterialChoice, { kind: 'add' }>): Key | null {
+  if (!ITEM_CODE.test(c.code.trim().toUpperCase())) return 'rule_code_canonical';
+  if (!(RAW_MATERIAL_KINDS as readonly string[]).includes(c.itemKind)) return 'lw_rm_choose_kind';
+  if (c.baseUnitKey === '') return 'lw_rm_choose_unit';
+  if (c.nameEn.trim() === '' || c.nameAr.trim() === '' || c.nameEn.trim().length > 120 || c.nameAr.trim().length > 120) {
+    return 'lw_rm_names';
+  }
+  if ((c.packUnitKey === '') !== (c.packFactor.trim() === '')) return 'lw_rm_pack_whole';
+  if (c.packUnitKey !== '' && (c.packUnitKey === c.baseUnitKey || !PACK_FACTOR.test(c.packFactor.trim())
+      || !/[1-9]/.test(c.packFactor))) return 'lw_rm_pack_bad';
+  return null;
+}
+
+/** The review as sent: the stamp the list read, and only what the choice names. */
+export function reviewBody(ids: { decision_id: string }, brandId: string, row: LazywaitRawMaterialRow,
+                           choice: RawMaterialChoice, reason: string): ReviewRawMaterialInput {
+  const base = {
+    decision_id: ids.decision_id, brand_id: brandId, expected_decision_id: row.decision_id,
+    reason: reason.trim() === '' ? null : reason.trim(),
+  };
+  switch (choice.kind) {
+    case 'skip': return { ...base, outcome: 'skipped' };
+    case 'reopen': return { ...base, outcome: 'reopened' };
+    case 'link': return { ...base, outcome: 'linked', item_id: choice.itemId };
+    case 'add': return {
+      ...base, outcome: 'added', item_id: choice.itemId, code: choice.code.trim().toUpperCase(), item_kind: choice.itemKind,
+      base_unit_key: choice.baseUnitKey, name_en: choice.nameEn.trim(), name_ar: choice.nameAr.trim(),
+      pack_unit_key: choice.packUnitKey === '' ? null : choice.packUnitKey,
+      pack_factor: choice.packUnitKey === '' ? null : choice.packFactor.trim(),
+    };
+  }
+}
+
+/** Whether a lost review is recorded: the list read again names it as some raw material's latest. */
+export function holdsReview(seen: unknown, decisionId: string): boolean {
+  return Array.isArray(seen) && (seen as LazywaitRawMaterialRow[]).some((r) => r.decision_id === decisionId);
+}
+
+const RAW_STATE_KEY: Readonly<Record<string, Key>> = {
+  pending: 'lw_rm_state_pending',
+  added: 'lw_rm_state_added',
+  linked: 'lw_rm_state_linked',
+  skipped: 'lw_rm_state_skipped',
+};
+
+/** Every state 0210's list answers, worded. */
+export const RAW_STATES: readonly string[] = Object.keys(RAW_STATE_KEY);
+
+export function rawStateText(lang: Lang, state: string): string {
+  const key = RAW_STATE_KEY[state];
+  return key === undefined ? state : t(lang, key);
+}
+
+const RAW_REASON_KEY: Readonly<Record<string, Key>> = {
+  signed_out: 'lw_reason_signed_out',
+  lazywait_unreachable: 'lw_reason_unreachable',
+  lazywait_refused: 'lw_reason_refused',
+  lazywait_answer_unreadable: 'lw_reason_unreadable',
+  too_many_raw_materials: 'lw_rm_reason_too_many',
+};
+
+/** Every reason 0210 records for a failed night, worded. */
+export const RAW_REASONS: readonly string[] = Object.keys(RAW_REASON_KEY);
+
+export function rawReasonText(lang: Lang, reason: string | null): string {
+  if (reason === null) return '';
+  const key = RAW_REASON_KEY[reason];
+  return key === undefined ? reason : t(lang, key);
 }

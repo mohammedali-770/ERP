@@ -1875,6 +1875,37 @@ export function makeLazywaitDb(sql: Sql): LazywaitDb {
       select line_no, lazywait_supplier_id, outcome, reason, supplier_id, code, name_en, name_ar
         from erp.lazywait_supplier_lines(${actor}::uuid, ${syncId}::uuid)`
     ) as unknown as Awaited<ReturnType<LazywaitDb['lazywaitSupplierLines']>>),
+    syncLazywaitRawMaterials: (i) => run(async () => {
+      const [row] = await sql`select erp.sync_lazywait_raw_materials(
+        ${i.syncId}::uuid, ${i.brandId}::uuid, ${i.connectionDecisionId}::uuid,
+        ${sql.json(i.materials as unknown as postgres.JSONValue)}::jsonb, now()) as answer`;
+      const answer = row?.['answer'] as Record<string, unknown> | undefined;
+      if (answer === undefined || answer['outcome'] !== 'synced') throw new Error('sync_lazywait_raw_materials answered nothing');
+      const n = (k: string) => (typeof answer[k] === 'number' ? answer[k] as number : 0);
+      return { outcome: 'synced', new: n('new'), changed: n('changed'), gone: n('gone'), back: n('back') };
+    }),
+    recordLazywaitRawMaterialFailure: (i) => run(async () => {
+      await sql`select erp.record_lazywait_raw_material_failure(
+        ${i.syncId}::uuid, ${i.brandId}::uuid, ${i.connectionDecisionId}::uuid, ${i.reason}::text, now())`;
+    }),
+    lazywaitRawMaterialSyncs: (actor, q) => run(async () => (await sql`
+      select seq::text as seq, sync_id, outcome, reason, material_count, new_count, changed_count, gone_count,
+             back_count, actor_id, started_at, recorded_at
+        from erp.lazywait_raw_material_syncs(${actor}::uuid, ${q.brandId}::uuid, ${q.beforeSeq}::bigint, ${q.limit}::integer)`
+    ) as unknown as Awaited<ReturnType<LazywaitDb['lazywaitRawMaterialSyncs']>>),
+    lazywaitRawMaterials: (actor, brandId) => run(async () => (await sql`
+      select lazywait_raw_material_id, name_en, name_ar, unit_name, listed, state, decision_id, item_id, item_code,
+             item_name_en, item_name_ar, decided_by, decided_at
+        from erp.lazywait_raw_materials(${actor}::uuid, ${brandId}::uuid)`
+    ) as unknown as Awaited<ReturnType<LazywaitDb['lazywaitRawMaterials']>>),
+    reviewLazywaitRawMaterial: (actor, i) => run(async () => {
+      const it = i.item;
+      await sql`select erp.review_lazywait_raw_material(
+        ${i.decisionId}::uuid, ${i.brandId}::uuid, ${i.lazywaitRawMaterialId}::text, ${i.expectedDecisionId}::uuid,
+        ${i.outcome}::text, ${i.itemId}::uuid, ${it?.code ?? null}::text, ${it?.itemKind ?? null}::text,
+        ${it?.baseUnitKey ?? null}::text, ${it?.nameEn ?? null}::text, ${it?.nameAr ?? null}::text,
+        ${it?.packUnitKey ?? null}::text, ${it?.packFactor ?? null}::numeric, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
   };
 }
 
