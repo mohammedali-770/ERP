@@ -926,3 +926,11 @@ input[type="checkbox"], input[type="radio"] { box-shadow: none; accent-color: va
   .table th { background: none; }
   .page-header::after { content: none; }
 }
+
+/* the bar chart in the new look: a soft track, a maroon bar lit from above, figures in tabular numbers */
+.bars .bar-track { border-radius: 999px; background: var(--accent-soft); overflow: hidden; }
+.bars .bar { border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent-bright)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3); animation: bar-grow var(--dur-4) var(--ease-out) backwards; transform-origin: left center; }
+[dir="rtl"] .bars .bar { background: linear-gradient(270deg, var(--accent), var(--accent-bright)); transform-origin: right center; }
+.bars .bar-figure { font-weight: 600; }
+@keyframes bar-grow { from { transform: scaleX(0); } }
+@media print { .bars .bar { animation: none; box-shadow: none; } }
