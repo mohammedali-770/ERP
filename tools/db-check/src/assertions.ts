@@ -3243,7 +3243,8 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
       'ADR-0103 (0094): what waits for an approval tells whoever may approve it, never its asker, and ' +
       'only when it truly waits (an order raised pending, an invoice recorded pending, a request or ' +
       'change asked); an approval or a rejection tells the asker, never whoever decided. An order\'s ' +
-      'line is told at its facility, finance\'s at none. Its data holds the record\'s id and nothing ' +
+      'line is told at its facility, finance\'s at none. A payment marked paid tells its raiser too, ' +
+      'never whoever marked it (0230, A2). Its data holds the record\'s id and nothing ' +
       'more (SUP-007): no amount reaches the bell.',
     sql: `select 'notification ' || n.notification_id || ' is not told as purchase order decision ' || d.decision_id || ' is' as violation
           from erp.notification n
@@ -3276,7 +3277,8 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           join erp.payment_request_decision d on d.decision_id = n.payment_request_decision_id
           where n.kind is distinct from case d.kind when 'request_raised' then 'payment_request_waiting'
                                when 'request_approved' then 'payment_request_approved'
-                               when 'request_rejected' then 'payment_request_rejected' end
+                               when 'request_rejected' then 'payment_request_rejected'
+                               when 'request_paid' then 'payment_request_paid' end
              or n.recipient_id = d.actor_id
              or n.facility_id is not null
              or n.data <> jsonb_build_object('payment_request_id', d.payment_request_id)
