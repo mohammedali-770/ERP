@@ -1018,10 +1018,19 @@ export interface Notification {
     readonly id: string;
     readonly number: string;
   } | null;
+  /** On a calendar notification only (0096): its entry, title and start, read now, and an answer given. */
+  readonly calendar: {
+    readonly entry_id: string;
+    readonly title: string;
+    readonly all_day: boolean;
+    readonly starts_at: string | null;
+    readonly first_day: string | null;
+    readonly answer: 'accepted' | 'declined' | null;
+  } | null;
 }
 
 /** A topic a person may turn off on their own bell (0092, ADR-0102 §4). */
-export type NotificationTopic = 'stock' | 'lots' | 'branch_orders' | 'messages' | 'requests' | 'approvals';
+export type NotificationTopic = 'stock' | 'lots' | 'branch_orders' | 'messages' | 'requests' | 'approvals' | 'calendar';
 
 /** One topic's choice: on unless turned off, with the stamp to send back, null where never chosen. */
 export interface NotificationChoice {
@@ -1243,6 +1252,104 @@ export type RequestStep =
   | { readonly step: 'due'; readonly body: { readonly facility_id: string | null; readonly decision_id: string; readonly due_on: string } }
   | { readonly step: 'done'; readonly body: { readonly facility_id: string | null; readonly decision_id: string; readonly note: string | null } }
   | { readonly step: 'reopen' | 'cancel'; readonly body: { readonly facility_id: string | null; readonly decision_id: string; readonly reason: string } };
+
+/**
+ * One calendar entry, as erp.my_calendar() lists it (0095, ADR-0104). An all-day entry has two
+ * calendar days; a timed one two moments; never both.
+ */
+export interface CalendarRow {
+  readonly entry_id: string;
+  readonly title: string;
+  readonly place: string | null;
+  readonly all_day: boolean;
+  readonly starts_at: string | null;
+  readonly ends_at: string | null;
+  readonly first_day: string | null;
+  readonly last_day: string | null;
+  readonly status: 'active' | 'cancelled';
+  readonly owner_id: string;
+  readonly owner_name_en: string | null;
+  readonly owner_name_ar: string | null;
+  readonly team_id: string | null;
+  readonly team_name_en: string | null;
+  readonly team_name_ar: string | null;
+  /** The reader owns it. */
+  readonly mine: boolean;
+  /** The reader's own answer, where they are invited; null otherwise. */
+  readonly my_answer: 'waiting' | 'accepted' | 'declined' | null;
+  /** How many are invited. */
+  readonly invited: number;
+  readonly as_of_decision_id: string;
+}
+
+export interface CalendarPeriod {
+  readonly from: string;
+  readonly to: string;
+  readonly entries: readonly CalendarRow[];
+}
+
+export type CalendarDecisionKind = 'made' | 'changed' | 'invited' | 'uninvited' | 'answered' | 'cancelled';
+
+export interface CalendarDecision {
+  readonly decision_id: string;
+  readonly kind: CalendarDecisionKind;
+  readonly answer: 'accepted' | 'declined' | null;
+  readonly reason: string | null;
+  /** How many people the decision named. */
+  readonly people: number;
+  readonly actor_id: string;
+  readonly actor_name_en: string | null;
+  readonly actor_name_ar: string | null;
+  readonly decided_at: string;
+}
+
+export interface CalendarInvitation {
+  readonly person_id: string;
+  readonly full_name_en: string | null;
+  readonly full_name_ar: string | null;
+  readonly answer: 'waiting' | 'accepted' | 'declined';
+}
+
+/** One entry, as erp.get_calendar_entry() answers it: its notes, who is invited, and its history, newest first. */
+export interface CalendarDetail extends CalendarRow {
+  readonly notes: string | null;
+  readonly invitations: readonly CalendarInvitation[];
+  readonly history: readonly CalendarDecision[];
+}
+
+/** Who an entry may be shared with: active people to invite, and the teams the reader belongs to. */
+export interface CalendarPeople {
+  readonly people: readonly PersonChoice[];
+  readonly teams: readonly { readonly team_id: string; readonly name_en: string; readonly name_ar: string }[];
+}
+
+/** What and when, stated whole: an all-day entry's two days and no moment, or a timed one's two moments and no day. */
+export interface CalendarWhatInput {
+  readonly title: string;
+  readonly notes: string | null;
+  readonly place: string | null;
+  readonly all_day: boolean;
+  readonly starts_at: string | null;
+  readonly ends_at: string | null;
+  readonly first_day: string | null;
+  readonly last_day: string | null;
+}
+
+/** Making an entry: where it is written from, never an owner. */
+export interface MakeCalendarEntryInput extends CalendarWhatInput {
+  readonly facility_id: string | null;
+  readonly decision_id: string;
+  readonly entry_id: string;
+  readonly team_id: string | null;
+  readonly people: readonly string[];
+}
+
+/** A step on an entry: its kind's fields alone. The entry and the step are the path. */
+export type CalendarStep =
+  | { readonly step: 'change'; readonly body: CalendarWhatInput & { readonly facility_id: string | null; readonly decision_id: string; readonly expected_decision_id: string } }
+  | { readonly step: 'invite' | 'uninvite'; readonly body: { readonly facility_id: string | null; readonly decision_id: string; readonly people: readonly string[] } }
+  | { readonly step: 'answer'; readonly body: { readonly facility_id: string | null; readonly decision_id: string; readonly answer: 'accepted' | 'declined' } }
+  | { readonly step: 'cancel'; readonly body: { readonly facility_id: string | null; readonly decision_id: string; readonly reason: string | null } };
 
 export interface NotificationPage {
   readonly notifications: readonly Notification[];
@@ -4401,6 +4508,12 @@ export interface Api {
   raiseRequest(input: RaiseRequestInput): Promise<Answer<{ decision_id: string }>>;
   /** The step is the path, never a field of the body. */
   decideRequest(requestId: string, input: RequestStep): Promise<Answer<{ decision_id: string }>>;
+  /** 0095 (ADR-0104): the calendar, read for two calendar days, the second not counted. */
+  myCalendar(facilityId: string | null, from: string, to: string): Promise<Answer<CalendarPeriod>>;
+  getCalendarEntry(facilityId: string | null, entryId: string): Promise<Answer<CalendarDetail>>;
+  calendarPeople(facilityId: string | null): Promise<Answer<CalendarPeople>>;
+  makeCalendarEntry(input: MakeCalendarEntryInput): Promise<Answer<{ decision_id: string }>>;
+  decideCalendarEntry(entryId: string, input: CalendarStep): Promise<Answer<{ decision_id: string }>>;
   stockMinimums(query: MinimumQuery): Promise<Answer<MinimumList>>;
   stockMinimumHistory(facilityId: string, itemId: string, before?: string | null): Promise<Answer<MinimumHistory>>;
   setStockMinimum(input: SetMinimumInput): Promise<Answer<{ decision_id: string }>>;
@@ -4894,6 +5007,16 @@ export function createApi(config: ApiConfig): Api {
     raiseRequest: (input) => call('POST', '/requests', input, decision),
     decideRequest: (requestId, input) =>
       call('POST', `/requests/${encodeURIComponent(requestId)}/${input.step}`, input.body, decision),
+    myCalendar: (facilityId, from, to) =>
+      call('GET', `/calendar${query({ facility_id: facilityId, from, to })}`, undefined, asIs<CalendarPeriod>),
+    getCalendarEntry: (facilityId, entryId) =>
+      call('GET', `/calendar/${encodeURIComponent(entryId)}${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['entry'] as CalendarDetail),
+    calendarPeople: (facilityId) =>
+      call('GET', `/calendar/people${query({ facility_id: facilityId })}`, undefined, asIs<CalendarPeople>),
+    makeCalendarEntry: (input) => call('POST', '/calendar', input, decision),
+    decideCalendarEntry: (entryId, input) =>
+      call('POST', `/calendar/${encodeURIComponent(entryId)}/${input.step}`, input.body, decision),
 
     stockMinimums: (q) =>
       call('GET', `/stock-alerts${query({

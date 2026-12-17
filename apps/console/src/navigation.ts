@@ -236,6 +236,8 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'teams', labelKey: 'teams', capability: 'people.teams', action: 'read' },
       // 0091 (ADR-0101): requests given to the person and asked by them, asked where they work.
       { id: 'requests', labelKey: 'requests', capability: 'people.requests', action: 'read' },
+      // 0095 (ADR-0104): a person's own calendar, asked where they work, as requests are.
+      { id: 'calendar', labelKey: 'calendar', capability: 'people.calendar', action: 'read' },
     ],
   },
   {

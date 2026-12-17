@@ -45,7 +45,7 @@
  * Requirements: SUP-006 · SUP-007 · SUP-P01 · SUP-P02 · SUP-P03 · SUP-P04 · PRG-014
  */
 import type { MarkRead, Notification, NotificationChoice, SetNotificationChoiceInput, ViewerFacility } from './api.ts';
-import { asKey, type Key } from './i18n.ts';
+import { asKey, t, type Key, type Lang } from './i18n.ts';
 import { itemIsVisible, type NavItem, type Viewer } from './navigation.ts';
 import type { Route } from './route.ts';
 
@@ -115,6 +115,8 @@ export function openTarget(n: Notification, workingAt: string | null, facilities
     return { kind: 'here', route: { screen: 'conversation', conversationId: n.conversation.conversation_id } };
   } else if (REQUEST_KINDS.has(n.kind) && n.request !== null) {
     return { kind: 'here', route: { screen: 'request', requestId: n.request.request_id } };
+  } else if (CALENDAR_KINDS.has(n.kind) && n.calendar !== null) {
+    return { kind: 'here', route: { screen: 'calendar_entry', entryId: n.calendar.entry_id } };
   } else if (APPROVAL_KINDS.has(n.kind) && n.approval !== null) {
     const a = n.approval;
     if (a.record === 'purchase_order') {
@@ -162,15 +164,25 @@ export const APPROVAL_NOTIFICATION_KINDS = [
   'payment_change_waiting', 'payment_change_approved', 'payment_change_rejected',
 ] as const;
 
+/**
+ * The kinds about a calendar entry (0096): an invitation, a change and a cancellation told to
+ * whoever is invited, and an answer told to the owner. Each opens its entry where the person is.
+ */
+export const CALENDAR_NOTIFICATION_KINDS = [
+  'calendar_invited', 'calendar_changed', 'calendar_cancelled', 'calendar_answered',
+] as const;
+
 export const NOTIFICATION_KINDS = ['stock_below_zero', 'stock_low', 'lot_due', 'lot_expired', ...BRANCH_ORDER_NOTIFICATION_KINDS,
-  'message_received', ...REQUEST_NOTIFICATION_KINDS, ...APPROVAL_NOTIFICATION_KINDS] as const;
+  'message_received', ...REQUEST_NOTIFICATION_KINDS, ...APPROVAL_NOTIFICATION_KINDS, ...CALENDAR_NOTIFICATION_KINDS] as const;
 
 const APPROVAL_KINDS: ReadonlySet<string> = new Set(APPROVAL_NOTIFICATION_KINDS);
 
+const CALENDAR_KINDS: ReadonlySet<string> = new Set(CALENDAR_NOTIFICATION_KINDS);
+
 const REQUEST_KINDS: ReadonlySet<string> = new Set(REQUEST_NOTIFICATION_KINDS);
 
-/** The topics in 0094's order (0092's, and approvals): each person turns any of them off for their own bell. */
-export const NOTIFICATION_TOPICS = ['stock', 'lots', 'branch_orders', 'messages', 'requests', 'approvals'] as const;
+/** The topics in 0096's order (0092's, approvals and the calendar): each person turns any of them off for their own bell. */
+export const NOTIFICATION_TOPICS = ['stock', 'lots', 'branch_orders', 'messages', 'requests', 'approvals', 'calendar'] as const;
 
 /** The kinds about a lot's expiry (0030): each names one lot of one item, and opens that item's stock card. */
 const LOT_KINDS: ReadonlySet<string> = new Set(['lot_due', 'lot_expired']);
@@ -186,11 +198,15 @@ const BRANCH_ORDER_KINDS: ReadonlySet<string> = new Set(BRANCH_ORDER_NOTIFICATIO
  * notification whose order could not be read keeps its placeholders rather than saying
  * something untrue.
  */
-export function kindVars(n: Notification): Record<string, string> {
+export function kindVars(n: Notification, lang: Lang = 'en'): Record<string, string> {
   const vars: Record<string, string> = n.facility_code === null ? {} : { code: n.facility_code };
   if (n.conversation !== null) vars['subject'] = n.conversation.subject;
   if (n.request !== null) vars['title'] = n.request.title;
   if (n.approval !== null) vars['number'] = n.approval.number;
+  if (n.calendar !== null) {
+    vars['title'] = n.calendar.title;
+    if (n.calendar.answer !== null) vars['answer'] = t(lang, n.calendar.answer === 'accepted' ? 'cal_answer_accepted' : 'cal_answer_declined');
+  }
   if (n.branch_order !== null) {
     vars['number'] = n.branch_order.number;
     vars['branch'] = n.branch_order.branch_code;

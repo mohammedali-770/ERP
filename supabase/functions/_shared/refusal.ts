@@ -166,6 +166,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'team_decision_pkey', 'conversation_pkey', 'message_pkey',
   // 0091: a request's log (ADR-0101).
   'request_decision_pkey', 'notification_choice_decision_pkey',
+  // 0095: the calendar's log (ADR-0104).
+  'calendar_decision_pkey',
   // 0100: a maintenance job (ADR-0110); 0102: a maintenance schedule (ADR-0111); 0103: a license (ADR-0112);
   // 0104: a vehicle or piece of equipment (ADR-0113).
   'maintenance_job_decision_pkey', 'maintenance_schedule_decision_pkey', 'maintenance_license_decision_pkey',
@@ -185,6 +187,7 @@ const STALE: ReadonlySet<string> = new Set([
   'stock_cost_stale', 'branch_closing_stale', 'till_deduction_stale', 'notification_choice_is_current', 'maintenance_schedule_stale',
   'maintenance_license_stale',
   'maintenance_asset_stale',
+  'calendar_entry_stale',
   'driver_route_stale',
   'lazywait_branch_stale', 'lazywait_connection_stale',
 ]);

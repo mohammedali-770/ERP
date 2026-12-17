@@ -116,6 +116,58 @@ export interface CloseOrReopenRequestInput extends RequestStep {
   readonly reason: string;
 }
 
+/** 0095 (ADR-0104): the calendar. Kept on this module's Db, as Wave 7's people work is one module. */
+export interface CalendarQuery {
+  readonly facilityId: string | null;
+  readonly from: string;
+  readonly to: string;
+}
+
+export interface CalendarEntryQuery {
+  readonly facilityId: string | null;
+  readonly entryId: string;
+}
+
+/** What and when, whole: an all-day entry's two days, or a timed one's two moments with their offsets. */
+export interface CalendarWhat {
+  readonly title: string;
+  readonly notes: string | null;
+  readonly place: string | null;
+  readonly allDay: boolean;
+  readonly startsAt: string | null;
+  readonly endsAt: string | null;
+  readonly firstDay: string | null;
+  readonly lastDay: string | null;
+}
+
+interface CalendarStep {
+  readonly facilityId: string | null;
+  readonly decisionId: string;
+  readonly entryId: string;
+}
+
+export interface MakeCalendarEntryInput extends CalendarStep, CalendarWhat {
+  readonly teamId: string | null;
+  readonly invitees: readonly string[];
+}
+
+export interface ChangeCalendarEntryInput extends CalendarStep, CalendarWhat {
+  readonly expectedDecisionId: string;
+}
+
+export interface InviteToCalendarEntryInput extends CalendarStep {
+  readonly step: 'invite' | 'uninvite';
+  readonly people: readonly string[];
+}
+
+export interface AnswerCalendarInvitationInput extends CalendarStep {
+  readonly answer: 'accepted' | 'declined';
+}
+
+export interface CancelCalendarEntryInput extends CalendarStep {
+  readonly reason: string | null;
+}
+
 export interface MessagesDb {
   teams(actor: string): Promise<readonly Json[]>;
   getTeam(actor: string, teamId: string): Promise<Json>;
@@ -138,6 +190,14 @@ export interface MessagesDb {
   changeRequestDue(actor: string, input: ChangeRequestDueInput): Promise<void>;
   finishRequest(actor: string, input: FinishRequestInput): Promise<void>;
   closeOrReopenRequest(actor: string, input: CloseOrReopenRequestInput): Promise<void>;
+  myCalendar(actor: string, query: CalendarQuery): Promise<Json>;
+  getCalendarEntry(actor: string, query: CalendarEntryQuery): Promise<Json>;
+  calendarPeople(actor: string, facilityId: string | null): Promise<Json>;
+  makeCalendarEntry(actor: string, input: MakeCalendarEntryInput): Promise<void>;
+  changeCalendarEntry(actor: string, input: ChangeCalendarEntryInput): Promise<void>;
+  inviteToCalendarEntry(actor: string, input: InviteToCalendarEntryInput): Promise<void>;
+  answerCalendarInvitation(actor: string, input: AnswerCalendarInvitationInput): Promise<void>;
+  cancelCalendarEntry(actor: string, input: CancelCalendarEntryInput): Promise<void>;
   /** 0092 (ADR-0102): the actor's own bell choices, every topic, and turning one off or on. */
   notificationChoices(actor: string, facilityId: string | null): Promise<readonly Json[]>;
   setNotificationChoice(actor: string, input: SetNotificationChoiceInput): Promise<void>;

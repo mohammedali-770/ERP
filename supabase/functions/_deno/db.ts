@@ -335,7 +335,7 @@ export function makeDb(sql: Sql): Db {
     // never sent back, since the cursor is the seq.
     listNotifications: (actor, q) => run(async () => (await sql`
       select notification_id, seq, kind, facility_id, facility_code, stock_decision_id, created_at, read_at, items,
-             branch_order, conversation, request, approval
+             branch_order, conversation, request, approval, calendar
         from erp.list_notifications(${actor}::uuid, ${q.facilityId}::uuid, ${q.beforeSeq}::bigint, ${q.limit}::integer)`
     ) as unknown as Notification[]),
     countUnreadNotifications: (actor, facilityId) => run(async () => {
@@ -1112,6 +1112,45 @@ export function makeDb(sql: Sql): Db {
         await sql`select erp.cancel_request(${i.decisionId}::uuid, ${i.requestId}::uuid, ${i.reason},
           ${actor}::uuid, ${i.facilityId}::uuid, now())`;
       }
+    }),
+    myCalendar: (actor, q) => run(async () => {
+      const [row] = await sql`select erp.my_calendar(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date) as r`;
+      return (row as { r: Record<string, unknown> }).r;
+    }),
+    getCalendarEntry: (actor, q) => run(async () => {
+      const [row] = await sql`select erp.get_calendar_entry(${actor}::uuid, ${q.facilityId}::uuid, ${q.entryId}::uuid) as r`;
+      return (row as { r: Record<string, unknown> }).r;
+    }),
+    calendarPeople: (actor, facilityId) => run(async () => {
+      const [row] = await sql`select erp.calendar_people(${actor}::uuid, ${facilityId}::uuid) as r`;
+      return (row as { r: Record<string, unknown> }).r;
+    }),
+    makeCalendarEntry: (actor, i) => run(async () => {
+      await sql`select erp.make_calendar_entry(${i.decisionId}::uuid, ${i.entryId}::uuid, ${i.title}::text, ${i.notes}::text,
+        ${i.place}::text, ${i.allDay}::boolean, ${i.startsAt}::timestamptz, ${i.endsAt}::timestamptz, ${i.firstDay}::date,
+        ${i.lastDay}::date, ${i.teamId}::uuid, ${i.invitees as string[]}::uuid[], ${actor}::uuid, ${i.facilityId}::uuid, now())`;
+    }),
+    changeCalendarEntry: (actor, i) => run(async () => {
+      await sql`select erp.change_calendar_entry(${i.decisionId}::uuid, ${i.entryId}::uuid, ${i.expectedDecisionId}::uuid,
+        ${i.title}::text, ${i.notes}::text, ${i.place}::text, ${i.allDay}::boolean, ${i.startsAt}::timestamptz,
+        ${i.endsAt}::timestamptz, ${i.firstDay}::date, ${i.lastDay}::date, ${actor}::uuid, ${i.facilityId}::uuid, now())`;
+    }),
+    inviteToCalendarEntry: (actor, i) => run(async () => {
+      if (i.step === 'invite') {
+        await sql`select erp.invite_to_calendar_entry(${i.decisionId}::uuid, ${i.entryId}::uuid, ${i.people as string[]}::uuid[],
+          ${actor}::uuid, ${i.facilityId}::uuid, now())`;
+      } else {
+        await sql`select erp.uninvite_from_calendar_entry(${i.decisionId}::uuid, ${i.entryId}::uuid, ${i.people as string[]}::uuid[],
+          ${actor}::uuid, ${i.facilityId}::uuid, now())`;
+      }
+    }),
+    answerCalendarInvitation: (actor, i) => run(async () => {
+      await sql`select erp.answer_calendar_invitation(${i.decisionId}::uuid, ${i.entryId}::uuid, ${i.answer}::text,
+        ${actor}::uuid, ${i.facilityId}::uuid, now())`;
+    }),
+    cancelCalendarEntry: (actor, i) => run(async () => {
+      await sql`select erp.cancel_calendar_entry(${i.decisionId}::uuid, ${i.entryId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, ${i.facilityId}::uuid, now())`;
     }),
     // 0092: the actor's own bell choices.
     notificationChoices: (actor, facilityId) => run(async () => {
