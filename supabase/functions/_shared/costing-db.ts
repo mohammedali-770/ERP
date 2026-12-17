@@ -1,6 +1,6 @@
 /**
- * What the costing function asks the database: 0033's one write route and two reads, one
- * method each.
+ * What the costing function asks the database: 0033's one write route and two reads, 0040's
+ * two reads and 0130's two, one method each.
  *
  * As ./lots-db.ts: every method takes the actor FIRST and as its own argument, never inside an
  * input object. The only caller is ./costing.ts, which passes `session.personId` there and
@@ -132,10 +132,63 @@ export interface LossesQuery {
   readonly to: string;
 }
 
+/** One item with a recipe in force and one pack it is charged in, as 0130's erp.recipe_costs() answers it. */
+export interface RecipeCostRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly item_kind: string;
+  readonly base_unit_key: string;
+  readonly recipe_id: string;
+  readonly yield_unit_key: string;
+  /** Decimal text: one batch, in its pack and in the item's base unit. */
+  readonly yield_quantity: string;
+  readonly yield_base: string;
+  readonly line_count: number;
+  /** Lines whose item has no cost at the factory: any makes the recipe uncosted (C3). */
+  readonly lines_without_cost: number;
+  /** Whole halalas for one batch; null while a line has no cost. */
+  readonly batch_cost_minor: number | null;
+  /** Decimal text, halalas per base unit of the item made; null while a line has no cost. */
+  readonly unit_cost: string | null;
+  /** The pack a branch is charged in, with its price in whole halalas; all null where none is priced. */
+  readonly price_unit_id: string | null;
+  readonly price_unit_key: string | null;
+  readonly price_factor: string | null;
+  readonly price_minor: number | null;
+  /** Whole halalas: what that pack costs to make. */
+  readonly pack_cost_minor: number | null;
+  /** Decimal text to one place: the pack's cost over its price. Null with no cost, no price or a price of nothing. */
+  readonly food_cost_percent: string | null;
+}
+
+/** One ingredient used by a factory's standing batches in a period, as 0130's erp.production_usage_cost() answers it. */
+export interface UsageCostRow {
+  readonly item_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly base_unit_key: string;
+  readonly batch_count: number;
+  /** Decimal text, in the item's base unit: what the recipes expected, what was used, and used less expected. */
+  readonly expected: string;
+  readonly used: string;
+  readonly difference: string;
+  /** Decimal text, halalas per base unit now; null where the item has no cost at the factory. */
+  readonly unit_cost: string | null;
+  /** Whole halalas at today's average; null with no cost. Signed for the difference. */
+  readonly expected_value_minor: number | null;
+  readonly used_value_minor: number | null;
+  readonly difference_value_minor: number | null;
+}
+
 export interface CostingDb {
   stockValuation(actor: string, facilityId: string | null): Promise<readonly ValuationRow[]>;
   stockCostHistory(actor: string, query: CostHistoryQuery): Promise<readonly CostEntryRow[]>;
   setStockCost(actor: string, input: SetStockCost): Promise<void>;
   stockLosses(actor: string, query: LossesQuery): Promise<readonly LossRow[]>;
   stockValueOn(actor: string, facilityId: string | null, day: string): Promise<readonly ValueOnRow[]>;
+  recipeCosts(actor: string, facilityId: string | null): Promise<readonly RecipeCostRow[]>;
+  productionUsageCost(actor: string, query: LossesQuery): Promise<readonly UsageCostRow[]>;
 }
