@@ -957,3 +957,52 @@ input[type="checkbox"], input[type="radio"] { box-shadow: none; accent-color: va
 @keyframes peek-in { from { opacity: 0; transform: translateX(32px); } }
 @keyframes peek-in-rtl { from { opacity: 0; transform: translateX(-32px); } }
 @media print { .shell.peek-open > .main, .shell.peek-open .rail { display: none !important; } .peek { position: static; inline-size: auto; box-shadow: none; animation: none; } .peek-bar { display: none; } }
+
+/*
+ * Every screen's own parts in the new look (Spicy Meal merge plan, Phase C, 2026-12-17): the
+ * record panels, forms laid on a card, the bell's list, the in-page view switch and the screen
+ * search take his cards' and menus' look, so each of the console's screens wears it without a
+ * change to its markup.
+ */
+.facts, .inline-form, .notifications > li {
+  border-color: var(--line); border-radius: var(--r-xl); background: var(--surface);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), var(--sh-sm);
+}
+.facts { padding: 1.1rem 1.25rem; gap: 0.5rem 1.5rem; }
+.facts dt { font-size: 0.8125rem; }
+.inline-form { padding: 1.1rem 1.25rem; }
+.inline-form.compact { box-shadow: none; }
+.main section > h2, .peek-body section > h2 { display: flex; align-items: center; gap: 0.6rem; }
+.main section > h2::before, .peek-body section > h2::before {
+  content: ""; flex: none; inline-size: 3px; block-size: 0.95rem; border-radius: 2px;
+  background: linear-gradient(180deg, #fbd47a, #c98a12); box-shadow: 0 0 8px rgb(244 172 24 / 0.5);
+}
+.lx-sec > h2::before { content: none; }
+.danger { background: var(--surface); }
+.danger:hover:not(:disabled) { background: var(--error-bg); }
+.notifications > li { padding: 0.85rem 1.1rem; transition: box-shadow var(--dur-2); }
+.notifications > li:hover { box-shadow: var(--sh-md); }
+.notifications > li.unread { border-inline-start: 0; box-shadow: inset 3px 0 0 var(--gold), var(--sh-sm); background: var(--tint); }
+[dir="rtl"] .notifications > li.unread { box-shadow: inset -3px 0 0 var(--gold), var(--sh-sm); }
+.views { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; padding: 0.25rem; border-radius: 999px; background: var(--accent-soft); }
+.views > span { display: contents; }
+.views strong, .views button { display: inline-flex; align-items: center; block-size: 1.875rem; min-block-size: 0; padding: 0 0.85rem; border-radius: 999px; font-size: 0.8125rem; }
+.views strong { background: var(--onyx); color: var(--on-onyx); box-shadow: inset 0 0 0 1px rgb(244 172 24 / 0.45); }
+.views button { border: 0; background: transparent; box-shadow: none; }
+.views button:hover:not(:disabled) { background: var(--surface); transform: none; }
+.delivery-photo { border-radius: var(--r-md); box-shadow: var(--sh-sm); }
+.screen-search {
+  border: 0; border-radius: var(--r-2xl); padding: 1.1rem 1.25rem;
+  background: var(--gold-edge) top center / 70% 1px no-repeat, var(--surface);
+  box-shadow: 0 0 0 1px var(--line), 0 44px 96px -16px rgb(40 20 22 / 0.4);
+}
+.screen-search::backdrop { background: rgb(36 24 26 / 0.45); backdrop-filter: blur(6px); }
+.screen-search li[aria-selected="true"] { background: var(--tint); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+[dir="rtl"] .screen-search li[aria-selected="true"] { box-shadow: inset -2px 0 0 var(--accent); }
+.home-card .home-count { font-family: var(--display); font-weight: 400; }
+.home-card.attention { border-inline-start: 1px solid var(--line); box-shadow: inset 3px 0 0 var(--gold), var(--sh-sm); }
+[dir="rtl"] .home-card.attention { box-shadow: inset -3px 0 0 var(--gold), var(--sh-sm); }
+@media print {
+  .facts, .inline-form, .notifications > li { box-shadow: none; }
+  .main section > h2::before { content: none; }
+}
