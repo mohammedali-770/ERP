@@ -14,6 +14,7 @@ import {
 
 const root = new URL('../../../', import.meta.url);
 const MIGRATION = readFileSync(new URL('supabase/migrations/20261216009400_approvals_on_the_bell.sql', root), 'utf8');
+const PAID = readFileSync(new URL('supabase/migrations/20261218003000_payment_paid_on_the_bell.sql', root), 'utf8');
 const SCREEN = readFileSync(new URL('apps/console/src/screens/Notifications.tsx', root), 'utf8');
 
 const N = '01936f00-0000-7000-8000-0000000f9401';
@@ -31,6 +32,11 @@ const note = (over: Partial<Notification>): Notification => ({
 test('every approval kind 0094 adds has words in both languages, and rings under approvals', () => {
   const check = MIGRATION.match(/constraint notification_kind_is_known\s+check \(kind in \(([^)]*)\)\)/)![1]!;
   const kinds = [...check.matchAll(/'((?:purchase_order|supplier_invoice|payment_request|payment_change)_[a-z]+)'/g)].map((m) => m[1]!);
+  const paidCheck = PAID.match(/constraint notification_kind_is_known\s+check \(kind in \(([^)]*)\)\)/)![1]!;
+  const later = [...paidCheck.matchAll(/'((?:purchase_order|supplier_invoice|payment_request|payment_change)_[a-z]+)'/g)].map((m) => m[1]!)
+    .filter((k) => !kinds.includes(k));
+  assert.deepEqual(later, ['payment_request_paid'], '0230 adds the paid line alone (A2)');
+  kinds.push(...later);
   assert.deepEqual([...kinds].sort(), [...APPROVAL_NOTIFICATION_KINDS].sort());
   for (const kind of kinds) {
     const key = kindKey(kind);

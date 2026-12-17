@@ -31,6 +31,20 @@ insert into erp.role_permission (role_key, capability_key, action) values
   ('general_manager',   'people.calendar', 'read'),
   ('general_manager',   'people.calendar', 'write');
 
+-- 0231's company calendar (C1), open to the suites as the calendar is. Only the administrator,
+-- by 0231, holds it; no seed role does.
+insert into erp.capability_decision (
+  decision_id, capability_key, facility_id, state, reason, actor_id, actor_type, decided_at, recorded_at
+) values
+  ('01936f00-0000-7000-8000-0000000e9953', 'people.company_calendar', null, 'pilot',
+   'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
+   '01936f00-0000-7000-8000-000000000900', 'administrator',
+   timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00');
+
+insert into erp.capability_state (capability_key, facility_id, state, as_of_decision_id, updated_at) values
+  ('people.company_calendar', erp.capability_org_scope(), 'pilot',
+   '01936f00-0000-7000-8000-0000000e9953', timestamptz '2026-09-20 00:00:00+00');
+
 -- The seed tells nobody, as every module's seed: its producer (0096) is held for this insert alone.
 alter table erp.calendar_decision disable trigger calendar_decision_is_notified;
 insert into erp.calendar_decision (decision_id, kind, entry_id, title, notes, place, all_day, starts_at, ends_at,

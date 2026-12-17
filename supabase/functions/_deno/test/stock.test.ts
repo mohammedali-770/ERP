@@ -303,7 +303,7 @@ Deno.test('every stock route, as erp_edge, through the router and the driver, ro
                  { line: '3', item_code: 'RM-CHK-BREAST', unit_key: 'kg', quantity: '0.5' }],
         };
         equal(await send('POST', '/openings', body),
-          { http: 200, body: { status: 'ok', decision_id: opening, lines: 2, items: 1 } }, 'imported');
+          { http: 200, body: { status: 'ok', decision_id: opening, lines: 2, items: 1, lots: 0 } }, 'imported');
         equal((await chicken()).on_hand, '110.5', 'eleven cartons and half a kilogram found');
         const listed = await send('GET', `/openings?facility_id=${WAREHOUSE}`);
         const row = (listed.body.imports as Row[])[0];

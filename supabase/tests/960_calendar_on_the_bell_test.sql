@@ -33,7 +33,7 @@ create function pg_temp.make(p_id text, p_entry text, p_invitees text[], p_team 
 returns void language sql as $f$
   select erp.make_calendar_entry(pg_temp.u(p_id), pg_temp.u(p_entry), 'Supplier visit', null, null, false,
                                  timestamptz '2026-10-20 06:00:00+00', timestamptz '2026-10-20 07:00:00+00', null, null,
-                                 pg_temp.f(p_team), (select coalesce(array_agg(pg_temp.u(x)), '{}') from unnest(p_invitees) x),
+                                 pg_temp.f(p_team), false, (select coalesce(array_agg(pg_temp.u(x)), '{}') from unnest(p_invitees) x),
                                  pg_temp.u('904'), null, now())
 $f$;
 
