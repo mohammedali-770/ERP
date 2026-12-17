@@ -19,6 +19,7 @@
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
+import { testSource } from './source.ts';
 import postgres from 'postgres';
 import { connect, makeDb } from '../db.ts';
 import { cashPurchases } from '../../_shared/cash-purchases.ts';
@@ -83,7 +84,7 @@ function riyadhDay(offsetDays = 0): string {
 Deno.test('as erp_edge, a branch cashier reads no cash purchase at the warehouse and buys nothing', () => asErpEdge(async (url) => {
   const db = connect(url);
   try {
-    const signedIn = await db.signIn('1001', '100001');
+    const signedIn = await db.signIn('1001', '100001', testSource());
     assert(signedIn.status === 'ok', 'the seeded cashier signs in');
     const deps = { db, allowedOrigins: new Set<string>() };
     const read = await cashPurchases(call('cash-purchases', signedIn.token, 'GET',
@@ -112,7 +113,7 @@ Deno.test('every cash purchases route, as erp_edge, through the router and the d
       await tx`select erp.set_pin(${id()}::uuid, ${ADMIN}::uuid, '100900', 'Integration test.', ${ADMIN}::uuid, now())`;
       const db = makeDb(tx);
       const deps = { db, allowedOrigins: new Set<string>() };
-      const admin = await db.signIn('1000', '100900');
+      const admin = await db.signIn('1000', '100900', testSource());
       assert(admin.status === 'ok', 'the administrator signs in');
       const via = async (method: string, path: string, body?: unknown) => {
         try {

@@ -12,6 +12,43 @@ export interface Deps {
   readonly db: Db;
   /** Browser origins admitted, exactly as a browser sends them. Never `*` (ADR-0025). */
   readonly allowedOrigins: ReadonlySet<string>;
+  /**
+   * The keyed hash of the address a sign-in came from (0171, Q-24): HMAC-SHA-256 under
+   * SIGN_IN_SOURCE_KEY, as 64 lower-case hex characters. Absent when the key is not set,
+   * and then sign-in answers 503 and signs nobody in. Only sign-in reads it.
+   */
+  readonly signInSource?: (request: Request) => Promise<string>;
+}
+
+/** SIGN_IN_SOURCE_KEY's least length: 32 characters, as LAZYWAIT_PULL_SECRET's. */
+export const SIGN_IN_SOURCE_KEY_MIN = 32;
+
+/**
+ * The address a request came from, as the platform's proxy states it: the first entry of
+ * `x-forwarded-for`, trimmed. A request that states none shares one bucket, '', with every
+ * other such request, so leaving the header off never escapes the limit.
+ */
+export function requestAddress(request: Request): string {
+  const forwarded = request.headers.get('x-forwarded-for');
+  if (forwarded === null) return '';
+  return (forwarded.split(',')[0] ?? '').trim();
+}
+
+/**
+ * The sign-in source hasher for a key, or undefined when the key is unset or shorter than
+ * SIGN_IN_SOURCE_KEY_MIN. The address itself is never kept or passed on: only its HMAC.
+ */
+export async function signInSourceHasher(
+  key: string | undefined,
+): Promise<((request: Request) => Promise<string>) | undefined> {
+  if (key === undefined || key.length < SIGN_IN_SOURCE_KEY_MIN) return undefined;
+  const hmac = await crypto.subtle.importKey(
+    'raw', new TextEncoder().encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
+  );
+  return async (request) => {
+    const mac = new Uint8Array(await crypto.subtle.sign('HMAC', hmac, new TextEncoder().encode(requestAddress(request))));
+    return Array.from(mac, (b) => b.toString(16).padStart(2, '0')).join('');
+  };
 }
 
 export interface Reply {

@@ -244,6 +244,50 @@ try {
     }
   }
 
+  // ADR-0130: the first release runs on a database built from the migrations with NO seed,
+  // then given its organisation and first administrator by the owner. Nothing else built such
+  // a database, so nothing proved it could be set up. Build one and set it up as the runbook
+  // says: erp.set_up_organisation() once, then erp.bootstrap_administrator(). A second set-up
+  // must be refused, and the runtime must not be able to call either.
+  {
+    console.log('');
+    const clean = 'erp_check_clean';
+    cluster.createDatabase(clean);
+    for (const m of migrations) cluster.fileIn(clean, join(MIGRATIONS_DIR, m.file));
+    const setUp = `select count(*) from erp.set_up_organisation(
+      'FT', 'First Taste', 'الطعم الأول', 'FT-LE1', 'First Taste Trading', 'شركة الطعم الأول التجارية',
+      null, 'SPICY', 'Spicy Meal', 'سبايسي ميل', 'OU-CENTRAL', 'Central Region', 'المنطقة الوسطى')`;
+    const problems: string[] = [];
+    try {
+      if (cluster.sqlIn(clean, 'select count(*) from erp.company').trim() !== '0') problems.push('a database built with no seed already holds a company');
+      cluster.sqlIn(clean, setUp);
+      const counts = cluster.sqlIn(clean, `select (select count(*) from erp.company) || ',' || (select count(*) from erp.legal_entity)
+        || ',' || (select count(*) from erp.brand) || ',' || (select count(*) from erp.operating_unit)`).trim();
+      if (counts !== '1,1,1,1') problems.push(`the set-up made ${counts} company, legal entity, brand and operating unit, not one of each`);
+      cluster.sqlIn(clean, `select erp.bootstrap_administrator(gen_random_uuid(), gen_random_uuid(), '1', 'First Administrator', 'المسؤول الأول', 'Clean start (db:check).')`);
+      const admins = cluster.sqlIn(clean, `select count(*) from erp.person_role pr join erp.person p using (person_id)
+        where pr.role_key = 'administrator' and p.status = 'active'`).trim();
+      if (admins !== '1') problems.push(`the bootstrap left ${admins} active administrators, not one`);
+      let refused = false;
+      try { cluster.sqlIn(clean, setUp); } catch (e) { refused = String(e).includes('already set up'); }
+      if (!refused) problems.push('a second erp.set_up_organisation() was not refused by name');
+      for (const role of ['erp_app', 'erp_edge', 'erp_read', 'anon', 'authenticated']) {
+        const may = cluster.sqlIn(clean, `select exists (select 1 from pg_roles where rolname = '${role}')
+          and has_function_privilege('${role}', 'erp.set_up_organisation(text, text, text, text, text, text, text, text, text, text, text, text, text)', 'execute')`).trim();
+        if (may === 't') problems.push(`${role} may execute erp.set_up_organisation()`);
+      }
+    } catch (error) {
+      problems.push(`the clean start failed: ${String(error).split('\n')[0]}`);
+    }
+    if (problems.length === 0) {
+      console.log('  pass  a database built with no seed is set up once, by the owner, and its first administrator bootstrapped (ADR-0130)');
+    } else {
+      failures++;
+      console.log('  FAIL  a database built with no seed could not be set up as the runbook says (ADR-0130)');
+      for (const p of problems) console.log(`        · ${p}`);
+    }
+  }
+
   // Asserted by attempting the write, not by reading the catalogue: a trigger
   // that exists and does not fire is the failure this is looking for.
   console.log('');
@@ -868,6 +912,10 @@ try {
        ${decisionOf('record_maintenance_bill (to invoice)')}, null, 0, 0, 1000, 'db-check retry probe',
        ${id('000000000907')}, now())`,
      'supplier_invoice_decision_pkey'],
+    // 0172's route (ADR-0130 §6): the administrator opens payroll, which the seed never decided,
+    // against no stamp.
+    ['set_capability_state', (d) => `select erp.set_capability_state(${d}, 'hr.payroll', null, 'pilot', null,
+       'db-check retry probe', ${admin}, now())`, 'capability_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {

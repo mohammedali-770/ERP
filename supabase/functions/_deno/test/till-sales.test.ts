@@ -22,6 +22,7 @@
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
  */
+import { testSource } from './source.ts';
 import postgres from 'postgres';
 import { connect, makeDb } from '../db.ts';
 import { tillSales } from '../../_shared/till-sales.ts';
@@ -77,7 +78,7 @@ type Row = Record<string, any>;
 Deno.test('as erp_edge, a branch cashier reads no till sales, not even their own branch\'s', () => asErpEdge(async (url) => {
   const db = connect(url);
   try {
-    const signedIn = await db.signIn('1001', '100001');
+    const signedIn = await db.signIn('1001', '100001', testSource());
     assert(signedIn.status === 'ok', 'the seeded cashier signs in');
     const deps = { db, allowedOrigins: new Set<string>() };
     for (const path of ['/branches?from=2026-11-30&to=2026-12-02', `/branches/${BRANCH_ONE}/products?from=2026-11-30&to=2026-12-02`,
@@ -103,7 +104,7 @@ Deno.test('every till-sales route, as erp_edge, through the router and the drive
       await tx`select erp.set_pin(${id()}::uuid, ${ACCOUNTANT}::uuid, '100907', 'Integration test.', ${ADMIN}::uuid, now())`;
       const db = makeDb(tx);
       const deps = { db, allowedOrigins: new Set<string>() };
-      const accountant = await db.signIn('1007', '100907');
+      const accountant = await db.signIn('1007', '100907', testSource());
       assert(accountant.status === 'ok', 'the accountant signs in');
       const through = async (method: string, path: string, body?: unknown) => {
         try {

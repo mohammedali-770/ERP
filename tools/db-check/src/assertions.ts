@@ -1352,7 +1352,7 @@ export const ASSERTIONS: readonly Assertion[] = [
             and p.prosecdef
             and has_function_privilege('erp_app', p.oid, 'EXECUTE')
             and p.oid::regprocedure::text not in
-                ('erp.sign_in(text,text)', 'erp.resolve_session(text)', 'erp.sign_out(text)',
+                ('erp.sign_in(text,text,text)', 'erp.resolve_session(text)', 'erp.sign_out(text)',
                  'erp.save_my_preference(uuid,uuid,text,text,text,timestamp with time zone)')
             and (exists (select 1 from unnest(p.proconfig) c where c ilike 'standard_conforming_strings=%')
                  or regexp_replace(p.prosrc,

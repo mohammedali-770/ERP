@@ -35,7 +35,7 @@ select hasnt_column('erp', 'sign_in_log', 'employee_number',
 -- Signing in (IAM-P01..P05 through verify_pin, IAM-008, IAM-P09, IAM-P10)
 -- ---------------------------------------------------------------------------
 
-create temp table signed_in as select erp.sign_in('1001', '100001') as answer;
+create temp table signed_in as select erp.sign_in('1001', '100001', repeat('0a', 32)) as answer;
 
 select is((select answer ->> 'status' from signed_in), 'ok', 'the right PIN signs an active person in');
 select is((select (answer ->> 'person_id')::uuid from signed_in), '01936f00-0000-7000-8000-000000000901'::uuid,
@@ -74,7 +74,7 @@ select is((select count(*)::int from erp.sign_in_log l, erp.session s, signed_in
   'a successful sign-in is recorded with its person and its session');
 
 -- A wrong PIN answers exactly as verify_pin() does, with no token.
-select is(erp.sign_in('1002', '000000'), '{"status": "wrong", "attempts_left": 4}'::jsonb,
+select is(erp.sign_in('1002', '000000', repeat('0a', 32)), '{"status": "wrong", "attempts_left": 4}'::jsonb,
   'a wrong PIN is answered as verify_pin answers it, and carries no token');
 -- CONTROL. The log knows who was tried; the caller is not told.
 select is((select count(*)::int from erp.sign_in_log
@@ -83,17 +83,17 @@ select is((select count(*)::int from erp.sign_in_log
   'a wrong PIN against a real person is recorded against that person');
 
 -- IAM-P02 still holds through sign-in.
-select is(erp.sign_in('9999', '000000'), '{"status": "wrong", "attempts_left": 4}'::jsonb,
+select is(erp.sign_in('9999', '000000', repeat('0a', 32)), '{"status": "wrong", "attempts_left": 4}'::jsonb,
   'an unknown number is answered exactly as a wrong PIN is');
 select is((select count(*)::int from erp.sign_in_log where outcome = 'wrong' and person_id is null and attempted_at = now()), 1,
   'and is recorded with no person and no number');
-select is(erp.sign_in('12ab', '100001'), '{"status": "wrong"}'::jsonb,
+select is(erp.sign_in('12ab', '100001', repeat('0a', 32)), '{"status": "wrong"}'::jsonb,
   'a malformed number is refused before anything is read');
 select is((select count(*)::int from erp.sign_in_log where outcome = 'wrong' and person_id is null and attempted_at = now()), 2,
   'and is recorded too');
 
 -- CONTROL. IAM-P05: a suspended person holding the right PIN gets no session.
-select is(erp.sign_in('1005', '100005'), '{"status": "disabled"}'::jsonb,
+select is(erp.sign_in('1005', '100005', repeat('0a', 32)), '{"status": "disabled"}'::jsonb,
   'a suspended person with the correct PIN is told disabled');
 select is((select count(*)::int from erp.session where person_id = '01936f00-0000-7000-8000-000000000905'), 0,
   'and no session is created for them');
