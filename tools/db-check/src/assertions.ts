@@ -849,6 +849,27 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'supplier-statement-guard-triggers-exist',
+    title: 'erp.supplier_statement_line refuses any change and any delete, TRUNCATE included',
+    because:
+      'ADR-0064: a supplier statement is fixed once recorded, and one typed wrongly is recorded again — ' +
+      'only because 0054\'s triggers say so, binding the owner too. The log is covered by ' +
+      'every-decision-log-is-append-only; the lines are not a log by name, so they are named here. A ' +
+      'consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.supplier_statement_line'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.supplier_statement_line_is_fixed()'::regprocedure),
+                  ('erp.supplier_statement_line'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.supplier_statement_line_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'maintenance-job-guard-triggers-exist',
     title: 'erp.maintenance_job refuses every change but its state moving on, TRUNCATE included',
     because:
@@ -967,6 +988,35 @@ export const ASSERTIONS: readonly Assertion[] = [
                    'erp.maintenance_job_part_guard()'::regprocedure),
                   ('erp.maintenance_job_part'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
                    'erp.maintenance_job_part_guard()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
+    id: 'lazywait-guard-triggers-exist',
+    title: 'erp.lazywait_connection, erp.lazywait_branch and erp.lazywait_credential carry their enabled guard triggers, TRUNCATE included',
+    because:
+      'ADR-0120: a connection stays its brand\'s and a Lazywait branch the one it is, and neither is ' +
+      'deleted, only because 0120\'s triggers say so, binding the owner too; a credential stays its ' +
+      'brand\'s and is never truncated. The three logs are covered by every-decision-log-is-append-only; ' +
+      'these are not logs by name, so they are named here. A consistent seed passes with any of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.lazywait_connection'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.lazywait_projection_is_kept()'::regprocedure),
+                  ('erp.lazywait_connection'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.lazywait_projection_is_kept()'::regprocedure),
+                  ('erp.lazywait_branch'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.lazywait_projection_is_kept()'::regprocedure),
+                  ('erp.lazywait_branch'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.lazywait_projection_is_kept()'::regprocedure),
+                  ('erp.lazywait_credential'::regclass, 19, 1, 'BEFORE UPDATE row trigger',
+                   'erp.lazywait_credential_is_kept()'::regprocedure),
+                  ('erp.lazywait_credential'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.lazywait_credential_is_kept()'::regprocedure)
                ) as x(rel, mask, row_bit, what, fn)
           where not exists (
             select 1 from pg_trigger t
@@ -1559,6 +1609,65 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           select 'part ' || p.stock_decision_id || ' has no line'
           from erp.maintenance_job_part p
           where not exists (select 1 from erp.stock_ledger l where l.decision_id = p.stock_decision_id)`,
+  },
+  {
+    id: 'lazywait-matches-its-decisions',
+    title: 'every Lazywait connection and branch equals its latest decision, every credential is its connection\'s, and every pull is its connection\'s',
+    because:
+      'I-8 and ADR-0120: the pull acts as the connection\'s actor and imports a Lazywait branch as the ' +
+      'branch of ours its projection names, so a projection that drifted from its decisions would put ' +
+      'sales at a branch nobody matched, under a name nobody connected. A credential kept after its ' +
+      'connection was replaced or ended would keep a live key for nothing. An imported pull names an ' +
+      'import made as by its connection\'s actor, of the day it pulled. Asked of the seed and again ' +
+      'after the probes.',
+    sql: `select 'connection of brand ' || c.brand_id || ' is not its latest decision' as violation
+          from erp.lazywait_connection c
+          join erp.lazywait_connection_decision d on d.decision_id = c.as_of_decision_id
+          where d.kind is distinct from c.status or d.client_id is distinct from c.client_id
+             or exists (select 1 from erp.lazywait_connection_decision x where x.brand_id = c.brand_id and x.seq > d.seq)
+             or not exists (select 1 from erp.lazywait_connection_decision x
+                             where x.brand_id = c.brand_id and x.kind = 'connected'
+                               and x.actor_id = c.connected_by and x.decided_at = c.connected_at
+                               and not exists (select 1 from erp.lazywait_connection_decision y
+                                                where y.brand_id = c.brand_id and y.kind = 'connected' and y.seq > x.seq))
+          union all
+          select 'connection decision ' || d.decision_id || ' has no projection'
+          from erp.lazywait_connection_decision d
+          where not exists (select 1 from erp.lazywait_connection c where c.brand_id = d.brand_id)
+          union all
+          select 'credential of brand ' || k.brand_id || ' outlives its connection'
+          from erp.lazywait_credential k
+          left join erp.lazywait_connection c on c.brand_id = k.brand_id
+          where c.status is distinct from 'connected' or c.as_of_decision_id <> k.connection_decision_id
+          union all
+          select 'Lazywait branch ' || b.lazywait_branch_id || ' is not its latest decision'
+          from erp.lazywait_branch b
+          join erp.lazywait_branch_decision d on d.decision_id = b.as_of_decision_id
+          where (d.name_en, d.name_ar, d.facility_id) is distinct from (b.name_en, b.name_ar, b.facility_id)
+             or exists (select 1 from erp.lazywait_branch_decision x
+                         where x.brand_id = b.brand_id and x.lazywait_branch_id = b.lazywait_branch_id and x.seq > d.seq)
+          union all
+          select 'Lazywait branch decision ' || d.decision_id || ' has no projection'
+          from erp.lazywait_branch_decision d
+          where not exists (select 1 from erp.lazywait_branch b
+                             where b.brand_id = d.brand_id and b.lazywait_branch_id = d.lazywait_branch_id)
+          union all
+          select 'Lazywait branch ' || b.lazywait_branch_id || ' is matched to something not a branch of its brand'
+          from erp.lazywait_branch b
+          join erp.facility f on f.facility_id = b.facility_id
+          where f.facility_type <> 'branch' or erp.facility_brand(f) <> b.brand_id
+          union all
+          select 'pull ' || p.pull_id || ' is not its connection''s'
+          from erp.lazywait_pull_log p
+          join erp.lazywait_connection_decision d on d.decision_id = p.connection_decision_id
+          where d.kind <> 'connected' or d.actor_id <> p.actor_id
+          union all
+          select 'pull ' || p.pull_id || ' names an import not of its day, or not by its actor'
+          from erp.lazywait_pull_log p
+          join erp.till_sales_import_decision i on i.decision_id = p.import_decision_id
+          where i.actor_id <> p.actor_id or i.brand_id <> p.brand_id
+             or (i.first_day, i.last_day) is distinct from (p.sales_day, p.sales_day)
+             or i.amounts_vat_bp <> 0`,
   },
   {
     id: 'branch-closings-match-their-decisions',
@@ -3248,6 +3357,20 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
             and not exists (select 1 from erp.payment_request_decision u
                              where u.decision_id = c.as_of_decision_id and u.kind = 'request_unpaid'
                                and u.payment_request_id = c.payment_request_id)`,
+  },
+  {
+    id: 'supplier-statements-hold-together',
+    title: 'every supplier statement has the lines it counts, numbered from 1, each its number\'s one line',
+    because:
+      'ADR-0064: the check reads a statement\'s lines and its list shows its line count, so a statement ' +
+      'whose lines drifted from its record would be checked against what nobody typed. Asked of the seed ' +
+      'and again after the probes, which record a statement through the route.',
+    sql: `select 'supplier statement ' || d.supplier_statement_id || ' counts ' || d.line_count || ' lines and has '
+                 || count(l.line_no) as violation
+          from erp.supplier_statement_decision d
+          left join erp.supplier_statement_line l on l.supplier_statement_id = d.supplier_statement_id
+          group by d.supplier_statement_id, d.line_count
+          having count(l.line_no) <> d.line_count or coalesce(max(l.line_no), 0) <> d.line_count`,
   },
 ];
 

@@ -47,6 +47,9 @@ export type Route =
   | { readonly screen: 'payment_changes' }
   | { readonly screen: 'payment_change_new'; readonly supplierInvoiceId: string | null }
   | { readonly screen: 'payment_change'; readonly paymentChangeId: string }
+  | { readonly screen: 'supplier_statements' }
+  | { readonly screen: 'supplier_statement_new' }
+  | { readonly screen: 'supplier_statement'; readonly supplierStatementId: string }
   | { readonly screen: 'maintenance_jobs' }
   | { readonly screen: 'maintenance_job_new' }
   | { readonly screen: 'maintenance_job'; readonly maintenanceJobId: string }
@@ -105,6 +108,8 @@ export type Route =
   | { readonly screen: 'till_sales' }
   | { readonly screen: 'till_sales_import' }
   | { readonly screen: 'till_sales_products' }
+  | { readonly screen: 'till_sales_lazywait' }
+  | { readonly screen: 'lazywait' }
   | { readonly screen: 'cash_purchases' }
   | { readonly screen: 'cash_purchase_new' }
   | { readonly screen: 'cash_purchase'; readonly decisionId: string }
@@ -210,6 +215,16 @@ export function parseRoute(hash: string): Route {
       }
       const change = path[2];
       if (path.length === 3 && change !== undefined && UUID.test(change)) return { screen: 'payment_change', paymentChangeId: change.toLowerCase() };
+      return unknown;
+    }
+    // A supplier's statement (0054) is checked against invoices and payments: under the same entry.
+    if (path[1] === 'statements') {
+      if (path.length === 2) return { screen: 'supplier_statements' };
+      if (path.length === 3 && path[2] === 'new') return { screen: 'supplier_statement_new' };
+      const statement = path[2];
+      if (path.length === 3 && statement !== undefined && UUID.test(statement)) {
+        return { screen: 'supplier_statement', supplierStatementId: statement.toLowerCase() };
+      }
       return unknown;
     }
     if (path.length === 2 && path[1] === 'new') return { screen: 'payment_request_new' };
@@ -347,8 +362,11 @@ export function parseRoute(hash: string): Route {
     if (path.length === 1) return { screen: 'till_sales' };
     if (path.length === 2 && path[1] === 'import') return { screen: 'till_sales_import' };
     if (path.length === 2 && path[1] === 'products') return { screen: 'till_sales_products' };
+    if (path.length === 2 && path[1] === 'lazywait') return { screen: 'till_sales_lazywait' };
     return unknown;
   }
+  // The Lazywait connection is the organisation's, and the administrator's (ADR-0120, L4).
+  if (path[0] === 'lazywait') return path.length === 1 ? { screen: 'lazywait' } : unknown;
   // Roles and the people holding them are the organisation's (0060, ADR-0070): a role's page
   // names its key, a person's page the person.
   if (path[0] === 'roles') {
@@ -454,6 +472,9 @@ export function formatRoute(route: Route): string {
     case 'payment_change_new':
       return route.supplierInvoiceId === null ? '#payment_requests/changes/new' : `#payment_requests/changes/new/${route.supplierInvoiceId}`;
     case 'payment_change': return `#payment_requests/changes/${route.paymentChangeId}`;
+    case 'supplier_statements': return '#payment_requests/statements';
+    case 'supplier_statement_new': return '#payment_requests/statements/new';
+    case 'supplier_statement': return `#payment_requests/statements/${route.supplierStatementId}`;
     case 'maintenance_jobs': return '#maintenance';
     case 'maintenance_job_new': return '#maintenance/new';
     case 'maintenance_job': return `#maintenance/${route.maintenanceJobId}`;
@@ -510,6 +531,8 @@ export function formatRoute(route: Route): string {
     case 'till_sales': return '#till_sales';
     case 'till_sales_import': return '#till_sales/import';
     case 'till_sales_products': return '#till_sales/products';
+    case 'till_sales_lazywait': return '#till_sales/lazywait';
+    case 'lazywait': return '#lazywait';
     case 'cash_purchases': return '#cash_purchases';
     case 'cash_purchase_new': return '#cash_purchases/new';
     case 'cash_purchase': return `#cash_purchases/${route.decisionId}`;
@@ -532,7 +555,9 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'costing' || route.screen === 'costing_item') return 'costing';
   if (route.screen === 'invoices' || route.screen === 'invoice_new' || route.screen === 'invoice') return 'supplier_invoices';
   if (route.screen === 'payment_requests' || route.screen === 'payment_request_new' || route.screen === 'payment_request'
-      || route.screen === 'payment_changes' || route.screen === 'payment_change_new' || route.screen === 'payment_change') return 'payment_requests';
+      || route.screen === 'payment_changes' || route.screen === 'payment_change_new' || route.screen === 'payment_change'
+      || route.screen === 'supplier_statements' || route.screen === 'supplier_statement_new'
+      || route.screen === 'supplier_statement') return 'payment_requests';
   if (route.screen === 'maintenance_jobs' || route.screen === 'maintenance_job_new' || route.screen === 'maintenance_job'
       || route.screen === 'maintenance_schedules' || route.screen === 'maintenance_schedule_new' || route.screen === 'maintenance_schedule'
       || route.screen === 'maintenance_licenses' || route.screen === 'maintenance_license_new' || route.screen === 'maintenance_license'
@@ -544,6 +569,7 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'change_log') return 'change_log';
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';
   if (route.screen === 'till_sales' || route.screen.startsWith('till_sales_')) return 'till_sales';
+  if (route.screen === 'lazywait') return 'lazywait';
   if (route.screen === 'purchase_limits') return 'purchase_limits';
   // Before branch orders': both begin `branch_`.
   if (route.screen === 'branch_closings') return 'branch_closings';

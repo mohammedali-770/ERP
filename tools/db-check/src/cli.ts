@@ -575,6 +575,19 @@ try {
     ['clear_till_product_mapping', (d) => `select erp.clear_till_product_mapping(${d},
        erp.till_product_id(${id('000000000201')}, 'SW-01'), (now() at time zone 'Asia/Riyadh')::date,
        'db-check retry probe', ${id('000000000907')}, now())`, 'till_mapping_decision_pkey'],
+    // 0120's three write routes that take an id, against 0086's seed: the same lock, under their
+    // own logs. The administrator connects the seed's brand to Lazywait; the accountant matches
+    // Lazywait's branch dc-2 to BR-002; and the pull imports yesterday's wrap sold there, as by
+    // the administrator who connected (L1), under its own import id.
+    ['connect_lazywait', (d) => `select erp.connect_lazywait(${d}, ${id('000000000201')}, 'lwmcpc_dbcheck',
+       repeat('A', 64), now() + interval '1 hour', ${admin}, now())`, 'lazywait_connection_decision_pkey'],
+    ['set_lazywait_branch', (d) => `select erp.set_lazywait_branch(${d}, ${id('000000000201')}, 'dc-2', 'Branch two', null,
+       ${id('000000000402')}, null, ${id('000000000907')}, now())`, 'lazywait_branch_decision_pkey'],
+    ['pull_lazywait_day', (d) => `select erp.pull_lazywait_day(${d}, ${id('0000000dc001')}, ${id('000000000201')},
+       ${decisionOf('connect_lazywait')}, (now() at time zone 'Asia/Riyadh')::date - 1,
+       '[{"lazywait_branch_id": "dc-2", "name_en": "Branch two"}]'::jsonb,
+       '[{"lazywait_branch_id": "dc-2", "code": "SW-01", "name": "Spicy wrap", "quantity": "3", "amount_minor": 6000}]'::jsonb,
+       now())`, 'lazywait_pull_log_pkey'],
     // 0034's two write routes, against 0070's seed: the same lock, under the stock log. The
     // administrator buys 5 kg of rice for cash at WH-001 from the seeded supplier, then reverses
     // it. Both are stock decisions, so they answer on stock_decision_pkey.
@@ -662,6 +675,13 @@ try {
        ${id('000000000907')}, now())`, 'payment_change_decision_pkey'],
     ['decide_payment_change (reversal)', (d) => `select erp.decide_payment_change(${d}, ${id('0000000d5202')},
        'change_approved', 'db-check retry probe', ${id('000000000950')}, now())`, 'payment_change_decision_pkey'],
+    // 0054's route: the supplier of INV-PAY sends a statement listing it, typed in by the
+    // accountant (…d5401).
+    ['record_supplier_statement', (d) => `select erp.record_supplier_statement(${d}, ${id('0000000d5401')},
+       (select supplier_id from erp.purchase_order where purchase_order_id = ${id('0000000d0801')}),
+       (now() at time zone 'Asia/Riyadh')::date, (now() at time zone 'Asia/Riyadh')::date - 30,
+       (now() at time zone 'Asia/Riyadh')::date, 1495, '[{"number": "INV-PAY", "amount_minor": 1495}]'::jsonb,
+       'db-check retry probe', ${id('000000000907')}, now())`, 'supplier_statement_decision_pkey'],
     // 0070's route, and 0020's at a branch. BR-002, which has no closing time, given one at 23:00
     // from none; then two kilograms of rice taken in at BR-001 by its own branch worker, dated by
     // its 02:00 closing time. The stock route answers on stock_decision_pkey wherever it acts.
