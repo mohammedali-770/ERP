@@ -17,7 +17,7 @@ import {
 import { STRINGS, asKey } from '../src/i18n.ts';
 import { parseRoute } from '../src/route.ts';
 import { labelsMatch } from '../src/screen-search.ts';
-import { greetingKey, launcherSearch, riyadhHour, tileCount } from '../src/launcher.ts';
+import { foundHref, greetingKey, launcherSearch, riyadhHour, tileCount } from '../src/launcher.ts';
 
 /**
  * The launcher and the tabs (Spicy Meal merge plan, Phase A, 2026-12-17; owner answer 1: his
@@ -140,6 +140,15 @@ test('the launcher\'s search finds applications by name or description and scree
   assert.equal(found('accounting').screens.length, 0, 'a screen is not found by its application\'s name alone');
   assert.deepEqual(found('  '), { apps: [], screens: [] }, 'an empty search finds nothing; the tiles show');
   assert.deepEqual(found('zzzz'), { apps: [], screens: [] });
+});
+
+test('the launcher\'s search finds a sub-page by its own name and opens that sub-page, not its screen', () => {
+  const maint = menuGroups(NAVIGATION, viewer({ 'maintenance.jobs': 'enabled' }, ['maintenance.jobs:read']));
+  const hits = launcherSearch(maint, 'licen').screens;
+  assert.deepEqual(hits.map(foundHref), ['#maintenance/licenses']);
+  assert.equal(hits[0]?.entry.id, 'maintenance');
+  const jobs = launcherSearch(maint, 'maintenance jobs').screens.map(foundHref);
+  assert.ok(jobs.includes('#maintenance'), 'the screen itself, when its own name matched');
 });
 
 test('every name the launcher and the tabs show is written in English and Arabic', () => {
