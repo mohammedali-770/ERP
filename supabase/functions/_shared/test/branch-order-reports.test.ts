@@ -12,7 +12,7 @@ import type { StockAlertsDb } from '../stock-alerts-db.ts';
 import type { PurchaseOrdersDb } from '../purchase-orders-db.ts';
 import type { OrderingSetupDb } from '../ordering-setup-db.ts';
 import type { BranchOrdersDb } from '../branch-orders-db.ts';
-import type { BranchOrderReportsDb, BranchTotalRow, ItemSummaryRow } from '../branch-order-reports-db.ts';
+import type { BranchOrderReportsDb, BranchTotalRow, ItemSummaryRow, ScorecardRow } from '../branch-order-reports-db.ts';
 import type { ProductionDb } from '../production-db.ts';
 import type { LotsDb } from '../lots-db.ts';
 import type { PreferencesDb } from '../preferences-db.ts';
@@ -63,6 +63,11 @@ const SUMMARY: ItemSummaryRow = {
 const TOTAL: BranchTotalRow = {
   branch_id: BRANCH, branch_code: 'BR-001', branch_name_en: 'Branch one', branch_name_ar: 'الفرع ١',
   order_count: 1, line_count: 2, unpriced_line_count: 1, value_minor: 31667, currency: 'SAR',
+};
+const SCORE: ScorecardRow = {
+  branch_id: BRANCH, code: 'BR-001', name_en: 'Branch one', name_ar: 'الفرع ١', status: 'open',
+  days_closed: 30, closing_counts: 27, written_off_minor: 9500, unexplained_minor: -1200, shortfall_minor: 19000,
+  unpriced_items: 1, currency: 'SAR',
 };
 
 type Call = { method: string; actor: string; args: unknown[] };
@@ -134,7 +139,7 @@ const rolesNotUsed = notUsed<RolesDb>('roles', {
 });
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 
-const METHODS: readonly (keyof BranchOrderReportsDb)[] = ['branchOrderItemSummary', 'branchOrderBranchTotals'];
+const METHODS: readonly (keyof BranchOrderReportsDb)[] = ['branchOrderItemSummary', 'branchOrderBranchTotals', 'branchScorecard'];
 
 const cashPurchasesNotUsed = notUsed<CashPurchasesDb>('cash purchases', {
   cashPurchases: true, getCashPurchase: true, stockDay: true, recordCashPurchase: true, reverseCashPurchase: true,
@@ -146,7 +151,7 @@ function fakeDb(person: string | null, override: Partial<BranchOrderReportsDb> =
   const record = (method: keyof BranchOrderReportsDb) => async (actor: string, ...args: unknown[]) => {
     calls.push({ method, actor, args });
     if (method in override) return (override as Record<string, (...a: unknown[]) => unknown>)[method]!(actor, ...args);
-    return method === 'branchOrderItemSummary' ? [SUMMARY] : [TOTAL];
+    return method === 'branchOrderItemSummary' ? [SUMMARY] : method === 'branchScorecard' ? [SCORE] : [TOTAL];
   };
   const session: SessionAnswer = person === null
     ? { status: 'invalid' }
@@ -194,7 +199,7 @@ const get = (path: string, headers: Record<string, string> = auth, method = 'GET
   new Request(`${base}${path}`, { method, headers });
 
 const PERIOD = 'from=2026-12-01&to=2027-01-01';
-const READS = [['branchOrderItemSummary', '/summary'], ['branchOrderBranchTotals', '/totals']] as const;
+const READS = [['branchOrderItemSummary', '/summary'], ['branchOrderBranchTotals', '/totals'], ['branchScorecard', '/scorecard']] as const;
 
 // --- the actor ---------------------------------------------------------------
 
@@ -247,6 +252,14 @@ test('no facility is the organisation, and no branch is every branch', async () 
     { facilityId: null, from: '2026-12-01', to: '2027-01-01', branchId: null },
     { facilityId: null, from: '2026-12-01', to: '2027-01-01' },
   ]);
+});
+
+test('the scorecard passes the period alone: it is organisation-wide, whatever facility is named (W3-I)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const response = await branchOrderReports(get(`/scorecard?${PERIOD}&facility_id=${WAREHOUSE}&branch_id=${BRANCH}`), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(db.calls[0]!.args, [{ from: '2026-12-01', to: '2027-01-01' }]);
+  assert.deepEqual(await json(response), { status: 'ok', scorecard: [SCORE] });
 });
 
 test('a quantity and an amount reach the person as the database answered them', async () => {

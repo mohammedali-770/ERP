@@ -421,5 +421,16 @@ business days (Q-06):
 `erp.branch_usage()` was recreated over it with the same columns and refusals, so the scorecard's
 unexplained figure is the usage page's, line for line. A read only: no table, log or decision.
 
-**Verification:** pgTAP 770, and 750 and 760 unchanged. The edge route and the console page are
-the next step.
+**Verification:** pgTAP 770, and 750 and 760 unchanged.
+
+**Over the edge and in the console.** The scorecard is the branch-order-reports function's third
+read, `GET /branch-order-reports/scorecard?from=&to=`, since it shares their right and their
+period. It names no facility: a `facility_id` sent with it is never passed on. Money answers as
+whole halalas. The console shows it as a third view, "Branch scorecard", on the branch order
+reports page. The view is offered organisation-wide only and asked only when shown. Each money
+column is totalled in BigInt, and nothing is added into one score. Items with no price are
+counted and said. The download is what is shown, in riyals from halalas.
+
+**Verification (edge and console):** Node tests
+(`supabase/functions/_shared/test/branch-order-reports.test.ts`,
+`apps/console/test/branch-order-reports.test.ts`); the Deno branch-order-reports test.

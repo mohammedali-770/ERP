@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { BranchOrderSummaryRow, BranchOrderTotalRow, Failure } from '../api.ts';
+import type { BranchOrderSummaryRow, BranchOrderTotalRow, BranchScorecardRow, Failure } from '../api.ts';
 import {
-  currencyOf, formatTotal, lastDay, MAX_PERIOD_DAYS, monthOf, monthPeriod, rangePeriod, reportFileName, shiftMonth, summaryCsv,
-  totalMinor, totalsCsv, unpricedLines, unpricedShown, type Period, type PeriodProblem,
+  currencyOf, formatTotal, lastDay, MAX_PERIOD_DAYS, monthOf, monthPeriod, rangePeriod, reportFileName, scorecardCsv, SCORE_MONEY,
+  scoreTotal, shiftMonth, summaryCsv, totalMinor, totalsCsv, unpricedItems, unpricedLines, unpricedShown, type Period, type PeriodProblem,
 } from '../branch-order-reports.ts';
 import type { Ctx } from '../context.ts';
 import { localName, t, type Key, type Lang } from '../i18n.ts';
@@ -13,7 +13,7 @@ import { download, FailureNotice, Loading, Notice } from './ui.tsx';
 import { branchStatementDoc } from '../print.ts';
 import { PrintButton, usePrint } from './Print.tsx';
 
-type View = 'items' | 'branches';
+type View = 'items' | 'branches' | 'scorecard';
 type Mode = 'month' | 'range';
 
 const PROBLEM_KEY: Readonly<Record<PeriodProblem, Key>> = {
@@ -32,10 +32,17 @@ const itemName = (lang: Lang, r: { item_name_en: string; item_name_ar: string })
   localName(lang, { name_en: r.item_name_en, name_ar: r.item_name_ar });
 
 
+const SCORE_KEY: Readonly<Record<typeof SCORE_MONEY[number], Key>> = {
+  written_off_minor: 'score_written_off',
+  unexplained_minor: 'score_unexplained',
+  shortfall_minor: 'score_shortfall',
+};
+
 /**
  * Module 12's reports (ADR-0035): what branches received, by item or by branch, over a month
  * or chosen days. Read only; read where the person works, a warehouse or a factory or the
- * organisation, never at a branch (R3).
+ * organisation, never at a branch (R3). Organisation-wide, the branch scorecard too (0077):
+ * every branch's stock figures side by side, never one score (W3-G, W3-I).
  */
 export function BranchOrderReports({ ctx }: { ctx: Ctx }) {
   const { api, lang, data } = ctx;
@@ -56,12 +63,14 @@ export function BranchOrderReports({ ctx }: { ctx: Ctx }) {
 
   const [totals, setTotals] = useState<readonly BranchOrderTotalRow[] | null>(null);
   const [summary, setSummary] = useState<readonly BranchOrderSummaryRow[] | null>(null);
+  const [scorecard, setScorecard] = useState<readonly BranchScorecardRow[] | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   // Every branch seen on this page, so a branch chosen keeps its name in a period it received nothing in.
   const [branches, setBranches] = useState<ReadonlyMap<string, { code: string; name: string }>>(new Map());
   // Only the newest load of each may draw, as on the other lists.
   const totalsSeq = useRef(0);
   const summarySeq = useRef(0);
+  const scorecardSeq = useRef(0);
 
   useEffect(() => {
     const mine = ++totalsSeq.current;
@@ -101,6 +110,27 @@ export function BranchOrderReports({ ctx }: { ctx: Ctx }) {
     };
   }, [api, facilityId, period, branchId]);
 
+  // The scorecard is organisation-wide only (W3-I): working anywhere else, the page shows items.
+  useEffect(() => {
+    if (place.kind !== 'org') setView((v) => (v === 'scorecard' ? 'items' : v));
+  }, [place.kind]);
+
+  // The scorecard is asked for only when it is shown, and only organisation-wide (W3-I).
+  const scorecardShown = view === 'scorecard' && place.kind === 'org';
+  useEffect(() => {
+    const mine = ++scorecardSeq.current;
+    setScorecard(null);
+    if (!scorecardShown || period === null) return;
+    void api.branchScorecard({ from: period.from, to: period.to }).then((answer) => {
+      if (mine !== scorecardSeq.current) return;
+      if (answer.ok) setScorecard(answer.value);
+      else if (!ctx.onFailure(answer)) setFailure(answer);
+    });
+    return () => {
+      scorecardSeq.current++;
+    };
+  }, [api, scorecardShown, period]);
+
   function chooseMonth(next: string) {
     setMonth(next);
     const p = monthPeriod(next);
@@ -139,10 +169,12 @@ export function BranchOrderReports({ ctx }: { ctx: Ctx }) {
   const statement = view === 'items' && chosen !== null && period !== null && summary !== null && summary.length > 0
     && totals !== null
     ? { branch: chosen, period, rows: summary, unpriced: unpricedShown(totals, view, branchId) } : null;
-  const unpriced = totals === null ? 0 : unpricedShown(totals, view, branchId === '' ? null : branchId);
+  const unpriced = view === 'scorecard' || totals === null ? 0 : unpricedShown(totals, view, branchId === '' ? null : branchId);
   const shownSummary = view === 'items' ? summary : null;
   const shownTotals = view === 'branches' ? totals : null;
-  const shownRows = view === 'items' ? summary : totals;
+  const shownScorecard = scorecardShown ? scorecard : null;
+  const shownRows = view === 'items' ? summary : view === 'branches' ? totals : shownScorecard;
+  const unpricedScore = shownScorecard === null ? 0 : unpricedItems(shownScorecard);
 
   function save() {
     if (period === null) return;
@@ -150,6 +182,8 @@ export function BranchOrderReports({ ctx }: { ctx: Ctx }) {
       download(reportFileName('items', place, period, chosen?.code ?? null), summaryCsv(lang, data.units, summary));
     } else if (view === 'branches' && totals !== null) {
       download(reportFileName('branches', place, period), totalsCsv(lang, totals));
+    } else if (shownScorecard !== null) {
+      download(reportFileName('scorecard', place, period), scorecardCsv(lang, shownScorecard));
     }
   }
 
@@ -177,6 +211,10 @@ export function BranchOrderReports({ ctx }: { ctx: Ctx }) {
           onClick={() => setView('items')}>{t(lang, 'bor_view_items')}</button>
         <button type="button" className={view === 'branches' ? 'primary' : undefined} aria-pressed={view === 'branches'}
           onClick={() => setView('branches')}>{t(lang, 'bor_view_branches')}</button>
+        {place.kind === 'org' ? (
+          <button type="button" className={view === 'scorecard' ? 'primary' : undefined} aria-pressed={view === 'scorecard'}
+            onClick={() => setView('scorecard')}>{t(lang, 'bor_view_scorecard')}</button>
+        ) : null}
       </div>
 
       <div className="filters">
@@ -217,14 +255,16 @@ export function BranchOrderReports({ ctx }: { ctx: Ctx }) {
       {period !== null ? (
         <p className="muted">
           {t(lang, 'bor_period_shown', { from: period.from, last: lastDay(period) })}
-          {' '}{t(lang, view === 'items' ? 'bor_items_hint' : 'bor_branches_hint')}
+          {' '}{t(lang, view === 'items' ? 'bor_items_hint' : view === 'branches' ? 'bor_branches_hint' : 'score_hint')}
         </p>
       ) : null}
       {unpriced > 0 ? <Notice tone="info" text={t(lang, 'bor_unpriced_warning', { n: unpriced })} /> : null}
+      {unpricedScore > 0 ? <Notice tone="info" text={t(lang, 'score_unpriced_warning', { n: unpricedScore })} /> : null}
 
       {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
       {shownRows === null && failure === null && period !== null ? <Loading lang={lang} /> : null}
-      {shownRows !== null && shownRows.length === 0 ? <p className="muted">{t(lang, 'bor_none')}</p> : null}
+      {shownRows !== null && shownRows.length === 0
+        ? <p className="muted">{t(lang, view === 'scorecard' ? 'score_none' : 'bor_none')}</p> : null}
 
       {shownSummary !== null && shownSummary.length > 0 ? (
         <table className="table">
@@ -294,6 +334,47 @@ export function BranchOrderReports({ ctx }: { ctx: Ctx }) {
               <th>{shownTotals.reduce((n, r) => n + r.line_count, 0)}</th>
               <th>{unpricedLines(shownTotals)}</th>
               <th className="code"><bdi dir="ltr">{formatTotal(lang, totalMinor(shownTotals), currencyOf(shownTotals))}</bdi></th>
+            </tr>
+          </tfoot>
+        </table>
+      ) : null}
+
+      {shownScorecard !== null && shownScorecard.length > 0 ? (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t(lang, 'bor_branch')}</th>
+              <th>{t(lang, 'score_days_closed')}</th>
+              <th>{t(lang, 'score_closing_counts')}</th>
+              {SCORE_MONEY.map((k) => <th key={k}>{t(lang, SCORE_KEY[k], { currency: currencyOf(shownScorecard) })}</th>)}
+              <th>{t(lang, 'score_unpriced_items')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shownScorecard.map((r) => (
+              <tr key={r.branch_id}>
+                <td>
+                  <bdi dir="ltr">{r.code}</bdi> — {localName(lang, r)}
+                  {r.status === 'closed' ? <span className="muted"> ({t(lang, 'score_closed_branch')})</span> : null}
+                </td>
+                <td>{r.days_closed}</td>
+                <td>{r.closing_counts}</td>
+                {SCORE_MONEY.map((k) => <td key={k} className="code"><bdi dir="ltr">{formatMinor(lang, r[k], r.currency)}</bdi></td>)}
+                <td>{r.unpriced_items > 0 ? <strong>{r.unpriced_items}</strong> : r.unpriced_items}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th>{t(lang, 'bor_total')}</th>
+              <th>{shownScorecard.reduce((n, r) => n + r.days_closed, 0)}</th>
+              <th>{shownScorecard.reduce((n, r) => n + r.closing_counts, 0)}</th>
+              {SCORE_MONEY.map((k) => (
+                <th key={k} className="code">
+                  <bdi dir="ltr">{formatTotal(lang, scoreTotal(shownScorecard, k), currencyOf(shownScorecard))}</bdi>
+                </th>
+              ))}
+              <th>{unpricedItems(shownScorecard)}</th>
             </tr>
           </tfoot>
         </table>

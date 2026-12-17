@@ -3,6 +3,7 @@
  *
  *   GET  /branch-order-reports/summary   erp.branch_order_item_summary()
  *   GET  /branch-order-reports/totals    erp.branch_order_branch_totals()
+ *   GET  /branch-order-reports/scorecard erp.branch_scorecard() (0077)
  *
  * As ./branch-orders.ts, line for line where the routes allow:
  *
@@ -24,6 +25,10 @@
  *   facility's time zone, not the edge's, whose clock is UTC — and a day that is not on the
  *   calendar, 2026-02-30, is a 400 naming the field, never sent for PostgreSQL to refuse
  *   in its own words.
+ *
+ *   THE SCORECARD NAMES NO FACILITY. It sets every branch side by side, organisation-wide, on
+ *   the reports' own right (owner answer W3-I), so a `facility_id` sent with it is never passed
+ *   on; its period is stated as the reports' is.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
@@ -47,8 +52,11 @@ export function day(source: Source, field: string): string {
 
 async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply> {
   const path = routeOf(request, 'branch-order-reports');
-  if (path.length !== 1 || (path[0] !== 'summary' && path[0] !== 'totals')) return noSuchRoute;
+  if (path.length !== 1 || (path[0] !== 'summary' && path[0] !== 'totals' && path[0] !== 'scorecard')) return noSuchRoute;
   const q = Object.fromEntries(new URL(request.url).searchParams);
+  if (path[0] === 'scorecard') {
+    return ok({ scorecard: await deps.db.branchScorecard(s.personId, { from: day(q, 'from'), to: day(q, 'to') }) });
+  }
   const period = { facilityId: facilityOf(request), from: day(q, 'from'), to: day(q, 'to') };
   if (path[0] === 'summary') {
     const summary = await deps.db.branchOrderItemSummary(s.personId, { ...period, branchId: optionalUuid(q, 'branch_id') });
@@ -57,5 +65,5 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   return ok({ totals: await deps.db.branchOrderBranchTotals(s.personId, period) });
 }
 
-/** Two reads, signed in. A malformed field is a 400 naming the field, and nothing reaches the database. */
+/** Three reads, signed in. A malformed field is a 400 naming the field, and nothing reaches the database. */
 export const branchOrderReports = endpoint(['GET'], shaped(dispatch));
