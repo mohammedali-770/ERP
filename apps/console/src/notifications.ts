@@ -37,6 +37,10 @@
  * is at, where its lots are listed, after switching there as a stock one does. Its item carries
  * the lot's code, read when the bell is read, and its expiry.
  *
+ * AN ORDER LOADED (0190, Wave 4, the owner's answer W6) tells the branch that a driver has
+ * loaded its order. It is told at the branch and opens the order as a branch order line does,
+ * named by the same number and codes; it names no driver.
+ *
  * A MESSAGE OR REQUEST NOTIFICATION (0092, Wave 7) is its people's, wherever they work: it
  * carries no facility, and opens its conversation or request where the person is, with no
  * switch. Its words name the subject or title, read when the bell is read. Each person turns
@@ -147,7 +151,9 @@ export const BRANCH_ORDER_NOTIFICATION_KINDS = [
   'branch_order_received', 'branch_order_receipt_reversed',
 ] as const;
 
-/** The kinds the console has words for; another kind is shown by its key, not hidden. */
+/** The kinds about a delivery (0190): a load, told at the branch; it opens the order as a branch order line does. */
+export const DELIVERY_NOTIFICATION_KINDS = ['delivery_loaded'] as const;
+
 /** The kinds about a request decision (0092), told to the other side; each opens its request. */
 export const REQUEST_NOTIFICATION_KINDS = [
   'request_given', 'request_handed_on', 'request_due_changed', 'request_done', 'request_reopened', 'request_cancelled',
@@ -173,7 +179,8 @@ export const CALENDAR_NOTIFICATION_KINDS = [
 ] as const;
 
 export const NOTIFICATION_KINDS = ['stock_below_zero', 'stock_low', 'lot_due', 'lot_expired', ...BRANCH_ORDER_NOTIFICATION_KINDS,
-  'message_received', ...REQUEST_NOTIFICATION_KINDS, ...APPROVAL_NOTIFICATION_KINDS, ...CALENDAR_NOTIFICATION_KINDS] as const;
+  'message_received', ...REQUEST_NOTIFICATION_KINDS, ...APPROVAL_NOTIFICATION_KINDS, ...CALENDAR_NOTIFICATION_KINDS,
+  ...DELIVERY_NOTIFICATION_KINDS] as const;
 
 const APPROVAL_KINDS: ReadonlySet<string> = new Set(APPROVAL_NOTIFICATION_KINDS);
 
@@ -190,7 +197,7 @@ const LOT_KINDS: ReadonlySet<string> = new Set(['lot_due', 'lot_expired']);
 /** The kinds about a stock decision, which open it (0021, 0022): both name one, by notification_names_its_source. */
 const STOCK_DECISION_KINDS: ReadonlySet<string> = new Set(['stock_below_zero', 'stock_low']);
 
-const BRANCH_ORDER_KINDS: ReadonlySet<string> = new Set(BRANCH_ORDER_NOTIFICATION_KINDS);
+const BRANCH_ORDER_KINDS: ReadonlySet<string> = new Set([...BRANCH_ORDER_NOTIFICATION_KINDS, ...DELIVERY_NOTIFICATION_KINDS]);
 
 /**
  * What a kind's words are filled with: the code of the facility it happened at, and on a

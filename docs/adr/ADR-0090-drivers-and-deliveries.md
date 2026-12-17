@@ -78,7 +78,7 @@ Both answered by the owner on 2026-12-17:
 | | Question | Decided |
 |---|---|---|
 | W5 | May a dispatcher take back a loaded order (a van breaks down), and with what record? | **Yes, with a reason** kept in the record; the order is then given to another driver (0081, addendum below) |
-| W6 | Should a branch be told on the bell when its order is loaded? | **Yes, on loaded** only: whoever may open the branch's orders is told; nothing rings on Delivered |
+| W6 | Should a branch be told on the bell when its order is loaded? | **Yes, on loaded** only: whoever may open the branch's orders is told; nothing rings on Delivered (0190, addendum below) |
 
 ## Step 2 addendum (2026-12-17): the edge function
 
@@ -161,3 +161,26 @@ Migration 0081 (`20261216008100_take_back_a_loaded_delivery.sql`) widens
   console's board and picking sheet send the facility they read at, and the routes page none.
 - **My deliveries' Refresh reads Riyadh's today again**, so a phone left open past midnight shows
   the new day's stops.
+
+## W6 addendum (2026-12-17): an order loaded on the bell
+
+Migration 0190 (`20261217009000_delivery_loaded_on_the_bell.sql`) sorts after every migration
+that replaces the bell's page (0096's calendar, 0150's recurring payments) and keeps both:
+
+- A new kind, `delivery_loaded`, names its delivery decision in a new column,
+  `erp.notification.delivery_decision_id`, held by `notification_names_its_source`, never
+  changed (the guard), and told once per person (`notification_once_per_person_per_delivery_decision`).
+- The producer `erp.notify_delivery_decision()`, a plain after-insert row trigger on
+  `erp.delivery_decision`, tells only on a load: every active person who may open the order at
+  its branch (0032's rule: `ordering.branch_orders` and `inventory.items` read there, neither
+  hidden), never the driver who marked it. An assignment, a load taken back (W5) and Delivered
+  tell nobody; the branch still records its receipt (W3).
+- REFERENCES ONLY (ADR-0030, SUP-007): the row holds the order's id and names the branch; no
+  driver and no position. The bell's page names the order through its `branch_order` column, read
+  now, so the console opens a load as it opens any branch order line. Its topic is
+  `branch_orders`, so a person who turned their orders off is not told of a load either; no new
+  topic was added.
+- `db:check`: `driver-and-delivery-guard-triggers-exist` requires the producer, and
+  `deliveries-match-their-decisions` holds every delivery line to a load, at its branch, not its
+  actor's, holding the order's id alone. pgTAP: `1900_delivery_loaded_on_the_bell_test.sql`. The
+  console's words, in both languages: `apps/console/test/notifications.test.ts`.
