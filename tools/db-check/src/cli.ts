@@ -707,6 +707,15 @@ try {
     ['retire_maintenance_schedule', (d) => `select erp.retire_maintenance_schedule(${d}, ${id('0000000da002')},
        ${decisionOf('set_maintenance_schedule')}, 'db-check retry probe', ${id('0000000ea001')}, now())`,
      'maintenance_schedule_decision_pkey'],
+    // 0103's two write routes. The supervisor records BR-001's trade license (…da003), running out
+    // in two years so no read raises its renewal, then retires it against the decision that set it.
+    ['set_maintenance_license', (d) => `select erp.set_maintenance_license(${d}, ${id('0000000da003')},
+       ${id('000000000401')}, 'trade', 'Trade license', 'db-check', null, null,
+       (now() at time zone 'Asia/Riyadh')::date + 730, 30, null, null, ${id('0000000ea001')}, now())`,
+     'maintenance_license_decision_pkey'],
+    ['retire_maintenance_license', (d) => `select erp.retire_maintenance_license(${d}, ${id('0000000da003')},
+       ${decisionOf('set_maintenance_license')}, 'db-check retry probe', ${id('0000000ea001')}, now())`,
+     'maintenance_license_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {

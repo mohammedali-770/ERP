@@ -156,3 +156,28 @@ insert into erp.maintenance_schedule (
   ('01936f00-0000-7000-8000-0000000ea071', '01936f00-0000-7000-8000-000000000403', 'Service chiller one',
    'Clean the coils and check the door seals.', 'refrigeration', 'normal', 90, 7, date '2099-01-01', 'active',
    '01936f00-0000-7000-8000-0000000ea001', '01936f00-0000-7000-8000-0000000ea081', timestamptz '2026-10-02 11:00:00+00');
+
+-- ---------------------------------------------------------------------------
+-- A license (0103, ADR-0112)
+-- ---------------------------------------------------------------------------
+--
+-- …ea072: BR-001's civil defence certificate, renewal raised 30 days ahead, set by the
+-- supervisor. It runs out on 2099-06-30, so no read raises its renewal; pgTAP 1030 moves it.
+
+insert into erp.maintenance_license_decision (
+  decision_id, kind, maintenance_license_id, facility_id, license_kind, title, license_number, issuer, issued_on,
+  expires_on, renew_lead_days, status, set_by, reason, actor_id, decided_at, recorded_at
+) values
+  ('01936f00-0000-7000-8000-0000000ea082', 'license_set', '01936f00-0000-7000-8000-0000000ea072',
+   '01936f00-0000-7000-8000-000000000401', 'civil_defence', 'Civil defence certificate', 'CD-0001', 'Civil Defence',
+   date '2026-07-01', date '2099-06-30', 30, 'active', '01936f00-0000-7000-8000-0000000ea001',
+   null, '01936f00-0000-7000-8000-0000000ea001',
+   timestamptz '2026-10-02 12:00:00+00', timestamptz '2026-10-02 12:00:00+00');
+
+insert into erp.maintenance_license (
+  maintenance_license_id, facility_id, license_kind, title, license_number, issuer, issued_on, expires_on,
+  renew_lead_days, status, set_by, as_of_decision_id, updated_at
+) values
+  ('01936f00-0000-7000-8000-0000000ea072', '01936f00-0000-7000-8000-000000000401', 'civil_defence',
+   'Civil defence certificate', 'CD-0001', 'Civil Defence', date '2026-07-01', date '2099-06-30', 30, 'active',
+   '01936f00-0000-7000-8000-0000000ea001', '01936f00-0000-7000-8000-0000000ea082', timestamptz '2026-10-02 12:00:00+00');
