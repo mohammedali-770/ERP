@@ -57,6 +57,25 @@ export interface NavItem<P = unknown> {
   readonly followsAny?: readonly string[];
   /** Whatever the rendering side needs — an icon, a screen. Never inspected here. */
   readonly payload?: P;
+  /**
+   * The page's own sub-pages, each a button of its own under the entry (2026-12-17). A sub-page
+   * is shown only where its entry is, and where every capability it further reads is held.
+   */
+  readonly subs?: readonly NavSub[];
+  /**
+   * A feature not built yet: shown to everyone signed in, marked "Soon", opening only the
+   * "not built yet" page (owner answer S1, 2026-12-17). itemIsVisible() never shows one.
+   */
+  readonly planned?: true;
+}
+
+/** A sub-page of a menu entry: a link to a hash its page already serves. */
+export interface NavSub {
+  /** The URL hash, `#page/sub`, exactly as the page's own links write it. */
+  readonly hash: string;
+  readonly labelKey: string;
+  /** Capabilities this sub-page reads besides its entry's, each needing read. */
+  readonly alsoReads?: readonly string[];
 }
 
 export interface NavGroup<P = unknown> {
@@ -94,6 +113,8 @@ export function holds(viewer: Viewer, capability: string, action: Action): boole
  * second job it must not do.
  */
 export function itemIsVisible(item: NavItem, viewer: Viewer): boolean {
+  // A planned entry has no screen behind it: it is drawn by menuGroups(), never counted as a door.
+  if (item.planned === true) return false;
   if (item.followsAny !== undefined) {
     const followed = item.followsAny;
     return NAVIGATION.some((g) => g.items.some((i) => followed.includes(i.id) && i.followsAny === undefined && itemIsVisible(i, viewer)));
@@ -108,7 +129,7 @@ export function itemIsVisible(item: NavItem, viewer: Viewer): boolean {
  * not a preview.
  */
 export function itemIsWritable(item: NavItem, viewer: Viewer): boolean {
-  if (viewer.preview || item.followsAny !== undefined) return false;
+  if (viewer.preview || item.followsAny !== undefined || item.planned === true) return false;
   const state = stateOf(viewer, item.capability);
   return (state === 'enabled' || state === 'pilot') && holds(viewer, item.capability, 'write');
 }
@@ -120,51 +141,146 @@ export function visibleNavigation<P>(groups: readonly NavGroup<P>[], viewer: Vie
     .filter((group) => group.items.length > 0);
 }
 
+/** One entry as the sidebar draws it. */
+export interface MenuEntry {
+  readonly id: string;
+  readonly labelKey: string;
+  readonly planned: boolean;
+  readonly subs: readonly NavSub[];
+}
+
+/** One section of the sidebar. */
+export interface MenuGroup {
+  readonly labelKey: string;
+  readonly entries: readonly MenuEntry[];
+}
+
 /**
- * The capabilities the console knows about, as registered by 0010, 0011, 0012, 0016, 0018,
- * 0019, 0020, 0022, 0023, 0024, 0026, 0027, 0028, 0031 and 0034. The screens arrive in Phase 4, module by module, each
- * behind its capability: items (module 1), suppliers (module 2), transfer prices (module 3),
- * facilities (module 4), stock (module 5), stock alerts (module 7), purchase orders
- * (module 8), ordering setup (module 9), branch orders (module 10), branch order reports (module 12), production (module 13), till sales (module 18) and cash purchases and the
- * day's sheet (module 15) have screens; the rest are entries with nothing
- * behind them yet, and stay hidden until their capability is recorded open.
+ * The sidebar: in each group, the entries the viewer may open, each with the sub-pages it may
+ * open, then the planned entries; groups left empty removed. Drawn only once someone is signed
+ * in, so a planned entry is shown to everyone signed in (owner answer S1, 2026-12-17). Like the
+ * rest of this file it is NOT A CONTROL: a sub-page's route asks the database as its page does.
+ */
+export function menuGroups(groups: readonly NavGroup[], viewer: Viewer): MenuGroup[] {
+  const reads = (c: string): boolean => stateOf(viewer, c) !== 'hidden' && holds(viewer, c, 'read');
+  return groups
+    .map((group) => ({
+      labelKey: group.labelKey,
+      entries: group.items
+        .filter((item) => item.planned === true || itemIsVisible(item, viewer))
+        .map((item) => ({
+          id: item.id,
+          labelKey: item.labelKey,
+          planned: item.planned === true,
+          subs: item.planned === true ? [] : (item.subs ?? []).filter((sub) => (sub.alsoReads ?? []).every(reads)),
+        })),
+    }))
+    .filter((group) => group.entries.length > 0);
+}
+
+/** The group whose entry, or one of its sub-pages, is the page shown; null for none. */
+export function groupOf(groups: readonly MenuGroup[], navId: string | null): string | null {
+  if (navId === null) return null;
+  return groups.find((g) => g.entries.some((e) => e.id === navId))?.labelKey ?? null;
+}
+
+/**
+ * The sub-page shown, if any: the longest sub-page hash the route's hash is, or begins with
+ * followed by '/', so `#maintenance/schedules/<id>` keeps "Repeating work" marked.
+ */
+export function activeSub(entry: MenuEntry, hash: string): string | null {
+  const hit = entry.subs.filter((s) => hash === s.hash || hash.startsWith(`${s.hash}/`));
+  return hit.length === 0 ? null : hit.reduce((a, b) => (b.hash.length > a.hash.length ? b : a)).hash;
+}
+
+/**
+ * The sidebar filtered by what is typed: an entry stays when the words match its own name, its
+ * group's or one of its sub-pages', in either language, as the screen search matches
+ * (`matches` is screen-search.ts's, handed in so this file stays free of the strings). A
+ * sub-page stays when it matches or its entry's own name does. An empty filter keeps all.
+ */
+export function filterMenu(groups: readonly MenuGroup[], query: string,
+                           matches: (labelKeys: readonly string[], query: string) => boolean): MenuGroup[] {
+  if (query.trim() === '') return [...groups];
+  return groups
+    .map((group) => ({
+      labelKey: group.labelKey,
+      entries: group.entries.flatMap((entry) => {
+        const whole = matches([entry.labelKey, group.labelKey], query);
+        const subs = whole ? entry.subs : entry.subs.filter((s) => matches([s.labelKey, entry.labelKey], query));
+        return whole || subs.length > 0 ? [{ ...entry, subs }] : [];
+      }),
+    }))
+    .filter((group) => group.entries.length > 0);
+}
+
+/**
+ * The console's menu, in the order a working day reaches it: the person's own work first,
+ * then stock, branches, buying, the factory, deliveries, sales, maintenance and money, and
+ * administration last. Groups and entries were rearranged on 2026-12-17 (the owner asked for
+ * an organised sidebar); every id, capability and right is as it was, so nothing a person may
+ * open changed.
+ *
+ * Three kinds of entry:
+ * - a built screen, behind its capability (CAP-P02): shown only where itemIsVisible() says so;
+ * - its sub-pages (`subs`), the tabs and lists the page itself links to, each its own button
+ *   under it (the owner, 2026-12-17: "a button for each feature"). Shown only where their page
+ *   is, and where any further capability they read is held;
+ * - a planned feature (`planned`), not built yet: shown to everyone signed in, greyed with a
+ *   "Soon" tag (owner answer S1, 2026-12-17). It opens the "not built yet" page and nothing
+ *   else, so it shows no door: there is no route behind it to refuse. Its capability is the one
+ *   the module is expected to register; itemIsVisible() never shows a planned entry, so the
+ *   screen search, the home's "nothing enabled" and the change log do not count it.
+ *
+ * Planned entries follow docs/program/feature-gap-plan.md: Waves 1, 5, 6, 9 and 10.
  */
 export const NAVIGATION: readonly NavGroup[] = [
   {
-    labelKey: 'nav_setup',
+    labelKey: 'nav_my_work',
     items: [
-      { id: 'capabilities', labelKey: 'capabilities', capability: 'platform.capability_admin', action: 'read' },
-      // Identity administration (0060, ADR-0070): who holds which role, and what each role may do.
-      { id: 'users', labelKey: 'users', capability: 'platform.identity_admin', action: 'read' },
-      { id: 'roles', labelKey: 'roles', capability: 'platform.identity_admin', action: 'read' },
-      { id: 'facilities', labelKey: 'facilities', capability: 'org.facilities', action: 'read' },
-      // Read only, and no right of its own (ADR-0045): shown wherever one of the pages whose
-      // changes it lists is; its capability is never asked, and 0037 asks each source's own.
-      {
-        id: 'change_log', labelKey: 'change_log', capability: 'inventory.items', action: 'read',
-        followsAny: ['items', 'transfer_prices', 'current_stock', 'stock_alerts', 'suppliers', 'purchase_orders',
-          'purchase_limits', 'replenishment_sources', 'order_cutoffs', 'production', 'facilities'],
-      },
+      // 0090 (ADR-0100): a person's own conversations, asked where they work. The list asks
+      // messages alone: a conversation is its people's, wherever they work.
+      { id: 'messages', labelKey: 'messages', capability: 'people.messages', action: 'read' },
+      // 0091 (ADR-0101): requests given to the person and asked by them, asked where they work.
+      { id: 'requests', labelKey: 'requests', capability: 'people.requests', action: 'read' },
+      // 0095 (ADR-0104): a person's own calendar, asked where they work, as requests are.
+      { id: 'calendar', labelKey: 'calendar', capability: 'people.calendar', action: 'read' },
+      // A technician's own jobs are their own right, read with no facility (0100, ADR-0110).
+      { id: 'my_jobs', labelKey: 'my_jobs', capability: 'maintenance.work', action: 'read' },
+      // A driver's own stops, read with no facility: the token is the driver (W3).
+      { id: 'my_deliveries', labelKey: 'my_deliveries', capability: 'ordering.deliveries', action: 'read' },
     ],
   },
   {
     labelKey: 'nav_inventory',
     items: [
-      { id: 'items', labelKey: 'items', capability: 'inventory.items', action: 'read' },
-      // Every 0018 read asks for read on items too: a price names an item.
-      { id: 'transfer_prices', labelKey: 'transfer_prices', capability: 'inventory.transfer_prices', action: 'read', alsoReads: ['inventory.items'] },
       // Every 0020 read asks for read on items too: a balance names an item.
       { id: 'current_stock', labelKey: 'current_stock', capability: 'inventory.stock', action: 'read', alsoReads: ['inventory.items'] },
       // 0034's erp.stock_day() asks for read on stock and items: the day's sheet is the ledger's, never a supplier's.
       { id: 'stock_day', labelKey: 'stock_day', capability: 'inventory.stock', action: 'read', alsoReads: ['inventory.items'] },
+      // Every 0022 read asks for read on stock and items too: a minimum stands beside stock on hand.
+      { id: 'stock_alerts', labelKey: 'stock_alerts', capability: 'inventory.stock_alerts', action: 'read', alsoReads: ['inventory.stock', 'inventory.items'] },
+      { id: 'items', labelKey: 'items', capability: 'inventory.items', action: 'read' },
+      // Every 0018 read asks for read on items too: a price names an item.
+      { id: 'transfer_prices', labelKey: 'transfer_prices', capability: 'inventory.transfer_prices', action: 'read', alsoReads: ['inventory.items'] },
+      // Wave 1, gap 17: barcodes on items as a new recorded decision, with scanning.
+      { id: 'item_barcodes', labelKey: 'nav_item_barcodes', capability: 'inventory.items', action: 'read', planned: true },
+    ],
+  },
+  {
+    labelKey: 'nav_branches',
+    items: [
+      // Every 0026 read asks for read on items too: an order's lines name items.
+      { id: 'branch_orders', labelKey: 'branch_orders', capability: 'ordering.branch_orders', action: 'read', alsoReads: ['inventory.items'] },
       // 0070's read asks branch stock alone (ADR-0080): a branch's closing time names no item.
       { id: 'branch_closings', labelKey: 'branch_closings', capability: 'inventory.branch_stock', action: 'read' },
       // 0073's reads ask branch stock alone; sending finds items, so read on items too (ADR-0080 step 2c).
       { id: 'branch_transfers', labelKey: 'branch_transfers', capability: 'inventory.branch_stock', action: 'read', alsoReads: ['inventory.items'] },
       // 0075's read asks branch stock and items at the branch (ADR-0080 step 3b): a row names an item.
       { id: 'branch_usage', labelKey: 'branch_usage', capability: 'inventory.branch_stock', action: 'read', alsoReads: ['inventory.items'] },
-      // Every 0022 read asks for read on stock and items too: a minimum stands beside stock on hand.
-      { id: 'stock_alerts', labelKey: 'stock_alerts', capability: 'inventory.stock_alerts', action: 'read', alsoReads: ['inventory.stock', 'inventory.items'] },
+      // Its own right, read only (ADR-0035 R3): 0027's reports ask for nothing besides, so the
+      // accountant reads them without holding a single order.
+      { id: 'branch_order_reports', labelKey: 'branch_order_reports', capability: 'ordering.branch_order_reports', action: 'read' },
     ],
   },
   {
@@ -188,56 +304,69 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'order_cutoffs', labelKey: 'order_cutoffs', capability: 'ordering.setup', action: 'read' },
       // Its own capability: managers set pars, and only the administrator the setup (ADR-0033 O5).
       { id: 'par_levels', labelKey: 'par_levels', capability: 'ordering.par_levels', action: 'read', alsoReads: ['inventory.items'] },
-      // Every 0026 read asks for read on items too: an order's lines name items.
-      { id: 'branch_orders', labelKey: 'branch_orders', capability: 'ordering.branch_orders', action: 'read', alsoReads: ['inventory.items'] },
-      // Its own right, read only (ADR-0035 R3): 0027's reports ask for nothing besides, so the
-      // accountant reads them without holding a single order.
-      { id: 'branch_order_reports', labelKey: 'branch_order_reports', capability: 'ordering.branch_order_reports', action: 'read' },
-      // 0080 (ADR-0090, W2): the dispatcher's own right, apart from dispatch. Its reads ask for nothing
-      // besides; the board is read at a warehouse or factory, or organisation-wide.
-      { id: 'deliveries', labelKey: 'deliveries', capability: 'ordering.driver_routes', action: 'read' },
-      // A driver's own stops, read with no facility: the token is the driver (W3).
-      { id: 'my_deliveries', labelKey: 'my_deliveries', capability: 'ordering.deliveries', action: 'read' },
     ],
   },
   {
     labelKey: 'nav_factory',
-    // Every 0028 read asks for read on items too: a recipe's lines and a batch's name items.
-    items: [{ id: 'production', labelKey: 'production', capability: 'factory.production', action: 'read', alsoReads: ['inventory.items'] }],
+    items: [
+      // Every 0028 read asks for read on items too: a recipe's lines and a batch's name items.
+      // Batches and the plan are read at a factory; the page says so elsewhere.
+      {
+        id: 'production', labelKey: 'production', capability: 'factory.production', action: 'read', alsoReads: ['inventory.items'],
+        subs: [
+          { hash: '#production/batches', labelKey: 'pr_batches' },
+          { hash: '#production/plan', labelKey: 'nav_production_plan' },
+        ],
+      },
+    ],
   },
   {
-    labelKey: 'nav_maintenance',
+    labelKey: 'nav_deliveries',
     items: [
-      // 0100 (ADR-0110): jobs are read where they were reported, or organisation-wide; a
-      // technician's own jobs are their own right, read with no facility.
-      { id: 'maintenance', labelKey: 'maintenance_jobs', capability: 'maintenance.jobs', action: 'read' },
-      { id: 'my_jobs', labelKey: 'my_jobs', capability: 'maintenance.work', action: 'read' },
+      // 0080 (ADR-0090, W2): the dispatcher's own right, apart from dispatch. Its reads ask for nothing
+      // besides; the board is read at a warehouse or factory, or organisation-wide.
+      {
+        id: 'deliveries', labelKey: 'deliveries', capability: 'ordering.driver_routes', action: 'read',
+        subs: [
+          { hash: '#deliveries/routes', labelKey: 'dlv_routes' },
+          { hash: '#deliveries/picking', labelKey: 'dlv_picking' },
+          { hash: '#deliveries/performance', labelKey: 'dlv_performance' },
+        ],
+      },
     ],
   },
   {
     labelKey: 'nav_sales',
-    // 0031: read organisation-wide by the accountant and the general manager, written by the
-    // accountant (ADR-0039 S8). Its reads ask for nothing besides; a product's mappings ask
-    // read on items too, and a branch's usage reports and items, which the page asks apart.
     items: [
-      { id: 'till_sales', labelKey: 'till_sales', capability: 'sales.till_sales', action: 'read' },
+      // 0031: read organisation-wide by the accountant and the general manager, written by the
+      // accountant (ADR-0039 S8). Its reads ask for nothing besides; a product's mappings ask
+      // read on items too, and a branch's usage reports and items, which the page asks apart.
+      {
+        id: 'till_sales', labelKey: 'till_sales', capability: 'sales.till_sales', action: 'read',
+        subs: [
+          { hash: '#till_sales/import', labelKey: 'ts_tab_import' },
+          { hash: '#till_sales/products', labelKey: 'ts_tab_products' },
+        ],
+      },
       // 0120 (ADR-0120): the administrator connects Lazywait, organisation-wide (L4). Matching its
       // branches and reading its pulls are till sales' own, on that page's Lazywait tab.
       { id: 'lazywait', labelKey: 'lazywait', capability: 'sales.lazywait', action: 'read' },
     ],
   },
   {
-    labelKey: 'nav_people',
+    labelKey: 'nav_maintenance',
     items: [
-      // 0090 (ADR-0100): a person's own conversations, asked where they work. The list asks
-      // messages alone: a conversation is its people's, wherever they work.
-      { id: 'messages', labelKey: 'messages', capability: 'people.messages', action: 'read' },
-      // Teams are their own right (T1), read and changed organisation-wide.
-      { id: 'teams', labelKey: 'teams', capability: 'people.teams', action: 'read' },
-      // 0091 (ADR-0101): requests given to the person and asked by them, asked where they work.
-      { id: 'requests', labelKey: 'requests', capability: 'people.requests', action: 'read' },
-      // 0095 (ADR-0104): a person's own calendar, asked where they work, as requests are.
-      { id: 'calendar', labelKey: 'calendar', capability: 'people.calendar', action: 'read' },
+      // 0100 (ADR-0110): jobs are read where they were reported, or organisation-wide.
+      {
+        id: 'maintenance', labelKey: 'maintenance_jobs', capability: 'maintenance.jobs', action: 'read',
+        subs: [
+          { hash: '#maintenance/schedules', labelKey: 'mnt_schedules' },
+          { hash: '#maintenance/licenses', labelKey: 'mnt_licenses' },
+          { hash: '#maintenance/assets', labelKey: 'mnt_assets' },
+          // The costs read asks the jobs and stock costs both (ADR-0117).
+          { hash: '#maintenance/costs', labelKey: 'mnt_costs', alsoReads: ['inventory.costing'] },
+        ],
+      },
     ],
   },
   {
@@ -247,14 +376,78 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'costing', labelKey: 'costing', capability: 'inventory.costing', action: 'read', alsoReads: ['inventory.items'] },
       // Every 0050 read asks read on purchase orders, suppliers and items too, organisation-wide:
       // an invoice bills an order's lines (ADR-0060 §3).
-      { id: 'supplier_invoices', labelKey: 'supplier_invoices', capability: 'finance.supplier_invoices', action: 'read',
-        alsoReads: ['procurement.purchase_orders', 'procurement.suppliers', 'inventory.items'] },
+      {
+        id: 'supplier_invoices', labelKey: 'supplier_invoices', capability: 'finance.supplier_invoices', action: 'read',
+        alsoReads: ['procurement.purchase_orders', 'procurement.suppliers', 'inventory.items'],
+        subs: [{ hash: '#supplier_invoices/bills', labelKey: 'nav_contractor_bills' }],
+      },
       // Every 0051 route asks read on supplier invoices and suppliers too, organisation-wide:
       // a request pays an invoice (ADR-0061 §4).
-      { id: 'payment_requests', labelKey: 'payment_requests', capability: 'finance.payment_requests', action: 'read',
-        alsoReads: ['finance.supplier_invoices', 'procurement.suppliers'] },
-      { id: 'month_end', labelKey: 'month_end', capability: 'finance.month_close', action: 'read' },
-      { id: 'payroll', labelKey: 'payroll', capability: 'hr.payroll', action: 'read' },
+      {
+        id: 'payment_requests', labelKey: 'payment_requests', capability: 'finance.payment_requests', action: 'read',
+        alsoReads: ['finance.supplier_invoices', 'procurement.suppliers'],
+        subs: [
+          { hash: '#payment_requests/changes', labelKey: 'pch_title' },
+          { hash: '#payment_requests/statements', labelKey: 'stm_open' },
+          { hash: '#payment_requests/recurring', labelKey: 'rec_title' },
+          { hash: '#payment_requests/calendar', labelKey: 'paycal_title' },
+        ],
+      },
+      // Wave 5, steps 5 and 6 (gaps 46, 47, 48, 62).
+      { id: 'expense_categories', labelKey: 'nav_expense_categories', capability: 'finance.expense_categories', action: 'read', planned: true },
+      { id: 'budgets', labelKey: 'nav_budgets', capability: 'finance.budgets', action: 'read', planned: true },
+      { id: 'petty_cash', labelKey: 'nav_petty_cash', capability: 'finance.petty_cash', action: 'read', planned: true },
+      { id: 'payments_dashboard', labelKey: 'nav_payments_dashboard', capability: 'finance.payment_requests', action: 'read', planned: true },
+    ],
+  },
+  {
+    labelKey: 'nav_books',
+    // Wave 6, the books (gaps 60, 61, 63, 69 to 72, 75, 76), and Wave 10's e-invoicing (78).
+    items: [
+      { id: 'general_ledger', labelKey: 'nav_general_ledger', capability: 'finance.ledger', action: 'read', planned: true },
+      { id: 'journals', labelKey: 'nav_journals', capability: 'finance.journals', action: 'read', planned: true },
+      { id: 'month_end', labelKey: 'month_end', capability: 'finance.month_close', action: 'read', planned: true },
+      { id: 'financial_statements', labelKey: 'nav_financial_statements', capability: 'finance.statements', action: 'read', planned: true },
+      { id: 'bank_reconciliation', labelKey: 'nav_bank_reconciliation', capability: 'finance.bank', action: 'read', planned: true },
+      { id: 'customers', labelKey: 'nav_customers', capability: 'finance.customers', action: 'read', planned: true },
+      { id: 'fixed_assets', labelKey: 'nav_fixed_assets', capability: 'finance.fixed_assets', action: 'read', planned: true },
+      { id: 'vat_return', labelKey: 'nav_vat_return', capability: 'finance.vat', action: 'read', planned: true },
+      { id: 'e_invoicing', labelKey: 'nav_e_invoicing', capability: 'finance.e_invoicing', action: 'read', planned: true },
+      { id: 'auditor_export', labelKey: 'nav_auditor_export', capability: 'finance.ledger', action: 'read', planned: true },
+    ],
+  },
+  {
+    labelKey: 'nav_staff',
+    // Waves 9 and 10 (gaps 50, 56, 57, 77).
+    items: [
+      { id: 'staff', labelKey: 'nav_staff_list', capability: 'hr.staff', action: 'read', planned: true },
+      { id: 'scheduling', labelKey: 'nav_scheduling', capability: 'hr.scheduling', action: 'read', planned: true },
+      { id: 'attendance', labelKey: 'nav_attendance', capability: 'hr.attendance', action: 'read', planned: true },
+      { id: 'leave', labelKey: 'nav_leave', capability: 'hr.leave', action: 'read', planned: true },
+      { id: 'payroll', labelKey: 'payroll', capability: 'hr.payroll', action: 'read', planned: true },
+    ],
+  },
+  {
+    labelKey: 'nav_setup',
+    items: [
+      // Identity administration (0060, ADR-0070): who holds which role, and what each role may do.
+      { id: 'users', labelKey: 'users', capability: 'platform.identity_admin', action: 'read' },
+      { id: 'roles', labelKey: 'roles', capability: 'platform.identity_admin', action: 'read' },
+      // Teams are their own right (T1), read and changed organisation-wide.
+      { id: 'teams', labelKey: 'teams', capability: 'people.teams', action: 'read' },
+      { id: 'facilities', labelKey: 'facilities', capability: 'org.facilities', action: 'read' },
+      { id: 'capabilities', labelKey: 'capabilities', capability: 'platform.capability_admin', action: 'read' },
+      // Read only, and no right of its own (ADR-0045): shown wherever one of the pages whose
+      // changes it lists is; its capability is never asked, and 0037 asks each source's own.
+      {
+        id: 'change_log', labelKey: 'change_log', capability: 'inventory.items', action: 'read',
+        followsAny: ['items', 'transfer_prices', 'current_stock', 'stock_alerts', 'suppliers', 'purchase_orders',
+          'purchase_limits', 'replenishment_sources', 'order_cutoffs', 'production', 'facilities'],
+      },
+      // Wave 1 (gaps 9, 11, 22) and Wave 10 (gaps 49, 66).
+      { id: 'settings', labelKey: 'nav_settings', capability: 'platform.settings', action: 'read', planned: true },
+      { id: 'outside_reminders', labelKey: 'nav_outside_reminders', capability: 'platform.reminders', action: 'read', planned: true },
+      { id: 'help', labelKey: 'nav_help', capability: 'platform.help', action: 'read', planned: true },
     ],
   },
 ];
