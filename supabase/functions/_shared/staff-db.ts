@@ -42,7 +42,58 @@ export interface SetSchedulingFactsInput {
   readonly facts: Readonly<Record<string, unknown>>;
 }
 
+/** A staff schedule's plan file, stated whole (0324; ADR-0325). */
+export interface LoadStaffScheduleInput {
+  readonly decisionId: string;
+  readonly scheduleId: string;
+  readonly plan: Readonly<Record<string, unknown>>;
+}
+
+/** The builder's draft: its plan in 0324's shape and the builder's report (0325; ADR-0326). */
+export interface BuildStaffScheduleInput extends LoadStaffScheduleInput {
+  readonly build: Readonly<Record<string, unknown>>;
+}
+
+export interface StaffScheduleChange {
+  readonly decisionId: string;
+  readonly scheduleId: string;
+  readonly expectedDecisionId: string;
+}
+
+export interface SetStaffScheduleDayInput extends StaffScheduleChange {
+  readonly job: string;
+  readonly personId: string;
+  readonly day: string;
+  readonly shifts: readonly unknown[];
+  readonly reason: string | null;
+}
+
+export interface SetStaffSchedulePersonInput extends StaffScheduleChange {
+  readonly job: string;
+  readonly personId: string;
+  readonly on: boolean;
+}
+
+export interface SetStaffScheduleSettingsInput extends StaffScheduleChange {
+  readonly settings: Readonly<Record<string, unknown>>;
+}
+
+export interface SetStaffScheduleStatusInput extends StaffScheduleChange {
+  readonly putAway: boolean;
+  readonly reason: string | null;
+}
+
 export interface StaffDb {
+  staffSchedules(actor: string, personId: string | null): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  staffSchedule(actor: string, scheduleId: string): Promise<Readonly<Record<string, unknown>>>;
+  staffScheduleChanges(actor: string, scheduleId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  loadStaffSchedule(actor: string, input: LoadStaffScheduleInput): Promise<number>;
+  setStaffScheduleDay(actor: string, input: SetStaffScheduleDayInput): Promise<number>;
+  setStaffSchedulePerson(actor: string, input: SetStaffSchedulePersonInput): Promise<number>;
+  setStaffScheduleSettings(actor: string, input: SetStaffScheduleSettingsInput): Promise<void>;
+  setStaffScheduleStatus(actor: string, input: SetStaffScheduleStatusInput): Promise<void>;
+  buildStaffSchedule(actor: string, input: BuildStaffScheduleInput): Promise<number>;
+  startStaffSchedule(actor: string, input: StaffScheduleChange): Promise<number>;
   schedulingPeople(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   schedulingPlaces(actor: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   schedulingRules(actor: string): Promise<Readonly<Record<string, unknown>>>;

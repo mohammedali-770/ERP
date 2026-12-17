@@ -27,7 +27,11 @@ function fakeDb(person: string | null, override: Partial<StaffDb> = {}): Db & { 
     if (method === 'staffList' || method === 'staffHistory' || method === 'staffImports') return [];
     if (method === 'importStaffProfiles') return { changed: 1, unchanged: 0 };
     if (method === 'schedulingPeople' || method === 'schedulingPlaces' || method === 'schedulingCheck') return [];
-    if (method === 'schedulingRules') return {};
+    if (method === 'schedulingRules' || method === 'staffSchedule') return {};
+    if (method === 'staffSchedules' || method === 'staffScheduleChanges') return [];
+    if (method === 'loadStaffSchedule' || method === 'setStaffScheduleDay' || method === 'setStaffSchedulePerson') return 4;
+    if (method === 'buildStaffSchedule') return 1;
+    if (method === 'startStaffSchedule') return 2;
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -48,6 +52,16 @@ function fakeDb(person: string | null, override: Partial<StaffDb> = {}): Db & { 
     setStaffFacts: record('setStaffFacts'),
     setWorkplaceFacts: record('setWorkplaceFacts'),
     setSchedulingRules: record('setSchedulingRules'),
+    staffSchedules: record('staffSchedules'),
+    staffSchedule: record('staffSchedule'),
+    staffScheduleChanges: record('staffScheduleChanges'),
+    loadStaffSchedule: record('loadStaffSchedule'),
+    setStaffScheduleDay: record('setStaffScheduleDay'),
+    setStaffSchedulePerson: record('setStaffSchedulePerson'),
+    setStaffScheduleSettings: record('setStaffScheduleSettings'),
+    setStaffScheduleStatus: record('setStaffScheduleStatus'),
+    buildStaffSchedule: record('buildStaffSchedule'),
+    startStaffSchedule: record('startStaffSchedule'),
   } as unknown as Db & { calls: Call[] };
 }
 
@@ -226,4 +240,97 @@ test('the scheduling reads are asked as the signed-in person, and a refusal is a
     const response = await staff(post('/scheduling/rules', { decision_id: D1, expected_decision_id: null, facts: rules }), deps(bad));
     assert.equal(response.status, http, status);
   }
+});
+
+// Staff schedules (0324, ADR-0325).
+const SCHEDULE = '01936f00-0000-7000-8000-0000000fe324';
+const PLAN = {
+  name: 'Week 1', kind: 'branch', file_name: 'plan.json', source_updated: null, version: 3, start_on: '2027-01-03',
+  end_on: '2027-01-09', places: [], support: [], people: [], days: [], changes: [],
+};
+
+test('CONTROL: a plan file is loaded by the signed-in person, the schedule its path, carrying on only the plan\'s fields', async () => {
+  const db = fakeDb(ADMIN);
+  const r = await staff(post(`/schedules/${SCHEDULE}`, { decision_id: D1, actor_id: CASHIER, plan: { ...PLAN, schedule_id: STAMP, actor_id: CASHIER } }), deps(db));
+  assert.equal(r.status, 200);
+  assert.deepEqual(await json(r), { status: 'ok', decision_id: D1, version: 4 });
+  assert.deepEqual(db.calls, [{ method: 'loadStaffSchedule', person: ADMIN, args: [{ decisionId: D1, scheduleId: SCHEDULE, plan: PLAN }] }]);
+});
+
+test('a plan missing any field is a 400 naming it, and nothing reaches the database', async () => {
+  for (const k of Object.keys(PLAN)) {
+    const db = fakeDb(ADMIN);
+    const plan: Record<string, unknown> = { ...PLAN };
+    delete plan[k];
+    const r = await staff(post(`/schedules/${SCHEDULE}`, { decision_id: D1, plan }), deps(db));
+    assert.equal(r.status, 400, k);
+    assert.equal((await json(r))['field'], `plan.${k}`);
+    assert.equal(db.calls.length, 0);
+  }
+});
+
+test('a day states its job, person, day, shifts, reason and the stamp read, and answers the version after', async () => {
+  const db = fakeDb(ADMIN);
+  const body = { decision_id: D1, expected_decision_id: STAMP, job: 'cashier', person_id: CASHIER, day: '2027-01-04', shifts: [], reason: null };
+  const r = await staff(post(`/schedules/${SCHEDULE}/day`, body), deps(db));
+  assert.equal(r.status, 200);
+  assert.deepEqual(await json(r), { status: 'ok', decision_id: D1, version: 4 });
+  assert.deepEqual(db.calls[0]!.args, [{ decisionId: D1, scheduleId: SCHEDULE, expectedDecisionId: STAMP, job: 'cashier',
+    personId: CASHIER, day: '2027-01-04', shifts: [], reason: null }]);
+  for (const [field, bad] of [['job', 'cook'], ['day', '2027-02-30'], ['shifts', null], ['expected_decision_id', null], ['reason', undefined]] as const) {
+    const d = fakeDb(ADMIN);
+    const x = await staff(post(`/schedules/${SCHEDULE}/day`, { ...body, [field]: bad }), deps(d));
+    assert.equal(x.status, 400, field);
+    assert.equal(d.calls.length, 0);
+  }
+});
+
+test('a person, the settings and the status each state their own fields, and a boolean is a JSON boolean', async () => {
+  const db = fakeDb(ADMIN);
+  const base = { decision_id: D1, expected_decision_id: STAMP };
+  assert.equal((await staff(post(`/schedules/${SCHEDULE}/people`, { ...base, job: 'support', person_id: CASHIER, on: true }), deps(db))).status, 200);
+  assert.equal((await staff(post(`/schedules/${SCHEDULE}/people`, { ...base, job: 'support', person_id: CASHIER, on: 'true' }), deps(db))).status, 400);
+  assert.equal((await staff(post(`/schedules/${SCHEDULE}/settings`, { ...base, settings: { name: 'W', support: [], hide_off: [], extra: 1 } }), deps(db))).status, 200);
+  assert.equal((await staff(post(`/schedules/${SCHEDULE}/settings`, { ...base, settings: { name: 'W', support: [] } }), deps(db))).status, 400);
+  assert.equal((await staff(post(`/schedules/${SCHEDULE}/status`, { ...base, put_away: true, reason: null }), deps(db))).status, 200);
+  assert.equal((await staff(post(`/schedules/${SCHEDULE}/status`, { ...base, put_away: 1, reason: null }), deps(db))).status, 400);
+  assert.deepEqual(db.calls.map((c) => c.method), ['setStaffSchedulePerson', 'setStaffScheduleSettings', 'setStaffScheduleStatus']);
+  assert.deepEqual(db.calls[1]!.args, [{ decisionId: D1, scheduleId: SCHEDULE, expectedDecisionId: STAMP, settings: { name: 'W', support: [], hide_off: [] } }]);
+});
+
+test('schedules are read whole, filtered by a person only where one is named, and a stale change is a 409', async () => {
+  const db = fakeDb(ADMIN, {
+    setStaffScheduleDay: async () => { throw new Refusal('23001', 'moved', 'staff_schedule_stale', null, null); },
+  });
+  assert.equal((await staff(get('/schedules'), deps(db))).status, 200);
+  assert.equal((await staff(get(`/schedules?person_id=${CASHIER}`), deps(db))).status, 200);
+  assert.equal((await staff(get(`/schedules/${SCHEDULE}`), deps(db))).status, 200);
+  assert.equal((await staff(get(`/schedules/${SCHEDULE}/changes`), deps(db))).status, 200);
+  assert.equal((await staff(get('/schedules?person_id=me'), deps(db))).status, 400);
+  assert.deepEqual(db.calls.slice(0, 4).map((c) => [c.method, ...c.args]),
+    [['staffSchedules', null], ['staffSchedules', CASHIER], ['staffSchedule', SCHEDULE], ['staffScheduleChanges', SCHEDULE]]);
+  const r = await staff(post(`/schedules/${SCHEDULE}/day`, { decision_id: D1, expected_decision_id: STAMP, job: 'cashier',
+    person_id: CASHIER, day: '2027-01-04', shifts: [], reason: null }), deps(db));
+  assert.equal(r.status, 409);
+});
+
+// The schedule builder's draft and "Start using it" (0325, ADR-0326).
+test('CONTROL: a draft states its plan in 0324\'s fields and the builder\'s report as sent; start states the stamp read', async () => {
+  const db = fakeDb(ADMIN);
+  const build = { open: [{ day: '2027-01-03' }], notes: [] };
+  const r = await staff(post(`/schedules/${SCHEDULE}/draft`, { decision_id: D1, actor_id: CASHIER, plan: { ...PLAN, version: 1, extra: 1 }, build }), deps(db));
+  assert.equal(r.status, 200);
+  assert.deepEqual(await json(r), { status: 'ok', decision_id: D1, version: 1 });
+  assert.deepEqual(db.calls[0], { method: 'buildStaffSchedule', person: ADMIN, args: [{ decisionId: D1, scheduleId: SCHEDULE, plan: { ...PLAN, version: 1 }, build }] });
+  for (const bad of [{ plan: PLAN }, { plan: PLAN, build: [] }, { plan: { name: 'x' }, build }]) {
+    const d = fakeDb(ADMIN);
+    assert.equal((await staff(post(`/schedules/${SCHEDULE}/draft`, { decision_id: D1, ...bad }), deps(d))).status, 400);
+    assert.equal(d.calls.length, 0);
+  }
+  const started = await staff(post(`/schedules/${SCHEDULE}/start`, { decision_id: D1, expected_decision_id: STAMP }), deps(db));
+  assert.deepEqual(await json(started), { status: 'ok', decision_id: D1, version: 2 });
+  assert.deepEqual(db.calls[1]!.args, [{ decisionId: D1, scheduleId: SCHEDULE, expectedDecisionId: STAMP }]);
+  const d = fakeDb(ADMIN);
+  assert.equal((await staff(post(`/schedules/${SCHEDULE}/start`, { decision_id: D1 }), deps(d))).status, 400);
+  assert.equal(d.calls.length, 0);
 });

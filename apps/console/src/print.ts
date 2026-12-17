@@ -48,7 +48,7 @@ export interface Run {
 }
 export type Cell = readonly Run[];
 
-export const PRINT_KINDS = ['purchase_order', 'goods_received', 'branch_order', 'delivery_note', 'branch_statement', 'picking_sheet'] as const;
+export const PRINT_KINDS = ['purchase_order', 'goods_received', 'branch_order', 'delivery_note', 'branch_statement', 'picking_sheet', 'staff_schedule'] as const;
 export type PrintKind = (typeof PRINT_KINDS)[number];
 
 export interface PrintDoc {
