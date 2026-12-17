@@ -1005,10 +1005,19 @@ export interface Notification {
   readonly conversation: { readonly conversation_id: string; readonly subject: string } | null;
   /** On a request notification only (0092): its request's id and title, read now. */
   readonly request: { readonly request_id: string; readonly title: string } | null;
+  /**
+   * On an approval notification only (0094): the record waiting or answered and the number a person
+   * knows it by (the order's, or the invoice's), read now; never an amount.
+   */
+  readonly approval: {
+    readonly record: 'purchase_order' | 'supplier_invoice' | 'payment_request' | 'payment_change';
+    readonly id: string;
+    readonly number: string;
+  } | null;
 }
 
 /** A topic a person may turn off on their own bell (0092, ADR-0102 §4). */
-export type NotificationTopic = 'stock' | 'lots' | 'branch_orders' | 'messages' | 'requests';
+export type NotificationTopic = 'stock' | 'lots' | 'branch_orders' | 'messages' | 'requests' | 'approvals';
 
 /** One topic's choice: on unless turned off, with the stamp to send back, null where never chosen. */
 export interface NotificationChoice {

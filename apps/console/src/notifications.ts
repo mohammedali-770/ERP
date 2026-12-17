@@ -101,6 +101,8 @@ export function unreadIds(rows: readonly Notification[]): string[] {
 export type Target =
   | { readonly kind: 'here'; readonly route: Route }
   | { readonly kind: 'switch'; readonly facility: ViewerFacility; readonly route: Route }
+  /** Finance is read organisation-wide only (ADR-0060 F4): its record opens there, asking first. */
+  | { readonly kind: 'organisation'; readonly route: Route }
   | { readonly kind: 'none'; readonly reason: 'elsewhere' | 'unsupported' };
 
 export function openTarget(n: Notification, workingAt: string | null, facilities: readonly ViewerFacility[]): Target {
@@ -113,6 +115,17 @@ export function openTarget(n: Notification, workingAt: string | null, facilities
     return { kind: 'here', route: { screen: 'conversation', conversationId: n.conversation.conversation_id } };
   } else if (REQUEST_KINDS.has(n.kind) && n.request !== null) {
     return { kind: 'here', route: { screen: 'request', requestId: n.request.request_id } };
+  } else if (APPROVAL_KINDS.has(n.kind) && n.approval !== null) {
+    const a = n.approval;
+    if (a.record === 'purchase_order') {
+      // An order is read at its facility (0023), as a stock notification is.
+      route = { screen: 'purchase_order', purchaseOrderId: a.id };
+    } else {
+      const finance: Route = a.record === 'supplier_invoice' ? { screen: 'invoice', supplierInvoiceId: a.id }
+        : a.record === 'payment_request' ? { screen: 'payment_request', paymentRequestId: a.id }
+        : { screen: 'payment_change', paymentChangeId: a.id };
+      return workingAt === null ? { kind: 'here', route: finance } : { kind: 'organisation', route: finance };
+    }
   } else if (BRANCH_ORDER_KINDS.has(n.kind) && n.branch_order !== null) {
     route = { screen: 'branch_order', branchOrderId: n.branch_order.branch_order_id };
     // 0026 reads every order organisation-wide: nothing to switch to.
@@ -138,13 +151,26 @@ export const REQUEST_NOTIFICATION_KINDS = [
   'request_given', 'request_handed_on', 'request_due_changed', 'request_done', 'request_reopened', 'request_cancelled',
 ] as const;
 
+/**
+ * The kinds about an approval (0094): what waits for whoever may approve it, and the answer told
+ * to whoever asked. An order's opens at its facility; finance's organisation-wide.
+ */
+export const APPROVAL_NOTIFICATION_KINDS = [
+  'purchase_order_waiting', 'purchase_order_approved', 'purchase_order_rejected',
+  'supplier_invoice_waiting', 'supplier_invoice_approved', 'supplier_invoice_rejected',
+  'payment_request_waiting', 'payment_request_approved', 'payment_request_rejected',
+  'payment_change_waiting', 'payment_change_approved', 'payment_change_rejected',
+] as const;
+
 export const NOTIFICATION_KINDS = ['stock_below_zero', 'stock_low', 'lot_due', 'lot_expired', ...BRANCH_ORDER_NOTIFICATION_KINDS,
-  'message_received', ...REQUEST_NOTIFICATION_KINDS] as const;
+  'message_received', ...REQUEST_NOTIFICATION_KINDS, ...APPROVAL_NOTIFICATION_KINDS] as const;
+
+const APPROVAL_KINDS: ReadonlySet<string> = new Set(APPROVAL_NOTIFICATION_KINDS);
 
 const REQUEST_KINDS: ReadonlySet<string> = new Set(REQUEST_NOTIFICATION_KINDS);
 
-/** 0092's topics, in its order: each person turns any of them off for their own bell. */
-export const NOTIFICATION_TOPICS = ['stock', 'lots', 'branch_orders', 'messages', 'requests'] as const;
+/** The topics in 0094's order (0092's, and approvals): each person turns any of them off for their own bell. */
+export const NOTIFICATION_TOPICS = ['stock', 'lots', 'branch_orders', 'messages', 'requests', 'approvals'] as const;
 
 /** The kinds about a lot's expiry (0030): each names one lot of one item, and opens that item's stock card. */
 const LOT_KINDS: ReadonlySet<string> = new Set(['lot_due', 'lot_expired']);
@@ -164,6 +190,7 @@ export function kindVars(n: Notification): Record<string, string> {
   const vars: Record<string, string> = n.facility_code === null ? {} : { code: n.facility_code };
   if (n.conversation !== null) vars['subject'] = n.conversation.subject;
   if (n.request !== null) vars['title'] = n.request.title;
+  if (n.approval !== null) vars['number'] = n.approval.number;
   if (n.branch_order !== null) {
     vars['number'] = n.branch_order.number;
     vars['branch'] = n.branch_order.branch_code;
