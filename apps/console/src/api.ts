@@ -4589,7 +4589,8 @@ export interface Api {
   maintenanceJobParts(maintenanceJobId: string): Promise<Answer<readonly MaintenanceJobPart[]>>;
   issueMaintenanceParts(maintenanceJobId: string, input: IssueMaintenancePartsInput): Promise<Answer<{ decision_id: string }>>;
   /** 0080 (ADR-0090): drivers' usual routes, the day's board, a picking sheet, the driver's own stops, performance. */
-  driverRoutes(): Promise<Answer<readonly DriverRouteRow[]>>;
+  /** The drivers, read organisation-wide (`null`) or at the supplier dispatched from (0081). */
+  driverRoutes(facilityId: string | null): Promise<Answer<readonly DriverRouteRow[]>>;
   deliveryBoard(facilityId: string | null, runDate: string): Promise<Answer<readonly DeliveryBoardRow[]>>;
   pickingSheet(facilityId: string | null, driverId: string, runDate: string): Promise<Answer<readonly PickingLine[]>>;
   myDeliveries(runDate: string): Promise<Answer<readonly MyDeliveryRow[]>>;
@@ -5213,7 +5214,8 @@ export function createApi(config: ApiConfig): Api {
       call('GET', `/maintenance/jobs/${encodeURIComponent(id)}/parts`, undefined, (b) => b['parts'] as MaintenanceJobPart[]),
     issueMaintenanceParts: (id, input) =>
       call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/parts`, input, decision),
-    driverRoutes: () => call('GET', '/deliveries/routes', undefined, (b) => b['drivers'] as DriverRouteRow[]),
+    driverRoutes: (facilityId) =>
+      call('GET', `/deliveries/routes${query({ facility_id: facilityId })}`, undefined, (b) => b['drivers'] as DriverRouteRow[]),
     deliveryBoard: (facilityId, runDate) =>
       call('GET', `/deliveries/board${query({ facility_id: facilityId, run_date: runDate })}`, undefined,
         (b) => b['orders'] as DeliveryBoardRow[]),

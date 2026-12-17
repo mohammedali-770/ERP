@@ -1449,9 +1449,9 @@ export function makeDb(sql: Sql): Db {
         ${actor}::uuid, now())`;
     }),
     // 0080 (ADR-0090). A day and a moment as text with its offset; a quantity and a count as text.
-    driverRoutes: (actor) => run(async () => (await sql`
+    driverRoutes: (actor, facilityId) => run(async () => (await sql`
       select driver_id, employee_number, full_name_en, full_name_ar, route_decision_id, stops
-        from erp.driver_routes(${actor}::uuid)`
+        from erp.driver_routes(${actor}::uuid, ${facilityId}::uuid)`
     ) as unknown as DriverRouteRow[]),
     deliveryBoard: (actor, facilityId, runDate) => run(async () => (await sql`
       select branch_order_id, number, order_state, for_date::text as for_date, supplier_id, supplier_code, branch_id,

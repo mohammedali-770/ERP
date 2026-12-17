@@ -293,6 +293,7 @@ test('an unknown path is 404, and nothing is asked', async () => {
 test('the reads ask what the query states, at the facility asked or organisation-wide', async () => {
   const db = fakeDb(DISPATCHER);
   assert.deepEqual(await json(await deliveries(get('/routes'), deps(db))), { status: 'ok', drivers: [ROUTE_ROW] });
+  await deliveries(get('/routes', `facility_id=${WAREHOUSE}`), deps(db));
   assert.deepEqual(await json(await deliveries(get('/board', `facility_id=${WAREHOUSE}&run_date=2026-12-18`), deps(db))),
     { status: 'ok', orders: [BOARD_ROW] });
   await deliveries(get('/board', 'run_date=2026-12-18'), deps(db));
@@ -301,7 +302,8 @@ test('the reads ask what the query states, at the facility asked or organisation
   assert.deepEqual(await json(await deliveries(get('/performance', 'from=2026-12-01&to=2027-01-01'), deps(db))),
     { status: 'ok', drivers: [PERFORMANCE_ROW] });
   assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [
-    ['driverRoutes', []],
+    ['driverRoutes', [null]],
+    ['driverRoutes', [WAREHOUSE]],
     ['deliveryBoard', [WAREHOUSE, '2026-12-18']],
     ['deliveryBoard', [null, '2026-12-18']],
     ['pickingSheet', [null, DRIVER, '2026-12-18']],

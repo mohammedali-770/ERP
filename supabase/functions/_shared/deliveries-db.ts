@@ -146,7 +146,8 @@ export interface MarkDelivery {
 }
 
 export interface DeliveriesDb {
-  driverRoutes(actor: string): Promise<DriverRouteRow[]>;
+  /** Where the reader keeps routes: NULL organisation-wide, or the supplier they dispatch from (0081). */
+  driverRoutes(actor: string, facilityId: string | null): Promise<DriverRouteRow[]>;
   deliveryBoard(actor: string, facilityId: string | null, runDate: string): Promise<DeliveryBoardRow[]>;
   pickingSheet(actor: string, facilityId: string | null, driverId: string, runDate: string): Promise<PickingLine[]>;
   myDeliveries(actor: string, runDate: string): Promise<MyDeliveryRow[]>;

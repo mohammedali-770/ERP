@@ -73,9 +73,12 @@ something short or damaged, and the average minutes from loaded to delivered.
 
 ## Questions before switch-on
 
-1. Once loaded, an order stays with its driver: should a dispatcher be able to take back a
-   loaded order (a van breaks down), and if so with what record?
-2. Should a branch be told on the bell when its order is loaded?
+Both answered by the owner on 2026-12-17:
+
+| | Question | Decided |
+|---|---|---|
+| W5 | May a dispatcher take back a loaded order (a van breaks down), and with what record? | **Yes, with a reason** kept in the record; the order is then given to another driver (0081, addendum below) |
+| W6 | Should a branch be told on the bell when its order is loaded? | **Yes, on loaded** only: whoever may open the branch's orders is told; nothing rings on Delivered |
 
 ## Step 2 addendum (2026-12-17): the edge function
 
@@ -126,3 +129,35 @@ Only shape is checked at the edge:
   keeps it (W1). Loaded sends none.
 - Every write goes through the shared lifecycle (`useWrite`); a lost one is known by its own
   decision id. No page holds a timer. Every 0080 refusal is worded in both languages.
+
+## W5 addendum (2026-12-17): taking back a loaded order
+
+Migration 0081 (`20261216008100_take_back_a_loaded_delivery.sql`) widens
+`erp.unassign_delivery()`, keeping its signature, so the edge is unchanged:
+
+- An assigned delivery is taken back as before (`delivery_unassigned`, a note optional).
+- A **loaded** one is unloaded (`delivery_unloaded`, a kind of its own): the note is its reason
+  and must be stated (`delivery_unload_reason_is_stated`, held by the log's shape check too, so
+  it binds the owner), and the moment it was loaded is cleared, so the next driver's Loaded is
+  their own. It is unassigned, and the board offers it again.
+- Only an order still on its way (dispatched) is unloaded (`delivery_order_not_on_its_way`); a
+  delivered one is never taken back. The driver cannot take back their own load: the route asks
+  `ordering.driver_routes` write, the dispatcher's.
+- `db:check`'s `deliveries-match-their-decisions` counts a load only while no unloading follows
+  it; its probes now unload, give again and load again. pgTAP: `810_take_back_a_loaded_delivery_test.sql`.
+- The console's board offers **Take back the load** on a loaded row of a dispatched order, with a
+  required reason (`apps/console/test/deliveries.test.ts`).
+
+## Review fixes (2026-12-17, in 0081)
+
+- **An overdue assignment stays on the board.** 0080's board dropped an order given for an
+  earlier day that was still going out, so a run missed at midnight vanished from sight. The
+  board now keeps every approved or dispatched order whatever day it was given for; only a
+  delivery already delivered on an earlier day drops off.
+- **A dispatcher scoped to a supplier reads the drivers there.** `erp.driver_routes(actor,
+  facility)` asks `ordering.driver_routes` read where the board and the picking sheet ask it, so
+  a factory's or a warehouse's dispatcher can choose a driver. 0080's one-argument read stands,
+  organisation-wide. The edge's `GET /deliveries/routes` takes an optional `facility_id`; the
+  console's board and picking sheet send the facility they read at, and the routes page none.
+- **My deliveries' Refresh reads Riyadh's today again**, so a phone left open past midnight shows
+  the new day's stops.
