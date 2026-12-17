@@ -86,6 +86,7 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0100](./ADR-0100-teams-and-messages.md) | Teams and messages: people write to each other, and to a team, inside the ERP |
 | [ADR-0101](./ADR-0101-requests.md) | Requests: work asked of one person, with a day it is due |
 | [ADR-0102](./ADR-0102-people-on-the-bell.md) | People on the bell: messages and requests, and each person's choices |
+| [ADR-0103](./ADR-0103-approvals-on-the-bell.md) | Approvals on the bell: what waits for an approval, and the answer |
 | [ADR-0110](./ADR-0110-maintenance-jobs.md) | Maintenance jobs: a problem reported where it is, given to a technician, done and closed |
 | [ADR-0111](./ADR-0111-maintenance-schedules.md) | Preventive maintenance schedules: repeating work that raises its job when it falls due |
 | [ADR-0112](./ADR-0112-maintenance-licenses.md) | Licenses and documents: what a facility must hold, when it runs out, and its renewal job |
