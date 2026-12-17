@@ -33,6 +33,8 @@ interface Kind {
   readonly none: Key;
   readonly addLabel: Key;
   readonly file: string;
+  /** What the record is called, for an image's alternative text. */
+  readonly name: string;
   /** A record whose stamp moves (a payment taken back) reads again when it does. */
   readonly stamp: string;
 }
@@ -50,7 +52,7 @@ export function InvoiceCopies({ ctx, invoice, onDone }: { ctx: Ctx; invoice: Sup
     to: { invoice: id },
     admitted: (docs) => invoiceCopyAdmitted(ctx.supplierInvoices.records, invoice.state, docs),
     title: 'pdoc_copy_title', hint: 'pdoc_copy_hint', none: 'pdoc_copy_none', addLabel: 'pdoc_copy_add',
-    file: `invoice-${invoice.number}`, stamp: id,
+    file: `invoice-${invoice.number}`, name: invoice.number, stamp: id,
   }} />;
 }
 
@@ -68,7 +70,8 @@ export function PaymentProofs({ ctx, request, onDone }: { ctx: Ctx; request: Pay
     to: { request: id, expected: request.as_of_decision_id },
     admitted: (docs) => proofAdmitted(ctx.paymentRequests.raises, request.state, docs),
     title: 'pdoc_proof_title', hint: 'pdoc_proof_hint', none: 'pdoc_proof_none', addLabel: 'pdoc_proof_add',
-    file: `payment-${shortId(id)}`, stamp: request.as_of_decision_id,
+    file: `payment-${shortId(id)}`, name: request.invoice_number ?? request.recurring_title ?? shortId(id),
+    stamp: request.as_of_decision_id,
   }} />;
 }
 
@@ -127,7 +130,7 @@ function Documents({ ctx, kind, onDone }: { ctx: Ctx; kind: Kind; onDone: Done }
                   {shown[d.copy_id] === undefined ? null : d.content_type === 'application/pdf' ? (
                     <div><a href={shown[d.copy_id]} download={`${kind.file}-${d.seq}.pdf`}>{t(lang, 'mnt_copy_download')}</a></div>
                   ) : (
-                    <div><img className="delivery-photo" src={shown[d.copy_id]} alt={t(lang, 'pdoc_alt', { n: String(d.seq), title: t(lang, kind.title) })} /></div>
+                    <div><img className="delivery-photo" src={shown[d.copy_id]} alt={t(lang, 'mnt_copy_alt', { n: String(d.seq), title: kind.name })} /></div>
                   )}
                 </td>
               </tr>
