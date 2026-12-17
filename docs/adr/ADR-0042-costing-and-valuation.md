@@ -258,3 +258,32 @@ less 15% where ticked, rounded half up. The edge requires the flag on every line
 offers a "Slip shows VAT" tick per line. pgTAP 290 holds 95.00 paid with VAT as 82.61, and a
 flag sent as text refused; `db:check`'s cost-ledger check asks every cash entry to be worth
 its net amount.
+
+## Addendum — step 1b: recipe cost, food cost and usage in money (2026-12-17)
+
+0130 (`20261217002000_recipe_cost_and_usage.sql`) adds two reads over 0033's values, and no
+table, capability or write; `erp.post_stock()` is untouched.
+
+- `erp.recipe_costs(actor, factory)`: for each item with a recipe in force now, a batch's cost
+  at that factory's moving averages, each line's base quantity times its item's
+  `stock_value.unit_cost`; any line whose item has no cost there leaves the recipe uncosted and
+  counted (C3), never costed at nothing. A semi-finished line is costed as its own stock is,
+  at what its batches used (C2). One row per active pack with a transfer price in force, with
+  the pack's cost and its **food cost %**: that cost over the transfer price, to one place. The
+  owner chose on 2026-12-17 that food cost is a percentage of the **branch transfer price**, the
+  warehouse's rule, over the till's selling price; a menu-price figure can be added later from
+  module 18's mapping.
+- `erp.production_usage_cost(actor, factory, from, to)`: per ingredient, what the factory's
+  standing batches in the period expected and used (0028's `production_batch_line`, MFG-006),
+  and the difference at today's moving average; a reversed batch is not counted. This is the
+  factory's side; a branch's usage between closing counts is ADR-0080's step 3b.
+
+Both are valued at **today's** averages, as the warehouse's were; what each batch took at its
+own moment stays on the item's cost card. Both are read with 0033's valuation gates (read on
+`inventory.costing` and on items, at the factory: the accountant and the general manager, C4)
+and run 0033's sweep first. The edge adds `GET /costing/recipes` and `GET /costing/usage` (two
+calendar days, never defaulted); the console adds "Recipe costs" and "Usage in money" to the
+Stock value page at a factory only, food cost banded at the warehouse's 30% and 40%. pgTAP 1300
+holds both, its controls failing if an uncosted line or a reversed batch were counted at
+nothing.
+

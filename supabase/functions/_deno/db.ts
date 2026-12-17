@@ -58,7 +58,7 @@ import type {
 } from '../_shared/till-sales-db.ts';
 import { HOME_CARDS, MANAGEMENT_FIGURES, type HomeCard, type ManagementFigure } from '../_shared/home-db.ts';
 import type { RolesAnswer } from '../_shared/roles-db.ts';
-import type { CostEntryRow, LossRow, ValuationRow, ValueOnRow } from '../_shared/costing-db.ts';
+import type { CostEntryRow, LossRow, RecipeCostRow, UsageCostRow, ValuationRow, ValueOnRow } from '../_shared/costing-db.ts';
 import type { OrderToInvoiceRow, SupplierInvoiceRow } from '../_shared/supplier-invoices-db.ts';
 import type { InvoiceToPayRow, PaymentChangeRow, PaymentRequestRow } from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
@@ -1111,6 +1111,19 @@ export function makeDb(sql: Sql): Db {
              value_minor, has_cost
         from erp.stock_value_on(${actor}::uuid, ${facilityId}::uuid, ${day}::date)`
     ).map((r) => withMinor<ValueOnRow>('erp.stock_value_on', r, ['value_minor']))),
+    // 0130. Halalas through withMinor, null kept null; quantities and unit costs leave as text.
+    recipeCosts: (actor, facilityId) => run(async () => (await sql`
+      select item_id, code, name_en, name_ar, item_kind, base_unit_key, recipe_id, yield_unit_key, yield_quantity,
+             yield_base, line_count, lines_without_cost, batch_cost_minor, unit_cost, price_unit_id, price_unit_key,
+             price_factor, price_minor, pack_cost_minor, food_cost_percent
+        from erp.recipe_costs(${actor}::uuid, ${facilityId}::uuid)`
+    ).map((r) => withMinor<RecipeCostRow>('erp.recipe_costs', r, ['batch_cost_minor', 'price_minor', 'pack_cost_minor']))),
+    productionUsageCost: (actor, q) => run(async () => (await sql`
+      select item_id, code, name_en, name_ar, base_unit_key, batch_count, expected, used, difference, unit_cost,
+             expected_value_minor, used_value_minor, difference_value_minor
+        from erp.production_usage_cost(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((r) => withMinor<UsageCostRow>('erp.production_usage_cost', r,
+      ['expected_value_minor', 'used_value_minor', 'difference_value_minor']))),
     // 0050. Organisation-wide: no route takes a facility (ADR-0060 F4). Amounts are bigints,
     // which postgres.js answers as text: each becomes a number through withMinor, and the seq
     // goes out as text, the page cursor.
