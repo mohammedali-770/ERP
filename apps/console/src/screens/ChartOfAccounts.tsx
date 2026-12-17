@@ -31,7 +31,7 @@ function AccountForm({ ctx, row, onDone, onClose }: {
 
   const w = useWrite(ctx, () => api.glAccounts(), onDone, () => {
     setIds(formIds(['decision_id', 'gl_account_id'] as const));
-  }, (seen) => accountHolds(seen, ids.decision_id));
+  }, (seen) => accountHolds(seen, ids.decision_id, row === null ? ids.gl_account_id : null));
 
   function chooseType(next: AccountType) {
     setType(next);

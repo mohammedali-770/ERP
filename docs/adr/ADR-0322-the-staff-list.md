@@ -39,7 +39,8 @@ file. Its schedules, rules and builder all read that list. Our ERP already keeps
    their identity decisions, newest first) and `erp.staff_imports()`.
 5. **Over the edge** it is the `staff` function: `GET /staff`, `GET /staff/imports`,
    `GET /staff/{id}/history`, `POST /staff/{id}` and `POST /staff/imports/{id}`, every field
-   stated, a body up to 2 MiB.
+   stated, a body up to 4 MiB (2 MiB until 2026-12-17: 2000 rows with every detail full in Arabic
+   are about 3.2 MB as UTF-8).
 6. **The console page "Staff list"** (Staff Scheduling, replacing its "Soon" entry) lists people
    with filters by status, job, department and place and a search by name or number, counts the
    active by department, edits one person's details, shows their history, downloads the list as

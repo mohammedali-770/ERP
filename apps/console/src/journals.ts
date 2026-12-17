@@ -18,6 +18,8 @@ const LEDGER = 'finance.ledger';
 export const MIN_JOURNAL_LINES = 2;
 export const MAX_JOURNAL_LINES = 200;
 export const MAX_JOURNAL_MEMO = 300;
+/** A line's own note, 0317's gl_journal_line_memo_is_canonical. */
+export const MAX_JOURNAL_LINE_MEMO = 200;
 export const MAX_JOURNAL_REASON = 500;
 /** 0317's cap on one line, in halalas. */
 export const MAX_LINE_MINOR = 10_000_000_000_000n;
@@ -79,7 +81,7 @@ export interface JournalLineBody {
   readonly memo: string | null;
 }
 
-export type LineProblem = 'account' | 'amount' | 'one_side';
+export type LineProblem = 'account' | 'amount' | 'one_side' | 'memo';
 
 export type JournalProblem =
   | { readonly kind: 'memo' }
@@ -121,6 +123,7 @@ export function journalBody(decisionId: string, entryDate: string, memo: string,
     if ((dr > 0n) === (cr > 0n)) return { ok: false, problem: { kind: 'line', line, problem: 'one_side' } };
     sum += dr - cr;
     const note = l.memo.trim();
+    if ([...note].length > MAX_JOURNAL_LINE_MEMO) return { ok: false, problem: { kind: 'line', line, problem: 'memo' } };
     out.push({
       gl_account_id: l.accountId, debit_minor: Number(dr), credit_minor: Number(cr), branch_id: null, supplier_id: null,
       cost_centre_id: l.costCentreId === '' ? null : l.costCentreId, memo: note === '' ? null : note,

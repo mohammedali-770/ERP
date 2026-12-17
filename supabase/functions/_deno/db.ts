@@ -1737,6 +1737,11 @@ export function makeDb(sql: Sql): Db {
     glCashFlow: (actor, p) => run(async () => (await sql`
       select flow_key, amount_minor from erp.gl_cash_flow(${actor}::uuid, ${p.from}::date, ${p.to}::date)`
     ).map((row) => withMinor<Record<string, unknown>>('erp.gl_cash_flow', row, ['amount_minor']))),
+    glMonthResults: (actor, p) => run(async () => (await sql`
+      select month::text as month, sales_minor, other_income_minor, cost_minor, expenses_minor
+        from erp.gl_month_results(${actor}::uuid, ${p.from}::date, ${p.to}::date)`
+    ).map((row) => withMinor<Record<string, unknown>>('erp.gl_month_results', row,
+      ['sales_minor', 'other_income_minor', 'cost_minor', 'expenses_minor']))),
     glSupplierBalances: (actor, on) => run(async () => (await sql`
       select supplier_id, supplier_code, supplier_en, supplier_ar, net_minor
         from erp.gl_supplier_balances(${actor}::uuid, ${on}::date)`

@@ -52,3 +52,12 @@ His ERP books no sales. Ours imports each branch's till sales for each day (ADR-
 - Till sales taken off branch stock.
 - Branch counts that are not closing counts. Each of these is left to the month-end figure.
 - Banking the till takings out of CLEARING, which arrives with bank lines.
+
+## Addendum, 2026-12-17: corrections found in review (0333)
+
+- A reversal of branch waste already booked mirrors the entry it reverses. It was priced again at
+  the cost of its own sweep, so a warehouse cost changed in between left WASTE holding the
+  difference (pgTAP 3320, its CONTROL seen failing without the change).
+- `erp.gl_cost_at()` reads a cost worked out from a movement as holding from the moment the stock
+  moved, not from when the sweep costed it, as the costing history already does; a person's cost
+  holds from when it was set.

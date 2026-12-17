@@ -5157,6 +5157,15 @@ export interface VatEntryRow {
 
 /** 0329: one check of the books before a month is closed (ADR-0330). */
 /** 0330 (ADR-0331): one branch's results in the period, in the Spicy Meal ERP's columns; no branch is `null`. */
+/** 0332 (ADR-0333): one month of results, as erp.gl_month_results() gives it. */
+export interface MonthResultRow {
+  readonly month: string;
+  readonly sales_minor: number;
+  readonly other_income_minor: number;
+  readonly cost_minor: number;
+  readonly expenses_minor: number;
+}
+
 export interface BranchResultRow {
   readonly branch_id: string | null;
   readonly branch_code: string | null;
@@ -6557,6 +6566,7 @@ export interface Api {
   vatReturns(): Promise<Answer<readonly VatReturnRow[]>>;
   booksCheck(month: string): Promise<Answer<readonly BooksCheckRow[]>>;
   glBranchResults(from: string, to: string): Promise<Answer<readonly BranchResultRow[]>>;
+  glMonthResults(from: string, to: string): Promise<Answer<readonly MonthResultRow[]>>;
   glBudgets(year: number, branchId: string | null): Promise<Answer<readonly GlBudgetRow[]>>;
   setGlBudget(year: number, glAccountId: string, body: {
     decision_id: string; branch_id: string | null; months: readonly (number | null)[]; expected_decision_id: string | null; reason: string | null;
@@ -7406,6 +7416,8 @@ export function createApi(config: ApiConfig): Api {
     vatEntries: (from, to) => call('GET', `/books/vat/entries${query({ from, to })}`, undefined, (b) => b['entries'] as VatEntryRow[]),
     vatReturns: () => call('GET', '/books/vat/returns', undefined, (b) => b['returns'] as VatReturnRow[]),
     booksCheck: (month) => call('GET', `/books/check?month=${encodeURIComponent(month)}`, undefined, (b) => b['checks'] as BooksCheckRow[]),
+    glMonthResults: (from, to) =>
+      call('GET', `/books/month-results${query({ from, to })}`, undefined, (b) => b['months'] as MonthResultRow[]),
     glBranchResults: (from, to) =>
       call('GET', `/books/branch-results${query({ from, to })}`, undefined, (b) => b['branches'] as BranchResultRow[]),
     glBudgets: (year, branchId) => call('GET',

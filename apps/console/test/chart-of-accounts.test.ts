@@ -84,6 +84,9 @@ test('a system account is never offered a switch off; the chart groups by type i
   assert.deepEqual(chartByType(rows, 'cash', true).map((g) => g.rows.map((r) => r.code)), [['1110']]);
   assert.equal(accountHolds([row()], 'd'), true);
   assert.equal(accountHolds(null, 'd'), false);
+  assert.equal(accountHolds([row({ as_of_decision_id: 'later' })], 'd', row().gl_account_id), true,
+    'a new account someone changed before Start over was still added');
+  assert.equal(accountHolds([row({ as_of_decision_id: 'later' })], 'd'), false, 'a change is held by its own decision only');
 });
 
 test('every type, group and 0313 refusal is worded in both languages', () => {

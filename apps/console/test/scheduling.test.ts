@@ -222,3 +222,10 @@ test('every 0322 refusal is worded, never the database\'s own words', () => {
     }
   }
 });
+
+test('a tab switched away keeps its form, and a write in flight or in doubt, mounted', () => {
+  for (const tab of ['people', 'places', 'rules', 'check']) assert.match(SCREEN, new RegExp(`role="tabpanel" hidden=\\{tab !== '${tab}'\\}`), tab);
+  assert.doesNotMatch(SCREEN, /\{tab === '(people|places|rules|check)' \?/, 'no tab is rendered only while chosen');
+  assert.doesNotMatch(SCREEN, /setTab\(x\); setOpen/, 'choosing a tab closes no form');
+  assert.match(SCREEN, /outcome === 'stale' \? t\(lang, 'rule_sch_stale'\)/, 'a stamp that moved is never said to be saved');
+});

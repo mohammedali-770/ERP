@@ -329,6 +329,16 @@ Deno.test('every books route, as erp_edge, through the router and the driver, ro
         equal((await a('GET', `/cash-flow?from=${next}&to=${from}`)).body['constraint'], 'gl_period_is_bounded', 'a period in order');
       });
 
+      await t.step('the dashboard\'s months are read in halalas, one row a month (0332)', async () => {
+        const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+        const next = new Date(Date.parse(today) + 86400_000).toISOString().slice(0, 10);
+        const from = `${today.slice(0, 7)}-01`;
+        const out = await a('GET', `/month-results?from=${from}&to=${next}`);
+        const months = out.body['months'] as Row[];
+        equal([out.http, months.length, months[0]?.['month'], typeof months[0]?.['sales_minor']], [200, 1, from, 'number'], 'this month');
+        equal((await a('GET', `/month-results?from=${next}&to=${from}`)).body['constraint'], 'gl_period_is_bounded', 'a period in order');
+      });
+
       await t.step('the profit plan is set by the CFO alone, against the decision read, beside the books (0331)', async () => {
         const c = (method: string, path: string, body?: unknown) => through(cfo.token, method, path, body);
         const chart = (await a('GET', '/accounts')).body['accounts'] as Row[];

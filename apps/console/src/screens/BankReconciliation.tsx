@@ -104,6 +104,19 @@ function ImportForm({ ctx, account, mayKeep, onDone, onCancel }: {
       }
       return onDone(t(lang, 'bank_import_done', { imported: answer.value.imported, left_out: answer.value.left_out }));
     }
+    // A file whose every row is already held saves nothing, so its repeats are offered here to
+    // whoever may keep them, as after a file that brought something new.
+    if (!answer.ok && answer.constraint === 'bank_import_has_something_new' && mayKeep && next.body.rows.every((r) => !r.keep)) {
+      setInDoubt(false);
+      sent.current = null;
+      setIds(formIds(['import_id'] as const));
+      setKeep(new Set());
+      setReason('');
+      return setResult({
+        answer: { import_id: next.id, imported: 0, left_out: next.rows.length, rows: next.rows.map((r) => ({ line: r.line, outcome: 'duplicate' as const })) },
+        rows: next.rows,
+      });
+    }
     if (isUnanswered(answer)) setInDoubt(true);
     else if (!onFailure(answer)) setFailure(answer);
   }

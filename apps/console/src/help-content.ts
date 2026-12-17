@@ -325,6 +325,16 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     tips: [['A posted journal is never changed. **Reverse** it: a new journal turns every line round.',
       'القيد المرحّل لا يُعدَّل أبدًا. **اعكسه**: قيد جديد يعكس كل سطر.']],
   },
+  books_dashboard: {
+    what: ['The books at a glance, as the Spicy Meal ERP\'s finance dashboard: balances today, this month against last, twelve months of results, the biggest costs and what is waiting.',
+      'الدفاتر بنظرة واحدة، كلوحة المالية في نظام سبايسي ميل: الأرصدة اليوم، وهذا الشهر مقابل الماضي، ونتائج اثني عشر شهرًا، وأكبر التكاليف، وما ينتظر إجراءً.'],
+    steps: [
+      ['Read the balances at the top. Each card opens the page behind it.', 'اقرأ الأرصدة في الأعلى. كل بطاقة تفتح الصفحة الخاصة بها.'],
+      ['Settle anything under **Waiting** from the page it opens.', 'سوِّ ما تحت **بانتظار إجراء** من الصفحة التي يفتحها.'],
+      ['Use **Read again** to see the books as they stand now.', 'استخدم **اقرأ مرة أخرى** لرؤية الدفاتر كما هي الآن.'],
+    ],
+    tips: [['Nothing here is typed: every figure is read from the books.', 'لا شيء هنا يُكتب يدويًا: كل رقم مقروء من الدفاتر.']],
+  },
   books_check: {
     what: ['What is still open in the records before a month is closed, as the Spicy Meal ERP\'s Books Check.',
       'ما زال مفتوحًا في السجلات قبل إقفال الشهر، كفحص الدفاتر في نظام سبايسي ميل.'],
@@ -447,6 +457,8 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
       ['To compare profit and loss, choose the period before or the same period last year.', 'لمقارنة قائمة الدخل، اختر الفترة السابقة أو الفترة نفسها من العام الماضي.'],
       ['Results by branch show each branch\'s sales, food cost and its share of sales, and what is left.',
         'تُظهر نتائج الفروع مبيعات كل فرع وتكلفة الطعام ونسبتها من المبيعات وما يتبقى.'],
+      ['**General journal** lists every entry of the period in the order booked, its debits and credits side by side.',
+        '**دفتر اليومية العامة** يعرض كل قيود الفترة بترتيب تسجيلها، المدين والدائن جنبًا إلى جنب.'],
     ],
     tips: [['The balance sheet shows this year\'s profit on its own line until it is carried to retained earnings by a journal.',
       'تُظهر الميزانية ربح السنة في سطر مستقل حتى يُرحَّل إلى الأرباح المبقاة بقيد يومية.']],

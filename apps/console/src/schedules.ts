@@ -390,6 +390,30 @@ export function dayIndex(s: Pick<StaffSchedule, 'days'>): Map<string, readonly S
 }
 export const dayKey = (job: string, personId: string, day: string): string => `${job}|${personId}|${day}`;
 
+export type SchedulePlace = StaffSchedule['places'][number];
+
+/**
+ * The schedule's places, then any place a shift names that its list does not hold: a day changed
+ * to a known place outside the plan is saved, and is shown, checked and printed with the rest.
+ */
+export function placesOf(s: Pick<StaffSchedule, 'places' | 'days'>, known: readonly SchedulingPlace[] = []): SchedulePlace[] {
+  const out: SchedulePlace[] = [...s.places];
+  const seen = new Set(out.map((p) => p.place_ref.toLowerCase()));
+  for (const d of s.days) {
+    for (const x of d.shifts) {
+      if (x.place === null || seen.has(x.place.toLowerCase())) continue;
+      seen.add(x.place.toLowerCase());
+      const k = known.find((p) => p.place_ref.toLowerCase() === x.place!.toLowerCase());
+      const name = k === undefined ? (x.place.startsWith('w:') ? x.place.slice(2) : x.place) : null;
+      out.push({
+        place_ref: x.place, two_shifts: k === undefined ? null : k.shift_pattern === null ? null : k.shift_pattern === 'two',
+        label_en: k?.label_en ?? name!, label_ar: k?.label_ar ?? name!, is_facility: x.place.startsWith('f:'),
+      });
+    }
+  }
+  return out;
+}
+
 /** A place's name, from the schedule's own list; a workplace by its own name. */
 export function schedulePlaceName(lang: Lang, s: Pick<StaffSchedule, 'places'>, known: readonly SchedulingPlace[], ref: string | null): string {
   if (ref === null) return '';
@@ -414,7 +438,7 @@ export interface LookAt {
   readonly rolesUnknown: number;
 }
 
-export function lookAt(s: StaffSchedule): LookAt {
+export function lookAt(s: StaffSchedule, known: readonly SchedulingPlace[] = []): LookAt {
   const person = new Map(s.people.map((p) => [`${p.job}|${p.person_id}`, p]));
   const afterLastDay = s.days.filter((d) => {
     const p = person.get(`${d.job}|${d.person_id}`);
@@ -429,7 +453,8 @@ export function lookAt(s: StaffSchedule): LookAt {
     for (const x of d.shifts) {
       if (x.place === null) continue;
       const k = `${d.day}|${x.place.toLowerCase()}`;
-      if (d.job === 'support' || x.kind === 'as_support') support.add(k);
+      // Support covers the night only on a shift that reaches it: a day shift is no night support.
+      if (d.job === 'support' || x.kind === 'as_support') { if (x.kind !== 'day') support.add(k); }
       else if (d.job === 'cashier') {
         if (x.kind === 'day' || x.kind === 'full') dayCash.add(k);
         if (x.kind === 'evening' || x.kind === 'full') eveCash.add(k);
@@ -438,7 +463,7 @@ export function lookAt(s: StaffSchedule): LookAt {
   }
   const gaps: { day: string; place: string; shift: 'day' | 'evening' }[] = [];
   if (s.people.some((p) => p.job === 'cashier')) {
-    for (const pl of s.places) {
+    for (const pl of placesOf(s, known)) {
       for (const day of days) {
         const k = `${day}|${pl.place_ref.toLowerCase()}`;
         if (!eveCash.has(k)) gaps.push({ day, place: pl.place_ref, shift: 'evening' });
@@ -599,7 +624,7 @@ export function schedulePrint(view: PrintView, lang: Lang, s: StaffSchedule, kno
     return p === undefined ? '' : `${p.employee_number} ${personName(lang, p)}`;
   };
   if (view === 'branch') {
-    return s.places.map((pl) => ({
+    return placesOf(s, known).map((pl) => ({
       ...base(lang, s, 'ss_print_branch', schedulePlaceName('en', s, known, pl.place_ref).slice(0, 40), now, [
         { label: t(lang, 'ss_place'), value: plain(localName(lang, { name_en: pl.label_en, name_ar: pl.label_ar })) },
       ]),

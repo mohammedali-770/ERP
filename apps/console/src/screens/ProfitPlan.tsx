@@ -115,13 +115,14 @@ export function ProfitPlan({ ctx }: { ctx: Ctx }) {
       <p className="muted">{t(lang, 'pp_hint')}</p>
       {notice ? <Notice tone="ok" text={notice} /> : null}
       <p className="actions">
-        <button type="button" onClick={() => setYear((y) => y - 1)}>{t(lang, 'pp_prev_year')}</button>
+        {/* An open form is bound to its year and place, so neither moves until it is closed. */}
+        <button type="button" disabled={open !== null} onClick={() => setYear((y) => y - 1)}>{t(lang, 'pp_prev_year')}</button>
         <strong><bdi dir="ltr">{year}</bdi></strong>
-        <button type="button" onClick={() => setYear((y) => y + 1)}>{t(lang, 'pp_next_year')}</button>
+        <button type="button" disabled={open !== null} onClick={() => setYear((y) => y + 1)}>{t(lang, 'pp_next_year')}</button>
         <select aria-label={t(lang, 'pp_through')} value={through} onChange={(e) => setThrough(Number(e.target.value))}>
           {MONTH_NUMBERS.map((m) => <option key={m} value={m}>{t(lang, 'pp_through_month', { n: m })}</option>)}
         </select>
-        <select aria-label={t(lang, 'pp_place')} value={branchId ?? ''} onChange={(e) => setBranchId(e.target.value === '' ? null : e.target.value)}>
+        <select aria-label={t(lang, 'pp_place')} disabled={open !== null} value={branchId ?? ''} onChange={(e) => setBranchId(e.target.value === '' ? null : e.target.value)}>
           <option value="">{t(lang, 'pp_company')}</option>
           {branches.map((b) => <option key={b.facility_id} value={b.facility_id}>{b.code} · {localName(lang, b)}</option>)}
         </select>

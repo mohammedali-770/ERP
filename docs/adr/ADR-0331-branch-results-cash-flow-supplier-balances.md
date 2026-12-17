@@ -51,3 +51,14 @@ does the same from two trial balances (no new route): the month, quarter or year
 beside the period just before it of the same months, or twelve months back (the year to date always
 against last year's same months). Each account in either period is shown once with both amounts,
 and the change is whole percent of the earlier amount in BigInt, never divided by nothing.
+
+## Addendum, 2026-12-17: corrections found in review (0333)
+
+- **The cash flow.** An entry moving cash whose accounts all carry no system key (a cash account
+  added by hand, paid to an expense added by hand) was read as neither an opening balance nor a
+  flow, since `bool_or(sys_key = 'OPENING')` is null there, and its cash fell into "what the
+  movements do not explain". 0333 reads it as false, so the entry is a flow (pgTAP 3320).
+- **The total row of results by branch** carried noughts in the columns the table reads from the
+  row (waste, short, maintenance, depreciation and other); it now holds each column's sum.
+- **The profit plan's form** is bound to the year and place it was opened for: the year and place
+  hold still while it is open, so a figure is never sent for a year it did not read.

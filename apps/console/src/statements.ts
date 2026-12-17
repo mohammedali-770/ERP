@@ -9,7 +9,7 @@
  * and adds them up in BigInt. Amounts are as the trial balance gives them, a debit more than
  * nothing; a statement turns income, liabilities and equity round so each reads as it is.
  */
-import type { BranchResultRow, CashFlowRow, GlAccountRow, SupplierBalanceRow, TrialBalanceRow } from './api.ts';
+import type { BranchResultRow, CashFlowRow, GlAccountRow, GlExportLineRow, SupplierBalanceRow, TrialBalanceRow } from './api.ts';
 import { shiftMonth, type Period } from './branch-order-reports.ts';
 
 /** One account on a statement, its amount as the statement reads it. */
@@ -179,10 +179,15 @@ export function branchResults(rows: readonly BranchResultRow[]): { readonly bran
   const sorted = [...rows].sort((x, y) => (x.branch_id === null ? 1 : 0) - (y.branch_id === null ? 1 : 0)
     || (x.branch_code ?? '').localeCompare(y.branch_code ?? ''));
   const sum = (k: keyof BranchResultRow) => rows.reduce((n, r) => n + b(r[k] as number), 0n);
+  // The total row holds each column's sum, so the columns the table reads from the row (waste,
+  // short, maintenance, depreciation and other) add up as the branches' do.
   const totalRow: BranchResultRow = {
     branch_id: null, branch_code: null, branch_en: null, branch_ar: null,
-    sales_minor: 0, other_income_minor: 0, food_minor: 0, stock_change_minor: 0, waste_minor: 0, short_minor: 0,
-    maintenance_minor: 0, depreciation_minor: 0, other_minor: 0,
+    sales_minor: Number(sum('sales_minor')), other_income_minor: Number(sum('other_income_minor')),
+    food_minor: Number(sum('food_minor')), stock_change_minor: Number(sum('stock_change_minor')),
+    waste_minor: Number(sum('waste_minor')), short_minor: Number(sum('short_minor')),
+    maintenance_minor: Number(sum('maintenance_minor')), depreciation_minor: Number(sum('depreciation_minor')),
+    other_minor: Number(sum('other_minor')),
   };
   const sales = sum('sales_minor');
   const otherIncome = sum('other_income_minor');
@@ -277,4 +282,35 @@ export function changePercent(now: bigint, before: bigint): bigint | null {
   const ab = before < 0n ? -before : before;
   const q = ((d < 0n ? -d : d) * 2n + ab) / (ab * 2n);
   return d < 0n ? -q : q;
+}
+
+// ---------------------------------------------------------------------------
+// The general journal (his generalJournal()): every entry of the period, in the order booked,
+// each line's debit and credit side by side. Read from the auditor export's lines (ADR-0321).
+
+export interface JournalEntry {
+  readonly first: GlExportLineRow;
+  readonly lines: readonly { readonly row: GlExportLineRow; readonly debit: bigint; readonly credit: bigint }[];
+  readonly debit: bigint;
+  readonly credit: bigint;
+}
+
+/** The lines grouped by entry, entries by their number in the books, lines by their own; totals in BigInt. */
+export function generalJournal(rows: readonly GlExportLineRow[]): { readonly entries: readonly JournalEntry[]; readonly debit: bigint; readonly credit: bigint } {
+  const by = new Map<string, GlExportLineRow[]>();
+  for (const r of [...rows].sort((a, b) => a.entry_seq - b.entry_seq || a.line_no - b.line_no)) {
+    const list = by.get(r.entry_id);
+    if (list) list.push(r); else by.set(r.entry_id, [r]);
+  }
+  const entries = [...by.values()].map((list) => {
+    const lines = list.map((row) => {
+      const v = BigInt(row.amount_minor);
+      return { row, debit: v > 0n ? v : 0n, credit: v < 0n ? -v : 0n };
+    });
+    return {
+      first: list[0]!, lines,
+      debit: lines.reduce((n, l) => n + l.debit, 0n), credit: lines.reduce((n, l) => n + l.credit, 0n),
+    };
+  });
+  return { entries, debit: entries.reduce((n, e) => n + e.debit, 0n), credit: entries.reduce((n, e) => n + e.credit, 0n) };
 }

@@ -27,6 +27,7 @@
  *   GET   /books/branch-results?from&to        erp.gl_branch_results()     (ADR-0331)
  *   GET   /books/cash-flow?from&to             erp.gl_cash_flow()
  *   GET   /books/supplier-balances?on          erp.gl_supplier_balances()
+ *   GET   /books/month-results?from&to         erp.gl_month_results()      (ADR-0333)
  *   GET   /books/budgets/{year}                erp.gl_budgets(company)     (ADR-0332)
  *   GET   /books/budgets/{year}/branches/{id}  erp.gl_budgets(branch)
  *   POST  /books/budgets/{year}/accounts/{id}  erp.set_gl_budget()
@@ -523,6 +524,10 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   if (request.method === 'GET' && path.length === 1 && path[0] === 'cash-flow') {
     const q = Object.fromEntries(new URL(request.url).searchParams);
     return ok({ flows: await deps.db.glCashFlow(actor, { from: day(q, 'from'), to: day(q, 'to') }) });
+  }
+  if (request.method === 'GET' && path.length === 1 && path[0] === 'month-results') {
+    const q = Object.fromEntries(new URL(request.url).searchParams);
+    return ok({ months: await deps.db.glMonthResults(actor, { from: day(q, 'from'), to: day(q, 'to') }) });
   }
   if (request.method === 'GET' && path.length === 1 && path[0] === 'supplier-balances') {
     // The day is stated as calendar text, never the edge's today (0330).

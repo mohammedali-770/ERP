@@ -55,3 +55,13 @@ yet" in his too.
 
 - His credit limit is shown beside what a customer owes and stops nothing, as in his ERP.
 - A customer's contact person, phone and email are not in the ERP unless the owner chooses otherwise.
+
+## Addendum, 2026-12-17: a cancellation and a credit note take the customer's lock (0333)
+
+Money received is set against a customer's invoices under the customer's row lock. A
+cancellation and a credit note locked only the invoice, so a receipt in flight read an invoice
+being cancelled as issued and set money against it, or set more than a credit note in flight left
+owed. Since 0333 both take the customer's lock first, as money received does, and so does a
+receipt's cancellation, which sets other money received again. `db:check` holds the cancellation
+with two real sessions; its control, the lock removed, left money standing against a cancelled
+invoice.

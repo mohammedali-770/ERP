@@ -366,6 +366,8 @@ export const NAVIGATION: readonly NavGroup[] = [
       // 0317: journals written by hand and the month lock, on the books' own right (ADR-0317).
       { id: 'journals', labelKey: 'nav_journals', capability: 'finance.ledger', action: 'read' },
       // 0329: what is still open before a month is closed, the Spicy Meal ERP's Books Check (ADR-0330).
+      // 0332: the books dashboard, the Spicy Meal ERP's finance dashboard (ADR-0333).
+      { id: 'books_dashboard', labelKey: 'nav_books_dashboard', capability: 'finance.ledger', action: 'read' },
       { id: 'books_check', labelKey: 'nav_books_check', capability: 'finance.ledger', action: 'read' },
       { id: 'month_end', labelKey: 'month_end', capability: 'finance.ledger', action: 'read' },
       // Phase F4: the statements and the VAT return, drawn from the trial balance on the books' own right.

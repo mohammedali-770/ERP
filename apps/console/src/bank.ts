@@ -280,12 +280,16 @@ export function bankImportBody(fileName: string, fileSha256: string, accountId: 
   rows: Array<BankRow & { keep: boolean }>;
 } {
   const r = keptReason.trim();
+  // A statement written newest first is sent oldest first: 0319 records lines in the order sent,
+  // and a day's closing balance is the last line recorded on it.
+  const newestFirst = rows.length > 1 && rows[0]!.date > rows[rows.length - 1]!.date;
+  const ordered = newestFirst ? [...rows].reverse() : rows;
   return {
     gl_account_id: accountId,
     file_name: fileName.trim().slice(0, 200) || 'statement.csv',
     file_sha256: fileSha256,
     kept_reason: keepLines.size > 0 && r !== '' ? r : null,
-    rows: rows.map((row) => ({ ...row, keep: keepLines.has(row.line) })),
+    rows: ordered.map((row) => ({ ...row, keep: keepLines.has(row.line) })),
   };
 }
 

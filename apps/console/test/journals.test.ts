@@ -6,7 +6,7 @@ import type { GlJournalRow } from '../src/api.ts';
 import { BOOKED_KINDS } from '../src/general-ledger.ts';
 import { t, type Key } from '../src/i18n.ts';
 import {
-  emptyLine, journalActions, journalBody, journalHolds, journalRights, journalTotals, MAX_JOURNAL_LINES, MAX_JOURNAL_MEMO,
+  emptyLine, journalActions, journalBody, journalHolds, journalRights, journalTotals, MAX_JOURNAL_LINE_MEMO, MAX_JOURNAL_LINES, MAX_JOURNAL_MEMO,
   MAX_JOURNAL_REASON, MAX_LINE_MINOR, MIN_JOURNAL_LINES, periodAction, periodHolds, riyalsInput,
 } from '../src/journals.ts';
 import { failureMessage } from '../src/messages.ts';
@@ -39,6 +39,7 @@ test('the bounds are 0317\'s, read from the migration', () => {
   assert.match(MIGRATION, new RegExp(`jsonb_array_length\\(p_lines\\) not between ${MIN_JOURNAL_LINES} and ${MAX_JOURNAL_LINES}`));
   assert.match(MIGRATION, new RegExp(`length\\(v_memo\\) not between 1 and ${MAX_JOURNAL_MEMO}`));
   assert.match(MIGRATION, new RegExp(`length\\(v_reason\\) > ${MAX_JOURNAL_REASON}`));
+  assert.match(MIGRATION, new RegExp(`gl_journal_line_memo_is_canonical\\s+check \\(memo is null or \\(memo = btrim\\(memo\\) and length\\(memo\\) between 1 and ${MAX_JOURNAL_LINE_MEMO}\\)\\)`));
   assert.match(MIGRATION, new RegExp(`v_dr > ${MAX_LINE_MINOR}`));
 });
 
@@ -68,6 +69,8 @@ test('a journal is sent only balanced, each line a debit or a credit, named by i
   assert.deepEqual(bad([line('1', ''), line('1', '1')]), { kind: 'line', line: 2, problem: 'one_side' });
   assert.deepEqual(bad([line('1', ''), line('', '1', '')]), { kind: 'line', line: 2, problem: 'account' });
   assert.deepEqual(bad([line('1.234', ''), line('', '1')]), { kind: 'line', line: 1, problem: 'amount' });
+  assert.deepEqual(bad([line('1', ''), { ...line('', '1'), memo: 'x'.repeat(MAX_JOURNAL_LINE_MEMO + 1) }]),
+    { kind: 'line', line: 2, problem: 'memo' }, 'a line note past 0317\'s 200 is named before sending');
   assert.deepEqual(bad([line('1', '')]), { kind: 'lines' });
   assert.deepEqual(bad([line('1', ''), line('', '1')], '  '), { kind: 'memo' });
   assert.deepEqual(bad([line('1', ''), line('', '1')], 'Rent', ''), { kind: 'day' });

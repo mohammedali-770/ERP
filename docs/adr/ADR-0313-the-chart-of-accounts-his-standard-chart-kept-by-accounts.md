@@ -52,3 +52,9 @@ entries use (a "system" account) never changes type and is never switched off.
   where the capability is open.
 - No entry is booked yet. Step 2 (the books keeping themselves) adds the entries and makes the
   accounts that are needed per warehouse, bank, petty cash box and expense category.
+
+## Addendum, 2026-12-17: a new account's lost answer
+
+When the answer to a new account is lost and someone changes the account before Start over, the
+account no longer stands on the lost decision; the console now also takes an account of the id it
+was added under as proof that it was added, so it is never added twice.

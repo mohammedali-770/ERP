@@ -49,3 +49,17 @@ done. A posted voucher is never edited there; it is reversed.
   books' alone: a record still lands on its own day, and its entry moves to the next open day.
 - A journal line naming a branch or a supplier from the console.
 - Statements (profit and loss, balance sheet, VAT return) are F4.
+
+## Addendum, 2026-12-17: a month closed while an entry is booked into it (0333)
+
+The month's check on every entry (`erp.gl_entry_in_an_open_month()`) read `erp.gl_period` without
+waiting for a close in flight, so a journal posted, or anything the books booked, while
+`erp.close_gl_month()` was still open landed in the month that close then shut. Since 0333 the
+check takes the period lock shared, which the close holds for good: an entry waits for a close in
+flight and then reads it, and a close waits for entries in flight. `db:check` holds it with two
+real sessions, a journal posted while its month is closed, refused as `gl_month_closed`; its
+control, the lock removed, lets the journal through. A journal line's note is 200 characters, and
+the console now names a longer one by its line before sending (the form had allowed 300).
+
+A journal's number, and a customer invoice's, credit note's and receipt's (0326), keep every digit
+past the fourth since 0333: `lpad(…, 4, '0')` cut the year's 10,000th to four characters.

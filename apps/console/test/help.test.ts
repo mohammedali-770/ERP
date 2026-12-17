@@ -37,3 +37,14 @@ test('the guide holds no timer, asks nothing of the edge, and opens from the top
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /className="hud-btn hud-help"/);
 });
+
+test('"Show me" points at the control a step names in bold, ignoring case and closing marks, or at nothing', async () => {
+  const { showMeIndex } = await import('../src/help.ts');
+  assert.equal(showMeIndex('Use **Read again** to see it.', ['Back', 'read again', 'Read again']), 1);
+  assert.equal(showMeIndex('Press **Close month…** then **Save**.', ['Save', 'Close month']), 1, 'the first name that matches wins');
+  assert.equal(showMeIndex('Press **Save**.', ['Save changes']), null, 'CONTROL: a name is matched whole, never in part');
+  assert.equal(showMeIndex('No bold here.', ['Save']), null);
+  const screen = readFileSync(new URL('../src/screens/Help.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(screen, /setTimeout|setInterval/, 'the glow ends by its own animation, never a timer');
+  assert.match(screen, /animationend/);
+});
