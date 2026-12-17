@@ -365,7 +365,7 @@ select is(pg_temp.after(
   '1:4.5 of 4.5,2:0.5 of 0.5,3:0.2 of 0', 'something used besides the recipe is a line expected at nothing — here, rice FA-001 has none of, by override');
 select is(pg_temp.refusal(
   $$select pg_temp.batch('e2830', 'e2831', '4207', '1', pg_temp.lines('4201', '4.5', '4223', '0.5', '4225', '0.2'))$$),
-  '23001 stock_would_go_negative', 'CONTROL: without the override, using what is not there is refused (D1)');
+  'none', 'without the override, using what is not there is recorded with a warning (0311: below zero is recorded with a warning, owner Q4)');
 select is(pg_temp.refusal(
   $$select pg_temp.batch('e2830', 'e2831', '4207', '1', pg_temp.lines('4201', '4.5'))$$),
   '23514 production_recipe_line_stated', 'CONTROL: every recipe item is stated, "0" if none was used, so none is left out by not looking');
@@ -444,7 +444,7 @@ select is(pg_temp.refusal(
   $$select erp.record_stock_adjustment(pg_temp.u('e2836'), pg_temp.u('404'), 'waste', null,
       jsonb_build_array(jsonb_build_object('item_unit_id', pg_temp.u('4205'), 'quantity', '250')), 'testing', null, pg_temp.u('908'), now())$$,
   $$select pg_temp.reverse('e2834', 'e2831')$$),
-  '23001 stock_would_go_negative', 'what it made, since used, is taken back only by an override');
+  'none', 'what it made, since used, is taken back below zero with a warning (0311: below zero is recorded with a warning, owner Q4)');
 select is(pg_temp.after(
   $$select pg_temp.held('4102')$$,
   $$select pg_temp.batch('e2830', 'e2831', '4207', '2', pg_temp.lines('4201', '9.2', '4223', '1'))$$,

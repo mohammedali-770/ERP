@@ -106,8 +106,8 @@ select is(pg_temp.refusal($$select pg_temp.send('e7310', '4', '403')$$), '23001 
   'a transfer goes to a branch, never a warehouse');
 select is(pg_temp.refusal($$select pg_temp.send('e7310', '4', '402', '903')$$), '23001 -',
   'only whoever may write the sender''s branch stock sends from it');
-select is(pg_temp.refusal($$select pg_temp.send('e7310', '11')$$), '23001 stock_would_go_negative',
-  'a branch sends no more than it holds, and no override is taken');
+select is(pg_temp.refusal($$select pg_temp.send('e7310', '11')$$), 'none',
+  'a branch that sends more than it holds goes below zero with a warning (0311: below zero is recorded with a warning, owner Q4)');
 select is(pg_temp.refusal($$select erp.record_stock_adjustment(pg_temp.u('e7310'), pg_temp.u('401'), 'transfer_out', null,
                                     jsonb_build_array(pg_temp.l('4225', '1')), 'testing', null, pg_temp.u('901'), now())$$),
   '23514 stock_decision_kind_is_known', '0020''s route posts no transfer kind');

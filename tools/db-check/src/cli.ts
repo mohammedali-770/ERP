@@ -1256,13 +1256,19 @@ try {
   console.log('');
   {
     // D1: two outward adjustments, each within the 108 l of frying oil held, together beyond
-    // it. The second must wait and then be refused; read before the first committed, it
-    // took the oil to -12 with nobody's override.
+    // it. The second must wait and read the book with the first in: since 0311 (owner Q4, the
+    // Spicy Meal ERP's rule) it is recorded below zero, but only WITH the warning. Read before
+    // the first committed, it took the oil to -12 with nobody's override and no warning.
     const take = (d: string) => adjust(d, 'adjustment', 'null', lines(['000000004223', '60', 'out']));
     const [first, second] = await overlap(take('0000000d0601'), take('0000000d0602'), 'stock_negative');
-    report(first.status === 0 && raisedAs(second.stderr, '23001', 'stock_would_go_negative'),
-      'post_stock: two withdrawals that together overdraw an item — the second waits, and is refused',
-      `post_stock: the second of two overdrawing withdrawals was answered "${errorOf(second)}"` +
+    const [onHand, warned] = cluster.sql(`select b.on_hand, d.override_reason = erp.stock_below_zero_warning()
+                                       from erp.stock_decision d
+                                       join erp.item_unit u on u.item_unit_id = ${id('000000004223')}
+                                       join erp.stock_balance b on b.facility_id = d.facility_id and b.item_id = u.item_id
+                                      where d.decision_id = ${id('0000000d0602')}`).trim().split('|');
+    report(first.status === 0 && second.status === 0 && Number(onHand) < 0 && warned === 't',
+      'post_stock: two withdrawals that together overdraw an item — the second waits, and goes below zero only with the warning',
+      `post_stock: the second of two overdrawing withdrawals was answered "${errorOf(second)}", leaving ${onHand} with warning ${warned}` +
         (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
   }
   {

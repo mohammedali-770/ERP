@@ -87,7 +87,10 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
       ['Record a **count**, an **adjustment** or a **write-off** when stock differs from the book.', 'سجّل **جردًا** أو **تسوية** أو **إتلافًا** عندما يختلف المخزون عن الدفتر.'],
       ['Load **opening stock** from a file once, when a place starts using the system.', 'حمّل **المخزون الافتتاحي** من ملف مرة واحدة عند بدء استخدام المكان للنظام.'],
     ],
-    tips: [['Nothing is ever deleted: a mistake is corrected by a reversal that says why.', 'لا يُحذف شيء أبدًا: يُصحَّح الخطأ بعكس الحركة مع ذكر السبب.']],
+    tips: [
+      ['Nothing is ever deleted: a mistake is corrected by a reversal that says why.', 'لا يُحذف شيء أبدًا: يُصحَّح الخطأ بعكس الحركة مع ذكر السبب.'],
+      ['Stock may go **below zero**: the movement is saved with a warning, and the bell tells you and everyone who reads that stock. Count or put it right soon.', 'يمكن أن ينزل المخزون **تحت الصفر**: تُحفظ الحركة مع تنبيه، ويُبلغك الجرس ويُبلغ كل من يقرأ ذلك المخزون. قم بالجرد أو صحّحها قريبًا.'],
+    ],
   },
   stock_day: {
     what: ['One day of stock: what was held at the start, what moved by kind, and the balance at the end.', 'يوم واحد من المخزون: الرصيد في البداية، والحركات حسب النوع، والرصيد في النهاية.'],
