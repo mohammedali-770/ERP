@@ -186,6 +186,39 @@ export interface SetMaintenanceLicense {
   readonly reason: string | null;
 }
 
+/** One scanned copy of a license, as erp.maintenance_license_copies() lists it, without its bytes (0105). */
+export interface MaintenanceLicenseCopyRow {
+  readonly copy_id: string;
+  readonly license_decision_id: string;
+  readonly seq: number;
+  readonly content_type: string;
+  readonly byte_size: number;
+  readonly sha256: string;
+  readonly added_by: string;
+  readonly added_at: string;
+  /** Whether it belongs to the license as it stands, not an earlier version. */
+  readonly current: boolean;
+}
+
+/** One copy whole (0105). */
+export interface MaintenanceLicenseCopyContent {
+  readonly copy_id: string;
+  readonly maintenance_license_id: string;
+  readonly content_type: string;
+  readonly content: Uint8Array;
+  readonly sha256: string;
+}
+
+/** A scanned copy added to a license, against the stamp the page read (0105). */
+export interface AddMaintenanceLicenseCopy {
+  /** Minted by the console; a retry is answered on maintenance_license_copy_pkey. */
+  readonly copyId: string;
+  readonly maintenanceLicenseId: string;
+  readonly expectedDecisionId: string;
+  readonly contentType: string;
+  readonly content: Uint8Array;
+}
+
 export interface RetireMaintenanceLicense {
   readonly decisionId: string;
   /** Named in the path. */
@@ -262,6 +295,9 @@ export interface MaintenanceDb {
   getMaintenanceLicense(actor: string, maintenanceLicenseId: string): Promise<Record<string, unknown>>;
   setMaintenanceLicense(actor: string, input: SetMaintenanceLicense): Promise<void>;
   retireMaintenanceLicense(actor: string, input: RetireMaintenanceLicense): Promise<void>;
+  maintenanceLicenseCopies(actor: string, maintenanceLicenseId: string): Promise<readonly MaintenanceLicenseCopyRow[]>;
+  maintenanceLicenseCopyContent(actor: string, copyId: string): Promise<MaintenanceLicenseCopyContent>;
+  addMaintenanceLicenseCopy(actor: string, input: AddMaintenanceLicenseCopy): Promise<void>;
   maintenanceAssets(actor: string, facilityId: string | null): Promise<readonly MaintenanceAssetRow[]>;
   getMaintenanceAsset(actor: string, maintenanceAssetId: string): Promise<Record<string, unknown>>;
   setMaintenanceAsset(actor: string, input: SetMaintenanceAsset): Promise<void>;

@@ -85,7 +85,8 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         team_decision_pkey, conversation_pkey, message_pkey, request_decision_pkey,
  *                         maintenance_job_decision_pkey, maintenance_schedule_decision_pkey,
  *                         maintenance_license_decision_pkey,
- *                         maintenance_asset_decision_pkey — RAISED by that log's
+ *                         maintenance_asset_decision_pkey,
+ *                         maintenance_license_copy_pkey — RAISED by that log's
  *                         assert_*_decision_is_new(), or re-raised whole by its import:
  *                         a retry of a write that already succeeded. The console reads the
  *                         record's history to confirm. The same constraint raised natively
@@ -162,6 +163,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   // 0104: a vehicle or piece of equipment (ADR-0113).
   'maintenance_job_decision_pkey', 'maintenance_schedule_decision_pkey', 'maintenance_license_decision_pkey',
   'maintenance_asset_decision_pkey',
+  // 0105: a license's scanned copy (ADR-0112's scanned copy addendum).
+  'maintenance_license_copy_pkey',
 ]);
 
 /** The stamps an edit form sends back, whose 23001 means someone changed the record since. */

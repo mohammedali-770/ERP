@@ -729,6 +729,12 @@ try {
        ${id('000000000401')}, 'trade', 'Trade license', 'db-check', null, null,
        (now() at time zone 'Asia/Riyadh')::date + 730, 30, null, null, ${id('0000000ea001')}, now())`,
      'maintenance_license_decision_pkey'],
+    // 0105's one write route: a scanned copy of that license, against the decision that set it,
+    // the copy's id the retried one.
+    ['add_maintenance_license_copy', (d) => `select erp.add_maintenance_license_copy(${d}, ${id('0000000da003')},
+       ${decisionOf('set_maintenance_license')}, 'application/pdf', convert_to('%PDF-1.7 db-check', 'UTF8'),
+       ${id('0000000ea001')}, now())`,
+     'maintenance_license_copy_pkey'],
     ['retire_maintenance_license', (d) => `select erp.retire_maintenance_license(${d}, ${id('0000000da003')},
        ${decisionOf('set_maintenance_license')}, 'db-check retry probe', ${id('0000000ea001')}, now())`,
      'maintenance_license_decision_pkey'],

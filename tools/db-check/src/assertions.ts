@@ -882,6 +882,26 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'maintenance-license-copy-guard-triggers-exist',
+    title: 'erp.maintenance_license_copy refuses any change and any delete, TRUNCATE included',
+    because:
+      'ADR-0112\'s scanned copy addendum: a license\'s copy records a legal paper and is kept for good, ' +
+      'never changed — only because 0105\'s triggers say so, binding the owner too. A consistent seed ' +
+      'passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.maintenance_license_copy'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.maintenance_license_copy_guard()'::regprocedure),
+                  ('erp.maintenance_license_copy'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.maintenance_license_copy_guard()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'maintenance-asset-guard-triggers-exist',
     title: 'erp.maintenance_asset refuses a delete, a change of code or kind and any change once retired, and erp.maintenance_job_asset any change, TRUNCATE included',
     because:
