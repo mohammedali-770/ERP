@@ -141,3 +141,34 @@ any hosted change (`CLAUDE.md` §4, §5). It is recorded with the edge step.
 
 Each step adds its own: pgTAP 1200 and db:check for the database, Node and Deno tests for the
 edge, and console tests for the screens.
+
+## Edge addendum (step 2, 2026-12-17)
+
+The `lazywait` function is built as §7 says, in `supabase/functions/lazywait/`, with its router in
+`_shared/lazywait.ts`, Lazywait's OAuth and MCP in `_shared/lazywait-mcp.ts`, and the seal in
+`_shared/lazywait-seal.ts`. It reads two settings of its own besides the edge's usual two:
+
+| Setting | What it is | Unset |
+|---|---|---|
+| `LAZYWAIT_TOKEN_KEY` | 32 random bytes, base64. Seals the tokens with AES-GCM, the brand bound in as associated data, before 0120 keeps them. | The function does not start. |
+| `LAZYWAIT_PULL_SECRET` | At least 32 characters. What the scheduler sends as `x-lazywait-pull-secret`. | `POST /lazywait/pull` answers 404, so nothing can start a pull. |
+
+Both are the owner's to set on a hosted project, each an approved action of its own. A key
+changed later opens no token sealed under the old one: every pull is then `signed_out` until the
+administrator connects again.
+
+What the edge decides on its own:
+
+- **A token is refreshed five minutes before it runs out**, and the new pair is stored before it
+  is used, because Lazywait replaces the refresh token on every refresh.
+- **Fifty items is not read as a whole day.** `get_top_items` answers at most fifty, so a branch
+  answering fifty is recorded `too_many_items` and the day is not imported short. The busiest
+  branch in the evaluation sold 41 items in a day.
+- **A day already pulled is answered `already_pulled`** and records no failure; a pull that fails
+  for any other reason is recorded in 0120's words and the night moves on to the next brand.
+- **The redirect after sign-in** must be an `https` page (or `http` on localhost) of an origin the
+  edge already admits (`ERP_ALLOWED_ORIGINS`).
+
+Verified by `_shared/test/lazywait.test.ts` (Node, with Lazywait faked) and
+`_deno/test/lazywait.test.ts` (the real drivers against a local database, rolled back), which also
+shows that `erp_edge` cannot read `erp.lazywait_credential`.

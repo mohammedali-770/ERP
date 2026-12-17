@@ -165,6 +165,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'maintenance_asset_decision_pkey',
   // 0105: a license's scanned copy (ADR-0112's scanned copy addendum).
   'maintenance_license_copy_pkey',
+  // 0120: Lazywait's connection and branch logs, and the pull log (ADR-0120).
+  'lazywait_connection_decision_pkey', 'lazywait_branch_decision_pkey', 'lazywait_pull_log_pkey',
 ]);
 
 /** The stamps an edit form sends back, whose 23001 means someone changed the record since. */
@@ -174,6 +176,7 @@ const STALE: ReadonlySet<string> = new Set([
   'stock_cost_stale', 'branch_closing_stale', 'notification_choice_is_current', 'maintenance_schedule_stale',
   'maintenance_license_stale',
   'maintenance_asset_stale',
+  'lazywait_branch_stale', 'lazywait_connection_stale',
 ]);
 
 export function refusalReply(r: Refusal): Reply {
