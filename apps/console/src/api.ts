@@ -5098,12 +5098,58 @@ export interface BankLineRow {
   readonly import_id: string;
   readonly import_row: number;
   readonly kept: boolean;
-  readonly status: 'to_match' | 'partly' | 'matched' | 'aside' | 'money_in' | 'voided';
+  readonly status: 'to_match' | 'partly' | 'matched' | 'aside' | 'money_in' | 'voided' | 'booked';
   readonly matched_minor: number;
   readonly rest_minor: number;
   readonly aside_reason: string | null;
   readonly void_reason: string | null;
   readonly last_decision_id: string | null;
+  /** 0327: the booking standing, the account it is booked to and the rule that booked it, null where none. */
+  readonly booking_id: string | null;
+  readonly booked_account_id: string | null;
+  readonly booked_account_code: string | null;
+  readonly booked_account_en: string | null;
+  readonly booked_account_ar: string | null;
+  readonly booked_rule_id: string | null;
+  readonly booked_note: string | null;
+}
+
+/** 0327: a line's booking to an account, standing or taken back. */
+export interface BankBookingRow {
+  readonly booking_id: string;
+  readonly gl_account_id: string;
+  readonly account_code: string;
+  readonly account_en: string;
+  readonly account_ar: string;
+  readonly rule_id: string | null;
+  readonly rule_contains: string | null;
+  readonly note: string | null;
+  readonly booked_by_en: string;
+  readonly booked_by_ar: string;
+  readonly booked_at: string;
+  readonly undone: boolean;
+  readonly undo_decision_id: string | null;
+  readonly undo_reason: string | null;
+  readonly undone_by_en: string | null;
+  readonly undone_by_ar: string | null;
+  readonly undone_at: string | null;
+}
+
+/** 0327: a bank rule as it stands. */
+export interface BankRuleRow {
+  readonly rule_id: string;
+  readonly contains: string;
+  readonly direction: 'in' | 'out' | 'any';
+  readonly gl_account_id: string;
+  readonly account_code: string;
+  readonly account_en: string;
+  readonly account_ar: string;
+  readonly active: boolean;
+  readonly lines_booked: number;
+  readonly set_by_en: string;
+  readonly set_by_ar: string;
+  readonly set_at: string;
+  readonly as_of_decision_id: string;
 }
 
 /** 0319: a line's match, standing or undone. */
@@ -5157,6 +5203,9 @@ export interface BankReconciliationRow {
   readonly to_match_minor: number;
   readonly aside_minor: number;
   readonly matched_minor: number;
+  /** 0327: what is booked to an account, and how many lines of money in wait to be booked. */
+  readonly booked_minor: number;
+  readonly in_to_book: number;
 }
 
 /** 0319: a statement file imported. */
@@ -6400,6 +6449,15 @@ export interface Api {
   setBankLineAside(lineId: string, body: { decision_id: string; aside: boolean; reason: string | null }):
     Promise<Answer<{ decision_id: string }>>;
   voidBankLine(lineId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
+  bankLineBookings(lineId: string): Promise<Answer<readonly BankBookingRow[]>>;
+  bankRules(): Promise<Answer<readonly BankRuleRow[]>>;
+  bookBankLine(lineId: string, body: { decision_id: string; gl_account_id: string; note: string | null }):
+    Promise<Answer<{ decision_id: string }>>;
+  unbookBankLine(bookingId: string, body: { decision_id: string; reason: string }): Promise<Answer<{ decision_id: string }>>;
+  setBankRule(ruleId: string, body: {
+    decision_id: string; contains: string; direction: BankRuleRow['direction']; gl_account_id: string; active: boolean;
+    expected_decision_id: string | null;
+  }): Promise<Answer<{ decision_id: string }>>;
   fixedAssets(): Promise<Answer<readonly FixedAssetRow[]>>;
   addFixedAsset(fixedAssetId: string, body: { decision_id: string; name: string; category: FixedAssetRow['category'];
     facility_id: string | null; acquired_on: string; cost_minor: number; vat_minor: number; salvage_minor: number; life_months: number;
@@ -7223,6 +7281,12 @@ export function createApi(config: ApiConfig): Api {
     undoBankMatch: (id, body) => call('POST', `/books/bank/matches/${encodeURIComponent(id)}/undo`, body, decision),
     setBankLineAside: (id, body) => call('POST', `/books/bank/lines/${encodeURIComponent(id)}/aside`, body, decision),
     voidBankLine: (id, body) => call('POST', `/books/bank/lines/${encodeURIComponent(id)}/void`, body, decision),
+    bankLineBookings: (id) =>
+      call('GET', `/books/bank/lines/${encodeURIComponent(id)}/bookings`, undefined, (b) => b['bookings'] as BankBookingRow[]),
+    bankRules: () => call('GET', '/books/bank/rules', undefined, (b) => b['rules'] as BankRuleRow[]),
+    bookBankLine: (id, body) => call('POST', `/books/bank/lines/${encodeURIComponent(id)}/book`, body, decision),
+    unbookBankLine: (id, body) => call('POST', `/books/bank/bookings/${encodeURIComponent(id)}/undo`, body, decision),
+    setBankRule: (id, body) => call('POST', `/books/bank/rules/${encodeURIComponent(id)}`, body, decision),
     fixedAssets: () => call('GET', '/books/fixed-assets', undefined, (b) => b['assets'] as FixedAssetRow[]),
     addFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}`, body, decision),
     changeFixedAsset: (id, body) => call('POST', `/books/fixed-assets/${encodeURIComponent(id)}/change`, body, decision),

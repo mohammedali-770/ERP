@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import type {
-  BankImportResult, BankLineRow, BankMatchRow, BankReconciliationRow, BankSuggestionRow, Failure, GlAccountRow,
-  ImportBankStatementInput,
+  BankBookingRow, BankImportResult, BankLineRow, BankMatchRow, BankReconciliationRow, BankRuleRow, BankSuggestionRow, Failure,
+  GlAccountRow, ImportBankStatementInput,
 } from '../api.ts';
 import {
-  BANK_FIELDS, bankHolds, bankImportBody, bankLineActions, guessLayout, guessMapping, guessOrder, MAX_BANK_REASON,
-  MAX_BANK_ROWS, monthPeriod, readStatement, type AmountLayout, type BankAction, type BankField, type BankMapping,
-  type BankRow, type DateOrder,
+  BANK_FIELDS, BANK_RULE_DIRECTIONS, bankHolds, bankImportBody, bankLineActions, bookingHolds, guessLayout, guessMapping,
+  guessOrder, MAX_BANK_REASON, MAX_BANK_ROWS, MAX_BANK_RULE, monthPeriod, readStatement, ruleHolds, ruleText, unbookingHolds,
+  type AmountLayout, type BankAction, type BankField, type BankMapping, type BankRow, type DateOrder,
 } from '../bank.ts';
 import type { Ctx } from '../context.ts';
 import { riyadhToday } from '../costing.ts';
@@ -442,6 +442,249 @@ function UndoForm({ ctx, match, see, onDone, onClose }: {
   );
 }
 
+/**
+ * Book a whole line to an account (0327's erp.book_bank_line()): money out is the account's debit, money
+ * in its credit, the bank the other side. Any active account but the line's own bank account.
+ */
+function BookForm({ ctx, line, bankId, accounts, see, onDone, onClose }: {
+  ctx: Ctx; line: BankLineRow; bankId: string; accounts: readonly GlAccountRow[]; see: () => ReturnType<Ctx['api']['bankLines']>; onDone: Done;
+  onClose: () => void;
+}) {
+  const { api, lang } = ctx;
+  const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
+  const [accountId, setAccountId] = useState('');
+  const [note, setNote] = useState('');
+  const [problem, setProblem] = useState(false);
+  const lineId = line.line_id;
+
+  const w = useWrite(ctx, see, onDone, () => {
+    setIds(formIds(['decision_id'] as const));
+  }, (seen) => bookingHolds(seen, ids.decision_id));
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (accountId === '') return setProblem(true);
+    setProblem(false);
+    const written = note.trim();
+    const body = { decision_id: ids.decision_id, gl_account_id: accountId, note: written === '' ? null : written };
+    void w.run(() => api.bookBankLine(lineId, body));
+  }
+
+  return (
+    <form className="inline-form compact" onSubmit={submit}>
+      <h3><bdi dir="ltr">{line.code}</bdi> · {t(lang, 'bank_book')} · {money(lang, line.amount_minor)}</h3>
+      <p className="muted">{t(lang, line.direction === 'out' ? 'bank_book_hint_out' : 'bank_book_hint_in')}</p>
+      {problem ? <Notice tone="error" text={t(lang, 'rule_bank_booking_account_is_active')} /> : null}
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        <Field label={t(lang, 'bank_book_account')}>
+          <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+            <option value="">{t(lang, 'bank_book_choose')}</option>
+            {accounts.filter((a) => a.active && a.gl_account_id !== bankId).map((a) => (
+              <option key={a.gl_account_id} value={a.gl_account_id}>{a.code} · {localName(lang, a)}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t(lang, 'bank_book_note')}>
+          <input type="text" maxLength={MAX_BANK_REASON} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+        <button type="submit" className="primary" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'bank_book')}</button>
+        <button type="button" onClick={onClose}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
+  );
+}
+
+/** Take a booking back out of the books, saying why (0327's erp.unbook_bank_line()); the books mirror it. */
+function UnbookForm({ ctx, booking, lineId, onDone, onClose }: {
+  ctx: Ctx; booking: BankBookingRow; lineId: string; onDone: Done; onClose: () => void;
+}) {
+  const { api, lang } = ctx;
+  const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState(false);
+  const bookingId = booking.booking_id;
+
+  const w = useWrite(ctx, () => api.bankLineBookings(lineId), onDone, () => {
+    setIds(formIds(['decision_id'] as const));
+  }, (seen) => unbookingHolds(seen, ids.decision_id));
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const why = reason.trim();
+    if (why === '') return setProblem(true);
+    setProblem(false);
+    const body = { decision_id: ids.decision_id, reason: why };
+    void w.run(() => api.unbookBankLine(bookingId, body));
+  }
+
+  return (
+    <form className="inline-form compact" onSubmit={submit}>
+      <h3>{t(lang, 'bank_unbook')} · <bdi dir="ltr">{booking.account_code}</bdi></h3>
+      {problem ? <Notice tone="error" text={t(lang, 'rule_bank_booking_note_is_canonical')} /> : null}
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        <Field label={t(lang, 'reason')}>
+          <input type="text" maxLength={MAX_BANK_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <button type="submit" className="primary" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'bank_unbook')}</button>
+        <button type="button" onClick={onClose}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
+  );
+}
+
+/** A line's bookings, read when it is opened. */
+function Bookings({ ctx, line, mayUndo, reload, onUndo, open }: {
+  ctx: Ctx; line: BankLineRow; mayUndo: boolean; reload: number; onUndo: (b: BankBookingRow) => void; open: boolean;
+}) {
+  const { api, lang, onFailure } = ctx;
+  const [rows, setRows] = useState<readonly BankBookingRow[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void api.bankLineBookings(line.line_id).then((a) => {
+      if (!live) return;
+      if (a.ok) setRows(a.value);
+      else if (!onFailure(a)) setRows([]);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, onFailure, line.line_id, reload]);
+  if (rows === null) return <Loading lang={lang} />;
+  if (rows.length === 0) return null;
+  return (
+    <table className="table">
+      <caption>{t(lang, 'bank_bookings')}</caption>
+      <thead>
+        <tr><th>{t(lang, 'bank_book_account')}</th><th>{t(lang, 'bank_booked_by')}</th><th>{t(lang, 'bank_book_note')}</th>
+          <th><span className="visually-hidden">{t(lang, 'coa_actions')}</span></th></tr>
+      </thead>
+      <tbody>
+        {rows.map((b) => (
+          <tr key={b.booking_id}>
+            <td><bdi dir="ltr">{b.account_code}</bdi> · {localName(lang, { name_en: b.account_en, name_ar: b.account_ar })}</td>
+            <td>
+              {b.rule_contains !== null ? t(lang, 'bank_booked_by_rule', { rule: b.rule_contains }) : lang === 'ar' ? b.booked_by_ar : b.booked_by_en}
+              {b.undone ? <div className="muted">{t(lang, 'bank_unbooked')}{b.undo_reason === null ? null : <> · <bdi>{b.undo_reason}</bdi></>}</div> : null}
+            </td>
+            <td>{b.note === null ? null : <bdi>{b.note}</bdi>}</td>
+            <td className="row-actions">
+              {mayUndo && !b.undone ? <button type="button" disabled={open} onClick={() => onUndo(b)}>{t(lang, 'bank_unbook')}</button> : null}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * Set a rule whole (0327's erp.set_bank_rule()), against the decision its list read: letters the bank's
+ * description contains, money in, out or either, and the account. A rule is switched off, never deleted.
+ */
+function RuleForm({ ctx, rule, accounts, onDone, onClose }: {
+  ctx: Ctx; rule: BankRuleRow | null; accounts: readonly GlAccountRow[]; onDone: Done; onClose: () => void;
+}) {
+  const { api, lang } = ctx;
+  const [ids, setIds] = useState(() => formIds(['decision_id', 'rule_id'] as const));
+  const [contains, setContains] = useState(rule?.contains ?? '');
+  const [direction, setDirection] = useState<BankRuleRow['direction']>(rule?.direction ?? 'out');
+  const [accountId, setAccountId] = useState(rule?.gl_account_id ?? '');
+  const [active, setActive] = useState(rule?.active ?? true);
+  const [problem, setProblem] = useState<Key | null>(null);
+  const ruleId = rule?.rule_id ?? ids.rule_id;
+  const expected = rule?.as_of_decision_id ?? null;
+
+  const w = useWrite(ctx, () => api.bankRules(), onDone, () => {
+    setIds(formIds(['decision_id', 'rule_id'] as const));
+  }, (seen) => ruleHolds(seen, ids.decision_id));
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const letters = ruleText(contains);
+    if (letters === null) return setProblem('rule_bank_rule_contains_is_canonical');
+    if (accountId === '') return setProblem('rule_bank_booking_account_is_active');
+    setProblem(null);
+    const body = {
+      decision_id: ids.decision_id, contains: letters, direction, gl_account_id: accountId, active, expected_decision_id: expected,
+    };
+    void w.run(() => api.setBankRule(ruleId, body));
+  }
+
+  return (
+    <form className="inline-form compact" onSubmit={submit}>
+      <h3>{t(lang, rule === null ? 'bank_rule_new' : 'bank_rule_change')}</h3>
+      <p className="muted">{t(lang, 'bank_rule_hint')}</p>
+      {problem ? <Notice tone="error" text={t(lang, problem)} /> : null}
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        <Field label={t(lang, 'bank_rule_contains')}>
+          <input type="text" maxLength={MAX_BANK_RULE} value={contains} onChange={(e) => setContains(e.target.value)} />
+        </Field>
+        <Field label={t(lang, 'bank_rule_direction')}>
+          <select value={direction} onChange={(e) => setDirection(e.target.value as BankRuleRow['direction'])}>
+            {BANK_RULE_DIRECTIONS.map((d) => <option key={d} value={d}>{t(lang, `bank_rule_dir_${d}` as Key)}</option>)}
+          </select>
+        </Field>
+        <Field label={t(lang, 'bank_book_account')}>
+          <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+            <option value="">{t(lang, 'bank_book_choose')}</option>
+            {accounts.filter((a) => a.active).map((a) => (
+              <option key={a.gl_account_id} value={a.gl_account_id}>{a.code} · {localName(lang, a)}</option>
+            ))}
+          </select>
+        </Field>
+        {rule !== null ? (
+          <label className="check"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> {t(lang, 'bank_rule_on')}</label>
+        ) : null}
+        <button type="submit" className="primary" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'save')}</button>
+        <button type="button" onClick={onClose}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
+  );
+}
+
+/** The rules, read when the page opens or after a change, the first set first. */
+function Rules({ ctx, rules, mayChange, open, onOpen }: {
+  ctx: Ctx; rules: readonly BankRuleRow[]; mayChange: boolean; open: boolean; onOpen: (r: BankRuleRow | null) => void;
+}) {
+  const { lang } = ctx;
+  return (
+    <section>
+      <header className="page-header">
+        <h2>{t(lang, 'bank_rules')}</h2>
+        {mayChange ? <button type="button" disabled={open} onClick={() => onOpen(null)}>{t(lang, 'bank_rule_new')}</button> : null}
+      </header>
+      <p className="muted">{t(lang, 'bank_rules_hint')}</p>
+      {rules.length === 0 ? <p className="muted">{t(lang, 'bank_rules_empty')}</p> : (
+        <table className="table">
+          <thead>
+            <tr><th>{t(lang, 'bank_rule_contains')}</th><th>{t(lang, 'bank_rule_direction')}</th><th>{t(lang, 'bank_book_account')}</th>
+              <th>{t(lang, 'bank_rule_lines')}</th><th><span className="visually-hidden">{t(lang, 'coa_actions')}</span></th></tr>
+          </thead>
+          <tbody>
+            {rules.map((r) => (
+              <tr key={r.rule_id} className={r.active ? undefined : 'muted'}>
+                <td><bdi>{r.contains}</bdi>{r.active ? null : <div className="muted">{t(lang, 'bank_rule_off')}</div>}</td>
+                <td>{t(lang, `bank_rule_dir_${r.direction}` as Key)}</td>
+                <td><bdi dir="ltr">{r.account_code}</bdi> · {localName(lang, { name_en: r.account_en, name_ar: r.account_ar })}</td>
+                <td>{r.lines_booked}</td>
+                <td className="row-actions">
+                  {mayChange ? <button type="button" disabled={open} onClick={() => onOpen(r)}>{t(lang, 'bank_rule_change')}</button> : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
 /** A line's matches, read when it is opened. */
 function Matches({ ctx, line, mayUndo, reload, onUndo, open }: {
   ctx: Ctx; line: BankLineRow; mayUndo: boolean; reload: number; onUndo: (m: BankMatchRow) => void; open: boolean;
@@ -500,6 +743,8 @@ function Summary({ lang, r }: { lang: Lang; r: BankReconciliationRow }) {
     ['bank_sum_to_match', t(lang, 'bank_sum_to_match_value', { n: r.to_match, amount: formatMinor(lang, r.to_match_minor) })],
     ['bank_sum_aside', money(lang, r.aside_minor)],
     ['bank_sum_matched', money(lang, r.matched_minor)],
+    ['bank_sum_booked', money(lang, r.booked_minor)],
+    ['bank_sum_in_to_book', String(r.in_to_book)],
   ];
   return (
     <dl className="home-cards">
@@ -508,7 +753,8 @@ function Summary({ lang, r }: { lang: Lang; r: BankReconciliationRow }) {
   );
 }
 
-type Open = { kind: 'import' } | { kind: BankAction; id: string } | { kind: 'undo'; id: string; match: BankMatchRow } | null;
+type Open = { kind: 'import' } | { kind: BankAction; id: string } | { kind: 'undo'; id: string; match: BankMatchRow }
+  | { kind: 'unbook'; id: string; booking: BankBookingRow } | { kind: 'rule'; rule: BankRuleRow | null } | null;
 
 /**
  * Bank reconciliation (0319, ADR-0320), the Spicy Meal ERP's bank page: an account of the cash group,
@@ -520,6 +766,8 @@ export function BankReconciliation({ ctx }: { ctx: Ctx }) {
   const { api, lang, onFailure } = ctx;
   const rights = journalRights(ctx.facilityId, ctx.viewer);
   const [accounts, setAccounts] = useState<readonly GlAccountRow[] | null>(null);
+  const [chart, setChart] = useState<readonly GlAccountRow[]>([]);
+  const [rules, setRules] = useState<readonly BankRuleRow[] | null>(null);
   const [accountId, setAccountId] = useState('');
   const [month, setMonth] = useState(() => riyadhToday(new Date()).slice(0, 8) + '01');
   const [lines, setLines] = useState<readonly BankLineRow[] | null>(null);
@@ -539,6 +787,7 @@ export function BankReconciliation({ ctx }: { ctx: Ctx }) {
       if (a.ok) {
         const banks = a.value.filter((g) => g.active && g.statement_group === 'cash' && g.sys_key !== 'CLEARING');
         setAccounts(banks);
+        setChart(a.value.filter((g) => g.active));
         setAccountId((id) => id !== '' ? id : banks[0]?.gl_account_id ?? '');
       } else if (!onFailure(a)) {
         setFailure(a);
@@ -558,6 +807,9 @@ export function BankReconciliation({ ctx }: { ctx: Ctx }) {
       if (l.ok) setLines(l.value);
       else if (!onFailure(l)) setFailure(l);
       if (r.ok) setSummary(r.value);
+    });
+    void api.bankRules().then((a) => {
+      if (live && a.ok) setRules(a.value);
     });
     return () => {
       live = false;
@@ -583,7 +835,8 @@ export function BankReconciliation({ ctx }: { ctx: Ctx }) {
   }
 
   const account = accounts?.find((a) => a.gl_account_id === accountId) ?? null;
-  const openLine = open !== null && open.kind !== 'import' && open.kind !== 'undo' ? lines?.find((l) => l.line_id === open.id) ?? null : null;
+  const openLine = open !== null && 'id' in open && open.kind !== 'undo' && open.kind !== 'unbook'
+    ? lines?.find((l) => l.line_id === open.id) ?? null : null;
 
   return (
     <section>
@@ -626,6 +879,15 @@ export function BankReconciliation({ ctx }: { ctx: Ctx }) {
             onClose={() => setOpen(null)} /> : null}
       {openLine !== null && open?.kind === 'void'
         ? <VoidForm key={openLine.line_id} ctx={ctx} line={openLine} see={see} onDone={done} onClose={() => setOpen(null)} /> : null}
+      {openLine !== null && open?.kind === 'book'
+        ? <BookForm key={openLine.line_id} ctx={ctx} line={openLine} bankId={accountId} accounts={chart} see={see}
+            onDone={done} onClose={() => setOpen(null)} /> : null}
+      {open?.kind === 'unbook'
+        ? <UnbookForm key={open.booking.booking_id} ctx={ctx} booking={open.booking} lineId={open.id} onDone={done}
+            onClose={() => setOpen(null)} /> : null}
+      {open?.kind === 'rule'
+        ? <RuleForm key={open.rule?.as_of_decision_id ?? 'new'} ctx={ctx} rule={open.rule} accounts={chart} onDone={done}
+            onClose={() => setOpen(null)} /> : null}
       {open?.kind === 'undo'
         ? <UndoForm key={open.match.match_id} ctx={ctx} match={open.match} see={see} onDone={done} onClose={() => setOpen(null)} /> : null}
       {accountId === '' ? null : lines === null ? (failure ? null : <Loading lang={lang} />) : lines.length === 0
@@ -657,6 +919,12 @@ export function BankReconciliation({ ctx }: { ctx: Ctx }) {
                       {l.status === 'partly' ? <div className="muted">{t(lang, 'bank_left', { amount: formatMinor(lang, l.rest_minor) })}</div> : null}
                       {l.aside_reason !== null ? <div className="muted"><bdi>{l.aside_reason}</bdi></div> : null}
                       {l.void_reason !== null ? <div className="muted"><bdi>{l.void_reason}</bdi></div> : null}
+                      {l.booked_account_code !== null ? (
+                        <div className="muted">
+                          <bdi dir="ltr">{l.booked_account_code}</bdi> · {localName(lang, { name_en: l.booked_account_en ?? '', name_ar: l.booked_account_ar ?? '' })}
+                          {l.booked_rule_id !== null ? <> · {t(lang, 'bank_by_rule')}</> : null}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="row-actions">
                       {bankLineActions(l, rights).map((a) => (
@@ -671,6 +939,8 @@ export function BankReconciliation({ ctx }: { ctx: Ctx }) {
                       <td colSpan={7}>
                         <Matches ctx={ctx} line={l} mayUndo={rights.writes} reload={reload} open={open !== null}
                           onUndo={(m) => start({ kind: 'undo', id: l.line_id, match: m })} />
+                        <Bookings ctx={ctx} line={l} mayUndo={rights.writes} reload={reload} open={open !== null}
+                          onUndo={(b) => start({ kind: 'unbook', id: l.line_id, booking: b })} />
                       </td>
                     </tr>
                   ) : null}
@@ -679,6 +949,8 @@ export function BankReconciliation({ ctx }: { ctx: Ctx }) {
             </tbody>
           </table>
         )}
+      {rules !== null ? <Rules ctx={ctx} rules={rules} mayChange={rights.writes} open={open !== null}
+        onOpen={(r) => start({ kind: 'rule', rule: r })} /> : null}
     </section>
   );
 }

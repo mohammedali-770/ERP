@@ -11,7 +11,7 @@ import { ACCOUNT_TYPES, type AccountType } from './chart-of-accounts.ts';
 /** 0314's period bound, the edge's too. */
 export const MAX_GL_PERIOD_DAYS = 366;
 
-/** What 0314 (stock), 0315 (payables), 0316 (branches, tills) and 0317 (journals) book, each worded in both languages; anything else reads as itself. */
+/** What 0314 (stock), 0315 (payables), 0316 (branches, tills), 0317 (journals), 0319 and 0327 (bank) and 0326 (customers) book, each worded in both languages; anything else reads as itself. */
 export const BOOKED_KINDS = [
   'receipt', 'dispatch', 'return', 'count', 'adjustment', 'waste', 'damage', 'expiry', 'production', 'supplier_return',
   'reversal', 'cost_set',
@@ -19,7 +19,8 @@ export const BOOKED_KINDS = [
   'branch_shelf', 'till_day',
   'journal', 'journal_reversal',
   'fixed_asset', 'fixed_asset_depreciation', 'fixed_asset_disposed',
-  'bank_match',
+  'bank_match', 'bank_booking',
+  'customer_invoice', 'customer_receipt',
 ] as const;
 
 export interface TrialTotals {
@@ -72,6 +73,8 @@ export function aboutKeys(line: Pick<GlLineRow, 'about' | 'reverses_kind'> & { r
   const known = (k: string | null): k is string => k !== null && (BOOKED_KINDS as readonly string[]).includes(k);
   // 0318: a month's depreciation carries its asset in about, so it is known by its source.
   if (line.source_kind === 'fixed_asset_depreciation') return { key: 'gl_about_fixed_asset_depreciation', reverses: null };
+  // 0326: a customer invoice or credit note carries its kind in about, so it is known by its source.
+  if (line.source_kind === 'customer_invoice') return { key: line.about === 'credit' ? 'gl_about_customer_credit' : 'gl_about_customer_invoice', reverses: null };
   if (line.about === 'reversal') return { key: 'gl_about_reversal', reverses: known(line.reverses_kind) ? `gl_about_${line.reverses_kind}` : null };
   return { key: known(line.about) ? `gl_about_${line.about}` : null, reverses: null };
 }

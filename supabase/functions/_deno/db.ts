@@ -1637,7 +1637,8 @@ export function makeDb(sql: Sql): Db {
     bankLines: (actor, account, p) => run(async () => (await sql`
       select line_id, code, line_date::text as line_date, direction, amount_minor, description, reference, beneficiary,
              balance_minor, import_id, import_row, kept, status, matched_minor, rest_minor, aside_reason, void_reason,
-             last_decision_id
+             last_decision_id, booking_id, booked_account_id, booked_account_code, booked_account_en, booked_account_ar,
+             booked_rule_id, booked_note
         from erp.bank_lines(${actor}::uuid, ${account}::uuid, ${p.from}::date, ${p.to}::date)`
     ).map((row) => withMinor<Record<string, unknown>>('erp.bank_lines', row,
       ['amount_minor', 'balance_minor', 'matched_minor', 'rest_minor']))),
@@ -1654,11 +1655,11 @@ export function makeDb(sql: Sql): Db {
     bankReconciliation: (actor, account, month) => run(async () => {
       const [row] = await sql`
         select month::text as month, lines, money_in_minor, money_out_minor, statement_balance_minor, books_balance_minor,
-               to_match, to_match_minor, aside_minor, matched_minor
+               to_match, to_match_minor, aside_minor, matched_minor, booked_minor, in_to_book
           from erp.bank_reconciliation(${actor}::uuid, ${account}::uuid, ${month}::date)`;
       return row === undefined ? null : withMinor<Record<string, unknown>>('erp.bank_reconciliation', row,
         ['money_in_minor', 'money_out_minor', 'statement_balance_minor', 'books_balance_minor', 'to_match_minor', 'aside_minor',
-         'matched_minor']);
+         'matched_minor', 'booked_minor']);
     }),
     bankImports: (actor) => run(async () => (await sql`
       select import_id, gl_account_id, file_name, rows_total, imported, left_out, kept_reason, actor_en, actor_ar,
@@ -1684,6 +1685,29 @@ export function makeDb(sql: Sql): Db {
     }),
     voidBankLine: (actor, i) => run(async () => {
       await sql`select erp.void_bank_line(${i.decisionId}::uuid, ${i.lineId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0327 (ADR-0328). Bank lines booked to an account, and rules that book them next time.
+    bankLineBookings: (actor, id) => run(async () => (await sql`
+      select booking_id, gl_account_id, account_code, account_en, account_ar, rule_id, rule_contains, note, booked_by_en,
+             booked_by_ar, booked_at::text as booked_at, undone, undo_decision_id, undo_reason, undone_by_en, undone_by_ar, undone_at::text as undone_at
+        from erp.bank_line_bookings(${actor}::uuid, ${id}::uuid)`
+    ) as unknown as Record<string, unknown>[]),
+    bankRules: (actor) => run(async () => (await sql`
+      select rule_id, contains, direction, gl_account_id, account_code, account_en, account_ar, active, lines_booked, set_by_en,
+             set_by_ar, set_at::text as set_at, as_of_decision_id
+        from erp.bank_rules(${actor}::uuid)`
+    ) as unknown as Record<string, unknown>[]),
+    bookBankLine: (actor, i) => run(async () => {
+      await sql`select erp.book_bank_line(
+        ${i.decisionId}::uuid, ${i.lineId}::uuid, ${i.glAccountId}::uuid, ${i.note}::text, ${actor}::uuid, now())`;
+    }),
+    unbookBankLine: (actor, i) => run(async () => {
+      await sql`select erp.unbook_bank_line(${i.decisionId}::uuid, ${i.bookingId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    setBankRule: (actor, i) => run(async () => {
+      await sql`select erp.set_bank_rule(
+        ${i.decisionId}::uuid, ${i.ruleId}::uuid, ${i.contains}::text, ${i.direction}::text, ${i.glAccountId}::uuid,
+        ${i.active}::boolean, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
     }),
     // 0326 (ADR-0327). Customers who buy on credit: invoices, credit notes, money received.
     customers: (actor, d) => run(async () => (await sql`

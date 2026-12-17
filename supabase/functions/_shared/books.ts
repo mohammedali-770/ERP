@@ -34,6 +34,11 @@
  *   POST  /books/bank/lines/{id}/aside         erp.set_bank_line_aside()
  *   POST  /books/bank/lines/{id}/void          erp.void_bank_line()
  *   POST  /books/bank/matches/{id}/undo        erp.undo_bank_match()
+ *   GET   /books/bank/lines/{id}/bookings      erp.bank_line_bookings()    (ADR-0328)
+ *   GET   /books/bank/rules                    erp.bank_rules()
+ *   POST  /books/bank/lines/{id}/book          erp.book_bank_line()
+ *   POST  /books/bank/bookings/{id}/undo       erp.unbook_bank_line()
+ *   POST  /books/bank/rules/{id}               erp.set_bank_rule()
  *   …     /books/customers, /books/customer-invoices, /books/customer-receipts   (ADR-0327; ./customers.ts)
  *
  *   A JOURNAL LINE carries on only its account, `debit_minor` and `credit_minor` as whole JSON
@@ -328,6 +333,10 @@ async function bank(request: Request, path: string[], actor: string, deps: Deps)
       return ok({ lines: await deps.db.bankLines(actor, account, { from: day(q, 'from'), to: day(q, 'to') }) });
     }
     if (path.length === 2 && path[1] === 'imports') return ok({ imports: await deps.db.bankImports(actor) });
+    if (path.length === 2 && path[1] === 'rules') return ok({ rules: await deps.db.bankRules(actor) });
+    if (path.length === 4 && path[1] === 'lines' && path[3] === 'bookings') {
+      return ok({ bookings: await deps.db.bankLineBookings(actor, uuid({ id: path[2] }, 'id')) });
+    }
     if (path.length === 2 && path[1] === 'reconciliation') {
       const account = uuid(q, 'account');
       return ok({ reconciliation: await deps.db.bankReconciliation(actor, account, monthOf(q['month'] ?? '')) });
@@ -354,6 +363,37 @@ async function bank(request: Request, path: string[], actor: string, deps: Deps)
       keptReason: statedText(b, 'kept_reason', 300),
     });
     return ok({ import_id: importId, ...result });
+  }
+  if (path.length === 3 && path[1] === 'rules') {
+    const ruleId = uuid({ rule_id: path[2] }, 'rule_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await deps.db.setBankRule(actor, {
+      decisionId,
+      ruleId,
+      contains: text(b, 'contains', 80),
+      direction: text(b, 'direction', 3),
+      glAccountId: uuid(b, 'gl_account_id'),
+      active: flag(b, 'active'),
+      expectedDecisionId: statedUuid(b, 'expected_decision_id'),
+    });
+    return ok({ decision_id: decisionId });
+  }
+  if (path.length === 4 && path[1] === 'bookings' && path[3] === 'undo') {
+    const bookingId = uuid({ booking_id: path[2] }, 'booking_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await deps.db.unbookBankLine(actor, { decisionId, bookingId, reason: text(b, 'reason', 300) });
+    return ok({ decision_id: decisionId });
+  }
+  if (path.length === 4 && path[1] === 'lines' && path[3] === 'book') {
+    const lineId = uuid({ line_id: path[2] }, 'line_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await deps.db.bookBankLine(actor, {
+      decisionId, lineId, glAccountId: uuid(b, 'gl_account_id'), note: statedText(b, 'note', 300),
+    });
+    return ok({ decision_id: decisionId });
   }
   if (path.length === 4 && path[1] === 'matches' && path[3] === 'undo') {
     const matchId = uuid({ match_id: path[2] }, 'match_id');
