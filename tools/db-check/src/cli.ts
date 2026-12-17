@@ -652,6 +652,22 @@ try {
        '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "1"}]'::jsonb,
        'db-check retry probe', null, array['image/jpeg'], array['\\xffd8ffe000104a464946'::bytea],
        ${id('000000000901')}, now())`, 'stock_decision_pkey'],
+    // 0073's: half a kilogram of that rice sent from BR-001 to BR-002, which has its closing time
+    // from the probe above; BR-002's worker finds 0.3 arrived, so 0.2 goes back (W3-C). A tenth
+    // more is sent and cancelled by the sender. A sending is a stock decision; a receipt and a
+    // cancellation are answered on their own outcome's key.
+    ['send_branch_transfer', (d) => `select erp.send_branch_transfer(${d}, ${id('000000000401')}, ${id('000000000402')},
+       '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "0.5"}]'::jsonb,
+       'db-check retry probe', ${id('000000000901')}, now())`, 'stock_decision_pkey'],
+    ['receive_branch_transfer', (d) => `select erp.receive_branch_transfer(${d}, ${id('000000000402')},
+       ${decisionOf('send_branch_transfer')}, '[{"line_no": 1, "received": "0.3"}]'::jsonb, ${id('000000000903')}, now())`,
+     'branch_transfer_outcome_pkey'],
+    ['send_branch_transfer (to cancel)', (d) => `select erp.send_branch_transfer(${d}, ${id('000000000401')},
+       ${id('000000000402')}, '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "0.1"}]'::jsonb,
+       'db-check retry probe', ${id('000000000901')}, now())`, 'stock_decision_pkey'],
+    ['cancel_branch_transfer', (d) => `select erp.cancel_branch_transfer(${d}, ${id('000000000401')},
+       ${decisionOf('send_branch_transfer (to cancel)')}, 'db-check retry probe', ${id('000000000901')}, now())`,
+     'branch_transfer_outcome_pkey'],
     // 0090's routes. A team made, renamed and given Cashier One; a conversation started to it and
     // answered; then the team retired. A conversation and a message are keyed by their own ids,
     // the console's, so each is answered on its own primary key.
@@ -1604,6 +1620,24 @@ try {
       'record_branch_closing_count: two closing counts of one day at once — the second waits, and is refused by name',
       `record_branch_closing_count: the second of two closing counts of one day was answered "${errorOf(second)}"` +
         (first.status === 0 ? '' : `; the first failed too: ${errorOf(first)}`));
+  }
+
+  {
+    // BRANCH TRANSFERS (0073). A receipt and a cancellation of one transfer at once: the second
+    // waits on the transfer's row lock and is refused by name, so what was sent never both
+    // arrives and goes back. The race probe branch sends 0.4 kg of its rice to BR-002 (BR-001 is closed by the probe above).
+    cluster.sql(`select erp.send_branch_transfer(${id('0000000d7013')}, ${id('0000000d7002')}, ${id('000000000402')},
+      '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "0.4"}]'::jsonb,
+      'db-check transfer probe', ${admin}, now())`);
+    const [received, cancelled] = await overlap(
+      `select erp.receive_branch_transfer(${id('0000000d7014')}, ${id('000000000402')}, ${id('0000000d7013')},
+        '[{"line_no": 1, "received": "0.4"}]'::jsonb, ${admin}, now())`,
+      `select erp.cancel_branch_transfer(${id('0000000d7015')}, ${id('0000000d7002')}, ${id('0000000d7013')},
+        'db-check transfer probe', ${admin}, now())`, 'branch_transfer');
+    report(received.status === 0 && raisedAs(cancelled.stderr, '23001', 'branch_transfer_ended'),
+      'receive_branch_transfer: a cancellation made while its transfer is received waits, and is refused by name',
+      `receive_branch_transfer: a cancellation made while its transfer was received was answered "${errorOf(cancelled)}"` +
+        (received.status === 0 ? '' : `; the receipt failed too: ${errorOf(received)}`));
   }
 
   {

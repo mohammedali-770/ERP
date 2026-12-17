@@ -68,12 +68,13 @@ import { badge, bellVisible } from './notifications.ts';
 import { Notifications } from './screens/Notifications.tsx';
 import { Home } from './screens/Home.tsx';
 import { BranchClosings } from './screens/BranchClosings.tsx';
+import { BranchTransfers } from './screens/BranchTransfers.tsx';
 import { ConversationScreen, MessageNew, MessagesList } from './screens/Messages.tsx';
 import { TeamPage, TeamsList } from './screens/Teams.tsx';
 import { AskNew, AskPage, AsksList } from './screens/Requests.tsx';
 import { messageRights, teamRights } from './messaging.ts';
 import { askHref, requestRights } from './requests.ts';
-import { seesClosings } from './branch-stock.ts';
+import { seesClosings, seesTransfers } from './branch-stock.ts';
 import { ScreenSearch } from './screens/ScreenSearch.tsx';
 import { entriesFor, opensScreenSearch, recentStore, screenEntries, visit } from './screen-search.ts';
 import { alreadySo, canStarMore, preferenceWrites, signedInLanguage, withStar } from './preferences.ts';
@@ -742,6 +743,11 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
   if (navIdOf(route) === 'branch_closings') {
     // Read where the person works (0070); set only organisation-wide, which the page decides.
     return seesClosings(ctx.viewer) ? <BranchClosings ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+  }
+  if (navIdOf(route) === 'branch_transfers') {
+    // Sent, received and cancelled at the branch worked at (0073), which the page checks.
+    if (!seesTransfers(ctx.viewer)) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    return <BranchTransfers ctx={ctx} transferId={route.screen === 'branch_transfer' ? route.transferId : null} />;
   }
   if (navIdOf(route) === 'purchase_limits') {
     return ctx.seesPurchaseLimits ? <PurchaseLimits ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;

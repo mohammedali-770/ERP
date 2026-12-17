@@ -45,7 +45,9 @@ import type { BatchRow, PlanIngredientRow, PlanRow, RecipeRow, RecipeVersion, Re
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
 import type { ChangeLogRow } from '../_shared/change-log-db.ts';
-import type { BranchClosing, ClosingCountDue, WastePhotoRow } from '../_shared/branch-stock-db.ts';
+import type {
+  BranchClosing, BranchTransfer, BranchTransferLine, ClosingCountDue, TransferBranch, WastePhotoRow,
+} from '../_shared/branch-stock-db.ts';
 import type {
   MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
 } from '../_shared/maintenance-db.ts';
@@ -518,6 +520,33 @@ export function makeDb(sql: Sql): Db {
         seq: row['seq'] as number, content_type: row['content_type'], sha256: row['sha256'] as string,
         content: fromHex(row['content_hex'] as string),
       };
+    }),
+    // 0073. A day is cast to text, and quantities are already text.
+    branchTransfers: (actor, facilityId) => run(async () => (await sql`
+      select transfer_id, direction, other_facility_id, other_code, other_name_en, other_name_ar, state, reason,
+             sent_at, sent_on::text as sent_on, line_count, outcome_decision_id, ended_at, cancel_reason
+        from erp.branch_transfers(${actor}::uuid, ${facilityId}::uuid)`
+    ) as unknown as BranchTransfer[]),
+    transferBranches: (actor, facilityId) => run(async () => (await sql`
+      select facility_id, code, name_en, name_ar from erp.branch_transfer_branches(${actor}::uuid, ${facilityId}::uuid)`
+    ) as unknown as TransferBranch[]),
+    branchTransferLines: (actor, facilityId, transferId) => run(async () => (await sql`
+      select line_no, item_unit_id, item_id, item_code, item_name_en, item_name_ar, unit_key, sent, received, returned
+        from erp.branch_transfer_lines(${actor}::uuid, ${facilityId}::uuid, ${transferId}::uuid)`
+    ) as unknown as BranchTransferLine[]),
+    sendBranchTransfer: (actor, i) => run(async () => {
+      await sql`select erp.send_branch_transfer(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.toFacilityId}::uuid,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    receiveBranchTransfer: (actor, i) => run(async () => {
+      await sql`select erp.receive_branch_transfer(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.transferId}::uuid,
+        ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${actor}::uuid, now())`;
+    }),
+    cancelBranchTransfer: (actor, i) => run(async () => {
+      await sql`select erp.cancel_branch_transfer(
+        ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.transferId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
     setOrderCutoff: (actor, i) => run(async () => {
       await sql`select erp.set_order_cutoff(

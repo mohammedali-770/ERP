@@ -19,7 +19,7 @@ import { FailureNotice, Field, InDoubt, Notice, ReasonField } from './ui.tsx';
 import { stockPlace, useFacilityStatus } from './StockList.tsx';
 
 /** A line as the form holds it: the item it is for, with the pack, quantity and direction typed. */
-interface FormLine extends DraftLine {
+export interface FormLine extends DraftLine {
   readonly key: string;
   readonly item: Item;
   /** The lots holding the item here, read when the line was added; null while reading or where they could not be read. */
@@ -27,11 +27,11 @@ interface FormLine extends DraftLine {
 }
 
 /** The pack a new line starts in: the item's base unit, the one every balance is kept in. */
-function basePack(item: Item): string {
+export function basePack(item: Item): string {
   return item.units.find((u) => u.unit_key === item.base_unit_key && u.status === 'active')?.item_unit_id ?? '';
 }
 
-function problemText(lang: Lang, p: LineProblem): string {
+export function problemText(lang: Lang, p: LineProblem): string {
   switch (p.kind) {
     case 'no_lines': return t(lang, 'stock_no_lines');
     case 'too_many': return t(lang, 'stock_too_many_lines', { n: MAX_LINES });
@@ -46,7 +46,7 @@ function problemText(lang: Lang, p: LineProblem): string {
  * Finds an item at the facility's brand and adds a line for it. Retired items are found
  * too: what is still on a shelf is still written off or counted.
  */
-function ItemFinder({ ctx, facilityId, onAdd }: { ctx: Ctx; facilityId: string; onAdd: (item: Item) => void }) {
+export function ItemFinder({ ctx, facilityId, onAdd }: { ctx: Ctx; facilityId: string; onAdd: (item: Item) => void }) {
   const { api, lang } = ctx;
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<readonly Item[] | null>(null);
@@ -97,7 +97,7 @@ function ItemFinder({ ctx, facilityId, onAdd }: { ctx: Ctx; facilityId: string; 
 }
 
 /** The lines of a movement or a count: one per pack, each with its quantity, and a direction on an adjustment. */
-function Lines({ ctx, lines, setLines, withDirection, withLot = false }: {
+export function Lines({ ctx, lines, setLines, withDirection, withLot = false }: {
   ctx: Ctx; lines: readonly FormLine[]; setLines: (f: (l: readonly FormLine[]) => readonly FormLine[]) => void; withDirection: boolean;
   /** A write-off: each line may name the lot it takes from, or leave it to first expiry first out. */
   withLot?: boolean;

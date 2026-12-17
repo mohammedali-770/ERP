@@ -15,7 +15,8 @@
  *      gives BR-002 its first closing time, is answered a retry as one, a stale stamp as stale and
  *      '24:00' by 0070's own refusal, then takes stock in at BR-002 through the stock function;
  *      reads BR-001's closing count due, and is refused one at BR-002, whose day closed with none
- *      (0071).
+ *      (0071). BR-002 then sends a kilogram to BR-001, which receives 0.6 of it; the rest goes
+ *      back (0073, W3-C).
  *      The rollback is checked afterwards.
  *
  * LOCAL ONLY, as sessions.test.ts: it refuses any database not on this machine.
@@ -192,6 +193,33 @@ Deno.test('closing times and branch stock, as erp_edge, through the routers and 
           photos: [{ content_type: 'image/png', content_base64: jpeg }],
         });
         equal([fake.http, fake.body.constraint], [422, 'branch_waste_photo_is_an_image'], 'a JPEG called a PNG is refused');
+      });
+
+      await t.step('a transfer: BR-002 sends to BR-001, which receives part, and the rest goes back (W3-C)', async () => {
+        const offered = await through(branchStock, 'branch-stock', 'GET', `/transfer-branches/${BRANCH_TWO}`);
+        assert((offered.body.branches as Row[]).some((b) => b.facility_id === BRANCH_ONE), 'BR-001 is offered');
+        const transfer = id();
+        const sent = await through(branchStock, 'branch-stock', 'POST', `/transfers/${BRANCH_TWO}`, {
+          decision_id: transfer, to_facility_id: BRANCH_ONE, lines: [{ item_unit_id: KG, quantity: '1' }], reason: note,
+        });
+        equal(sent.http, 200, 'sent');
+        const incoming = await through(branchStock, 'branch-stock', 'GET', `/transfers/${BRANCH_ONE}`);
+        const row = (incoming.body.transfers as Row[]).find((x) => x.transfer_id === transfer);
+        equal([row?.direction, row?.state, row?.other_facility_id], ['in', 'sent', BRANCH_TWO], 'listed as on its way in');
+        const receipt = id();
+        const receive = () => through(branchStock, 'branch-stock', 'POST', `/transfers/${BRANCH_ONE}/${transfer}/receive`, {
+          decision_id: receipt, lines: [{ line_no: 1, received: '0.6' }],
+        });
+        equal((await receive()).http, 200, 'received');
+        const again = await receive();
+        equal([again.http, again.body.status], [409, 'already_recorded'], 'the retry');
+        const lines = await through(branchStock, 'branch-stock', 'GET', `/transfers/${BRANCH_TWO}/${transfer}`);
+        equal((lines.body.lines as Row[]).map((l) => [l.sent, l.received, l.returned]), [['1', '0.6', '0.4']],
+          'what was sent, what arrived and what went back');
+        const cancel = await through(branchStock, 'branch-stock', 'POST', `/transfers/${BRANCH_TWO}/${transfer}/cancel`, {
+          decision_id: id(), reason: note,
+        });
+        equal([cancel.http, cancel.body.constraint], [422, 'branch_transfer_ended'], 'never cancelled once received');
       });
 
       throw new Rollback();

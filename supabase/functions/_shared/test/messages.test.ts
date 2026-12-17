@@ -47,7 +47,8 @@ const TOKEN = 'ef'.repeat(32);
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
 const MANAGER = '01936f00-0000-7000-8000-000000000904';
 const BRANCH = '01936f00-0000-7000-8000-000000000401';
-const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', { branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true });
+const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', { branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true, branchTransfers: true, transferBranches: true, branchTransferLines: true,
+  sendBranchTransfer: true, receiveBranchTransfer: true, cancelBranchTransfer: true });
 const WORKER = '01936f00-0000-7000-8000-000000000901';
 type Call = { method: string; actor: string; args: unknown[] };
 

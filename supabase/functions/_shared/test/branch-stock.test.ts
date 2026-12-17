@@ -29,7 +29,9 @@ import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
 import { maintenanceNotUsed } from './maintenance-not-used.ts';
-import type { BranchClosing, BranchStockDb, ClosingCountDue, WastePhotoRow } from '../branch-stock-db.ts';
+import type {
+  BranchClosing, BranchStockDb, BranchTransfer, BranchTransferLine, ClosingCountDue, WastePhotoRow,
+} from '../branch-stock-db.ts';
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
   supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
@@ -137,6 +139,19 @@ const PHOTO_ROW: WastePhotoRow = {
   seq: 1, content_type: 'image/jpeg', byte_size: 6, sha256: 'ab'.repeat(32), added_at: '2026-12-17T03:00:00.000Z',
 };
 
+const OTHER = '01936f00-0000-7000-8000-000000000402';
+const RECEIVER = '01936f00-0000-7000-8000-000000000903';
+const T1 = '01936f00-0000-7000-8000-0000000f7002';
+const TRANSFER: BranchTransfer = {
+  transfer_id: T1, direction: 'out', other_facility_id: OTHER, other_code: 'BR-002', other_name_en: 'Test Branch Two',
+  other_name_ar: 'الفرع التجريبي الثاني', state: 'sent', reason: 'They ran out.', sent_at: '2026-12-17T08:00:00.000Z',
+  sent_on: '2026-12-17', line_count: 1, outcome_decision_id: null, ended_at: null, cancel_reason: null,
+};
+const TRANSFER_LINE: BranchTransferLine = {
+  line_no: 1, item_unit_id: '01936f00-0000-7000-8000-000000004225', item_id: '01936f00-0000-7000-8000-000000000e10',
+  item_code: 'RM-RICE', item_name_en: 'Rice', item_name_ar: 'أرز', unit_key: 'kg', sent: '4', received: null, returned: null,
+};
+
 /** A branch-stock database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, fail: Error | null = null): Db & { calls: Call[] } {
   const calls: Call[] = [];
@@ -166,6 +181,30 @@ function fakeDb(person: string | null, fail: Error | null = null): Db & { calls:
       calls.push({ method: 'wastePhotoContent', actor, args: [facilityId, decisionId, seq] });
       if (fail !== null) throw fail;
       return { seq, content_type: 'image/jpeg', sha256: 'ab'.repeat(32), content: JPEG };
+    },
+    branchTransfers: async (actor, facilityId) => {
+      calls.push({ method: 'branchTransfers', actor, args: [facilityId] });
+      return [TRANSFER];
+    },
+    transferBranches: async (actor, facilityId) => {
+      calls.push({ method: 'transferBranches', actor, args: [facilityId] });
+      return [{ facility_id: OTHER, code: 'BR-002', name_en: 'Test Branch Two', name_ar: 'الفرع التجريبي الثاني' }];
+    },
+    branchTransferLines: async (actor, facilityId, transferId) => {
+      calls.push({ method: 'branchTransferLines', actor, args: [facilityId, transferId] });
+      return [TRANSFER_LINE];
+    },
+    sendBranchTransfer: async (actor, input) => {
+      calls.push({ method: 'sendBranchTransfer', actor, args: [input] });
+      if (fail !== null) throw fail;
+    },
+    receiveBranchTransfer: async (actor, input) => {
+      calls.push({ method: 'receiveBranchTransfer', actor, args: [input] });
+      if (fail !== null) throw fail;
+    },
+    cancelBranchTransfer: async (actor, input) => {
+      calls.push({ method: 'cancelBranchTransfer', actor, args: [input] });
+      if (fail !== null) throw fail;
     },
   };
   return {
@@ -457,4 +496,104 @@ test('a write-off\'s photos are read at the branch the path names, and one whole
     const response = await branchStock(get(`/waste/${BRANCH}/${D1}/photos/${seq}`), deps(fakeDb(WORKER)));
     assert.equal(response.status, 400, seq);
   }
+});
+
+// --- transfers between branches (0073, W3-C) --------------------------------
+
+const SEND = {
+  decision_id: D1, to_facility_id: OTHER, reason: 'They ran out.',
+  lines: [{ item_unit_id: '01936f00-0000-7000-8000-000000004225', quantity: '4' }],
+};
+
+test('CONTROL: a sending names its branch in the path, carries on only a conversion and a quantity, and is the signed-in person\'s', async () => {
+  const db = fakeDb(WORKER);
+  const response = await branchStock(post(`/transfers/${BRANCH}`, {
+    ...SEND, facility_id: STAMP, actor_id: ADMIN, kind: 'transfer_in',
+    lines: [{ ...SEND.lines[0], direction: 'in', lot_id: STAMP, returns_from: STAMP }],
+  }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1 });
+  assert.equal(db.calls[0]!.actor, WORKER);
+  assert.deepEqual(db.calls[0]!.args[0], {
+    decisionId: D1, facilityId: BRANCH, toFacilityId: OTHER, reason: 'They ran out.',
+    lines: [{ item_unit_id: '01936f00-0000-7000-8000-000000004225', quantity: '4' }],
+  });
+});
+
+test('a sending names the branch it goes to, and its quantities are decimal text', async () => {
+  for (const [body, field] of [
+    [{ ...SEND, to_facility_id: undefined }, 'to_facility_id'],
+    [{ ...SEND, to_facility_id: '' }, 'to_facility_id'],
+    [{ ...SEND, lines: [{ item_unit_id: '01936f00-0000-7000-8000-000000004225', quantity: 4 }] }, 'lines[0].quantity'],
+    [{ ...SEND, lines: [] }, 'lines'],
+  ] as const) {
+    const db = fakeDb(WORKER);
+    const response = await branchStock(post(`/transfers/${BRANCH}`, body), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, []);
+  }
+});
+
+test('CONTROL: a receipt is its transfer\'s path, at the branch named, and carries on only line numbers and what arrived', async () => {
+  const db = fakeDb(RECEIVER);
+  const response = await branchStock(post(`/transfers/${OTHER}/${T1}/receive`, {
+    decision_id: D1, transfer_id: STAMP, facility_id: BRANCH, state: 'cancelled',
+    lines: [{ line_no: 1, received: '3', item_unit_id: STAMP, returned: '1' }],
+  }), deps(db));
+  assert.equal(response.status, 200);
+  assert.equal(db.calls[0]!.actor, RECEIVER);
+  assert.deepEqual(db.calls[0]!.args[0], {
+    decisionId: D1, facilityId: OTHER, transferId: T1, lines: [{ line_no: 1, received: '3' }],
+  });
+});
+
+test('what arrived is decimal text and a line number a JSON integer: anything else is a 400 naming it', async () => {
+  for (const [lines, field] of [
+    [[{ line_no: 1, received: 3 }], 'lines[0].received'],
+    [[{ line_no: 1 }], 'lines[0].received'],
+    [[{ line_no: '1', received: '3' }], 'lines[0].line_no'],
+    [[{ line_no: 1.5, received: '3' }], 'lines[0].line_no'],
+    [[], 'lines'],
+  ] as const) {
+    const db = fakeDb(RECEIVER);
+    const response = await branchStock(post(`/transfers/${OTHER}/${T1}/receive`, { decision_id: D1, lines }), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, []);
+  }
+});
+
+test('a cancellation is its transfer\'s path and states why; any other step is 404', async () => {
+  const db = fakeDb(WORKER);
+  const response = await branchStock(post(`/transfers/${BRANCH}/${T1}/cancel`, { decision_id: D1, reason: 'Sent by mistake.' }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(db.calls[0]!.args[0], { decisionId: D1, facilityId: BRANCH, transferId: T1, reason: 'Sent by mistake.' });
+  const none = fakeDb(WORKER);
+  assert.equal((await branchStock(post(`/transfers/${BRANCH}/${T1}/cancel`, { decision_id: D1 }), deps(none))).status, 400);
+  assert.equal((await branchStock(post(`/transfers/${BRANCH}/${T1}/reverse`, { decision_id: D1, reason: 'r' }), deps(none))).status, 404);
+  assert.deepEqual(none.calls, []);
+});
+
+test('transfers and their lines are read at the branch the path names', async () => {
+  const db = fakeDb(WORKER);
+  const list = await branchStock(get(`/transfers/${BRANCH}`, `facility_id=${STAMP}`), deps(db));
+  assert.deepEqual(await json(list), { status: 'ok', transfers: [TRANSFER] });
+  const lines = await branchStock(get(`/transfers/${BRANCH}/${T1}`), deps(db));
+  assert.deepEqual(await json(lines), { status: 'ok', lines: [TRANSFER_LINE] });
+  const branches = await branchStock(get(`/transfer-branches/${BRANCH}`), deps(db));
+  assert.equal(((await json(branches))['branches'] as unknown[]).length, 1);
+  assert.deepEqual(db.calls.map((c) => [c.method, ...c.args]),
+    [['branchTransfers', BRANCH], ['branchTransferLines', BRANCH, T1], ['transferBranches', BRANCH]]);
+});
+
+test('a transfer refused is answered in 0073\'s words, and a retried receipt is already recorded', async () => {
+  const ended = fakeDb(RECEIVER, new Refusal('23001', 'that transfer was already received', 'branch_transfer_ended', null, null));
+  const r1 = await branchStock(post(`/transfers/${OTHER}/${T1}/receive`, { decision_id: D1, lines: [{ line_no: 1, received: '4' }] }), deps(ended));
+  assert.equal(r1.status, 422);
+  assert.equal((await json(r1))['constraint'], 'branch_transfer_ended');
+  const retry = fakeDb(RECEIVER, new Refusal('23505', 'decision is already recorded', 'branch_transfer_outcome_pkey', null, null));
+  const r2 = await branchStock(post(`/transfers/${OTHER}/${T1}/receive`, { decision_id: D1, lines: [{ line_no: 1, received: '4' }] }), deps(retry));
+  assert.equal(r2.status, 409);
+  assert.equal((await json(r2))['status'], 'already_recorded');
 });

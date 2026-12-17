@@ -81,6 +81,7 @@ export function asRefusal(error: unknown): Refusal | null {
  *                         payment_request_decision_pkey,
  *                         payment_change_decision_pkey,
  *                         delivery_photo_pkey, branch_closing_decision_pkey,
+ *                         branch_transfer_outcome_pkey,
  *                         team_decision_pkey, conversation_pkey, message_pkey, request_decision_pkey,
  *                         maintenance_job_decision_pkey, maintenance_schedule_decision_pkey,
  *                         maintenance_license_decision_pkey — RAISED by that log's
@@ -150,6 +151,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'delivery_photo_pkey',
   // 0070: a branch's closing time (ADR-0080).
   'branch_closing_decision_pkey',
+  // 0073: how a transfer between branches ended, keyed by its own decision (ADR-0080 step 2c).
+  'branch_transfer_outcome_pkey',
   // 0090: a team's log, and a conversation and a message, each keyed by its own id (ADR-0100).
   'team_decision_pkey', 'conversation_pkey', 'message_pkey',
   // 0091: a request's log (ADR-0101).

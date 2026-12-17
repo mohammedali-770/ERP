@@ -89,7 +89,8 @@ count entered after closing (W3-A, answered 2026-12-16):** it closes the last da
 closed, automatically, if entered within 6 hours of that close, and is refused later (migration
 0071, ADR-0080's step 2 addendum). **Waste at a branch (W3-B, answered 2026-12-17):** a waste or a
 damage at a branch is recorded only with one to three photos (migration 0072, ADR-0080's step 2b
-addendum).
+addendum). **Transfers between branches (W3-C, answered 2026-12-17):** what the receiving branch
+does not confirm goes back to the sender's stock (migration 0073, ADR-0080's step 2c addendum).
 
 **Decides:** Finance · **Expensive after:** first month-end close
 
