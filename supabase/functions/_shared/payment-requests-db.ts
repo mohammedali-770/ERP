@@ -439,6 +439,31 @@ export interface PaymentRequestBudget {
   readonly over_minor: number | null;
 }
 
+/** One part of a payment request's split (0303): the cost centre that bears it, in whole halalas. */
+export interface PaymentSplitShare {
+  readonly cost_centre_id: string;
+  readonly amount_minor: number;
+}
+
+/** A split set, or cleared with no parts, against the split read: null where it had none (0303). */
+export interface SetPaymentSplit {
+  readonly decisionId: string;
+  readonly paymentRequestId: string;
+  readonly shares: readonly PaymentSplitShare[];
+  readonly expectedDecisionId: string | null;
+  readonly reason: string | null;
+}
+
+export interface PaymentSplitRow {
+  readonly split_decision_id: string;
+  readonly line_no: number;
+  readonly cost_centre_id: string;
+  readonly cost_centre_code: string;
+  readonly cost_centre_name_en: string;
+  readonly cost_centre_name_ar: string;
+  readonly amount_minor: number;
+}
+
 export interface ProposeBudget {
   readonly decisionId: string;
   readonly budgetId: string;
@@ -627,6 +652,9 @@ export interface PaymentRequestsDb {
   budgets(actor: string, month: string): Promise<readonly BudgetRow[]>;
   getBudget(actor: string, budgetId: string): Promise<Record<string, unknown>>;
   paymentRequestBudget(actor: string, paymentRequestId: string): Promise<PaymentRequestBudget>;
+  /** A request's split as it stands, in its order; none where it is not split (0303). */
+  paymentRequestSplit(actor: string, paymentRequestId: string): Promise<readonly PaymentSplitRow[]>;
+  setPaymentSplit(actor: string, input: SetPaymentSplit): Promise<void>;
   proposeBudget(actor: string, input: ProposeBudget): Promise<void>;
   decideBudget(actor: string, input: DecideBudget): Promise<void>;
   /** Organisation-wide when facilityId is null; at one facility otherwise (0220). */

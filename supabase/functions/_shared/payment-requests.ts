@@ -47,6 +47,13 @@
  *   POST  /payment-requests/budgets/{id}/reject         erp.decide_budget(), budget_rejected
  *   POST  /payment-requests/budgets/{id}/withdraw       erp.decide_budget(), budget_withdrawn
  *   GET   /payment-requests/{payment_request_id}/budget erp.payment_request_budget()
+ *   GET   /payment-requests/{payment_request_id}/split  erp.payment_request_split() (0303)
+ *   POST  /payment-requests/{payment_request_id}/split  erp.set_payment_split() (0303)
+ *
+ * A SPLIT (0303, ADR-0303) states its parts, an empty list to clear it, each carrying on only
+ * its cost_centre_id and amount_minor, a whole JSON number more than nothing; 0 to 30 parts.
+ * expected_decision_id and reason are stated, null for none. That the parts add up, and that
+ * the request still waits for approval, are 0303's. A retry is 409 on payment_split_decision_pkey.
  *   GET|POST /payment-requests/petty-cash/...           0220's petty cash boxes: see ./petty-cash.ts
  *
  * The changes are 0052's (ADR-0062): an adjustment to what an invoice costs, or a payment
@@ -128,6 +135,7 @@ import { base64Of } from './branch-orders.ts';
 import { COPY_BODY_LIMIT, copyBytes } from './maintenance.ts';
 import { readPettyCash, writePettyCash } from './petty-cash.ts';
 import type {
+  PaymentSplitShare,
   DecideBudget, DecidePaymentChange, DecidePaymentRequest, ProposeBudget, RecordSupplierStatement, RequestPaymentChange,
   RetireListEntry, SetCostCentre, SetExpenseCategory, SetRecurringPayment, SupplierStatementLine,
 } from './payment-requests-db.ts';
@@ -255,6 +263,27 @@ function months(source: Source, field: string): number {
   const v = source[field];
   if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 1) throw new Malformed(field);
   return v;
+}
+
+/** A split's parts: 0 to 30, each carrying on only its cost centre and whole halalas. */
+function splitShares(source: Source): PaymentSplitShare[] {
+  const v = source['shares'];
+  if (!Array.isArray(v) || v.length > 30) throw new Malformed('shares');
+  return v.map((part: unknown, i: number) => {
+    if (typeof part !== 'object' || part === null || Array.isArray(part)) throw new Malformed(`shares[${i}]`);
+    const p = part as Source;
+    let costCentreId: string;
+    try {
+      costCentreId = uuid(p, 'cost_centre_id');
+    } catch {
+      throw new Malformed(`shares[${i}].cost_centre_id`);
+    }
+    const amountMinor = p['amount_minor'];
+    if (typeof amountMinor !== 'number' || !Number.isSafeInteger(amountMinor) || amountMinor < 1) {
+      throw new Malformed(`shares[${i}].amount_minor`);
+    }
+    return { cost_centre_id: costCentreId, amount_minor: amountMinor };
+  });
 }
 
 /** A field that must be present: null says none. */
@@ -438,6 +467,10 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
     const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
     return ok({ budget: await db.paymentRequestBudget(actor, paymentRequestId) });
   }
+  if (path.length === 2 && path[1] === 'split') {
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    return ok({ shares: await db.paymentRequestSplit(actor, paymentRequestId) });
+  }
   return noSuchRoute;
 }
 
@@ -536,6 +569,17 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     return ok({ decision_id: decisionId, payment_request_id: paymentRequestId });
   }
   if (path.length !== 2 || ['invoices', 'statements', 'categories', 'cost-centres', 'budgets', 'petty-cash'].includes(path[0]!)) return noSuchRoute;
+  if (path[1] === 'split') {
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await db.setPaymentSplit(actor, {
+      decisionId, paymentRequestId, shares: splitShares(b),
+      expectedDecisionId: stated(b, 'expected_decision_id', () => uuid(b, 'expected_decision_id')),
+      reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+    });
+    return ok({ decision_id: decisionId });
+  }
   if (path[1] === 'proofs') {
     const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
     const b = await form(request, COPY_BODY_LIMIT);

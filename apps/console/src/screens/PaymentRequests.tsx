@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Failure, InvoiceToPay, PaymentRequest, PaymentRequestBudget, PaymentRequestRow, PossibleRepeat, RaisePaymentRequestInput } from '../api.ts';
+import type { CostCentreRow, Failure, InvoiceToPay, PaymentRequest, PaymentRequestBudget, PaymentRequestRow, PaymentSplitRow, PossibleRepeat, RaisePaymentRequestInput } from '../api.ts';
+import { leftToSplit, maySplit, percentPlaced, splitBody, splitHolds, splitShares, splitStamp, SPLIT_MAX_PARTS, type SplitLine, type SplitMode } from '../payment-split.ts';
+import { activeOnly } from '../spend-lists.ts';
 import { budgetWarning } from '../budgets.ts';
 import { isDay } from '../branch-order-reports.ts';
 import { dayIn } from '../cash-purchases.ts';
@@ -440,6 +442,8 @@ export function RequestPage({ ctx, paymentRequestId }: { ctx: Ctx; paymentReques
         <dd>{formatRiyadh(lang, request.requested_at)} · <span dir="ltr" title={request.requested_by}>{personLabel(ctx, request.requested_by)}</span></dd>
       </dl>
 
+      <SplitPanel ctx={ctx} request={request} onDone={onDone} />
+
       {actions.map((a) => a === 'paid'
         ? <MarkPaid key={a} ctx={ctx} request={request} onDone={onDone} />
         : <DecideRequest key={a} ctx={ctx} request={request} decision={a} onDone={onDone} />)}
@@ -475,6 +479,173 @@ export function RequestPage({ ctx, paymentRequestId }: { ctx: Ctx; paymentReques
         </tbody>
       </table>
     </section>
+  );
+}
+
+/**
+ * Which cost centres bear the payment (0303, ADR-0303): its one cost centre, or its parts.
+ * Whoever raises requests splits it, by percentage or by amount, while it waits for approval;
+ * the CFO approves the split with the payment. A percentage is turned into halalas here, so
+ * the parts sent always add up (payment-split.ts). Read when the page opens, never on a timer.
+ */
+function SplitPanel({ ctx, request, onDone }: { ctx: Ctx; request: PaymentRequest; onDone: Done }) {
+  const { api, lang, onFailure } = ctx;
+  const [rows, setRows] = useState<readonly PaymentSplitRow[] | null>(null);
+  const [centres, setCentres] = useState<readonly CostCentreRow[] | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [open, setOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [mode, setMode] = useState<SplitMode>('percent');
+  const [lines, setLines] = useState<SplitLine[]>([]);
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
+  const editable = maySplit(request, ctx.paymentRequests);
+  const id = request.payment_request_id;
+
+  const read = useCallback(async () => {
+    const a = await api.paymentRequestSplit(id);
+    if (a.ok) setRows(a.value);
+    else if (!onFailure(a)) setFailure(a);
+  }, [api, onFailure, id]);
+  useEffect(() => {
+    void read();
+  }, [read]);
+
+  const w = useWrite(ctx, () => api.paymentRequestSplit(id), (outcome) => { void read(); onDone(outcome); }, () => {
+    setIds(formIds(['decision_id'] as const));
+    setOpen(false);
+    setClearing(false);
+    setReason('');
+  }, (seen) => splitHolds(seen, ids.decision_id, clearing));
+
+  function start() {
+    if (centres === null) {
+      void api.costCentres().then((a) => {
+        if (a.ok) setCentres(activeOnly(a.value));
+        else if (!onFailure(a)) setFailure(a);
+      });
+    }
+    const current = rows ?? [];
+    setMode(current.length > 0 ? 'amount' : 'percent');
+    setLines(current.length > 0
+      ? current.map((r) => ({ costCentreId: r.cost_centre_id, value: riyalsOf(r.amount_minor) }))
+      : [{ costCentreId: request.cost_centre_id, value: '' }, { costCentreId: '', value: '' }]);
+    setProblem(null);
+    setReason('');
+    setClearing(false);
+    setOpen(true);
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const expected = splitStamp(rows ?? []);
+    if (clearing) {
+      setProblem(null);
+      const body = splitBody(ids, [], expected, reason);
+      void w.run(() => api.setPaymentSplit(id, body));
+      return;
+    }
+    const r = splitShares(lines, mode, request.amount_minor);
+    if (!r.ok) return setProblem(t(lang, `split_problem_${r.problem}`, { line: String(r.line ?? '') }));
+    setProblem(null);
+    const body = splitBody(ids, r.shares, expected, reason);
+    void w.run(() => api.setPaymentSplit(id, body));
+  }
+
+  const set = (i: number, patch: Partial<SplitLine>) => setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+  const centreName = (r: { name_en: string; name_ar: string }) => localName(lang, r);
+
+  if (failure) return <FailureNotice lang={lang} failure={failure} />;
+  if (rows === null) return null;
+  return (
+    <>
+      <h2>{t(lang, 'split_title')}</h2>
+      {rows.length === 0 ? <p className="muted">{t(lang, 'split_none')}</p> : (
+        <table className="table">
+          <thead><tr><th>{t(lang, 'split_centre')}</th><th>{t(lang, 'pay_amount')}</th><th>{t(lang, 'split_share')}</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.line_no}>
+                <td><bdi dir="ltr">{r.cost_centre_code}</bdi> — {localName(lang, { name_en: r.cost_centre_name_en, name_ar: r.cost_centre_name_ar })}</td>
+                <td><bdi dir="ltr">{formatMinor(lang, r.amount_minor, request.currency)}</bdi></td>
+                <td><bdi dir="ltr">{((r.amount_minor * 100) / request.amount_minor).toFixed(2)}%</bdi></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {!editable ? (request.state === 'requested' ? null : rows.length > 0 ? <p className="muted">{t(lang, 'split_locked')}</p> : null) : !open ? (
+        <p className="actions">
+          <button type="button" onClick={start}>{t(lang, rows.length > 0 ? 'split_change' : 'split_edit')}</button>
+          {rows.length > 0 ? (
+            <button type="button" onClick={() => { setClearing(true); setReason(''); setProblem(null); setOpen(true); }}>{t(lang, 'split_clear')}</button>
+          ) : null}
+        </p>
+      ) : (
+        <form className="inline-form compact" onSubmit={submit}>
+          <p className="muted">{t(lang, clearing ? 'split_clear_hint' : 'split_hint')}</p>
+          {problem ? <Notice tone="error" text={problem} /> : null}
+          {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+          {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+          <fieldset className="plain" disabled={w.locked}>
+            {clearing ? null : centres === null ? <Loading lang={lang} /> : (
+              <>
+                <Field label={t(lang, 'split_mode')}>
+                  <select value={mode} onChange={(e) => setMode(e.target.value as SplitMode)}>
+                    <option value="percent">{t(lang, 'split_by_percent')}</option>
+                    <option value="amount">{t(lang, 'split_by_amount')}</option>
+                  </select>
+                </Field>
+                <table className="table">
+                  <thead>
+                    <tr><th>{t(lang, 'split_centre')}</th><th>{t(lang, mode === 'percent' ? 'split_percent' : 'split_amount')}</th><th /></tr>
+                  </thead>
+                  <tbody>
+                    {lines.map((l, i) => (
+                      <tr key={i}>
+                        <td>
+                          <select required aria-label={t(lang, 'split_centre')} value={l.costCentreId} onChange={(e) => set(i, { costCentreId: e.target.value })}>
+                            <option value="">{t(lang, 'spend_choose')}</option>
+                            {centres.map((c) => <option key={c.cost_centre_id} value={c.cost_centre_id}>{c.code} — {centreName(c)}</option>)}
+                          </select>
+                        </td>
+                        <td>
+                          <input type="text" inputMode="decimal" dir="ltr" required aria-label={t(lang, mode === 'percent' ? 'split_percent' : 'split_amount')}
+                                 value={l.value} onChange={(e) => set(i, { value: e.target.value })} />
+                        </td>
+                        <td>
+                          {lines.length > 2 ? (
+                            <button type="button" onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))}>{t(lang, 'split_remove_line')}</button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="muted">
+                  {mode === 'percent'
+                    ? <>{t(lang, 'split_left_percent')}: <bdi dir="ltr">{(percentPlaced(lines) / 100).toFixed(2)}%</bdi></>
+                    : <>{t(lang, 'split_left_amount')}: <bdi dir="ltr">{formatMinor(lang, leftToSplit(lines, request.amount_minor), request.currency)}</bdi></>}
+                </p>
+                {lines.length < SPLIT_MAX_PARTS ? (
+                  <p className="actions">
+                    <button type="button" onClick={() => setLines((ls) => [...ls, { costCentreId: '', value: '' }])}>{t(lang, 'split_add_line')}</button>
+                  </p>
+                ) : null}
+              </>
+            )}
+            <Field label={t(lang, 'reason')}>
+              <input type="text" maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
+            </Field>
+            <button type="submit" className="primary" disabled={w.busy}>
+              {w.busy ? t(lang, 'saving') : t(lang, clearing ? 'split_clear' : 'split_save')}
+            </button>
+            <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
+          </fieldset>
+        </form>
+      )}
+    </>
   );
 }
 

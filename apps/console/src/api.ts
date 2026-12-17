@@ -4257,6 +4257,25 @@ export interface PaymentRequestBudget {
   readonly over_minor: number | null;
 }
 
+/** One part of a payment request's split (0303): the cost centre that bears it, in whole halalas. */
+export interface PaymentSplitRow {
+  readonly split_decision_id: string;
+  readonly line_no: number;
+  readonly cost_centre_id: string;
+  readonly cost_centre_code: string;
+  readonly cost_centre_name_en: string;
+  readonly cost_centre_name_ar: string;
+  readonly amount_minor: number;
+}
+
+/** A split set, or cleared with no parts, against the split read: null where the request had none (0303). */
+export interface SetPaymentSplitInput {
+  readonly decision_id: string;
+  readonly shares: ReadonlyArray<{ readonly cost_centre_id: string; readonly amount_minor: number }>;
+  readonly expected_decision_id: string | null;
+  readonly reason: string | null;
+}
+
 /** A budget proposed: against the decision read, null for one not yet set; a reason null for none. */
 export interface ProposeBudgetInput {
   readonly decision_id: string;
@@ -5431,6 +5450,9 @@ export interface Api {
   /** A month, named by its first day. */
   budgets(month: string): Promise<Answer<readonly BudgetRow[]>>;
   paymentRequestBudget(paymentRequestId: string): Promise<Answer<PaymentRequestBudget>>;
+  /** A request's split as it stands, in its order; none where it is not split (0303). */
+  paymentRequestSplit(paymentRequestId: string): Promise<Answer<readonly PaymentSplitRow[]>>;
+  setPaymentSplit(paymentRequestId: string, input: SetPaymentSplitInput): Promise<Answer<{ decision_id: string }>>;
   proposeBudget(input: ProposeBudgetInput): Promise<Answer<{ decision_id: string }>>;
   decideBudget(budgetId: string, decision: BudgetDecision, input: DecideBudgetInput): Promise<Answer<{ decision_id: string }>>;
   /** Organisation-wide with null; at one facility otherwise (0220). */
@@ -6134,6 +6156,9 @@ export function createApi(config: ApiConfig): Api {
     budgets: (month) => call('GET', `/payment-requests/budgets${query({ month })}`, undefined, (b) => b['budgets'] as BudgetRow[]),
     paymentRequestBudget: (id) =>
       call('GET', `/payment-requests/${encodeURIComponent(id)}/budget`, undefined, (b) => b['budget'] as PaymentRequestBudget),
+    paymentRequestSplit: (id) =>
+      call('GET', `/payment-requests/${encodeURIComponent(id)}/split`, undefined, (b) => b['shares'] as PaymentSplitRow[]),
+    setPaymentSplit: (id, input) => call('POST', `/payment-requests/${encodeURIComponent(id)}/split`, input, decision),
     proposeBudget: (input) => call('POST', '/payment-requests/budgets', input, decision),
     decideBudget: (id, kind, input) =>
       call('POST', `/payment-requests/budgets/${encodeURIComponent(id)}/${kind}`, input, decision),

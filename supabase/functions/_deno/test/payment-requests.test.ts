@@ -238,6 +238,32 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         equal([mine?.requested_minor, mine?.left_minor], [300000, 160000], 'a cancelled request frees what it asked for');
       });
 
+      await t.step('a waiting request is split across two cost centres, read back, and cleared (0303)', async () => {
+        const split = id();
+        equal((await byAccountant('POST', '', {
+          ...raise, decision_id: id(), payment_request_id: split, amount_minor: 1000, pay_by: riyadhDay(),
+        })).http, 200, 'raised');
+        const foh = '01936f00-0000-7000-8000-000000000601';
+        const body = { decision_id: id(), expected_decision_id: null, reason: 'Shared with the front of house.',
+          shares: [{ cost_centre_id: HQ_CENTRE, amount_minor: 600 }, { cost_centre_id: foh, amount_minor: 400 }] };
+        const short = await byAccountant('POST', `/${split}/split`, { ...body, decision_id: id(),
+          shares: [{ cost_centre_id: HQ_CENTRE, amount_minor: 600 }, { cost_centre_id: foh, amount_minor: 399 }] });
+        equal([short.http, short.body.constraint], [422, 'payment_split_adds_up'], 'the parts add up to the payment');
+        equal((await byCfo('POST', `/${split}/split`, body)).http, 403, 'the CFO holds no write');
+        equal((await byAccountant('POST', `/${split}/split`, body)).http, 200, 'split');
+        const again = await byAccountant('POST', `/${split}/split`, body);
+        equal([again.http, again.body.constraint], [409, 'payment_split_decision_pkey'], 'retry');
+        const read = await byCfo('GET', `/${split}/split`);
+        const shares = read.body.shares as Row[];
+        equal(shares.map((r) => [r.line_no, r.cost_centre_id, r.amount_minor, r.split_decision_id]),
+          [[1, HQ_CENTRE, 600, body.decision_id], [2, foh, 400, body.decision_id]], 'read back in its order, in halalas');
+        const cleared = await byAccountant('POST', `/${split}/split`, { decision_id: id(), shares: [],
+          expected_decision_id: body.decision_id, reason: null });
+        equal(cleared.http, 200, 'cleared');
+        equal(((await byCfo('GET', `/${split}/split`)).body.shares as Row[]).length, 0, 'no parts left');
+        equal((await byAccountant('POST', `/${split}/cancel`, { decision_id: id(), reason: 'A test.' })).http, 200, 'cancelled');
+      });
+
       await t.step('a discount and a payment taken back are asked by the accountant and approved by the CFO (0052)', async () => {
         const discount = id();
         const ask = { decision_id: id(), payment_change_id: discount, change_kind: 'invoice_adjustment',

@@ -68,7 +68,7 @@ import type {
 } from '../_shared/supplier-invoices-db.ts';
 import type {
   BudgetRow, CostCentreDepartmentRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine,
-  PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentRequestRow, PettyCashBoxRow,
+  PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentSplitRow, PaymentRequestRow, PettyCashBoxRow,
   PettyCashKeeperRow, PettyCashReceiptContent, PettyCashSpendListRow, PettyCashReceiptRow, PettyCashTopUpRow, RecurringPaymentRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
@@ -1500,6 +1500,17 @@ export function makeDb(sql: Sql): Db {
           from erp.payment_request_budget(${actor}::uuid, ${paymentRequestId}::uuid)`;
       return withMinor<PaymentRequestBudget>('erp.payment_request_budget', row ?? {},
         ['approved_minor', 'spent_minor', 'amount_minor', 'over_minor']);
+    }),
+    // 0303 (ADR-0303). A split's parts cross as JSON: halalas are numbers there already.
+    paymentRequestSplit: (actor, paymentRequestId) => run(async () => (await sql`
+      select split_decision_id, line_no, cost_centre_id, cost_centre_code, cost_centre_name_en, cost_centre_name_ar,
+             amount_minor
+        from erp.payment_request_split(${actor}::uuid, ${paymentRequestId}::uuid)`
+    ).map((r) => withMinor<PaymentSplitRow>('erp.payment_request_split', r, ['amount_minor']))),
+    setPaymentSplit: (actor, i) => run(async () => {
+      await sql`select erp.set_payment_split(
+        ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${sql.json(i.shares as unknown as postgres.JSONValue)}::jsonb,
+        ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
     proposeBudget: (actor, i) => run(async () => {
       await sql`select erp.propose_budget(

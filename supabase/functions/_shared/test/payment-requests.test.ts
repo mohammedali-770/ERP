@@ -244,6 +244,8 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     budgets: record('budgets') as PaymentRequestsDb['budgets'],
     getBudget: record('getBudget') as PaymentRequestsDb['getBudget'],
     paymentRequestBudget: record('paymentRequestBudget') as PaymentRequestsDb['paymentRequestBudget'],
+    paymentRequestSplit: record('paymentRequestSplit') as PaymentRequestsDb['paymentRequestSplit'],
+    setPaymentSplit: record('setPaymentSplit') as PaymentRequestsDb['setPaymentSplit'],
     proposeBudget: record('proposeBudget') as PaymentRequestsDb['proposeBudget'],
     decideBudget: record('decideBudget') as PaymentRequestsDb['decideBudget'],
     pettyCashBoxes: record('pettyCashBoxes') as PaymentRequestsDb['pettyCashBoxes'],
@@ -337,8 +339,15 @@ const TOP_UP_SET = { decision_id: D1, top_up_id: TOP_UP, box_id: BOX };
 const TOP_UP_DECIDE = { decision_id: D2, reason: null };
 const HANDED_OVER = { decision_id: D2, handed_on: '2026-12-17', way: 'cash', reference: null, reason: null };
 
+const CENTRE_TWO = '01936f00-0000-7000-8000-000000000601';
+const SPLIT = {
+  decision_id: D1, shares: [{ cost_centre_id: CENTRE, amount_minor: 600 }, { cost_centre_id: CENTRE_TWO, amount_minor: 400 }],
+  expected_decision_id: null, reason: null,
+};
+
 const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ['raisePaymentRequest', '', RAISE],
+  ['setPaymentSplit', `/${REQUEST}/split`, SPLIT],
   ['addPaymentProof', `/${REQUEST}/proofs`, PROOF],
   ['decidePaymentRequest', `/${REQUEST}/approve`, DECIDE],
   ['decidePaymentRequest', `/${REQUEST}/reject`, DECIDE],
@@ -402,7 +411,7 @@ test('every payment requests read asks as the signed-in person, and never at a f
                  ['costCentreDepartments', '/cost-centres/departments?'],
                  ['paymentProofs', `/${REQUEST}/proofs?`], ['paymentProofContent', `/${REQUEST}/proofs/${PROOF_ID}?`],
                  ['budgets', '/budgets?month=2027-01-01'], ['getBudget', `/budgets/${BUDGET}?`],
-                 ['paymentRequestBudget', `/${REQUEST}/budget?`],
+                 ['paymentRequestBudget', `/${REQUEST}/budget?`], ['paymentRequestSplit', `/${REQUEST}/split?`],
                  ['pettyCashBoxes', '/petty-cash/boxes?'], ['getPettyCashBox', `/petty-cash/boxes/${BOX}?from=2026-12-01`],
                  ['pettyCashTopUps', '/petty-cash/top-ups?'], ['pettyCashSpendLists', `/petty-cash/boxes/${BOX}/spend-lists?`], ['pettyCashReceipts', `/petty-cash/spends/${SPEND}/photos?`],
                  ['pettyCashReceiptContent', `/petty-cash/spends/${SPEND}/photos/1?`]] as const;
@@ -629,6 +638,49 @@ test('a budget passes every field in its place; its decision is the path, and ov
   assert.deepEqual(against.calls[0]!.args, [REQUEST]);
 });
 
+test('a split carries on only its parts, each its cost centre and halalas, and names its request only in the path (0303)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const response = await paymentRequests(post(`/${REQUEST}/split`, { ...SPLIT, payment_request_id: CENTRE, facility_id: WAREHOUSE,
+    shares: [{ ...SPLIT.shares[0], percent: 60, line_no: 9 }, SPLIT.shares[1]] }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1 });
+  assert.deepEqual(db.calls[0]!.args, [{
+    decisionId: D1, paymentRequestId: REQUEST, expectedDecisionId: null, reason: null,
+    shares: [{ cost_centre_id: CENTRE, amount_minor: 600 }, { cost_centre_id: CENTRE_TWO, amount_minor: 400 }],
+  }], 'a percentage or a line number typed on a part is dropped: only halalas pass');
+  const cleared = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(post(`/${REQUEST}/split`, { ...SPLIT, shares: [], expected_decision_id: D2, reason: 'One centre.' }),
+    deps(cleared))).status, 200);
+  assert.deepEqual(cleared.calls[0]!.args, [{ decisionId: D1, paymentRequestId: REQUEST, shares: [], expectedDecisionId: D2,
+    reason: 'One centre.' }], 'an empty list clears it');
+  const read = fakeDb(CFO);
+  assert.equal((await paymentRequests(get(`/${REQUEST}/split`), deps(read))).status, 200);
+  assert.deepEqual(read.calls[0]!.args, [REQUEST]);
+});
+
+test('CONTROL: a split part sent as text, a fraction or nothing, or a split missing its stamp, is a 400, and nothing reaches the database', async () => {
+  const cases: Array<[Record<string, unknown>, string]> = [
+    [without(SPLIT, 'shares'), 'shares'],
+    [{ ...SPLIT, shares: 'all' }, 'shares'],
+    [{ ...SPLIT, shares: Array.from({ length: 31 }, () => SPLIT.shares[0]) }, 'shares'],
+    [{ ...SPLIT, shares: [SPLIT.shares[0], 'x'] }, 'shares[1]'],
+    [{ ...SPLIT, shares: [{ cost_centre_id: CENTRE, amount_minor: '600' }] }, 'shares[0].amount_minor'],
+    [{ ...SPLIT, shares: [{ cost_centre_id: CENTRE, amount_minor: 600.5 }] }, 'shares[0].amount_minor'],
+    [{ ...SPLIT, shares: [{ cost_centre_id: CENTRE, amount_minor: 0 }] }, 'shares[0].amount_minor'],
+    [{ ...SPLIT, shares: [{ cost_centre_id: 'HQ', amount_minor: 600 }] }, 'shares[0].cost_centre_id'],
+    [without(SPLIT, 'expected_decision_id'), 'expected_decision_id'],
+    [without(SPLIT, 'reason'), 'reason'],
+    [without(SPLIT, 'decision_id'), 'decision_id'],
+  ];
+  for (const [body, field] of cases) {
+    const db = fakeDb(ACCOUNTANT);
+    const response = await paymentRequests(post(`/${REQUEST}/split`, body), deps(db));
+    assert.equal(response.status, 400, field);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, [], field);
+  }
+});
+
 test('a path that is no route is 404 before any field is read', async () => {
   for (const request of [
     post(`/${REQUEST}/send`, DECIDE), post(`/${REQUEST}/refund`, DECIDE), post(`/${REQUEST}`, DECIDE), post('/invoices', RAISE),
@@ -823,6 +875,9 @@ test('each kind of payment requests refusal is answered as the person can act on
     ['setRecurringPayment', new Refusal('23514', 'a recurring payment falls due every 1 to 12 months', 'recurring_payment_every_months_in_range', null, null), 422, 'invalid'],
     ['retireRecurringPayment', new Refusal('23505', 'decision is already recorded', 'recurring_payment_decision_pkey', null, null), 409, 'already_recorded'],
     ['retireRecurringPayment', new Refusal('P0002', `no recurring payment ${RECURRING}`, 'recurring_payment_exists', null, null), 404, 'not_found'],
+    ['setPaymentSplit', new Refusal('23505', 'decision is already recorded', 'payment_split_decision_pkey', null, null), 409, 'already_recorded'],
+    ['setPaymentSplit', new Refusal('23514', 'the parts add up to 999 halalas, and the payment is 1000', 'payment_split_adds_up', null, null), 422, 'invalid'],
+    ['setPaymentSplit', new Refusal('23001', 'this payment request is approved: only one waiting for approval is split', 'payment_split_while_requested', null, null), 422, 'refused'],
     ['proposeBudget', new Refusal('23505', 'decision is already recorded', 'budget_decision_pkey', null, null), 409, 'already_recorded'],
     ['proposeBudget', new Refusal('23001', 'this budget has changed since it was read: read it again', 'budget_stale', null, null), 422, 'refused'],
     ['proposeBudget', new Refusal('23514', 'a budget is for a month, named by its first day', 'budget_month_is_a_first', null, null), 422, 'invalid'],

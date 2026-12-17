@@ -554,6 +554,18 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   budget_self_approval: 'rule_bud_self_approval',
   budget_decision_kind_is_known: 'rule_bud_kind',
   budget_pkey: 'rule_bud_set_once',
+  // 0303's, for a payment split. Not payment_split_decision_pkey (a retry, answered as one) nor
+  // payment_split_share_written_once (the owner's).
+  payment_split_stale: 'rule_split_stale',
+  payment_split_while_requested: 'rule_split_while_requested',
+  payment_split_parts_are_stated: 'rule_split_parts',
+  payment_split_reason_is_canonical: 'rule_split_reason',
+  payment_split_nothing_to_clear: 'rule_split_nothing_to_clear',
+  payment_split_two_to_thirty: 'rule_split_parts',
+  payment_split_part_is_stated: 'rule_split_part',
+  payment_split_share_more_than_nothing: 'rule_split_part',
+  payment_split_share_centre_once: 'rule_split_centre_once',
+  payment_split_adds_up: 'rule_split_adds_up',
   // 0220's, for petty cash. Not its decision, spend or void pkeys (retries, answered as one), nor
   // petty_cash_box_fixed/_never_deleted, petty_cash_top_up_fixed/_never_deleted or petty_cash_record_is_* (the owner's).
   petty_cash_box_at_an_open_facility: 'rule_pc_open_facility',

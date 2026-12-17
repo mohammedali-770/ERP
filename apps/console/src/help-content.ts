@@ -187,7 +187,10 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
       ['Someone who did not raise it **approves** or **rejects** it.', 'يوافق عليه أو يرفضه شخص غير الذي أنشأه.'],
       ['Once paid outside the system, **mark it paid** with the day, the way and the reference.', 'بعد الدفع خارج النظام، **علّمه كمدفوع** مع اليوم والطريقة والمرجع.'],
     ],
-    tips: [['Nothing here sends money anywhere.', 'لا شيء هنا يرسل مالًا إلى أي جهة.']],
+    tips: [
+      ['While a request waits, you can **split it across cost centres** by percentage or amount; each budget counts only its own part.', 'ما دام الطلب بانتظار الاعتماد، يمكنك **توزيعه على مراكز التكلفة** بالنسبة أو بالمبلغ؛ وتحسب كل ميزانية جزأها فقط.'],
+      ['Nothing here sends money anywhere.', 'لا شيء هنا يرسل مالًا إلى أي جهة.'],
+    ],
   },
   petty_cash: {
     what: ['Cash boxes kept at a place, what is spent from them and their top-ups.', 'صناديق النثرية في كل مكان، وما يُصرف منها وتعبئتها.'],
