@@ -436,6 +436,7 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   supplier_invoice_bill_is_voided: 'rule_si_bill_voided',
   supplier_invoice_vat_rate_is_known: 'rule_si_vat_rate',
   maintenance_bill_is_invoiced: 'rule_mnt_bill_invoiced',
+  maintenance_costs_period: 'rule_mnt_costs_period',
   maintenance_license_copy_is_small: 'rule_mnt_copy_small',
   maintenance_license_copy_exists: 'rule_mnt_copy_exists',
   // 0104's, for vehicles and equipment. Not maintenance_asset_decision_pkey; the guards are the owner's.

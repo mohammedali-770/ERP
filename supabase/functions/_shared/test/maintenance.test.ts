@@ -31,7 +31,7 @@ import { messagesNotUsed } from './messages-not-used.ts';
 import { deliveriesNotUsed } from './deliveries-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 import type {
-  MaintenanceAssetRow, MaintenanceDb, MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow,
+  MaintenanceAssetRow, MaintenanceCostRow, MaintenanceDb, MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow,
 } from '../maintenance-db.ts';
 const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', {
   branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true, branchTransfers: true, transferBranches: true, branchTransferLines: true, branchUsage: true, tillDeductions: true, setTillDeduction: true,
@@ -163,6 +163,12 @@ const ASSET_ROW: MaintenanceAssetRow = {
   as_of_decision_id: STAMP,
 };
 
+const COST_ROW: MaintenanceCostRow = {
+  maintenance_job_id: '01936f00-0000-7000-8000-0000000fa080', job_no: '9007199254740993', facility_id: BRANCH,
+  facility_code: 'BR-001', title: 'Fryer two does not heat', state: 'closed', maintenance_asset_id: null, asset_code: null,
+  asset_name: null, parts_minor: 1000, parts_unpriced: false, bills_minor: 57500, bill_count: 1, total_minor: 58500,
+};
+
 /** A maintenance database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, fail: Error | null = null, rows: MaintenanceJobRow[] = [ROW]): Db & { calls: Call[] } {
   const calls: Call[] = [];
@@ -215,6 +221,11 @@ function fakeDb(person: string | null, fail: Error | null = null, rows: Maintena
     // 0108's are finance's routes (supplier-invoices.test.ts): the maintenance function reaches neither.
     maintenanceBillsToInvoice: async () => { throw new Error('maintenanceBillsToInvoice is not used'); },
     recordSupplierInvoiceForBill: async () => { throw new Error('recordSupplierInvoiceForBill is not used'); },
+    maintenanceCosts: async (actor, p) => {
+      calls.push({ method: 'maintenanceCosts', actor, args: [p] });
+      if (fail !== null) throw fail;
+      return [COST_ROW];
+    },
   };
   return {
     calls,
@@ -878,5 +889,47 @@ test('a bill\'s retry, a repeated number and a void\'s retry are answered as suc
     const response = await maintenance(post(path, body), deps(fakeDb(SUPERVISOR, refusal)));
     assert.equal(response.status, http, refusal.constraint!);
     assert.equal((await json(response))['status'], status, refusal.constraint!);
+  }
+});
+
+// --- what maintenance cost (0109, ADR-0117) ----------------------------------------------------
+
+test('what maintenance cost is read for a stated period, at a facility or organisation-wide, as the token\'s person', async () => {
+  const db = fakeDb(SUPERVISOR);
+  const body = await json(await maintenance(
+    get('/costs', `from=2026-12-01&to=2027-01-01&facility_id=${BRANCH}&actor_id=${CONTRACTOR}`), deps(db)));
+  assert.deepEqual(body, { status: 'ok', costs: [COST_ROW] });
+  await maintenance(get('/costs', 'from=2026-12-01&to=2027-01-01'), deps(db));
+  assert.deepEqual(db.calls.map((c) => [c.method, c.actor, c.args[0]]), [
+    ['maintenanceCosts', SUPERVISOR, { facilityId: BRANCH, from: '2026-12-01', to: '2027-01-01' }],
+    ['maintenanceCosts', SUPERVISOR, { facilityId: null, from: '2026-12-01', to: '2027-01-01' }],
+  ]);
+});
+
+test('CONTROL: a period is never defaulted, and a day off the calendar is a 400 naming it', async () => {
+  const bad: Array<[string, string]> = [
+    ['', 'from'], ['from=2026-12-01', 'to'], ['to=2027-01-01', 'from'], ['from=2026-02-30&to=2026-03-01', 'from'],
+    ['from=2026-12-01&to=2027-01-01T00:00:00Z', 'to'], ['from=2026-12-01&to=2027-01-01&facility_id=BR-001', 'facility_id'],
+  ];
+  for (const [query, field] of bad) {
+    const db = fakeDb(SUPERVISOR);
+    const response = await maintenance(get('/costs', query), deps(db));
+    assert.equal(response.status, 400, query);
+    assert.equal((await json(response))['field'], field, query);
+    assert.equal(db.calls.length, 0, query);
+  }
+  assert.equal((await maintenance(get('/costs/x', 'from=2026-12-01&to=2027-01-01'), deps(fakeDb(SUPERVISOR)))).status, 404);
+});
+
+test('a period the database refuses, and a right not held, are answers', async () => {
+  const cases: Array<[Refusal, number, string]> = [
+    [new Refusal('22023', 'a period is 1 to 366 days, from its first day up to the day after its last',
+      'maintenance_costs_period', null, null), 422, 'invalid'],
+    [new Refusal('23001', 'not permitted', null, null, null), 403, 'forbidden'],
+  ];
+  for (const [refusal, http, status] of cases) {
+    const response = await maintenance(get('/costs', 'from=2026-12-01&to=2028-01-01'), deps(fakeDb(SUPERVISOR, refusal)));
+    assert.equal(response.status, http, String(refusal.constraint));
+    assert.equal((await json(response))['status'], status, String(refusal.constraint));
   }
 });

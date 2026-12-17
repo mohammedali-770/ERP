@@ -49,7 +49,7 @@ import type {
   BranchClosing, BranchTransfer, BranchTransferLine, BranchUsageRow, ClosingCountDue, TillDeduction, TransferBranch, WastePhotoRow,
 } from '../_shared/branch-stock-db.ts';
 import type {
-  MaintenanceAssetRow, MaintenanceBillCopy, MaintenanceBillRow, MaintenanceBillToInvoiceRow, MaintenanceContractor, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
+  MaintenanceAssetRow, MaintenanceBillCopy, MaintenanceBillRow, MaintenanceBillToInvoiceRow, MaintenanceContractor, MaintenanceCostRow, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
 } from '../_shared/maintenance-db.ts';
 import type {
   DeliveryBoardRow, DriverPerformanceRow, DriverRouteRow, MyDeliveryRow, PickingLine,
@@ -1536,6 +1536,12 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.supplierInvoiceId}::uuid, ${i.billId}::uuid, ${i.dueDate}::date, ${i.vatRateBp}::integer,
         ${i.vatMinor}::bigint, ${i.totalMinor}::bigint, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    // 0109 (ADR-0117). What maintenance cost in a stated period; amounts through withMinor().
+    maintenanceCosts: (actor, p) => run(async () => (await sql`
+      select maintenance_job_id, job_no::text as job_no, facility_id, facility_code, title, state,
+             maintenance_asset_id, asset_code, asset_name, parts_minor, parts_unpriced, bills_minor, bill_count, total_minor
+        from erp.maintenance_costs(${actor}::uuid, ${p.facilityId}::uuid, ${p.from}::date, ${p.to}::date)`
+    ).map((r) => withMinor<MaintenanceCostRow>('erp.maintenance_costs', r, ['parts_minor', 'bills_minor', 'total_minor']))),
   };
 }
 

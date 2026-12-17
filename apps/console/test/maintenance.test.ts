@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createApi, type Fetch, type MaintenanceJob } from '../src/api.ts';
+import { createApi, type Fetch, type MaintenanceCost, type MaintenanceJob } from '../src/api.ts';
 import { failureMessage } from '../src/messages.ts';
 import { NAVIGATION, itemIsVisible, type Viewer } from '../src/navigation.ts';
 import { formatRoute, navIdOf, parseRoute, type Route } from '../src/route.ts';
@@ -13,6 +13,7 @@ import {
   COPIES_PER_VERSION, COPY_MAX_BYTES, COPY_TYPES, copyAdmitted, copyBody, copyUrl, holdsCopy, prepareCopy, sniffCopyType,
   holdsPart, partsBody, partsOffered,
   billBody, billProblem, billsOffered, holdsBill, holdsVoid, MAX_BILL_NUMBER, MAX_WORK_DONE,
+  costGroups, costTotals, STOCK_COSTING,
 } from '../src/maintenance.ts';
 import { stockLines } from '../src/stock.ts';
 import { isDay } from '../src/branch-order-reports.ts';
@@ -135,7 +136,7 @@ test('the supervisor holds approve; the technician holds work, and sees only "My
   assert.equal(sup.supervises, true);
   assert.equal(sup.holdsWork, false);
   const tech = rights(viewer([], ['read', 'write']), null);
-  assert.deepEqual(tech, { holdsJobs: false, reports: false, supervises: false, holdsWork: true, works: true });
+  assert.deepEqual(tech, { holdsJobs: false, reports: false, supervises: false, holdsWork: true, works: true, readsCosts: false });
 });
 
 test('what a job page offers follows 0100: start and done only to its technician; close never to whoever did it', () => {
@@ -770,4 +771,69 @@ test('every constraint 0107 raises for a person to act on is worded in both lang
     }
   }
   assert.doesNotMatch(read('apps/console/src/messages.ts'), /maintenance_contractor_bill(_void)?_pkey:/, 'a native collision is no "already saved"');
+});
+
+// --- what maintenance cost (0109, ADR-0117) -----------------------------------------
+
+const costRow = (o: Partial<MaintenanceCost>): MaintenanceCost => ({
+  maintenance_job_id: JOB, job_no: '1', facility_id: FACILITY, facility_code: 'WH-001', title: 'Seal', state: 'assigned',
+  maintenance_asset_id: null, asset_code: null, asset_name: null, parts_minor: 0, parts_unpriced: false, bills_minor: 0,
+  bill_count: 0, total_minor: 0, ...o,
+});
+
+test('maintenance costs are read only with read on the jobs and on stock costs, as 0109 asks both', () => {
+  const withCosting = (state: string, actions: readonly string[]) => {
+    const v = viewer(['read'], []) as unknown as { states: Map<string, string>; permissions: Set<string> };
+    v.states.set(STOCK_COSTING, state);
+    for (const a of actions) v.permissions.add(`${STOCK_COSTING}:${a}`);
+    return v as unknown as Viewer;
+  };
+  assert.equal(rights(withCosting('pilot', ['read'])).readsCosts, true);
+  assert.equal(rights(withCosting('pilot', ['read']), null).readsCosts, true, 'organisation-wide too');
+  assert.equal(rights(withCosting('pilot', [])).readsCosts, false, 'CONTROL: the supervisor holds no stock costs');
+  assert.equal(rights(withCosting('hidden', ['read'])).readsCosts, false, 'stock costs hidden');
+  assert.equal(rights(viewer([], [])).readsCosts, false, 'no jobs read');
+});
+
+test('the costs page is its own route, asks a stated period, and names no actor', async () => {
+  const r: Route = { screen: 'maintenance_costs' };
+  assert.deepEqual(parseRoute(formatRoute(r)), r);
+  assert.equal(navIdOf(r), 'maintenance');
+  const f = fake();
+  await api(f).maintenanceCosts({ facilityId: FACILITY, from: '2026-12-01', to: '2027-01-01' });
+  await api(f).maintenanceCosts({ facilityId: null, from: '2026-12-01', to: '2027-01-01' });
+  assert.deepEqual(f.sent.map((s) => `${s.method} ${path(s.url)}`), [
+    `GET /maintenance/costs?facility_id=${FACILITY}&from=2026-12-01&to=2027-01-01`,
+    'GET /maintenance/costs?from=2026-12-01&to=2027-01-01',
+  ]);
+});
+
+test('CONTROL: costs are added up in BigInt, so sums past 2^53 stay exact, by facility and by asset', () => {
+  const big = Number.MAX_SAFE_INTEGER;
+  const rows = [
+    costRow({ maintenance_job_id: 'a', parts_minor: big, bills_minor: 0, maintenance_asset_id: 'v', asset_code: 'VAN-01', asset_name: 'Van' }),
+    costRow({ maintenance_job_id: 'b', parts_minor: 2, bills_minor: 57500, parts_unpriced: true }),
+    costRow({ maintenance_job_id: 'c', facility_id: 'br', facility_code: 'BR-001', bills_minor: 11500,
+              maintenance_asset_id: 'v', asset_code: 'VAN-01', asset_name: 'Van' }),
+  ];
+  const sums = costTotals(rows);
+  assert.equal(sums.parts, BigInt(big) + 2n);
+  assert.equal(sums.total, BigInt(big) + 2n + 57500n + 11500n);
+  const byFacility = costGroups(rows, 'facility');
+  assert.deepEqual(byFacility.map((g) => [g.code, g.jobs, g.total, g.unpriced]),
+    [['WH-001', 2, BigInt(big) + 57502n, true], ['BR-001', 1, 11500n, false]]);
+  const byAsset = costGroups(rows, 'asset');
+  assert.deepEqual(byAsset.map((g) => [g.key, g.jobs, g.total]), [['v', 2, BigInt(big) + 11500n], ['', 1, 57502n]]);
+  assert.equal(byAsset.reduce((n, g) => n + g.total, 0n), sums.total, 'the asset view adds up to the whole');
+});
+
+test('the costs page asks on the person\'s doing, never on a timer, reads Riyadh\'s month, and says every word in both languages', () => {
+  const page = read('apps/console/src/screens/MaintenanceCosts.tsx');
+  assert.doesNotMatch(page, /setInterval|setTimeout/);
+  assert.match(page, /monthOf\(new Date\(\)\)/);
+  assert.doesNotMatch(page, /parseFloat|Number\(|toFixed/);
+  const i18n = read('apps/console/src/i18n.ts');
+  for (const key of new Set([...page.matchAll(/'(mnt_costs[a-z_]*)'/g)].map((m) => m[1]!))) {
+    assert.equal(i18n.split(`  ${key}: `).length - 1, 2, key);
+  }
 });

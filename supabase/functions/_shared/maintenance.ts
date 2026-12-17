@@ -87,12 +87,18 @@
  *   GET   /maintenance/bills/{bill_id}/copy       erp.maintenance_bill_copy(), whole as base64
  *   POST  /maintenance/jobs/{id}/bills            erp.record_maintenance_bill() (0107)
  *   POST  /maintenance/bills/{bill_id}/void       erp.void_maintenance_bill()
+ *   GET   /maintenance/costs?from=&to=[&facility_id=]  erp.maintenance_costs() (0109, ADR-0117)
  * A CONTRACTOR'S BILL (owner answers Q2, Q7; ADR-0115) is recorded on its job by the supervisor:
  * its bill_id minted by the console, the job in the path, the contractor a supplier's uuid, the
  * number and what was done as text, billed_on calendar text, amount_minor whole halalas in a JSON
  * integer, never text or a fraction; copy_type and copy_base64 both stated, null for no copy, of 1
  * byte to 2 MiB. A void names the bill in the path and states why. A retry is 409 on
  * maintenance_contractor_bill_pkey or maintenance_contractor_bill_void_pkey.
+ *
+ * WHAT MAINTENANCE COST (ADR-0117) is read for a period stated as two calendar days, `from` the
+ * first and `to` the day after the last, never defaulted, as ./branch-order-reports.ts reads one;
+ * a day off the calendar is a 400 naming it. facility_id absent means organisation-wide. Amounts
+ * answer as whole halalas in JSON integers.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
@@ -198,6 +204,10 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   const db = deps.db;
   if (path.length === 1 && path[0] === 'technicians') {
     return ok({ technicians: await db.maintenanceTechnicians(actor) });
+  }
+  if (path.length === 1 && path[0] === 'costs') {
+    const period = { facilityId: optionalUuid(q, 'facility_id'), from: day(q, 'from'), to: day(q, 'to') };
+    return ok({ costs: await db.maintenanceCosts(actor, period) });
   }
   if (path.length === 1 && path[0] === 'contractors') {
     return ok({ contractors: await db.maintenanceContractors(actor) });
