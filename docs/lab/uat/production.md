@@ -83,7 +83,7 @@ H are ones the session's staff will meet.
 | B | Which roles read recipes and batches: the general manager, the accountant, the warehouse manager? | The test data lets the warehouse manager read them (Part 9). The accountant reads none | |
 | C | Should a batch whose use differs from the recipe by more than some share need a note, or the general manager's approval? | Any difference is recorded and shown; nothing more is asked (Part 6) | |
 | D | How far back may a batch be entered? | Any moment after each item's last count, as any stock movement | |
-| E | Is "set ahead, then withdraw" enough for a recipe change, or does the factory want to edit a version before its moment? | A version is never edited; it is withdrawn and set again (Parts 4 and 5) | |
+| E | Is "set ahead, then withdraw" enough for a recipe change, or does the factory want to edit a version before its moment? | Since 2026-12-17 the recipe is edited in place, the Spicy Meal ERP's way (ADR-0312): saving an edit sets a new version, so a version set ahead is still withdrawn and set again (Parts 4 and 5) | |
 | F | Should a batch's use be filled in from the recipe, as now, or left blank for the factory to type? | Filled in where the figure is exact in the recipe's pack (Part 6) | |
 | G | Another person is shown by the start of their id, as on every other screen. Is that acceptable for who set a recipe? | Only the signed-in person's own name is shown (Part 3) | |
 | H | Where, and for which roles, is production switched on? | The test data opens it everywhere. A real database shows no Production until it is switched on | |
@@ -158,8 +158,8 @@ H are ones the session's staff will meet.
 
 | # | Task | Passes when |
 |---|---|---|
-| 3.1 | Open the strips | "SF-CHK-STRIPS — Chicken strips", Semi-finished, and under Versions three, newest first |
-| 3.2 | Read the versions | **1 Jan 2027, 06:00 · Withdrawn**, yields 4 Tray (160 Piece), 1.8 Carton (18 Kilogram) of chicken and 2 Litre of oil. **1 Nov 2026, 06:00 · In force**, yields 1 Tray (40 Piece), 4.5 Kilogram of chicken and 0.5 Litre of oil. **1 Oct 2026, 06:00 · Superseded**, 4 Kilogram and 0.5 Litre |
+| 3.1 | Open the strips | "SF-CHK-STRIPS — Chicken strips", Semi-finished. Under Versions, the recipe **In force**, and below it **Earlier versions (2)**, folded away (the recipe reads as one, edited in place, with its versions kept underneath: [ADR-0312](../../adr/ADR-0312-a-recipe-is-edited-in-place-with-versions-kept-underneath.md)) |
+| 3.2 | Open Earlier versions, and read all three | **1 Jan 2027, 06:00 · Withdrawn**, yields 4 Tray (160 Piece), 1.8 Carton (18 Kilogram) of chicken and 2 Litre of oil. **1 Nov 2026, 06:00 · In force**, yields 1 Tray (40 Piece), 4.5 Kilogram of chicken and 0.5 Litre of oil. **1 Oct 2026, 06:00 · Superseded**, 4 Kilogram and 0.5 Litre |
 | 3.3 | Say who set each, and why | The two newer: "Set by Test Factory Manager", with the reason typed. The oldest: "Set by 01936f00", the administrator, shown by their id (question G) |
 | 3.4 | Say how much chicken a tray of strips takes today | 4.5 kg, from the version in force |
 
@@ -167,11 +167,11 @@ H are ones the session's staff will meet.
 
 | # | Task | Passes when |
 |---|---|---|
-| 4.1 | Press Set a new version | A form, "A version is never edited. It starts from the version in force…". Yields 1 Tray. Its lines start as the version in force: 4.5 Kilogram of chicken, 0.5 Litre of oil |
-| 4.2 | Make the oil 0.4. Choose "From a date and time (Riyadh)", **yesterday** at 06:00. Reason "Less oil." Press Set this version | **Refused**: "A version takes effect now or later, never before it is set." Nothing changes under Versions |
-| 4.3 | Make the date **tomorrow**. Find SF-CHK-STRIPS under Lines and add it, in Piece, 1. Press Set this version | **Refused before sending**: "Line 3: that is the item being made, not one of its ingredients." The semi-finished strips could be found: another recipe could use them (P2) |
-| 4.4 | Remove line 3. Find RM-CHK-BREAST and add it again, in Kilogram, 1. Press Set this version | **Refused before sending**: "Line 3: that item is already on line 1. One line per item: add the quantities together, in one pack." |
-| 4.5 | Remove line 3, and press Set this version | "Saved." A fourth version: **tomorrow, 06:00 · Set ahead**, 4.5 Kilogram and **0.4 Litre**, "Set by Test Factory Manager … · Less oil.", with **Withdraw** under it. 1 Nov 2026 is still **In force** |
+| 4.1 | Press Edit recipe | A form, "Change what it yields and uses, and save. The recipe before is kept underneath…". Yields 1 Tray. Its lines start as the version in force: 4.5 Kilogram of chicken, 0.5 Litre of oil |
+| 4.2 | Make the oil 0.4. Choose "From a date and time (Riyadh)", **yesterday** at 06:00. Reason "Less oil." Press Save recipe | **Refused**: "A version takes effect now or later, never before it is set." Nothing changes under Versions |
+| 4.3 | Make the date **tomorrow**. Find SF-CHK-STRIPS under Lines and add it, in Piece, 1. Press Save recipe | **Refused before sending**: "Line 3: that is the item being made, not one of its ingredients." The semi-finished strips could be found: another recipe could use them (P2) |
+| 4.4 | Remove line 3. Find RM-CHK-BREAST and add it again, in Kilogram, 1. Press Save recipe | **Refused before sending**: "Line 3: that item is already on line 1. One line per item: add the quantities together, in one pack." |
+| 4.5 | Remove line 3, and press Save recipe | "Saved." A fourth version: **tomorrow, 06:00 · Set ahead**, 4.5 Kilogram and **0.4 Litre**, "Set by Test Factory Manager … · Less oil.", with **Withdraw** under it. 1 Nov 2026 is still **In force** |
 | 4.6 | Open the Recipes tab | Next version from: **tomorrow, 06:00**. The version in force is unchanged |
 
 ## Part 5 · A change taken back
@@ -190,8 +190,8 @@ H are ones the session's staff will meet.
 | 6.2 | Press Record a batch. Find and choose SF-CHK-STRIPS; Made, in the pack: Tray = 40 Piece; How many were made: 2; Made at: Now. Press Read what the recipe uses | "What was used", two lines, both "In the recipe": RM-CHK-BREAST, Recipe expects **9 Kilogram**, On hand **−10 Kilogram**, Used **9** in Kilogram; RM-FRYING-OIL, expects **1 Litre**, on hand **0 Litre**, Used **1** in Litre |
 | 6.3 | Check the figures by hand | 2 trays at 4.5 kg is 9 kg; at 0.5 litre, 1 litre. The recipe from 1 November, not the withdrawn one |
 | 6.4 | Open the chicken line's pack | Carton, Gram, Kilogram and Piece are offered: what was used may be stated in any pack the item is kept in |
-| 6.5 | Change the chicken to **9.2**, and press Record a batch | **Refused**: "This would take an item below zero.", with "RM-CHK-BREAST has -10 kg on hand; this takes out 9.2, which would leave -19.2". Then "You may allow it: state why under "Reason for going below zero", then save again." |
-| 6.6 | Reason for going below zero: "Opening count was wrong; recount due." Record a batch | "Saved." The batch opens |
+| 6.5 | Change the chicken to **9.2**. Under Reason for going below zero, type "Opening count was wrong; recount due." Press Record a batch | "Saved." The batch opens |
+| 6.6 | Say what would have happened with that reason left empty | It would still have been saved, with "Below zero, recorded with a warning (ADR-0311)" as its reason, and the bell would have told the factory manager too: since 2026-12-17 nothing is refused for going below zero (ADR-0311) |
 
 ## Part 7 · The batch, and stock after it
 

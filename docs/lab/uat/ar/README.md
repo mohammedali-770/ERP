@@ -46,6 +46,7 @@
 | [السائقون والتوصيل](./drivers.md) | مدير المستودع بصفته موزِّعاً وسائقان وموظف في فرع | [`drivers.md`](../drivers.md) |
 | [الرئيسية](./home.md) | مدير المستودع وموظف في فرع ومدير المصنع والمحاسب | [`home.md`](../home.md) |
 | [المشتريات النقدية والكشف اليومي](./cash-purchases.md) | مدير المصنع ومدير المستودع وموظف في فرع | [`cash-purchases.md`](../cash-purchases.md) |
+| [قائمة الموظفين والجداول](./staff-schedules.md) | من يحفظ قائمة الموظفين ويُعدّ جداول الفروع، بصفته المسؤول | [`staff-schedules.md`](../staff-schedules.md) |
 | [تطبيق العميل](./customer-app.md) | عملاء أو موظفون ينوبون عنهم | [`customer-app.md`](../customer-app.md) |
 | [التقارير](./reporting.md) | المالية والعمليات | [`reporting.md`](../reporting.md) |
 | [الدعم](./support.md) | تقنية المعلومات ومديرو الفروع | [`support.md`](../support.md) |

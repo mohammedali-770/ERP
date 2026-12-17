@@ -1183,3 +1183,16 @@ INV-012:
   owner: "Operations management"
   test_refs:
     - UAT-lots
+
+# Staff list and schedules (ADR-0322, ADR-0323, ADR-0325, ADR-0326), from the Spicy Meal merge,
+# joined to release 1 by the owner on 2026-12-17. The pack is cited where it evidences a
+# requirement whole: shift templates (the rules' and each workplace's shift times), a branch
+# schedule, two shifts on one day, the minimum rest between shifts kept by the builder when it
+# places cover, a shift handed to someone else, and the schedule printed for the branches. It
+# exercises part of HR-002 without evidencing it, so it is not cited there: the staff list keeps
+# job, department and workplace, and no contact, contract, pay, bank or document (HR-015).
+HR-006:
+  status: "baselined"
+  owner: "Operations management"
+  test_refs:
+    - UAT-staff-schedules

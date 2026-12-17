@@ -20,8 +20,10 @@ It holds the owner's decisions of 2026-10-07:
   sells (P1);
 - a price is a commitment, per pack, in riyals and halalas, with one VAT rate for the
   order; nothing here is an invoice or a payment (P2);
-- an order whose total **before VAT** is within the facility's limit is approved when it
-  is raised, unless whoever raised it also set the limit; any other waits for someone who
+- an order whose total **before VAT**, together with that facility's other orders from the
+  same supplier pending or approved that day, is within the facility's limit is approved when
+  it is raised (the Spicy Meal ERP's rule, taken on 2026-12-17:
+  [ADR-0301](../../adr/ADR-0301-purchase-limit-counts-the-suppliers-day.md)), unless whoever raised it also set the limit; any other waits for someone who
   may approve, and **nobody approves or rejects an order they raised** (P3);
 - a receipt is reversed whole, once, from its order, as a stock movement is, and the
   order's lines open again (P4).
@@ -186,7 +188,7 @@ ones the session's staff will meet.
 | 1.1 | Sign in, and find where the console keeps purchase orders | **Purchase orders**, under Purchasing, found without help. Working for the whole organisation, it says stock is held at a warehouse or a factory, and to choose one under "Where you are working". There is no Approval limit entry |
 | 1.2 | Choose the central warehouse under "Where you are working", and open Purchase orders | "Purchase orders at", the warehouse's code and name. Five orders, newest first, each with its business day, supplier, status, what has been received ("Nothing yet" on all five) and its total, as in the setup |
 | 1.3 | Show only the orders waiting for approval | One: 30 September's chicken, SAR 8,625.00 |
-| 1.4 | Show every state again, and open 30 September's rice and cola order | Approved. "Before VAT SAR 1,260.00", "VAT (0%) SAR 0.00", "Total SAR 1,260.00". Two lines: rice, Bag (5 Kilogram), 20 ordered at SAR 45.00, SAR 900.00, 0 received, 20 still to come; cola, Carton (24 Can), 10 at SAR 36.00, SAR 360.00, 0 received, 10 to come. Its history: "Raised · Approved", "Approved when raised: within the facility's limit." |
+| 1.4 | Show every state again, and open 30 September's rice and cola order | Approved. "Before VAT SAR 1,260.00", "VAT (0%) SAR 0.00", "Total SAR 1,260.00". Two lines: rice, Bag (5 Kilogram), 20 ordered at SAR 45.00, SAR 900.00, 0 received, 20 still to come; cola, Carton (24 Can), 10 at SAR 36.00, SAR 360.00, 0 received, 10 to come. Its history: "Raised · Approved", "Approved when raised: within the facility's limit, with the day's other orders to this supplier." |
 
 ## Part 2 · An order within the limit
 
@@ -194,7 +196,7 @@ ones the session's staff will meet.
 |---|---|---|
 | 2.1 | Back on the list, press Raise an order, and search for the supplier SUP-OLD | "No active supplier matches.": the test data's former oil trader has stopped, and a stopped supplier takes no order |
 | 2.2 | Find Al Waha Poultry instead, add a line of 2 cartons of chicken breast at 125 riyals a carton, leave VAT at 15, and give a reason | Before anything is sent the line reads SAR 250.00, and the order "Before VAT SAR 250.00", "VAT SAR 37.50", "Total SAR 287.50". Only what the supplier sells is offered |
-| 2.3 | Raise it | "Order raised." The order opens, numbered with today's date and 0001, **Approved**: "Approved when raised: within the facility's limit." No Approve or Reject is offered; Receive goods is |
+| 2.3 | Raise it | "Order raised." The order opens, numbered with today's date and 0001, **Approved**: "Approved when raised: within the facility's limit, with the day's other orders to this supplier." No Approve or Reject is offered; Receive goods is |
 
 ## Part 3 · Caught before sending
 
@@ -260,7 +262,8 @@ ones the session's staff will meet.
 | 10.2 | The participant raises 50 cartons of chicken breast at 125 again, VAT 15 | 0004, **Approved when raised**: 6,250.00 is within 10,000.00 |
 | 10.3 | The administrator raises an order from Corner Grocer: 4 bags of rice at 45, VAT 0 | 0005, SAR 180.00, **Waiting for approval**, although it is within the limit: the administrator set the limit, so it does not approve their own order. "You raised this order, so someone else approves or rejects it. You can still cancel it." No Approve is offered |
 | 10.4 | The administrator signs out; the accountant signs in, chooses the central warehouse, and opens 0005 | Approve and Reject are offered to the accountant. They leave it as it is |
-| 10.5 | The accountant signs out; the administrator signs in, chooses the central warehouse, opens Approval limit, and clears it, with a reason | "No limit: every order waits for an approver." Its history shows three |
+| 10.5 | The participant raises 40 cartons of chicken breast from Al Waha Poultry at 125, VAT 15 | 0006, SAR 5,000.00 before VAT, **Waiting for approval**: within 10,000.00 alone, but today's 0004 from the same supplier makes 11,250.00. Note whether the participant expected that |
+| 10.6 | The accountant signs out; the administrator signs in, chooses the central warehouse, opens Approval limit, and clears it, with a reason | "No limit: every order waits for an approver." Its history shows three |
 
 ## Part 11 · When the connection drops
 

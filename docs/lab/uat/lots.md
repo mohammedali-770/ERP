@@ -228,7 +228,7 @@ The factory manager, on the second computer, at FA-001.
 | # | Task | Passes when |
 |---|---|---|
 | 7.1 | Open Production, the Batches tab, and press Record a batch. Choose SF-CHK-STRIPS; 1 Tray (40 Piece); Made at: Now. Press Read what the recipe uses | Chicken breast 4.5 Kilogram and frying oil 0.5 Litre |
-| 7.2 | Press Record a batch | **Refused**: it would take an item below zero. Reason for going below zero: "Opening count was wrong; recount due." Record a batch again: "Saved." |
+| 7.2 | Under Reason for going below zero, type "Opening count was wrong; recount due." Press Record a batch | "Saved." (With no reason it would be saved too, with the warning: ADR-0311) |
 | 7.3 | Open Current stock, and chicken strips | 212 Piece on hand. Lots, **the dated one first**: `SF-CHK-STRIPS-`*yymmdd*`-1`, Began today, Expires **today+3**, **In date**, **40**; `SF-CHK-STRIPS-260929-1`, Expiry unknown, 172 |
 | 7.4 | Say where the expiry came from | The strips' rule: keeps 3 days after it is made. Nobody typed it. It is "In date", not "Expiring soon": the rule warns 1 day before |
 | 7.5 | Press History on the new lot | One row: **Production**, In 40. No "Made from": the chicken and oil were below zero and held no lot |
