@@ -384,3 +384,31 @@ The owner answered the staff testing pack's questions A to F, one at a time:
 Questions 1 to 3 above are answered by A to C. The module is switched on, as F says, once the
 pack is signed; C's batch number follows as its own step and does not hold the switch-on.
 
+## Supplier batch number addendum (2026-12-17): answer C built
+
+The owner answered the pack's question C on 2026-12-17: a receipt line may keep the supplier's
+own batch number from the label, for a recall. The owner then chose to build it before the
+module is switched on.
+
+`supabase/migrations/20261217000100_supplier_lot_on_receipts.sql` (0110):
+
+- **Kept on the receipt line.** `erp.purchase_receipt_line.supplier_lot` is optional on any line,
+  whether or not the item is kept by expiry date. It is stored without its outer spaces, is 1 to 64
+  characters on one line (`purchase_receipt_line_supplier_lot_is_canonical`), and is written once
+  under 0023's guard, which binds the owner too.
+- **Read on the lot.** `erp.stock_lots()` is made again to answer `supplier_lot` for a lot a
+  purchase receipt began, through the ledger entry that began it. Nothing changes in 0020's seam,
+  in 0029's allocation, or in a lot's own row. A receipt line that only filled a shortfall began no
+  lot, so its number stays on the receipt alone.
+- **Edge.** A receipt line's `supplier_lot` is text or `null`. A number is a 400; length and spaces
+  are 0110's to refuse by name. The lots read answers the number on each lot.
+- **Console.** The receive form has a "Supplier batch no." column. A number is sent only where it
+  was typed, without its outer spaces, and past 64 characters (counted by code point, as
+  PostgreSQL counts) it is refused before sending, naming its line. The stock card shows the
+  number under the lot's code.
+
+A cash purchase states none: its slip seldom carries one, and the answer named receipts.
+
+Tests: pgTAP `1100_supplier_lot_on_receipts_test.sql`; Node `apps/console/test/purchase-orders.test.ts`,
+`supabase/functions/_shared/test/purchase-orders.test.ts`; the Deno purchase-orders test.
+

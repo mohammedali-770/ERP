@@ -40,6 +40,8 @@ export interface LotRow {
   readonly begun_kind: string;
   readonly begun_decision_id: string | null;
   readonly as_of_decision_id: string;
+  /** The supplier's batch number the receipt line that began it stated, or null (0110). */
+  readonly supplier_lot: string | null;
 }
 
 /** One line of a lot's story, as erp.lot_trace() answers it, oldest first. */

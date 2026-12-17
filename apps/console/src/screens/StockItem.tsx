@@ -240,7 +240,12 @@ function LotLine({ ctx, facilityId, lot, unit }: { ctx: Ctx; facilityId: string;
   return (
     <>
       <tr>
-        <td><bdi dir="ltr">{lot.code}</bdi></td>
+        <td>
+          <bdi dir="ltr">{lot.code}</bdi>
+          {/* The supplier's batch number, where the receipt that began the lot stated one (0110). */}
+          {lot.supplier_lot !== null && lot.supplier_lot !== undefined
+            ? <div className="muted">{t(lang, 'lot_supplier_lot')} <bdi dir="ltr">{lot.supplier_lot}</bdi></div> : null}
+        </td>
         <td><bdi dir="ltr">{lot.begun_on}</bdi></td>
         <td>
           {lot.expires_on === null ? null : <bdi dir="ltr">{lot.expires_on}</bdi>}{' '}

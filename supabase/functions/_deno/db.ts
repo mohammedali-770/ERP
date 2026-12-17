@@ -715,7 +715,7 @@ export function makeDb(sql: Sql): Db {
     stockLots: (actor, q) => run(async () => (await sql`
       select lot_id, code, item_id, item_code, name_en, name_ar, base_unit_key, begun_on::text as begun_on,
              expires_on::text as expires_on, on_hand, expiry_state, days_left, warning_days, begun_kind,
-             begun_decision_id, as_of_decision_id
+             begun_decision_id, as_of_decision_id, supplier_lot
         from erp.stock_lots(${actor}::uuid, ${q.facilityId}::uuid, ${q.itemId}::uuid, ${q.heldOnly}::boolean)`
     ) as unknown as LotRow[]),
     lotTrace: (actor, facilityId, lotId) => run(async () => (await sql`

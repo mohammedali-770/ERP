@@ -40,6 +40,8 @@ export interface ReceiptLine {
   readonly quantity: string;
   /** 'YYYY-MM-DD', the expiry on the label: stated if and only if the item has a lot rule (0029). */
   readonly expiry_date?: string;
+  /** The supplier's batch number from the label, as typed (0110, ADR-0037 answer C): optional on any line. */
+  readonly supplier_lot?: string;
 }
 
 /** One order at a facility, as erp.purchase_orders() lists it. */
