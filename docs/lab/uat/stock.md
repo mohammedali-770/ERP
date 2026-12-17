@@ -12,8 +12,10 @@ step 3 ([ADR-0029](../../adr/ADR-0029-stock-ledger.md) and its addenda):
 - counts, and reversals.
 
 It holds the owner's decisions of 2026-10-05:
-- stock below zero is refused unless a permitted person records it with a reason
-  (proposed `INV-P02`);
+- stock below zero is recorded with a warning, not refused, and the bell tells whoever did it
+  and everyone who reads that stock (the owner's choice of 2026-12-17 to take the Spicy Meal
+  ERP's rule, [ADR-0311](../../adr/ADR-0311-stock-may-go-below-zero-with-a-warning.md), which
+  replaced the refusal of 2026-10-05; proposed `INV-P02`);
 - there is no second approval;
 - a movement belongs to its facility's calendar day, and a late entry states its moment,
   never at or before the item's last count (proposed `INV-P01`);
@@ -37,7 +39,7 @@ This is step 5 of module 5: the module is switched on only after this pack is si
 > keep every entry for good and every balance true to its entries?** If the participant
 > can:
 > - edit or delete a movement or a count;
-> - take stock below zero without a permitted person's reason;
+> - take stock below zero without the entry saying so, or without the bell telling them;
 > - date a movement before a count that already covered it;
 > - reverse the same movement twice;
 > - see a balance that does not add up to its stock card;
@@ -54,7 +56,7 @@ the rest wait for the modules that need them.
 
 | # | Question | Today | Answer |
 |---|---|---|---|
-| A | Who may let stock go below zero, and at which facilities? | The administrator, and the factory manager at the factory. The warehouse manager may not | |
+| A | Stock may now go below zero with a warning (ADR-0311). Who may also state their own reason for it, and at which facilities? | The administrator, and the factory manager at the factory. Anyone else's entry carries the fixed warning | |
 | B | Are counts ever blind, the counter not shown the book first? `INV-009` asks for them; until they are built, this pack does not evidence it | No: whoever counts can read the balance | |
 | C | A count that shows a balance below zero after later movements is shown, not refused. Is that right? | Shown | |
 | D | Does any movement back to zero or above clear an item from "below zero", or only a count? | Any movement | |
@@ -128,9 +130,9 @@ the rest wait for the modules that need them.
 
 | # | Task | Passes when |
 |---|---|---|
-| 5.1 | Write off more chicken breast than the warehouse holds | **Refused**; told it would go below zero and that the participant may not allow it |
-| 5.2 | On the second computer, the factory manager writes off 5 trays of chicken strips (200 pieces, where 172 are held), without a reason for going below zero | **Refused**; told they may allow it by stating why |
-| 5.3 | The factory manager states why, and saves | Saved; the reason is on the entry |
+| 5.1 | Write off more chicken breast than the warehouse holds | **Saved**. The entry's reason reads "Below zero, recorded with a warning (ADR-0311)", and the participant's bell says stock went below zero at the warehouse |
+| 5.2 | On the second computer, the factory manager writes off 5 trays of chicken strips (200 pieces, where 172 are held), stating a reason for going below zero | Saved; their own reason is on the entry, not the warning |
+| 5.3 | The participant opens the bell's line from 5.1 | It opens the chicken breast's stock card at the warehouse, standing below zero |
 | 5.4 | The factory manager lists only what stands below zero | The chicken strips are listed, marked below zero. The chicken breast is too: the test data starts it there |
 | 5.5 | The factory manager counts the chicken strips | They are no longer below zero |
 

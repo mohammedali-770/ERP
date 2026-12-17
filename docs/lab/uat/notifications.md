@@ -15,9 +15,11 @@ This pack covers the notification bell, on the screens built in module 6 step 3
 - marking them read, one at a time or all at once;
 - opening one, at the facility it happened at.
 
-The bell has one kind of notification so far: stock taken below zero by a permitted
-person who stated a reason. That entry is the stock pack's override (`INV-P02`, its
-control of `INV-008`); this pack tests only who is told of it, and what they are told.
+This pack tests one kind of notification: stock taken below zero. Since 2026-12-17 such
+an entry is never refused (ADR-0311): a permitted person may state a reason, an override as
+before, and anyone else's entry is recorded with a fixed warning, which tells its maker too.
+The entries in this pack all state a reason, so its maker is never told (Part 5). This pack
+tests only who is told, and what they are told; the stock pack tests the entry itself.
 
 It holds the owner's decisions of 2026-10-06:
 - the bell inside the console only: no phone push, email, WhatsApp or till message (N1);
@@ -198,11 +200,11 @@ and what those told can read; and one neither decides: where the bell is switche
 | # | Task | Passes when |
 |---|---|---|
 | 2.1 | The participant opens any screen from the menu and stays on it. On the second computer, the factory manager records a waste of 1 tray of chicken strips, typing a reason under "Reason for going below zero" anyway. Once it is saved, the participant opens another screen | Saved: the strips stand at 132 pieces, and the entry shows no reason for going below zero, since none was needed. The participant's bell still shows no number |
-| 2.2 | The factory manager records a waste of 4 trays of chicken strips (160 pieces, where 132 are held), without a reason for going below zero | **Refused**; told they may allow it by stating why |
-| 2.3 | The factory manager states why under "Reason for going below zero", and saves | Saved: the strips stand at -28 pieces |
+| 2.2 | The factory manager records a waste of 4 trays of chicken strips (160 pieces, where 132 are held), stating why under "Reason for going below zero" | Saved: the strips stand at -28 pieces |
+| 2.3 | The observer asks the factory manager what would have happened with no reason | It would have been saved all the same, with the fixed warning as its reason, and their own bell would have told them too (ADR-0311). Note whether they knew |
 | 2.4 | The participant watches the bell for a minute, touching nothing | **Nothing changes**: no number, no sound, no message. The bell asks only when the participant does something; one that asked by itself would keep a console left open signed in for good. Note whether the participant expected it at once |
 | 2.5 | The participant opens another screen from the menu | The bell shows 1 |
-| 2.6 | The participant opens a new browser tab and stays there. The factory manager records a waste of 1 carton of chicken breast, with a reason for going below zero: the breast is already below zero, so any write-off of it needs one. Once it is saved, the participant goes back to the console's tab, touching nothing else | Saved: the breast stands at -20 kg. Back on the console's tab, the bell shows 2 without a click |
+| 2.6 | The participant opens a new browser tab and stays there. The factory manager records a waste of 1 carton of chicken breast, with a reason for going below zero. Once it is saved, the participant goes back to the console's tab, touching nothing else | Saved: the breast stands at -20 kg. Back on the console's tab, the bell shows 2 without a click |
 | 2.7 | The participant says when the bell changes | When they move to another screen or come back to the console, not by itself. Note whether that is soon enough for their work (question A) |
 
 ## Part 3 · Reading what it says
@@ -264,7 +266,7 @@ and what those told can read; and one neither decides: where the bell is switche
 | # | Task | Passes when |
 |---|---|---|
 | 9.1 | On the second computer, the administrator chooses the factory, and records a waste of 1 box of disposable gloves, which the factory does not hold, with a reason for going below zero | Saved: the gloves stand at -1 box |
-| 9.2 | The administrator chooses the central warehouse, and records a waste of 21 bags of basmati rice (105 kg, where 100 are held): first without a reason for going below zero, then with one | **Refused** at first, and told they may allow it by stating why; then saved: the rice stands at -5 kg |
+| 9.2 | The administrator chooses the central warehouse, and records a waste of 21 bags of basmati rice (105 kg, where 100 are held), with a reason for going below zero | Saved: the rice stands at -5 kg |
 | 9.3 | The administrator opens another screen | The administrator's bell shows no number: neither of their own entries told them |
 | 9.4 | The participant, still at the factory, opens another screen, then the bell | The bell showed 2. Newest first: the rice, at the central warehouse's code, offering "Work at", the warehouse's code, "and open"; then the gloves, at the factory's code, at -1 box, offering Open |
 | 9.5 | Open the gloves' notification | The waste opens at once; "Where you are working" stays the factory. The bell shows 1 |

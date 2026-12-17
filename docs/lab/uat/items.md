@@ -38,6 +38,9 @@ screens before this pack is run.
   participant, ready to save as CSV. Its header names all eight columns the upload screen
   lists, the two descriptions included, even where every description is blank.
 - One unplugged network cable or a switched-off Wi-Fi, for Part 8.
+- For Part 9: a supplier's carton with a printed barcode (or a printout of one), a phone with
+  Chrome on Android signed in to the console on its secure (https) address, and a handheld
+  scanner if the warehouse uses one.
 
 ---
 
@@ -113,6 +116,20 @@ screens before this pack is run.
 |---|---|---|
 | 8.1 | Start adding a unit, cut the network, then press Add | Told the change may or may not have been saved; the form locks |
 | 8.2 | Restore the network and press Retry | Saved once, or told it was already saved; never two copies |
+
+## Part 9 · Barcodes and scanning
+
+Added with the Spicy Meal merge (2026-12-17,
+[ADR-0300](../../adr/ADR-0300-barcodes-on-items-and-scanning.md)): one optional barcode per item,
+the one printed on the supplier's carton.
+
+| # | Task | Passes when |
+|---|---|---|
+| 9.1 | Open the item the carton holds, and press Add a barcode. On the phone, press Scan and point the camera at the carton | The code read fills the box; saved, it shows as "Barcode …" on the item and in its history. No picture is kept |
+| 9.2 | Open another item and give it the same barcode | **Refused**: "Another item already has that barcode. Remove it from that item first." |
+| 9.3 | On that other item, type the first item's code as its barcode | **Refused**: a scan would not know which item was meant |
+| 9.4 | In an item finder (Items, or a line on a stock form), scan the carton with the handheld scanner, or type the barcode and press Enter | The first item is found at once, with no search by name |
+| 9.5 | Remove the first item's barcode, then give it to the other item | Both saved: a removed barcode is free for another item |
 
 ---
 
