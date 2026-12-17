@@ -465,8 +465,12 @@ function ChangeStep({ ctx, entry, onDone, page }: StepProps) {
 function PeopleStep({ ctx, entry, onDone, page, step, people }: StepProps & { step: 'invite' | 'uninvite'; people: readonly PersonChoice[] }) {
   const { api, lang, facilityId } = ctx;
   const { ids, w } = useStep(ctx, entry, onDone, page);
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set());
+  const [picked, setChosen] = useState<Set<string>>(() => new Set());
   const [problem, setProblem] = useState<string | null>(null);
+  // Inviting or taking off moves no entry stamp, so this form is not drawn again
+  // after one: only those still offered stay chosen, or a person invited a moment
+  // ago would be sent again, hidden, and refused as unchanged.
+  const chosen = new Set([...picked].filter((id) => people.some((p) => p.person_id === id)));
 
   function submit(e: FormEvent) {
     e.preventDefault();

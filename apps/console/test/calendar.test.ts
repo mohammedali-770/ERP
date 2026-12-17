@@ -202,3 +202,10 @@ test('every refusal 0095 raises by name is worded in both languages', () => {
     assert.match(MIGRATION, new RegExp(`'${kind}'`));
   }
 });
+
+test('inviting or taking off sends only the people still offered, since neither moves the entry\'s stamp', () => {
+  const step = SCREEN.slice(SCREEN.indexOf('function PeopleStep'), SCREEN.indexOf('function CancelStep'));
+  assert.match(step, /const chosen = new Set\(\[\.\.\.picked\]\.filter\(\(id\) => people\.some\(\(p\) => p\.person_id === id\)\)\)/);
+  assert.match(step, /people: \[\.\.\.chosen\]/);
+  assert.doesNotMatch(step, /people: \[\.\.\.picked\]/);
+});
