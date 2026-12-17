@@ -1,7 +1,8 @@
 # ADR-0100 — Teams and messages: people write to each other, and to a team, inside the ERP
 
 - **Status:** Proposed. The owner decided who manages teams on 2026-12-16 (T1); step 1's
-  database layer was built under it the same day
+  database layer was built under it the same day. The owner answered T2 on 2026-12-17: anyone in
+  the company, as built
 - **Date:** 2026-12-16
 - **Requirements:** SUP-007 · IAM-003 · IAM-006 · CAP-P02 · CAP-P04 · PRG-014
 - **Related:** ADR-0030 (the bell) · ADR-0043 (person preferences) · ADR-0070 (role
@@ -98,8 +99,9 @@ Both capabilities ship **hidden**.
 
 ## Questions for the owner
 
-1. **Who may write to whom (T2).** Built as recommended: anyone with write on messages, to anyone
-   or any team. The alternatives were people who share a facility, or teams only.
+1. **Who may write to whom (T2).** Answered by the owner on 2026-12-17 (decision card): anyone in
+   the company. Anyone with write on messages writes to any active person or any team, wherever
+   they work, as built. The alternatives were people who share a facility, or teams only.
 2. **Taking a message back.** Built as never: a correction is a second message.
 
 ## Consequences

@@ -1,7 +1,7 @@
 # ADR-0102 — People on the bell: messages and requests, and each person's choices
 
-- **Status:** Proposed. Step 3's first part built 2026-12-16 as recommended below; the owner's
-  answers to B1 to B3 are pending
+- **Status:** Proposed. Step 3's first part built 2026-12-16 as recommended below; the owner
+  answered B1 to B3 on 2026-12-17, each as built
 - **Date:** 2026-12-16
 - **Requirements:** SUP-007 · IAM-006 · CAP-P02 · PRG-014
 - **Related:** ADR-0030 (the bell) · ADR-0100 (teams and messages) · ADR-0101 (requests) ·
@@ -81,8 +81,11 @@ through the shared write lifecycle. A choice set against a stamp another tab mov
 ## Questions for the owner (asked one at a time)
 
 - **B1.** Should each message ring, or one line per conversation until it is read? Built: one line.
+  **Answered 2026-12-17: one line per conversation, as built.**
 - **B2.** May a person turn off messages and requests, or only stock alerts? Built: any topic.
+  **Answered 2026-12-17: any topic, as built.**
 - **B3.** Should the asker be told when a request is handed on by its owner? Built: yes.
+  **Answered 2026-12-17: yes, tell the asker, as built.**
 
 ## Kept out
 

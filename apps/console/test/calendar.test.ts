@@ -21,6 +21,7 @@ const root = new URL('../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
 const MIGRATION = read('supabase/migrations/20261216009500_calendar.sql');
 const BELL = read('supabase/migrations/20261216009600_calendar_on_the_bell.sql');
+const COMPANY = read('supabase/migrations/20261218003100_company_calendar.sql');
 const EDGE = read('supabase/functions/_shared/calendar.ts');
 const SCREEN = read('apps/console/src/screens/Calendar.tsx');
 const LOGIC = read('apps/console/src/calendar.ts');
@@ -44,7 +45,7 @@ const WRITER = calendarRights(viewerWith(['people.calendar:read', 'people.calend
 const entry = (over: Partial<CalendarDetail> = {}): CalendarDetail => ({
   entry_id: ENTRY, title: 'Supplier visit', place: null, all_day: false,
   starts_at: '2026-12-20T06:00:00+00:00', ends_at: '2026-12-20T07:30:00+00:00', first_day: null, last_day: null,
-  status: 'active', owner_id: ME, owner_name_en: null, owner_name_ar: null, team_id: null, team_name_en: null, team_name_ar: null,
+  status: 'active', owner_id: ME, owner_name_en: null, owner_name_ar: null, team_id: null, team_name_en: null, team_name_ar: null, company: false,
   mine: true, my_answer: null, invited: 0, as_of_decision_id: D, notes: null, invitations: [], history: [], ...over,
 });
 
@@ -97,14 +98,34 @@ test('a change starts from the entry as Riyadh\'s wall clock reads it, and sends
 
 test('an entry is made with where it is written from and never an owner; a lost one is read back on its first day', () => {
   const what = (whatInput(TIMED) as { value: Parameters<typeof makeBody>[2] }).value;
-  const body = makeBody({ decision_id: D, entry_id: ENTRY }, null, what, null, [OTHER]);
-  assert.deepEqual(Object.keys(body).sort(), ['all_day', 'decision_id', 'ends_at', 'entry_id', 'facility_id', 'first_day', 'last_day',
-    'notes', 'people', 'place', 'starts_at', 'team_id', 'title']);
+  const body = makeBody({ decision_id: D, entry_id: ENTRY }, null, what, null, false, [OTHER]);
+  assert.deepEqual(Object.keys(body).sort(), ['all_day', 'company', 'decision_id', 'ends_at', 'entry_id', 'facility_id', 'first_day',
+    'last_day', 'notes', 'people', 'place', 'starts_at', 'team_id', 'title']);
+  assert.equal(body.company, false);
   assert.deepEqual(firstDayOf(what), { from: '2026-12-20', to: '2026-12-21' });
   assert.equal(entryMade({ from: '2026-12-20', to: '2026-12-21', entries: [entry()] }, ENTRY), true);
   assert.equal(entryMade({ from: '2026-12-20', to: '2026-12-21', entries: [] }, ENTRY), false);
   assert.equal(calendarDecisionRecorded(entry({ history: [{ decision_id: D, kind: 'made', answer: null, reason: null, people: 0,
     actor_id: ME, actor_name_en: null, actor_name_ar: null, decided_at: '2026-12-16T10:00:00+03:00' }] }), D), true);
+});
+
+test('a company-wide entry is offered only where 0231 says the asker may make one, and shares with no team', () => {
+  const what = (whatInput(TIMED) as { value: Parameters<typeof makeBody>[2] }).value;
+  const wide = makeBody({ decision_id: D, entry_id: ENTRY }, null, what, 'team-1', true, []);
+  assert.deepEqual([wide.company, wide.team_id], [true, null]);
+  assert.deepEqual([makeBody({ decision_id: D, entry_id: ENTRY }, null, what, 'team-1', false, []).team_id], ['team-1']);
+  // The form offers it only where the people read says so, and sends it only then.
+  assert.match(SCREEN, /choices\.company \? \(/);
+  assert.match(SCREEN, /choices\.company && company/);
+  assert.match(COMPANY, /'company', erp\.capability_state_for\('people\.company_calendar', null\) <> 'hidden'/);
+  for (const c of ['calendar_entry_company_shares_no_team', 'calendar_entry_company_is_stated']) {
+    assert.match(COMPANY, new RegExp(`constraint = '${c}'`));
+    for (const lang of ['en', 'ar'] as const) {
+      const m = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'x', detail: null, constraint: c, field: null });
+      assert.notEqual(m.text, STRINGS[lang].refusal_refused, `${c} (${lang}) has its own words`);
+    }
+  }
+  assert.ok(asKey('cal_company') && asKey('cal_company_hint'));
 });
 
 test('each step is offered only to whom 0095 takes it from', () => {
