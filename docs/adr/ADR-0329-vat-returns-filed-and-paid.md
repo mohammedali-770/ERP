@@ -44,3 +44,15 @@ into what is due to ZATCA, and then paid, which takes it out of the bank.
 
 - Nothing is sent to ZATCA or a bank (CLAUDE.md §6). E-invoicing stays a planned entry, as in his.
 - A quarter is any three whole months the person states; the console offers calendar quarters.
+
+## Addendum, 2026-12-17: VAT booked late is carried into the next return (0333)
+
+A return's figures were the VAT lines dated in its period, so anything the books booked into a
+period after its return was filed (a supplier invoice recorded late, a journal posted late) was in
+no return and stayed on the VAT accounts for good. Since 0333 a line booked after the return
+standing over its day was filed is left out of that period's figures and carried into the next
+return filed after it was booked, as ZATCA takes a correction in the next return; the entries
+behind a return list it at its own day. Which came first is read from the clock: an entry's and a
+filing's `recorded_at` now default to `clock_timestamp()`. Filing out of order, or cancelling a
+return whose late lines a later return already carried, is not handled and would count them twice;
+closing a month before filing its return avoids late lines altogether (pgTAP 3320).

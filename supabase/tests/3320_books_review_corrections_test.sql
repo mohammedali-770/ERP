@@ -6,7 +6,7 @@
 -- Fixture ids are …f332NN.
 
 begin;
-select plan(4);
+select plan(7);
 
 create function pg_temp.u(p text) returns uuid language sql immutable as $f$
   select ('01936f00-0000-7000-8000-' || lpad(p, 12, '0'))::uuid
@@ -84,6 +84,41 @@ select is(pg_temp.after($$select 'posted'$$,
             format('select erp.close_gl_month(gen_random_uuid(), %L::date, true, null, pg_temp.u(%L), now())', pg_temp.m0(), '907'),
             pg_temp.spend()),
   'refused 23001 gl_month_closed', 'a journal into a closed month is still refused by name');
+
+-- VAT booked late is carried into the next return ----------------------------------------------
+
+-- A journal of output VAT, posted at once by the CFO, on a day of the month before last.
+create function pg_temp.vat_journal(p_id text, p_vat bigint) returns text language sql stable as $f$
+  select format($s$select erp.write_gl_journal(pg_temp.u(%L), pg_temp.u(%L), %L::date, 'Takings', %L::jsonb, pg_temp.u('950'), now())$s$,
+    p_id || '0', p_id, pg_temp.m0() + 9, jsonb_build_array(
+      jsonb_build_object('gl_account_id', erp.gl_account_for('CASH_HQ'), 'debit_minor', p_vat * 10),
+      jsonb_build_object('gl_account_id', erp.gl_account_for('SALES_FOOD'), 'credit_minor', p_vat * 9),
+      jsonb_build_object('gl_account_id', erp.gl_account_for('VAT_OUTPUT'), 'credit_minor', p_vat)))
+$f$;
+
+-- The return for a month, by the CFO, filed today.
+create function pg_temp.file(p_id text, p_from date) returns text language sql stable as $f$
+  select format('select erp.file_vat_return(pg_temp.u(%L), pg_temp.u(%L), %L::date, %L::date, %L::date, null, pg_temp.u(''950''), now())',
+                p_id || '0', p_id, p_from, (p_from + interval '1 month')::date, (now() at time zone 'Asia/Riyadh')::date)
+$f$;
+
+-- The entries a period's figures carry from before it, as their VAT.
+create function pg_temp.carried(p_from date) returns text language sql stable as $f$
+  select format($s$select coalesce(string_agg(vat_minor::text, ' '), 'none') from erp.vat_return_entries(pg_temp.u('907'), %L::date, %L::date)
+                   where entry_date < %L::date$s$, p_from, (p_from + interval '1 month')::date, p_from)
+$f$;
+
+select is(pg_temp.after(pg_temp.carried((pg_temp.m0() + interval '1 month')::date),
+            pg_temp.vat_journal('f33230', 1500), pg_temp.file('f33240', pg_temp.m0()), pg_temp.vat_journal('f33231', 500)),
+  '500', 'CONTROL: VAT booked into a filed month after its return is carried into the next month''s figures');
+select is(pg_temp.after(format('select output_minor::text from erp.vat_return_figures(pg_temp.u(''907''), %L::date, %L::date)',
+                               pg_temp.m0(), (pg_temp.m0() + interval '1 month')::date),
+            pg_temp.vat_journal('f33230', 1500), pg_temp.file('f33240', pg_temp.m0()), pg_temp.vat_journal('f33231', 500)),
+  '1500', 'and left out of the filed month''s own figures, which stay as the return kept them');
+select is(pg_temp.after(pg_temp.carried(date_trunc('month', (now() at time zone 'Asia/Riyadh')::date)::date),
+            pg_temp.vat_journal('f33230', 1500), pg_temp.file('f33240', pg_temp.m0()), pg_temp.vat_journal('f33231', 500),
+            pg_temp.file('f33241', (pg_temp.m0() + interval '1 month')::date)),
+  'none', 'once the next return is filed, carrying it, no later return carries it again');
 
 select * from finish();
 rollback;

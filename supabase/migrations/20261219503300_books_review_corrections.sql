@@ -22,6 +22,14 @@
 --    an invoice being cancelled, or past what a credit note left owed. Both now take the
 --    customer's lock first, as money received does, and so does a receipt's cancellation, which
 --    sets other money received again. A db:check race holds the cancellation.
+--
+-- 4. VAT booked late into a period a return was already filed for (0328). A return's figures
+--    were the period's VAT lines, so anything the books booked into a filed period afterwards (a
+--    supplier invoice recorded late, a journal posted late) was in no return, and stayed on the
+--    VAT accounts for good. A line booked after the return standing over its day was filed is
+--    now carried into the next return filed after it was booked, as ZATCA takes a correction in
+--    the next return; it is left out of the filed period's own figures. Which came first is read
+--    from the clock, so an entry's and a filing's recorded_at now take clock_timestamp().
 
 -- (1) The cash flow, an entry with no opening line counted as a flow.
 create or replace function erp.gl_cash_flow(p_actor_id uuid, p_from date, p_to date)
@@ -255,6 +263,84 @@ begin
     -- what it paid is owed again, and money left over from other receipts goes to it
     perform erp.apply_customer_money(r.customer_id);
   end if;
+end;
+$$;
+
+-- (4) VAT booked late is carried into the next return.
+alter table erp.gl_entry_ledger alter column recorded_at set default clock_timestamp();
+alter table erp.vat_return_decision alter column recorded_at set default clock_timestamp();
+
+-- The entries behind a period's VAT: those dated in it, unless booked after a return standing
+-- over their day was filed; and those dated before it that were booked after the return standing
+-- over their day was filed, unless a return filed after they were booked, for a period between,
+-- has already carried them.
+create or replace function erp.vat_entries_of(p_from date, p_to date)
+returns table (entry_id uuid)
+language sql
+stable
+set search_path = pg_catalog, pg_temp
+as $$
+  with standing as (
+    select f.period_from, f.period_to, f.recorded_at
+      from erp.vat_return_decision f
+     where f.kind = 'filed'
+       and not exists (select 1 from erp.vat_return_decision c where c.vat_return_id = f.vat_return_id and c.kind = 'cancelled')
+  )
+  select e.entry_id
+    from erp.gl_entry_ledger e
+   where e.source_kind not in ('vat_return_filed', 'vat_return_paid', 'vat_return_cancelled')
+     and e.entry_date < p_to
+     and exists (select 1 from erp.gl_line_ledger l join erp.gl_account a on a.gl_account_id = l.gl_account_id
+                  where l.entry_id = e.entry_id and a.sys_key in ('VAT_OUTPUT', 'VAT_INPUT'))
+     and case
+           when e.entry_date >= p_from then
+             not exists (select 1 from standing s
+                          where s.period_from <= e.entry_date and s.period_to > e.entry_date and s.recorded_at < e.recorded_at)
+           else
+             exists (select 1 from standing s
+                      where s.period_from <= e.entry_date and s.period_to > e.entry_date and s.recorded_at < e.recorded_at)
+             and not exists (select 1 from standing r
+                              where r.period_from > e.entry_date and r.period_from < p_from and r.recorded_at > e.recorded_at)
+         end
+$$;
+
+create or replace function erp.vat_figures(p_from date, p_to date)
+returns table (output_minor bigint, input_minor bigint, entries integer)
+language sql
+stable
+set search_path = pg_catalog, pg_temp
+as $$
+  select coalesce(-sum(l.amount_minor) filter (where a.sys_key = 'VAT_OUTPUT'), 0)::bigint,
+         coalesce(sum(l.amount_minor) filter (where a.sys_key = 'VAT_INPUT'), 0)::bigint,
+         count(distinct l.entry_id)::integer
+    from erp.gl_line_ledger l
+    join erp.gl_account a on a.gl_account_id = l.gl_account_id
+   where a.sys_key in ('VAT_OUTPUT', 'VAT_INPUT')
+     and l.entry_id in (select v.entry_id from erp.vat_entries_of(p_from, p_to) v)
+$$;
+
+create or replace function erp.vat_return_entries(p_actor_id uuid, p_from date, p_to date)
+returns table (entry_id uuid, entry_date date, source_kind text, about text, reverses_kind text, side text, vat_minor bigint)
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+#variable_conflict use_column
+begin
+  perform erp.assert_permitted(p_actor_id, 'finance.ledger', 'read', null);
+  perform erp.assert_gl_period(p_from, p_to);
+  perform erp.book_books();
+  return query
+  select e.entry_id, e.entry_date, e.source_kind, e.about, e.reverses_kind,
+         case when a.sys_key = 'VAT_OUTPUT' then 'output' else 'input' end,
+         (case when a.sys_key = 'VAT_OUTPUT' then -sum(l.amount_minor) else sum(l.amount_minor) end)::bigint
+    from erp.gl_line_ledger l
+    join erp.gl_entry_ledger e on e.entry_id = l.entry_id
+    join erp.gl_account a on a.gl_account_id = l.gl_account_id
+   where a.sys_key in ('VAT_OUTPUT', 'VAT_INPUT')
+     and e.entry_id in (select v.entry_id from erp.vat_entries_of(p_from, p_to) v)
+   group by e.entry_id, e.entry_date, e.seq, e.source_kind, e.about, e.reverses_kind, a.sys_key
+   order by e.entry_date, e.seq;
 end;
 $$;
 
