@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type {
   Failure, LazywaitBranchesAnswer, LazywaitPullRow, LazywaitStaffLineRow, LazywaitStaffSyncRow, LazywaitStatusRow,
+  LazywaitSupplierLineRow, LazywaitSupplierSyncRow,
 } from '../api.ts';
 import type { Ctx } from '../context.ts';
 import { shortId } from '../format.ts';
@@ -8,7 +9,7 @@ import { formIds } from '../ids.ts';
 import { localName, t, type Key } from '../i18n.ts';
 import {
   brandBranches, branchBody, branchRows, holdsBranchDecision, holdsConnection, lazywaitFailureText, newPkce, outcomeText,
-  reasonText, redirectUriOf, savePending, staffOutcomeText, staffReasonText, suggestBranch, takeSignInReturn, type BranchChoice, type BranchRow, type SignInReturn,
+  reasonText, redirectUriOf, savePending, staffOutcomeText, staffReasonText, suggestBranch, supplierOutcomeText, supplierReasonText, takeSignInReturn, type BranchChoice, type BranchRow, type SignInReturn,
 } from '../lazywait.ts';
 import { formatRiyadh } from '../transfer-prices.ts';
 import type { Done, PageHooks } from '../write.ts';
@@ -156,6 +157,12 @@ export function LazywaitConnection({ ctx }: { ctx: Ctx }) {
           <p className="muted">{t(lang, 'lw_staff_hint')}</p>
           {rows.filter((r) => r.status === 'connected').map((r) => (
             <LazywaitStaff key={r.brand_id} ctx={ctx} brandId={r.brand_id}
+              brand={rows.length > 1 ? localName(lang, { name_en: r.brand_name_en, name_ar: r.brand_name_ar }) : null} />
+          ))}
+          <h2>{t(lang, 'lw_sup')}</h2>
+          <p className="muted">{t(lang, 'lw_sup_hint')}</p>
+          {rows.filter((r) => r.status === 'connected').map((r) => (
+            <LazywaitSuppliers key={r.brand_id} ctx={ctx} brandId={r.brand_id}
               brand={rows.length > 1 ? localName(lang, { name_en: r.brand_name_en, name_ar: r.brand_name_ar }) : null} />
           ))}
         </>
@@ -613,6 +620,137 @@ function LazywaitStaffLines({ ctx, syncId }: { ctx: Ctx; syncId: string }) {
             <td className={l.outcome === 'skipped' ? 'negative' : undefined}>
               {staffOutcomeText(lang, l.outcome)}
               {l.reason !== null ? <div className="muted">{staffReasonText(lang, l.reason)}</div> : null}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Each night's read of one brand's active suppliers, newest first (0200's sync log, ADR-0140). */
+function LazywaitSuppliers({ ctx, brandId, brand }: { ctx: Ctx; brandId: string; brand: string | null }) {
+  const { api, lang } = ctx;
+  const [rows, setRows] = useState<readonly LazywaitSupplierSyncRow[] | null>(null);
+  const [next, setNext] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [opened, setOpened] = useState<string | null>(null);
+  const seq = useRef(0);
+
+  const load = useCallback(async (before: string | null) => {
+    const mine = ++seq.current;
+    const answer = await api.lazywaitSupplierSyncs(brandId, before);
+    if (mine !== seq.current) return;
+    if (answer.ok) {
+      setRows((r) => (before === null || r === null ? answer.value.syncs : [...r, ...answer.value.syncs]));
+      setNext(answer.value.next_before);
+      setFailure(null);
+    } else if (!ctx.onFailure(answer)) {
+      setFailure(answer);
+    }
+  }, [api, brandId]);
+
+  useEffect(() => {
+    setRows(null);
+    void load(null);
+    return () => {
+      seq.current++;
+    };
+  }, [load]);
+
+  return (
+    <>
+      {brand !== null ? <h3>{brand}</h3> : null}
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {rows === null && failure === null ? <Loading lang={lang} /> : null}
+      {rows !== null && rows.length === 0 ? <p className="muted">{t(lang, 'lw_no_supplier_syncs')}</p> : null}
+      {rows !== null && rows.length > 0 ? (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t(lang, 'lw_staff_read_at')}</th><th>{t(lang, 'lw_outcome')}</th><th>{t(lang, 'lw_staff_listed')}</th>
+              <th>{t(lang, 'lw_staff_added')}</th><th>{t(lang, 'lw_sup_retired')}</th>
+              <th>{t(lang, 'lw_sup_reinstated')}</th><th>{t(lang, 'lw_staff_skipped')}</th><th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <Fragment key={r.sync_id}>
+                <tr>
+                  <td>{formatRiyadh(lang, r.recorded_at)}</td>
+                  <td className={r.outcome === 'failed' ? 'negative' : undefined}>
+                    {supplierOutcomeText(lang, r.outcome)}
+                    {r.reason !== null ? <div className="muted">{supplierReasonText(lang, r.reason)}</div> : null}
+                  </td>
+                  <td>{r.outcome === 'failed' ? '—' : r.supplier_count}</td>
+                  <td>{r.outcome === 'failed' ? '—' : r.added_count}</td>
+                  <td>{r.outcome === 'failed' ? '—' : r.retired_count}</td>
+                  <td>{r.outcome === 'failed' ? '—' : r.reinstated_count}</td>
+                  <td>{r.outcome === 'failed' ? '—' : r.skipped_count}</td>
+                  <td>
+                    {r.outcome === 'synced' ? (
+                      <button type="button" className="small" onClick={() => setOpened(opened === r.sync_id ? null : r.sync_id)}>
+                        {t(lang, opened === r.sync_id ? 'lw_staff_hide' : 'lw_staff_details')}
+                      </button>
+                    ) : null}
+                  </td>
+                </tr>
+                {opened === r.sync_id ? (
+                  <tr><td colSpan={8}><LazywaitSupplierLines ctx={ctx} syncId={r.sync_id} /></td></tr>
+                ) : null}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {next !== null ? <button type="button" onClick={() => void load(next)}>{t(lang, 'more')}</button> : null}
+    </>
+  );
+}
+
+/** What one night did to which supplier: added, linked, retired, reinstated, or skipped and why. */
+function LazywaitSupplierLines({ ctx, syncId }: { ctx: Ctx; syncId: string }) {
+  const { api, lang } = ctx;
+  const [rows, setRows] = useState<readonly LazywaitSupplierLineRow[] | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setRows(null);
+    void api.lazywaitSupplierLines(syncId).then((answer) => {
+      if (!live) return;
+      if (answer.ok) {
+        setRows(answer.value);
+        setFailure(null);
+      } else if (!ctx.onFailure(answer)) {
+        setFailure(answer);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, syncId]);
+
+  if (failure) return <FailureNotice lang={lang} failure={failure} />;
+  if (rows === null) return <Loading lang={lang} />;
+  if (rows.length === 0) return <p className="muted">{t(lang, 'lw_staff_nothing_changed')}</p>;
+  return (
+    <table className="table">
+      <thead>
+        <tr><th>{t(lang, 'lw_sup_supplier')}</th><th>{t(lang, 'lw_sup_code')}</th><th>{t(lang, 'lw_outcome')}</th></tr>
+      </thead>
+      <tbody>
+        {rows.map((l) => (
+          <tr key={l.line_no}>
+            <td>
+              {l.supplier_id !== null
+                ? localName(lang, { name_en: l.name_en ?? '', name_ar: l.name_ar ?? '' })
+                : <bdi dir="ltr">{l.lazywait_supplier_id}</bdi>}
+            </td>
+            <td><bdi dir="ltr">{l.code ?? '—'}</bdi></td>
+            <td className={l.outcome === 'skipped' ? 'negative' : undefined}>
+              {supplierOutcomeText(lang, l.outcome)}
+              {l.reason !== null ? <div className="muted">{supplierReasonText(lang, l.reason)}</div> : null}
             </td>
           </tr>
         ))}

@@ -95,6 +95,17 @@ page cannot be read, or the list runs past 2,000, the night is recorded as
 recorded as `refused_by_suppliers`. The console reads `GET /lazywait/supplier-syncs?brand_id` and
 `GET /lazywait/supplier-syncs/{sync_id}/lines` as the token's person.
 
+## Console addendum (2026-12-17)
+
+The Lazywait connection page shows a "Suppliers from Lazywait" history under the staff history,
+for each connected brand. It has one line per night with the time read, the outcome or the reason
+it failed, and how many suppliers were listed, added, retired, reinstated and skipped. Details
+opens that night's lines: each supplier's name and code as they stand now, and what happened to
+it, or why it was skipped or given 30 days' terms. The page reads the history when it opens and
+when asked for more, never on a timer, and offers no write: suppliers change only through the
+night's sync, or by hand on the suppliers page. Every outcome and reason 0200 records is worded in
+English and Arabic, and the console's tests read both lists from the migration.
+
 ## Consequences
 
 - Suppliers for the release come from Lazywait instead of being typed in. VAT and commercial

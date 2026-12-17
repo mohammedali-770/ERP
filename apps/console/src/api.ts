@@ -2897,6 +2897,40 @@ export interface LazywaitStaffLineRow {
   readonly full_name_ar: string | null;
 }
 
+/** One night's supplier sync of one brand (erp.lazywait_supplier_syncs(), ADR-0140), newest first. */
+export interface LazywaitSupplierSyncRow {
+  readonly seq: string;
+  readonly sync_id: string;
+  readonly outcome: 'synced' | 'failed';
+  readonly reason: string | null;
+  readonly supplier_count: number;
+  readonly added_count: number;
+  readonly linked_count: number;
+  readonly retired_count: number;
+  readonly reinstated_count: number;
+  readonly skipped_count: number;
+  readonly actor_id: string;
+  readonly started_at: string;
+  readonly recorded_at: string;
+}
+
+export interface LazywaitSupplierSyncPage {
+  readonly syncs: readonly LazywaitSupplierSyncRow[];
+  readonly next_before: string | null;
+}
+
+/** What one supplier sync did to one Lazywait supplier (erp.lazywait_supplier_lines()). */
+export interface LazywaitSupplierLineRow {
+  readonly line_no: number;
+  readonly lazywait_supplier_id: string;
+  readonly outcome: 'added' | 'linked' | 'retired' | 'reinstated' | 'skipped';
+  readonly reason: string | null;
+  readonly supplier_id: string | null;
+  readonly code: string | null;
+  readonly name_en: string | null;
+  readonly name_ar: string | null;
+}
+
 // --- cash purchases (0034, module 15) ------------------------------------------
 
 /** One line of a cash purchase as sent: a pack, a quantity as decimal text, what was paid in whole halalas, and the label's expiry where the item expires. */
@@ -4844,6 +4878,8 @@ export interface Api {
   lazywaitPulls(brandId: string, before?: string | null): Promise<Answer<LazywaitPullPage>>;
   lazywaitStaffSyncs(brandId: string, before?: string | null): Promise<Answer<LazywaitStaffSyncPage>>;
   lazywaitStaffLines(syncId: string): Promise<Answer<readonly LazywaitStaffLineRow[]>>;
+  lazywaitSupplierSyncs(brandId: string, before?: string | null): Promise<Answer<LazywaitSupplierSyncPage>>;
+  lazywaitSupplierLines(syncId: string): Promise<Answer<readonly LazywaitSupplierLineRow[]>>;
   cashPurchases(query: CashPurchaseQuery): Promise<Answer<readonly CashPurchaseRow[]>>;
   getCashPurchase(facilityId: string, decisionId: string): Promise<Answer<CashPurchase>>;
   /** The day is stated, never "today": the console's Riyadh day, sent as 'YYYY-MM-DD'. */
@@ -5449,6 +5485,12 @@ export function createApi(config: ApiConfig): Api {
     lazywaitStaffLines: (syncId) =>
       call('GET', `/lazywait/staff-syncs/${encodeURIComponent(syncId)}/lines`, undefined,
         (b) => b['lines'] as LazywaitStaffLineRow[]),
+    lazywaitSupplierSyncs: (brandId, before = null) =>
+      call('GET', `/lazywait/supplier-syncs${query({ brand_id: brandId, before, limit: 30 })}`, undefined,
+        (b) => ({ syncs: b['syncs'] as LazywaitSupplierSyncRow[], next_before: text(b['next_before']) })),
+    lazywaitSupplierLines: (syncId) =>
+      call('GET', `/lazywait/supplier-syncs/${encodeURIComponent(syncId)}/lines`, undefined,
+        (b) => b['lines'] as LazywaitSupplierLineRow[]),
 
     cashPurchases: (q) =>
       call('GET', `/cash-purchases${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`, undefined,
