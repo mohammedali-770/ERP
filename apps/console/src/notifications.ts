@@ -161,13 +161,15 @@ export const REQUEST_NOTIFICATION_KINDS = [
 
 /**
  * The kinds about an approval (0094): what waits for whoever may approve it, and the answer told
- * to whoever asked. An order's opens at its facility; finance's organisation-wide.
+ * to whoever asked, and a payment marked paid told to its raiser (0230, A2). An order's opens at
+ * its facility; finance's organisation-wide.
  */
 export const APPROVAL_NOTIFICATION_KINDS = [
   'purchase_order_waiting', 'purchase_order_approved', 'purchase_order_rejected',
   'supplier_invoice_waiting', 'supplier_invoice_approved', 'supplier_invoice_rejected',
   'payment_request_waiting', 'payment_request_approved', 'payment_request_rejected',
   'payment_change_waiting', 'payment_change_approved', 'payment_change_rejected',
+  'payment_request_paid',
 ] as const;
 
 /**

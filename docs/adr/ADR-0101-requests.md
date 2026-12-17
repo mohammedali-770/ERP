@@ -1,7 +1,7 @@
 # ADR-0101 — Requests: work asked of one person, with a day it is due
 
 - **Status:** Proposed. Step 2's database layer built 2026-12-16 under R1 as recommended; the
-  owner's answer to R1 is pending
+  owner answered R1 on 2026-12-17: the owner marks it done, as built
 - **Date:** 2026-12-16
 - **Requirements:** SUP-007 · IAM-006 · CAP-P02 · CAP-P04 · PRG-014
 - **Related:** ADR-0100 (teams and messages) · ADR-0030 (the bell) ·
@@ -31,8 +31,8 @@ note with a day. **A driver's task is a request whose owner is a driver**, with 
   a cancellation is final;
 - **either hands it on** to another active person, or **moves its day**, while it is open.
 
-R1 is built as recommended (the owner closes it, the asker may reopen). If the owner chooses that
-the asker confirms, a `confirmed` step is added between done and closed; nothing built is lost.
+R1 was answered by the owner on 2026-12-17 (decision card): the owner marks it done and it is
+closed; the asker is told and may reopen it with a reason. No confirming step is added.
 
 ### 3. About a screen
 
@@ -63,7 +63,8 @@ its raiser's.
 
 ## Questions for the owner
 
-- **R1** — when a request is finished, who closes it (asked 2026-12-16 by card).
+- **R1** — when a request is finished, who closes it. Answered 2026-12-17: the owner marks it
+  done, as built.
 
 ## Verification
 

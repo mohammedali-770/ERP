@@ -132,7 +132,7 @@ Deno.test('the calendar, as erp_edge, through the router and the driver, rolled 
                      starts_at: '2099-01-01T09:00:00+03:00', ends_at: '2099-01-01T10:00:00+03:00' };
 
       await t.step('the administrator makes an entry and invites the cashier, and a retry is answered as one', async () => {
-        const make = { facility_id: null, decision_id: made, entry_id: entry, ...what, team_id: null, people: [CASHIER] };
+        const make = { facility_id: null, decision_id: made, entry_id: entry, ...what, team_id: null, company: false, people: [CASHIER] };
         equal((await through(admin.token, 'POST', '', make)).http, 200, 'made');
         const again = await through(admin.token, 'POST', '', make);
         equal([again.http, again.body.status, again.body.constraint], [409, 'already_recorded', 'calendar_decision_pkey'], 'retry');
@@ -166,6 +166,17 @@ Deno.test('the calendar, as erp_edge, through the router and the driver, rolled 
           200, 'cancelled');
         const after = await through(admin.token, 'GET', `/${entry}`);
         equal([after.body.entry.status, (after.body.entry.history as Row[]).length], ['cancelled', 4], 'made, answered, changed, cancelled');
+      });
+
+      await t.step('a company-wide entry is read by the cashier, who is neither invited nor in a team (0231, C1)', async () => {
+        const wide = id();
+        const make = { facility_id: null, decision_id: id(), entry_id: wide, ...what, team_id: null, company: true, people: [] };
+        equal((await through(admin.token, 'POST', '', make)).http, 200, 'made company-wide');
+        const read = await through(cashier.token, 'GET', `/${wide}?facility_id=${BRANCH_ONE}`);
+        equal([read.http, read.body.entry.company], [200, true], 'the cashier reads it');
+        const refused = await through(cashier.token, 'POST', '',
+          { ...make, facility_id: BRANCH_ONE, decision_id: id(), entry_id: id() });
+        equal(refused.http >= 400, true, 'the cashier makes none');
       });
 
       throw new Rollback();

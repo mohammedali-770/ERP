@@ -318,7 +318,7 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.targetDecisionId}::uuid, ${i.reason}::text,
         ${i.overrideReason}::text, ${actor}::uuid, now())`;
     }),
-    // 0030: one count from a file. Its answer is jsonb, whose two counts are small integers.
+    // 0030: one count from a file. Its answer is jsonb, whose three counts (0173's lots) are small integers.
     importOpeningStock: (actor, i) => run(async () => {
       const [row] = await sql`select erp.import_opening_stock(
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.countedAt}::timestamptz, ${i.fileName}::text,
@@ -1148,7 +1148,7 @@ export function makeDb(sql: Sql): Db {
     makeCalendarEntry: (actor, i) => run(async () => {
       await sql`select erp.make_calendar_entry(${i.decisionId}::uuid, ${i.entryId}::uuid, ${i.title}::text, ${i.notes}::text,
         ${i.place}::text, ${i.allDay}::boolean, ${i.startsAt}::timestamptz, ${i.endsAt}::timestamptz, ${i.firstDay}::date,
-        ${i.lastDay}::date, ${i.teamId}::uuid, ${i.invitees as string[]}::uuid[], ${actor}::uuid, ${i.facilityId}::uuid, now())`;
+        ${i.lastDay}::date, ${i.teamId}::uuid, ${i.company}::boolean, ${i.invitees as string[]}::uuid[], ${actor}::uuid, ${i.facilityId}::uuid, now())`;
     }),
     changeCalendarEntry: (actor, i) => run(async () => {
       await sql`select erp.change_calendar_entry(${i.decisionId}::uuid, ${i.entryId}::uuid, ${i.expectedDecisionId}::uuid,

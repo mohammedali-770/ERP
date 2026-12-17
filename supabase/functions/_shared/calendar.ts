@@ -28,7 +28,9 @@
  *   calendar text, a timed one's `starts_at` and `ends_at` moments WITH their offset, and the
  *   other pair absent or `null`. A period read is two calendar days, never defaulted.
  *   NOTES, A PLACE, A TEAM AND A REASON ARE STATED where they may be none (`null` says none), so
- *   one that was lost is a 400, never read as none. A change states the stamp it read.
+ *   one that was lost is a 400, never read as none. A change states the stamp it read. A new
+ *   entry states `company` as a JSON boolean (0231, C1): whether everyone who may read the
+ *   calendar reads it; who may say yes is 0231's.
  *
  *   A RETRY is 409 already_recorded on calendar_decision_pkey; the console confirms it by
  *   reading the entry's history.
@@ -85,6 +87,13 @@ export function peopleOf(source: Source, min: 0 | 1): string[] {
   return v as string[];
 }
 
+/** Company-wide (0231, C1): a JSON boolean, stated, never read from its absence. */
+export function companyOf(b: Source): boolean {
+  const v = b['company'];
+  if (typeof v !== 'boolean') throw new Malformed('company');
+  return v;
+}
+
 /** What and when, stated whole. */
 export function whatOf(b: Source): CalendarWhat {
   const title = text(b, 'title', TITLE_MAX);
@@ -120,6 +129,7 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
       entryId: uuid(b, 'entry_id'),
       ...whatOf(b),
       teamId: b['team_id'] === null ? null : uuid(b, 'team_id'),
+      company: companyOf(b),
       invitees: peopleOf(b, 0),
     };
     await deps.db.makeCalendarEntry(actor, input);

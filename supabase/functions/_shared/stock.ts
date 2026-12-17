@@ -97,10 +97,12 @@ export function lines(source: Source): StockLine[] {
 
 /**
  * An opening stock file's rows (0030): 1 to 500 objects, a count's limit. Each carries on
- * only its line, item code, pack and quantity, and each of those only as text: a quantity
+ * only its line, item code, pack, quantity and, since 0173, the expiry on its label (answer C:
+ * one row per lot of an item that expires), and each of those only as text: a quantity
  * the file held as a JSON number has already been through a float, and is refused here,
- * naming itself (rows[2].quantity). That a code is an item, a pack is in use and a quantity
- * is exact are 0030's to say, every failing line at once.
+ * naming itself (rows[2].quantity). That a code is an item, a pack is in use, a quantity
+ * is exact and an expiry is a calendar day stated only for an item that expires are 0030's and
+ * 0173's to say, every failing line at once.
  */
 function openingRows(source: Source): OpeningStockRow[] {
   const v = source['rows'];
@@ -109,7 +111,7 @@ function openingRows(source: Source): OpeningStockRow[] {
     if (typeof row !== 'object' || row === null || Array.isArray(row)) throw new Malformed(`rows[${i}]`);
     const r = row as Source;
     const out: Record<string, string> = {};
-    for (const field of ['line', 'item_code', 'unit_key', 'quantity'] as const) {
+    for (const field of ['line', 'item_code', 'unit_key', 'quantity', 'expiry_date'] as const) {
       const value = r[field];
       if (value === undefined || value === null) continue;
       if (typeof value !== 'string' || value.length > 64) throw new Malformed(`rows[${i}].${field}`);
@@ -225,7 +227,7 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
       rows: openingRows(b),
       reason: text(b, 'reason', 500),
     });
-    return ok({ decision_id: decisionId, lines: summary.lines, items: summary.items });
+    return ok({ decision_id: decisionId, lines: summary.lines, items: summary.items, lots: summary.lots });
   }
   if (path.length === 3 && path[0] === 'decisions' && path[2] === 'reverse') {
     const targetDecisionId = uuid({ target_decision_id: path[1] }, 'target_decision_id');

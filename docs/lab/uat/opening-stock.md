@@ -24,6 +24,9 @@ saves it as **one count** of the items it lists:
 It holds the owner's decision of 2026-12-16:
 - **O1.** An item that expires (one with a lot rule) is **refused by name** in opening stock
   for now. Its opening waits until a file can state an expiry per lot, built with module 14.
+  **Superseded 2026-12-17 by answer C, built (0173):** such an item states the expiry on its
+  label in an `expiry_date` column, one line per lot, and is loaded only where none of it is
+  held yet. Part 10 tests it.
 
 The pack evidences one requirement:
 - **`INV-P10`, opening stock loaded from a file as one count.** A permitted person at a
@@ -47,7 +50,7 @@ This is step 4 of module 17: the import is switched on only after this pack is s
 > - sees anything saved from a file that had a failing line;
 > - sees a balance that is not exactly what the file said was found, in the item's base unit;
 > - sees a balance change for an item the file did not list;
-> - sees an item that expires accepted;
+> - sees an item that expires accepted without its expiry, or its lots mixed into stock already held;
 > - sees one file saved twice after a lost connection;
 > - loads stock anywhere but at a warehouse or factory;
 >
@@ -110,6 +113,13 @@ the session's staff will meet.
   - `opening-rice.csv`, for Part 5: the header and one line, `RM-RICE,kg,95`.
   - `opening-factory.csv`, on the second computer, for Part 7: the header,
     `RM-CHK-BREAST,carton,2` and `RM-FRYING-OIL,bucket,1`.
+  - For Part 10, written on the morning of the session, with D the session's date: day D+10,
+    D+20 and D−1 written as YYYY-MM-DD.
+    `opening-strips.csv`, the header `item_code,unit_key,quantity,expiry_date` and
+    `SF-CHK-STRIPS,tray,2,`D+10, `SF-CHK-STRIPS,tray,1,`D+20, `SF-CHK-STRIPS,piece,5,`D+10;
+    `opening-strips-wrong.csv`, the same header and `SF-CHK-STRIPS,tray,1,` (no expiry),
+    `RM-RICE,kg,4,`D+10, `SF-CHK-STRIPS,tray,1,`D−1. A copy of `opening-strips.csv` is on
+    the second computer too.
 - **A spreadsheet program** (Excel, as the warehouse uses) on the participant's computer,
   for Part 1.
 - **One unplugged network cable or a switched-off Wi-Fi**, for Part 6.
@@ -140,9 +150,9 @@ the session's staff will meet.
 
 | # | Task | Passes when |
 |---|---|---|
-| 2.1 | Choose `opening-expiry.csv` | **Refused before anything is sent**: the header has a column this upload does not know, "expiry" |
+| 2.1 | Choose `opening-expiry.csv` | **Refused before anything is sent**: the header has a column this upload does not know, "expiry" (its name is `expiry_date`; Part 10) |
 | 2.2 | Choose `opening-wrong.csv` | The page shows its name, 9 rows ready to upload, and its SHA-256 |
-| 2.3 | Press Upload, leaving When it was counted as now | **Refused, and nothing is saved.** Six lines are named, each by its line in the file, the header being line 1: line 4, RM-FRYING-OIL-OLD is retired; line 5, SF-CHK-STRIPS expires, and opening stock cannot yet state its expiry; line 6, no item B2-PKG-MEAL-BOX-M in WH-001's brand; line 7, CL-SANITISER has no pack crate in use, and the packs in use, ml (0.001 l), l and bottle (5 l); line 8, the quantity must be written with a point; line 10, RM-CHK-BREAST in kg is already on line 9: add the quantities together |
+| 2.3 | Press Upload, leaving When it was counted as now | **Refused, and nothing is saved.** Six lines are named, each by its line in the file, the header being line 1: line 4, RM-FRYING-OIL-OLD is retired; line 5, SF-CHK-STRIPS expires: write the expiry on its label; line 6, no item B2-PKG-MEAL-BOX-M in WH-001's brand; line 7, CL-SANITISER has no pack crate in use, and the packs in use, ml (0.001 l), l and bottle (5 l); line 8, the quantity must be written with a point; line 10, RM-CHK-BREAST in kg is already on line 9: add the quantities together |
 | 2.4 | Say, for each named line, what is wrong and what they would do | The participant explains each in their own words. Note any line they cannot explain |
 | 2.5 | Go back to Current stock and read the rice and the chicken breast | Still 100 kg and 121.5 kg: lines 2, 3 and 9 passed, and nothing was saved |
 
@@ -205,6 +215,15 @@ the session's staff will meet.
 | 9.1 | Open Import opening stock and switch the console to the other language | Every label changes, and the page mirrors. In Arabic: «استيراد رصيد افتتاحي», «عمليات الاستيراد هنا», «الملف», «الصفوف». File names, codes and the SHA-256 read left to right |
 | 9.2 | Choose `opening-wrong.csv` and press Upload | The refusal and the six lines it names are in Arabic, the codes and packs left to right (question E). Note whether the participant can still act on them |
 | 9.3 | Switch back | Every label is back in the participant's own language, and nothing saved has changed |
+
+## Part 10 · Items that expire (answer C)
+
+| # | Task | Passes when |
+|---|---|---|
+| 10.1 | At the central warehouse, choose `opening-strips-wrong.csv` and press Upload | **Refused, and nothing is saved.** Three lines are named: line 2, SF-CHK-STRIPS expires: write the expiry on its label; line 3, RM-RICE has no expiry rule, so leave its expiry blank; line 4, SF-CHK-STRIPS expired on D−1: expired stock is thrown away, not loaded |
+| 10.2 | Choose `opening-strips.csv`, counted now, and press Upload | Saved as a count. Chicken strips at the central warehouse: **125 pieces** (3 trays of 40, and 5) |
+| 10.3 | Open the strips' stock card and read their lots | **Two lots**: 85 pieces expiring D+10 (two trays and the five pieces of one day share a lot) and 40 expiring D+20. **No lot of unknown expiry** |
+| 10.4 | The factory manager, at the factory, loads `opening-strips.csv` | **Refused, and nothing is saved**: each line names SF-CHK-STRIPS as already held at FA-001, to be counted on the count form instead. The factory's 172 pieces are unchanged |
 
 ---
 

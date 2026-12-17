@@ -1,7 +1,7 @@
 # ADR-0103 — Approvals on the bell: what waits for an approval, and the answer
 
-- **Status:** Proposed. Built 2026-12-16 as recommended below; the owner's answers to A1 to A3
-  are pending
+- **Status:** Proposed. Built 2026-12-16 as recommended below; the owner answered A1 to A3 on
+  2026-12-17: A1 and A3 as built, A2 the other way, built as 0230 (addendum below)
 - **Date:** 2026-12-16
 - **Requirements:** SUP-007 · IAM-006 · PRC-004 · PRG-014
 - **Related:** ADR-0102 (people on the bell) · ADR-0030 (the bell) · ADR-0032 (purchase orders) ·
@@ -66,13 +66,35 @@ since finance is read only there. Every kind is worded in English and Arabic.
 ## Questions for the owner (asked one at a time)
 
 - **A1.** Should everyone who may approve be told, or only one approver chosen per facility? Built:
-  everyone who may approve.
+  everyone who may approve. **Answered 2026-12-17: everyone who may approve, as built.**
 - **A2.** Should a payment request also tell its raiser when it is marked paid? Built: no, since the
-  accountant who raises it also marks it paid.
+  accountant who raises it also marks it paid. **Answered 2026-12-17: yes, tell the raiser** — built
+  as 0230, below.
 - **A3.** Should a waiting line disappear once someone else decides? Built: it stays, and opening it
-  shows the record as decided.
+  shows the record as decided. **Answered 2026-12-17: it stays, and opens as decided, as built.**
 
 ## Kept out
 
 - WhatsApp, e-mail and SMS (Wave 10).
 - Branch order approvals, already on the bell since 0032 (ADR-0034's bell addendum).
+
+## Addendum 2026-12-17 — a payment marked paid tells its raiser (A2)
+
+The owner answered A2: when someone other than its raiser marks a payment request paid, the raiser is
+told. `supabase/migrations/20261218003000_payment_paid_on_the_bell.sql` (0230):
+
+- adds the kind `payment_request_paid` to `notification_kind_is_known`, carrying every earlier kind,
+  `delivery_loaded` (0190) included, so a fresh build keeps them all;
+- replaces `erp.notify_payment_request_decision()`: a `request_paid` decision tells the request's
+  raiser, never whoever marked it paid, with no facility, holding the paid decision and the request's
+  id and never an amount. Marked paid by the raiser, it tells nobody;
+- needs no other change: the source and topic rules already match `payment\_request\_%`, so the
+  line rings under approvals, may be turned off with that topic, and `erp.list_notifications()`
+  names the invoice it paid, as for an approval.
+
+The console words it in both languages and opens it as any finance approval line, organisation-wide
+(`apps/console/src/notifications.ts`, `i18n.ts`; `apps/console/test/bell-approvals.test.ts`).
+`db:check`'s `approval-notifications-match-their-decisions` expects the line for every paid decision
+made by someone else. pgTAP: `supabase/tests/2300_payment_paid_on_the_bell_test.sql`.
+
+A later migration that rebuilds the kind check must carry `payment_request_paid` forward.

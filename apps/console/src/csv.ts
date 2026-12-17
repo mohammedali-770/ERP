@@ -288,21 +288,29 @@ export function brandLookup(brands: readonly { readonly brand_id: string; readon
 
 /**
  * The opening stock upload's columns (0030, ADR-0038): an item by its code, the pack it was
- * counted in by its key, and what was found. All three in every file.
+ * counted in by its key, and what was found. All three in every file. Since 0173 (answer C) a
+ * file may also have `expiry_date`, the expiry on the label as YYYY-MM-DD: filled on every row of
+ * an item that expires, one row per lot, and blank on any other.
  */
-export const OPENING_COLUMNS = ['item_code', 'unit_key', 'quantity'] as const;
+export const OPENING_COLUMNS = ['item_code', 'unit_key', 'quantity', 'expiry_date'] as const;
+/** The three every file has; the expiry column is there only when something in it expires. */
+export const OPENING_REQUIRED = ['item_code', 'unit_key', 'quantity'] as const;
 /** One upload is one count, and a count holds at most 500 lines (0020). */
 export const MAX_OPENING_ROWS = 500;
 
 /**
  * The rows erp.import_opening_stock() takes: each cell as the text typed, with its line.
- * That a code is an item, a pack is in use and a quantity is exact are the database's to
- * say, for every failing line at once. Nothing here turns a quantity into a number.
+ * That a code is an item, a pack is in use, a quantity is exact and an expiry is a calendar
+ * day stated only for an item that expires are the database's to say, for every failing line at
+ * once. Nothing here turns a quantity into a number, or an expiry into a date.
  */
 export function prepareOpening(records: readonly CsvRecord[]): Prepared {
-  return prepareRows(records, OPENING_COLUMNS, OPENING_COLUMNS, (value, line) => {
+  return prepareRows(records, OPENING_COLUMNS, OPENING_REQUIRED, (value, line) => {
     const row: Record<string, string | null> = { line: String(line) };
-    for (const c of OPENING_COLUMNS) row[c] = value(c);
+    for (const c of OPENING_REQUIRED) row[c] = value(c);
+    // Only where filled: a blank expiry, or none in the file, is none, as the edge reads it.
+    const expiry = value('expiry_date');
+    if (expiry !== null) row['expiry_date'] = expiry;
     return { row };
   }, MAX_OPENING_ROWS);
 }
