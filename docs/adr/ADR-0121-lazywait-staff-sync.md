@@ -91,6 +91,18 @@ as `lazywait_answer_unreadable` or `too_many_staff` and nothing is sent. A refus
 recorded as `refused_by_identity`. The console reads `GET /lazywait/staff-syncs?brand_id` and
 `GET /lazywait/staff-syncs/{sync_id}/lines` as the token's person.
 
+## Console addendum (2026-12-17)
+
+The Lazywait connection page, which only the administrator opens, shows a "Staff from Lazywait"
+history under the brands table for each connected brand. It has one line per night with the time
+read, the outcome or the reason it failed, and how many staff were listed, added, switched off,
+switched on again and skipped. Details opens that night's lines: each person's name and employee
+number as they stand now, and what happened to them, or why they were skipped. The page reads the
+history when it opens and when the administrator asks for more, never on a timer. It offers no
+write: people change only through the night's sync, and roles and PINs are still given on the
+roles page. Every outcome and reason 0160 records is worded in English and Arabic, and the
+console's tests read both lists from the migration.
+
 ## Consequences
 
 - People for the release come from Lazywait instead of being typed in. Roles and PINs are still
