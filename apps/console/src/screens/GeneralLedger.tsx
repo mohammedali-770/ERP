@@ -64,6 +64,7 @@ function AccountLines({ ctx, row, from, to, onClose }: {
                 l.facility_code !== null ? localName(lang, { name_en: l.facility_en ?? '', name_ar: l.facility_ar ?? '' }) : null,
                 l.branch_code !== null ? localName(lang, { name_en: l.branch_en ?? '', name_ar: l.branch_ar ?? '' }) : null,
                 l.supplier_code !== null ? localName(lang, { name_en: l.supplier_en ?? '', name_ar: l.supplier_ar ?? '' }) : null,
+                l.cost_centre_code !== null ? localName(lang, { name_en: l.cost_centre_en ?? '', name_ar: l.cost_centre_ar ?? '' }) : null,
               ].filter((x): x is string => x !== null);
               return (
                 <tr key={`${l.entry_id}:${l.line_no}`}>

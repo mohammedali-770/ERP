@@ -11,10 +11,11 @@ import { ACCOUNT_TYPES, type AccountType } from './chart-of-accounts.ts';
 /** 0314's period bound, the edge's too. */
 export const MAX_GL_PERIOD_DAYS = 366;
 
-/** The stock kinds 0314 books, each worded in both languages; anything else reads as itself. */
+/** What 0314 (stock) and 0315 (payables) book, each worded in both languages; anything else reads as itself. */
 export const BOOKED_KINDS = [
   'receipt', 'dispatch', 'return', 'count', 'adjustment', 'waste', 'damage', 'expiry', 'production', 'supplier_return',
   'reversal', 'cost_set',
+  'invoice', 'contractor_invoice', 'recurring_due', 'payment', 'payment_part', 'payment_taken_back', 'petty_spend', 'petty_top_up',
 ] as const;
 
 export interface TrialTotals {

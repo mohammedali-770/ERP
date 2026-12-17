@@ -4688,7 +4688,7 @@ export interface GlLineRow {
   readonly entry_id: string;
   readonly seq: string;
   readonly entry_date: string;
-  readonly source_kind: 'stock' | 'stock_cost';
+  readonly source_kind: string;
   readonly source_id: string;
   readonly about: string;
   readonly reverses_kind: string | null;
@@ -4706,6 +4706,11 @@ export interface GlLineRow {
   readonly supplier_code: string | null;
   readonly supplier_en: string | null;
   readonly supplier_ar: string | null;
+  /** 0315: the cost centre an expense line is booked to. */
+  readonly cost_centre_id: string | null;
+  readonly cost_centre_code: string | null;
+  readonly cost_centre_en: string | null;
+  readonly cost_centre_ar: string | null;
 }
 
 /** 0308: the limit above which an approved payment needs a second approval; null when none was ever set. */
