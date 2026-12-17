@@ -820,6 +820,35 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'driver-and-delivery-guard-triggers-exist',
+    title: 'erp.driver_route_stop refuses every change, erp.driver_route a delete or a change of driver, and erp.delivery any step but forward, TRUNCATE included',
+    because:
+      'ADR-0090: a route\'s stops are written once, a route is cleared never deleted, and a delivery moves ' +
+      'assigned, loaded, delivered — only because 0080\'s triggers say so, binding the owner too. The two ' +
+      'logs are covered by every-decision-log-is-append-only; these three are not logs by name, so they are ' +
+      'named here. A consistent seed passes with any gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.driver_route_stop'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.driver_route_stop_is_fixed()'::regprocedure),
+                  ('erp.driver_route_stop'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.driver_route_stop_is_fixed()'::regprocedure),
+                  ('erp.driver_route'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.driver_route_is_fixed()'::regprocedure),
+                  ('erp.driver_route'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.driver_route_is_fixed()'::regprocedure),
+                  ('erp.delivery'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.delivery_is_fixed()'::regprocedure),
+                  ('erp.delivery'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.delivery_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'supplier-statement-guard-triggers-exist',
     title: 'erp.supplier_statement_line refuses any change and any delete, TRUNCATE included',
     because:
@@ -947,6 +976,29 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'maintenance-bill-guard-triggers-exist',
+    title: 'erp.maintenance_contractor_bill and its voiding refuse any change and any delete, TRUNCATE included',
+    because:
+      'ADR-0115: a contractor\'s bill and its voiding are written once — only because 0107\'s triggers ' +
+      'say so, binding the owner too. A consistent seed passes with any of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.maintenance_contractor_bill'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.maintenance_contractor_bill_guard()'::regprocedure),
+                  ('erp.maintenance_contractor_bill'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.maintenance_contractor_bill_guard()'::regprocedure),
+                  ('erp.maintenance_contractor_bill_void'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.maintenance_contractor_bill_guard()'::regprocedure),
+                  ('erp.maintenance_contractor_bill_void'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.maintenance_contractor_bill_guard()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'maintenance-job-part-guard-triggers-exist',
     title: 'erp.maintenance_job_part refuses any change and any delete, TRUNCATE included',
     because:
@@ -959,6 +1011,35 @@ export const ASSERTIONS: readonly Assertion[] = [
                    'erp.maintenance_job_part_guard()'::regprocedure),
                   ('erp.maintenance_job_part'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
                    'erp.maintenance_job_part_guard()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
+    id: 'lazywait-guard-triggers-exist',
+    title: 'erp.lazywait_connection, erp.lazywait_branch and erp.lazywait_credential carry their enabled guard triggers, TRUNCATE included',
+    because:
+      'ADR-0120: a connection stays its brand\'s and a Lazywait branch the one it is, and neither is ' +
+      'deleted, only because 0120\'s triggers say so, binding the owner too; a credential stays its ' +
+      'brand\'s and is never truncated. The three logs are covered by every-decision-log-is-append-only; ' +
+      'these are not logs by name, so they are named here. A consistent seed passes with any of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.lazywait_connection'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.lazywait_projection_is_kept()'::regprocedure),
+                  ('erp.lazywait_connection'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.lazywait_projection_is_kept()'::regprocedure),
+                  ('erp.lazywait_branch'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.lazywait_projection_is_kept()'::regprocedure),
+                  ('erp.lazywait_branch'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.lazywait_projection_is_kept()'::regprocedure),
+                  ('erp.lazywait_credential'::regclass, 19, 1, 'BEFORE UPDATE row trigger',
+                   'erp.lazywait_credential_is_kept()'::regprocedure),
+                  ('erp.lazywait_credential'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.lazywait_credential_is_kept()'::regprocedure)
                ) as x(rel, mask, row_bit, what, fn)
           where not exists (
             select 1 from pg_trigger t
@@ -1308,6 +1389,65 @@ export const ASSERTIONS: readonly Assertion[] = [
  */
 export const STOCK_ASSERTIONS: readonly Assertion[] = [
   {
+    id: 'deliveries-match-their-decisions',
+    title: 'every driver\'s route is its latest decision with as many stops as it states, and every delivery equals its latest decisions, marked only by its driver',
+    because:
+      'I-8 and ADR-0090: a picking sheet, a driver\'s day and the performance figures are read from the ' +
+      'projections, so a delivery that drifted from its decisions would send a driver to a stop nobody gave ' +
+      'them. Keys bind the stamps; these are the rules no key states: a route is its driver\'s latest ' +
+      'decision and has the stops it counts; a delivery is in its latest decision\'s state, its driver, day ' +
+      'and stop are its latest assignment\'s, its times are its loaded and delivered decisions\' (a load taken back by an unloading no longer counts, W5), only the ' +
+      'driver it was given to marked it, and only an order going out was given. Asked of the seed and again ' +
+      'after the probes, which move a delivery through the routes.',
+    sql: `select 'driver route of ' || r.driver_id || ' is not its latest decision' as violation
+          from erp.driver_route r
+          where exists (select 1 from erp.driver_route_decision l
+                         where l.driver_id = r.driver_id and l.seq > (select d.seq from erp.driver_route_decision d
+                                                                       where d.decision_id = r.as_of_decision_id))
+          union all
+          select 'route decision ' || d.decision_id || ' states ' || d.stop_count || ' stops and has others'
+          from erp.driver_route_decision d
+          where d.stop_count <> (select count(*) from erp.driver_route_stop s where s.decision_id = d.decision_id)
+             or exists (select 1 from erp.driver_route_stop s where s.decision_id = d.decision_id and s.stop_no > d.stop_count)
+          union all
+          select 'delivery of ' || x.branch_order_id || ' is not in the state of its latest decision'
+          from erp.delivery x
+          join erp.delivery_decision d on d.decision_id = x.as_of_decision_id
+          where d.state <> x.state or (d.supplier_id, d.branch_id) <> (x.supplier_id, x.branch_id)
+             or exists (select 1 from erp.delivery_decision l where l.branch_order_id = x.branch_order_id and l.seq > d.seq)
+          union all
+          select 'delivery of ' || x.branch_order_id || ' is not its latest assignment'
+          from erp.delivery x
+          join erp.delivery_decision a on a.decision_id = x.assigned_decision_id
+          where (a.driver_id, a.run_date, a.stop_no) <> (x.driver_id, x.run_date, x.stop_no)
+             or exists (select 1 from erp.delivery_decision l
+                         where l.branch_order_id = x.branch_order_id and l.kind = 'delivery_assigned' and l.seq > a.seq)
+          union all
+          select 'delivery of ' || x.branch_order_id || ' does not keep the moments it was loaded and delivered'
+          from erp.delivery x
+          where x.loaded_at is distinct from (select d.decided_at from erp.delivery_decision d
+                                               where d.branch_order_id = x.branch_order_id and d.kind = 'delivery_loaded'
+                                                 and not exists (select 1 from erp.delivery_decision u
+                                                                  where u.branch_order_id = d.branch_order_id
+                                                                    and u.kind = 'delivery_unloaded' and u.seq > d.seq)
+                                               order by d.seq desc limit 1)
+             or x.delivered_at is distinct from (select d.decided_at from erp.delivery_decision d
+                                                  where d.branch_order_id = x.branch_order_id and d.kind = 'delivery_delivered')
+          union all
+          select 'delivery of ' || d.branch_order_id || ' was ' || d.kind || ' by someone it was not given to'
+          from erp.delivery_decision d
+          where d.kind in ('delivery_loaded', 'delivery_delivered')
+            and d.actor_id is distinct from (
+              select a.driver_id from erp.delivery_decision a
+               where a.branch_order_id = d.branch_order_id and a.kind = 'delivery_assigned' and a.seq < d.seq
+               order by a.seq desc limit 1)
+          union all
+          select 'delivery decision ' || d.decision_id || ' names sides its order does not have'
+          from erp.delivery_decision d
+          join erp.branch_order o on o.branch_order_id = d.branch_order_id
+          where (d.supplier_id, d.branch_id) <> (o.supplier_id, o.branch_id)`,
+  },
+  {
     id: 'maintenance-jobs-match-their-decisions',
     title: 'every maintenance job equals its report and its latest decisions, and none was closed by whoever did it',
     because:
@@ -1471,6 +1611,24 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
                                                  where r.decision_id = j.reported_decision_id))`,
   },
   {
+    id: 'maintenance-bills-hold-together',
+    title: 'every contractor bill is at its job\'s facility, and no contractor has two standing bills of one number',
+    because:
+      'ADR-0115 §3: 0107 refuses a second standing bill of one number under that number\'s lock, which no ' +
+      'key states, since a voided bill frees its number; and a bill is kept at its job\'s facility, which ' +
+      'its reads are gated on. Asked of the seed and again after the probes.',
+    sql: `select 'bill ' || b.bill_id || ' is not at its job''s facility' as violation
+          from erp.maintenance_contractor_bill b
+          join erp.maintenance_job j on j.maintenance_job_id = b.maintenance_job_id
+          where b.facility_id <> j.facility_id
+          union all
+          select 'contractor ' || b.supplier_id || ' has ' || count(*) || ' standing bills numbered ' || b.number_key
+          from erp.maintenance_contractor_bill b
+          where not exists (select 1 from erp.maintenance_contractor_bill_void v where v.bill_id = b.bill_id)
+          group by b.supplier_id, b.number_key
+          having count(*) > 1`,
+  },
+  {
     id: 'maintenance-job-parts-match-their-stock',
     title: 'every part issued to a job is one stock adjustment out at the job\'s facility, never a reversal\'s',
     because:
@@ -1492,6 +1650,65 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           select 'part ' || p.stock_decision_id || ' has no line'
           from erp.maintenance_job_part p
           where not exists (select 1 from erp.stock_ledger l where l.decision_id = p.stock_decision_id)`,
+  },
+  {
+    id: 'lazywait-matches-its-decisions',
+    title: 'every Lazywait connection and branch equals its latest decision, every credential is its connection\'s, and every pull is its connection\'s',
+    because:
+      'I-8 and ADR-0120: the pull acts as the connection\'s actor and imports a Lazywait branch as the ' +
+      'branch of ours its projection names, so a projection that drifted from its decisions would put ' +
+      'sales at a branch nobody matched, under a name nobody connected. A credential kept after its ' +
+      'connection was replaced or ended would keep a live key for nothing. An imported pull names an ' +
+      'import made as by its connection\'s actor, of the day it pulled. Asked of the seed and again ' +
+      'after the probes.',
+    sql: `select 'connection of brand ' || c.brand_id || ' is not its latest decision' as violation
+          from erp.lazywait_connection c
+          join erp.lazywait_connection_decision d on d.decision_id = c.as_of_decision_id
+          where d.kind is distinct from c.status or d.client_id is distinct from c.client_id
+             or exists (select 1 from erp.lazywait_connection_decision x where x.brand_id = c.brand_id and x.seq > d.seq)
+             or not exists (select 1 from erp.lazywait_connection_decision x
+                             where x.brand_id = c.brand_id and x.kind = 'connected'
+                               and x.actor_id = c.connected_by and x.decided_at = c.connected_at
+                               and not exists (select 1 from erp.lazywait_connection_decision y
+                                                where y.brand_id = c.brand_id and y.kind = 'connected' and y.seq > x.seq))
+          union all
+          select 'connection decision ' || d.decision_id || ' has no projection'
+          from erp.lazywait_connection_decision d
+          where not exists (select 1 from erp.lazywait_connection c where c.brand_id = d.brand_id)
+          union all
+          select 'credential of brand ' || k.brand_id || ' outlives its connection'
+          from erp.lazywait_credential k
+          left join erp.lazywait_connection c on c.brand_id = k.brand_id
+          where c.status is distinct from 'connected' or c.as_of_decision_id <> k.connection_decision_id
+          union all
+          select 'Lazywait branch ' || b.lazywait_branch_id || ' is not its latest decision'
+          from erp.lazywait_branch b
+          join erp.lazywait_branch_decision d on d.decision_id = b.as_of_decision_id
+          where (d.name_en, d.name_ar, d.facility_id) is distinct from (b.name_en, b.name_ar, b.facility_id)
+             or exists (select 1 from erp.lazywait_branch_decision x
+                         where x.brand_id = b.brand_id and x.lazywait_branch_id = b.lazywait_branch_id and x.seq > d.seq)
+          union all
+          select 'Lazywait branch decision ' || d.decision_id || ' has no projection'
+          from erp.lazywait_branch_decision d
+          where not exists (select 1 from erp.lazywait_branch b
+                             where b.brand_id = d.brand_id and b.lazywait_branch_id = d.lazywait_branch_id)
+          union all
+          select 'Lazywait branch ' || b.lazywait_branch_id || ' is matched to something not a branch of its brand'
+          from erp.lazywait_branch b
+          join erp.facility f on f.facility_id = b.facility_id
+          where f.facility_type <> 'branch' or erp.facility_brand(f) <> b.brand_id
+          union all
+          select 'pull ' || p.pull_id || ' is not its connection''s'
+          from erp.lazywait_pull_log p
+          join erp.lazywait_connection_decision d on d.decision_id = p.connection_decision_id
+          where d.kind <> 'connected' or d.actor_id <> p.actor_id
+          union all
+          select 'pull ' || p.pull_id || ' names an import not of its day, or not by its actor'
+          from erp.lazywait_pull_log p
+          join erp.till_sales_import_decision i on i.decision_id = p.import_decision_id
+          where i.actor_id <> p.actor_id or i.brand_id <> p.brand_id
+             or (i.first_day, i.last_day) is distinct from (p.sales_day, p.sales_day)
+             or i.amounts_vat_bp <> 0`,
   },
   {
     id: 'branch-closings-match-their-decisions',
@@ -3020,17 +3237,19 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
       'the stamps; these are the rules no key states: the header is its record\'s, the state its latest ' +
       'decision\'s, the subtotal the sum of its lines, a matched invoice differs nowhere and a pending one ' +
       'somewhere, its order was approved or closed, and no supplier has two standing invoices of one number. ' +
+      'An invoice on a contractor\'s bill (0108) is that bill as billed, has no lines, is checked against the ' +
+      'bill\'s amount, stands alone on its bill, and its bill is not voided under it. ' +
       'Asked of the seed and again after the probes, which record invoices through the route.',
     sql: `select 'invoice ' || i.number || ' is not its record' as violation
           from erp.supplier_invoice i
           join erp.supplier_invoice_decision r on r.decision_id = i.recorded_decision_id
-          where (r.supplier_id, r.purchase_order_id, r.number, r.number_key, r.invoice_date, r.due_date, r.currency,
-                 r.vat_rate_bp, r.subtotal_minor, r.vat_minor, r.total_minor, r.expected_vat_minor, r.vat_differs,
-                 r.total_differs, r.actor_id, r.decided_at)
+          where (r.supplier_id, r.purchase_order_id, r.maintenance_contractor_bill_id, r.number, r.number_key,
+                 r.invoice_date, r.due_date, r.currency, r.vat_rate_bp, r.subtotal_minor, r.vat_minor, r.total_minor,
+                 r.expected_vat_minor, r.vat_differs, r.total_differs, r.bill_differs, r.actor_id, r.decided_at)
                 is distinct from
-                (i.supplier_id, i.purchase_order_id, i.number, i.number_key, i.invoice_date, i.due_date, i.currency,
-                 i.vat_rate_bp, i.subtotal_minor, i.vat_minor, i.total_minor, i.expected_vat_minor, i.vat_differs,
-                 i.total_differs, i.recorded_by, i.recorded_at)
+                (i.supplier_id, i.purchase_order_id, i.maintenance_contractor_bill_id, i.number, i.number_key,
+                 i.invoice_date, i.due_date, i.currency, i.vat_rate_bp, i.subtotal_minor, i.vat_minor, i.total_minor,
+                 i.expected_vat_minor, i.vat_differs, i.total_differs, i.bill_differs, i.recorded_by, i.recorded_at)
           union all
           select 'invoice ' || i.number || ' is not in the state of its latest decision'
           from erp.supplier_invoice i
@@ -3041,14 +3260,15 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           union all
           select 'invoice ' || i.number || ' is ' || i.subtotal_minor || ' before VAT, not the sum of its lines'
           from erp.supplier_invoice i
-          where i.subtotal_minor <> (select coalesce(sum(l.amount_minor), 0) from erp.supplier_invoice_line l
-                                      where l.supplier_invoice_id = i.supplier_invoice_id)
-             or not exists (select 1 from erp.supplier_invoice_line l where l.supplier_invoice_id = i.supplier_invoice_id)
+          where i.purchase_order_id is not null
+            and (i.subtotal_minor <> (select coalesce(sum(l.amount_minor), 0) from erp.supplier_invoice_line l
+                                       where l.supplier_invoice_id = i.supplier_invoice_id)
+                 or not exists (select 1 from erp.supplier_invoice_line l where l.supplier_invoice_id = i.supplier_invoice_id))
           union all
           select 'invoice ' || i.number || ' is ' || r.state || ' as recorded, against its own check'
           from erp.supplier_invoice i
           join erp.supplier_invoice_decision r on r.decision_id = i.recorded_decision_id
-          where (r.state = 'pending') <> (i.vat_differs or i.total_differs or exists (
+          where (r.state = 'pending') <> (i.vat_differs or i.total_differs or coalesce(i.bill_differs, false) or exists (
                   select 1 from erp.supplier_invoice_line l
                    where l.supplier_invoice_id = i.supplier_invoice_id and (l.price_differs or l.quantity_differs)))
              or i.expected_vat_minor <> round(i.subtotal_minor * i.vat_rate_bp / 10000.0)
@@ -3069,6 +3289,26 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           from erp.supplier_invoice i
           where i.state not in ('rejected', 'voided')
           group by i.supplier_id, i.number_key
+          having count(*) > 1
+          union all
+          select 'invoice ' || i.number || ' stands on bill ' || b.bill_number || ' but is not that bill as billed'
+          from erp.supplier_invoice i
+          join erp.maintenance_contractor_bill b on b.bill_id = i.maintenance_contractor_bill_id
+          where i.number <> b.bill_number or i.number_key <> b.number_key or i.invoice_date <> b.billed_on
+             or i.bill_differs <> (i.total_minor <> b.amount_minor) or i.subtotal_minor <> i.total_minor - i.vat_minor
+             or i.total_differs
+             or exists (select 1 from erp.supplier_invoice_line l where l.supplier_invoice_id = i.supplier_invoice_id)
+          union all
+          select 'bill ' || b.bill_number || ' is voided with invoice ' || i.number || ' standing on it'
+          from erp.supplier_invoice i
+          join erp.maintenance_contractor_bill b on b.bill_id = i.maintenance_contractor_bill_id
+          join erp.maintenance_contractor_bill_void v on v.bill_id = b.bill_id
+          where i.state not in ('rejected', 'voided')
+          union all
+          select 'bill ' || i.maintenance_contractor_bill_id || ' has two standing invoices'
+          from erp.supplier_invoice i
+          where i.maintenance_contractor_bill_id is not null and i.state not in ('rejected', 'voided')
+          group by i.maintenance_contractor_bill_id
           having count(*) > 1`,
   },
   {

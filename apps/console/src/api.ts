@@ -754,6 +754,10 @@ export interface BranchUsageRow {
   readonly adjusted: string;
   readonly closing: string;
   readonly used: string;
+  /** What the tills sold on the row's days (0076), net of a day imported again; "0" with none. */
+  readonly sold: string;
+  /** used less sold: what neither the records nor the tills explain. */
+  readonly unaccounted: string;
 }
 
 /** A branch a transfer may go to (erp.branch_transfer_branches()). */
@@ -1741,6 +1745,27 @@ export interface SetBranchClosingInput {
   readonly reason: string;
 }
 
+/** One branch's till sales switch (erp.till_deductions(), 0076, W3-F). */
+export interface TillDeductionRow {
+  readonly facility_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  /** 'YYYY-MM-DD', the business day till sales come off from, or null while off. */
+  readonly starts_on: string | null;
+  /** The decision in force, or null for a branch whose switch was never set. */
+  readonly as_of_decision_id: string | null;
+}
+
+export interface SetTillDeductionInput {
+  readonly decision_id: string;
+  /** A business day to switch on from, or null to stop. */
+  readonly starts_on: string | null;
+  /** The switch's stamp as read, or null for one never set. */
+  readonly expected_decision_id: string | null;
+  readonly reason: string;
+}
+
 export interface SetCutoffInput {
   readonly decision_id: string;
   readonly cutoff: string;
@@ -2195,6 +2220,34 @@ export interface BranchOrderTotalRow {
   readonly unpriced_line_count: number;
   readonly value_minor: number;
   readonly currency: string;
+}
+
+/** One branch's stock figures, side by side and never one score (0077, owner answer W3-G). */
+export interface BranchScorecardRow {
+  readonly branch_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly status: string;
+  /** Business days of the period that have closed under a closing time. */
+  readonly days_closed: number;
+  /** Closing counts made on those days. */
+  readonly closing_counts: number;
+  /** Whole halalas at the transfer price (W3-H): waste, damage and expiry, net of reversals. */
+  readonly written_off_minor: number;
+  /** Whole halalas: usage between closing counts that nothing recorded explains; below nothing where more was found. */
+  readonly unexplained_minor: number;
+  /** Whole halalas, at each order line's own price: what deliveries brought short or damaged. */
+  readonly shortfall_minor: number;
+  /** Items counted at nothing because no pack of theirs had a transfer price. */
+  readonly unpriced_items: number;
+  readonly currency: string;
+}
+
+/** The scorecard's period: organisation-wide, so it names no facility (W3-I). */
+export interface BranchScorecardQuery {
+  readonly from: string;
+  readonly to: string;
 }
 
 /**
@@ -2709,6 +2762,105 @@ export interface TillUsageRow {
   readonly expected_base_quantity: string;
   readonly received_base_quantity: string;
   readonly difference_base_quantity: string;
+}
+
+// --- the Lazywait connection (0120, ADR-0120) -------------------------------------
+
+/** One brand's connection to Lazywait (erp.lazywait_status()). Never a token. */
+export interface LazywaitStatusRow {
+  readonly brand_id: string;
+  readonly brand_name_en: string;
+  readonly brand_name_ar: string;
+  readonly status: 'connected' | 'disconnected';
+  readonly client_id: string | null;
+  readonly connected_by: string | null;
+  readonly connected_by_name_en: string | null;
+  readonly connected_by_name_ar: string | null;
+  readonly connected_at: string | null;
+  readonly as_of_decision_id: string | null;
+}
+
+/** Where the administrator signs in at Lazywait, for a client the edge registered. */
+export interface LazywaitConnectStart {
+  readonly client_id: string;
+  readonly authorize_url: string;
+}
+
+export interface LazywaitConnectStartInput {
+  readonly redirect_uri: string;
+  readonly state: string;
+  readonly code_challenge: string;
+}
+
+export interface LazywaitConnectInput {
+  readonly decision_id: string;
+  readonly brand_id: string;
+  readonly client_id: string;
+  readonly code: string;
+  readonly code_verifier: string;
+  readonly redirect_uri: string;
+}
+
+export interface LazywaitDisconnectInput {
+  readonly decision_id: string;
+  readonly brand_id: string;
+}
+
+/** A branch as Lazywait lists it now. */
+export interface LazywaitLiveBranch {
+  readonly lazywait_branch_id: string;
+  readonly name_en: string;
+  readonly name_ar: string | null;
+}
+
+/** A Lazywait branch decided so far (erp.lazywait_branches()). */
+export interface LazywaitDecidedRow {
+  readonly lazywait_branch_id: string;
+  readonly name_en: string;
+  readonly name_ar: string | null;
+  readonly facility_id: string | null;
+  readonly facility_code: string | null;
+  readonly facility_name_en: string | null;
+  readonly facility_name_ar: string | null;
+  readonly as_of_decision_id: string;
+  readonly decided_at: string;
+}
+
+export interface LazywaitBranchesAnswer {
+  /** Whether the brand is connected: Lazywait's list is read only then. */
+  readonly connected: boolean;
+  readonly lazywait: readonly LazywaitLiveBranch[];
+  readonly decided: readonly LazywaitDecidedRow[];
+}
+
+/** A branch matched (facility_id) or left out on purpose (null), stated against the decision read. */
+export interface SetLazywaitBranchInput {
+  readonly decision_id: string;
+  readonly brand_id: string;
+  readonly name_en: string;
+  readonly name_ar: string | null;
+  readonly facility_id: string | null;
+  readonly expected_decision_id: string | null;
+}
+
+/** One night's pull of one day (erp.lazywait_pulls()), newest first. */
+export interface LazywaitPullRow {
+  readonly seq: string;
+  readonly pull_id: string;
+  readonly sales_day: string;
+  readonly outcome: string;
+  readonly import_decision_id: string | null;
+  readonly reason: string | null;
+  readonly branch_count: number;
+  readonly left_out_count: number;
+  readonly actor_id: string;
+  readonly started_at: string;
+  readonly recorded_at: string;
+}
+
+export interface LazywaitPullPage {
+  readonly pulls: readonly LazywaitPullRow[];
+  readonly next_before: string | null;
 }
 
 // --- cash purchases (0034, module 15) ------------------------------------------
@@ -3266,8 +3418,9 @@ export interface SupplierInvoiceRow {
   readonly supplier_code: string;
   readonly supplier_name_en: string;
   readonly supplier_name_ar: string;
-  readonly purchase_order_id: string;
-  readonly purchase_order_number: string;
+  /** Null for an invoice on a contractor's bill (0108, ADR-0116). */
+  readonly purchase_order_id: string | null;
+  readonly purchase_order_number: string | null;
   readonly facility_id: string;
   readonly invoice_date: string;
   readonly due_date: string;
@@ -3279,6 +3432,10 @@ export interface SupplierInvoiceRow {
   readonly state: string;
   readonly recorded_by: string;
   readonly recorded_at: string;
+  /** The contractor's bill and its job, where it stands on one instead of an order (0108). */
+  readonly maintenance_contractor_bill_id: string | null;
+  readonly maintenance_job_id: string | null;
+  readonly maintenance_job_title: string | null;
 }
 
 export interface SupplierInvoiceLine {
@@ -3315,8 +3472,9 @@ export interface SupplierInvoice {
   readonly supplier_code: string;
   readonly supplier_name_en: string;
   readonly supplier_name_ar: string;
-  readonly purchase_order_id: string;
-  readonly purchase_order_number: string;
+  /** Null for an invoice on a contractor's bill (0108, ADR-0116). */
+  readonly purchase_order_id: string | null;
+  readonly purchase_order_number: string | null;
   readonly facility_id: string;
   readonly invoice_date: string;
   readonly due_date: string;
@@ -3334,6 +3492,46 @@ export interface SupplierInvoice {
   readonly as_of_decision_id: string;
   readonly lines: readonly SupplierInvoiceLine[];
   readonly history: readonly SupplierInvoiceDecision[];
+  /** 0108: the bill it stands on, its job and its amount; whether the total printed is not that amount. */
+  readonly maintenance_contractor_bill_id: string | null;
+  readonly maintenance_job_id: string | null;
+  readonly maintenance_job_title: string | null;
+  readonly bill_amount_minor: number | null;
+  readonly bill_differs: boolean | null;
+}
+
+/** A contractor's bill waiting for a supplier invoice (0108's erp.maintenance_bills_to_invoice()). */
+export interface BillToInvoice {
+  readonly bill_id: string;
+  readonly maintenance_job_id: string;
+  readonly job_title: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly bill_number: string;
+  readonly billed_on: string;
+  /** Whole halalas, with VAT. */
+  readonly amount_minor: number;
+  readonly currency: string;
+  readonly work_done: string;
+  readonly copy_type: string | null;
+  readonly recorded_at: string;
+}
+
+/** An invoice on a bill (0108): the bill is the path; its supplier, number and day are the bill's. */
+export interface RecordInvoiceOnBillInput {
+  readonly decision_id: string;
+  readonly supplier_invoice_id: string;
+  /** 'YYYY-MM-DD', or null for the contractor's terms after the day billed. */
+  readonly due_date: string | null;
+  /** Basis points: 1500 is 15%. */
+  readonly vat_rate_bp: number;
+  readonly vat_minor: number;
+  readonly total_minor: number;
+  readonly reason: string;
 }
 
 export interface SupplierInvoiceQuery {
@@ -3456,6 +3654,141 @@ export interface PaymentRequestQuery {
   readonly state: string | null;
   readonly before: string | null;
   readonly limit: number;
+}
+
+// --- drivers and deliveries (Wave 4, 0080, ADR-0090) -----------------------------------------------
+
+export type DeliveryState = 'assigned' | 'unassigned' | 'loaded' | 'delivered';
+
+/** A stop of a driver's usual route, in visiting order. */
+export interface RouteStop {
+  readonly stop_no: number;
+  readonly branch_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+}
+
+/** A driver and their usual route (erp.driver_routes()); route_decision_id is null for none ever set. */
+export interface DriverRouteRow {
+  readonly driver_id: string;
+  readonly employee_number: string;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
+  readonly route_decision_id: string | null;
+  readonly stops: readonly RouteStop[];
+}
+
+/** One order on the dispatcher's board (erp.delivery_board()), with who carries it, if anyone. */
+export interface DeliveryBoardRow {
+  readonly branch_order_id: string;
+  readonly number: string;
+  readonly order_state: string;
+  readonly for_date: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly branch_id: string;
+  readonly branch_code: string;
+  readonly branch_name_en: string;
+  readonly branch_name_ar: string;
+  readonly driver_id: string | null;
+  readonly driver_name_en: string | null;
+  readonly driver_name_ar: string | null;
+  readonly run_date: string | null;
+  readonly stop_no: number | null;
+  readonly delivery_state: DeliveryState | null;
+  readonly loaded_at: string | null;
+  readonly delivered_at: string | null;
+  readonly as_of_decision_id: string | null;
+}
+
+/** One pack to pick for a driver's day (erp.picking_sheet()): quantity and orders as decimal text. */
+export interface PickingLine {
+  readonly item_id: string;
+  readonly item_code: string;
+  readonly item_name_en: string;
+  readonly item_name_ar: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  readonly quantity: string;
+  readonly orders: string;
+}
+
+/** One line of a stop's order, as erp.my_deliveries() gives it: its quantity as text. */
+export interface MyDeliveryLine {
+  readonly line_no: number;
+  readonly item_id: string;
+  readonly item_code: string;
+  readonly item_name_en: string;
+  readonly item_name_ar: string;
+  readonly item_unit_id: string;
+  readonly unit_key: string;
+  readonly quantity: string;
+}
+
+/** One stop of the driver's own day (erp.my_deliveries()). */
+export interface MyDeliveryRow {
+  readonly branch_order_id: string;
+  readonly number: string;
+  readonly order_state: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly branch_id: string;
+  readonly branch_code: string;
+  readonly branch_name_en: string;
+  readonly branch_name_ar: string;
+  readonly address_en: string | null;
+  readonly address_ar: string | null;
+  readonly stop_no: number;
+  readonly delivery_state: DeliveryState;
+  readonly loaded_at: string | null;
+  readonly delivered_at: string | null;
+  readonly lines: readonly MyDeliveryLine[];
+}
+
+/** One driver's figures over a period (erp.driver_performance()): counts as decimal text. */
+export interface DriverPerformanceRow {
+  readonly driver_id: string;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
+  readonly stops: string;
+  readonly loaded: string;
+  readonly delivered: string;
+  readonly with_differences: string;
+  readonly average_minutes: number | null;
+}
+
+export interface SetDriverRouteInput {
+  readonly decision_id: string;
+  readonly expected_decision_id: string | null;
+  readonly branch_ids: readonly string[];
+  readonly note: string | null;
+}
+
+export interface AssignDeliveryInput {
+  readonly decision_id: string;
+  readonly facility_id: string | null;
+  readonly driver_id: string;
+  readonly run_date: string;
+  readonly stop_no: number | null;
+  readonly note: string | null;
+}
+
+export interface UnassignDeliveryInput {
+  readonly decision_id: string;
+  readonly facility_id: string | null;
+  readonly note: string | null;
+}
+
+export interface MarkLoadedInput {
+  readonly decision_id: string;
+}
+
+export interface MarkDeliveredInput {
+  readonly decision_id: string;
+  readonly position: Position | null;
 }
 
 // --- maintenance (Wave 8, 0100, ADR-0110) -------------------------------------------------------
@@ -3832,6 +4165,57 @@ export interface MaintenanceJobPart {
   readonly reversed: boolean;
 }
 
+/** A contractor's bill on a job, without its copy's bytes (erp.maintenance_job_bills(), 0107, ADR-0115). */
+export interface MaintenanceBill {
+  readonly bill_id: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly bill_number: string;
+  readonly billed_on: string;
+  /** Whole halalas, with VAT. */
+  readonly amount_minor: number;
+  readonly currency: string;
+  readonly work_done: string;
+  readonly copy_type: string | null;
+  readonly copy_bytes: number | null;
+  readonly recorded_by: string;
+  readonly recorded_at: string;
+  readonly voided: boolean;
+  readonly void_reason: string | null;
+  readonly voided_by: string | null;
+  readonly voided_at: string | null;
+}
+
+/** One bill's copy, whole. */
+export interface MaintenanceBillCopy {
+  readonly bill_id: string;
+  readonly copy_type: string;
+  readonly sha256: string;
+  readonly content_base64: string;
+}
+
+/** A contractor the supervisor may name: an active supplier. */
+export interface MaintenanceContractor {
+  readonly supplier_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+}
+
+/** A contractor's bill recorded on a job; its copy's type and bytes both, or both null. */
+export interface RecordMaintenanceBillInput {
+  readonly bill_id: string;
+  readonly supplier_id: string;
+  readonly bill_number: string;
+  readonly billed_on: string;
+  readonly amount_minor: number;
+  readonly work_done: string;
+  readonly copy_type: string | null;
+  readonly copy_base64: string | null;
+}
+
 /** Parts handed over for a job: a stock decision's id, each line a pack and a quantity; every line goes out. */
 export interface IssueMaintenancePartsInput {
   readonly decision_id: string;
@@ -4135,6 +4519,10 @@ export interface Api {
   branchClosings(facilityId: string | null): Promise<Answer<readonly BranchClosingRow[]>>;
   /** The branch is the one the path names. */
   setBranchClosing(branchId: string, input: SetBranchClosingInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0076: every branch's till sales switch, at the facility worked at or organisation-wide. */
+  tillDeductions(facilityId: string | null): Promise<Answer<readonly TillDeductionRow[]>>;
+  /** The branch is the one the path names. */
+  setTillDeduction(branchId: string, input: SetTillDeductionInput): Promise<Answer<{ decision_id: string }>>;
   orderCutoffs(query: CutoffQuery): Promise<Answer<CutoffList>>;
   /** Asked at the facility the cut-off is of, which the path names: no other facility is sent. */
   orderCutoffHistory(facilityId: string, before?: string | null): Promise<Answer<CutoffHistory>>;
@@ -4174,6 +4562,8 @@ export interface Api {
   addDeliveryPhoto(branchOrderId: string, input: AddDeliveryPhotoInput): Promise<Answer<{ photo_id: string }>>;
   branchOrderItemSummary(query: BranchOrderSummaryQuery): Promise<Answer<readonly BranchOrderSummaryRow[]>>;
   branchOrderBranchTotals(query: BranchOrderReportQuery): Promise<Answer<readonly BranchOrderTotalRow[]>>;
+  /** 0077, organisation-wide: no facility is sent. */
+  branchScorecard(query: BranchScorecardQuery): Promise<Answer<readonly BranchScorecardRow[]>>;
   homeCards(query: HomeQuery): Promise<Answer<readonly HomeCard[]>>;
   /** 0044, organisation-wide, for a day stated as 'YYYY-MM-DD' (Riyadh's, as the console reads it). */
   managementFigures(day: string): Promise<Answer<readonly ManagementFigure[]>>;
@@ -4201,6 +4591,15 @@ export interface Api {
   tillSalesByBranch(period: TillPeriod): Promise<Answer<readonly TillBranchRow[]>>;
   tillSalesByProduct(branchId: string, period: TillPeriod): Promise<Answer<readonly TillProductSalesRow[]>>;
   tillSalesUsage(branchId: string, period: TillPeriod): Promise<Answer<readonly TillUsageRow[]>>;
+  /** Organisation-wide, all of them (ADR-0120): no facility is ever sent, and no token ever answered. */
+  lazywaitStatus(): Promise<Answer<readonly LazywaitStatusRow[]>>;
+  lazywaitConnectStart(input: LazywaitConnectStartInput): Promise<Answer<LazywaitConnectStart>>;
+  lazywaitConnect(input: LazywaitConnectInput): Promise<Answer<{ decision_id: string; branch_count: number }>>;
+  lazywaitDisconnect(input: LazywaitDisconnectInput): Promise<Answer<{ decision_id: string }>>;
+  lazywaitBranches(brandId: string): Promise<Answer<LazywaitBranchesAnswer>>;
+  /** The Lazywait branch is the one the path names. */
+  setLazywaitBranch(lazywaitBranchId: string, input: SetLazywaitBranchInput): Promise<Answer<{ decision_id: string }>>;
+  lazywaitPulls(brandId: string, before?: string | null): Promise<Answer<LazywaitPullPage>>;
   cashPurchases(query: CashPurchaseQuery): Promise<Answer<readonly CashPurchaseRow[]>>;
   getCashPurchase(facilityId: string, decisionId: string): Promise<Answer<CashPurchase>>;
   /** The day is stated, never "today": the console's Riyadh day, sent as 'YYYY-MM-DD'. */
@@ -4251,6 +4650,8 @@ export interface Api {
   approveSupplierInvoice(supplierInvoiceId: string, input: DecideSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
   rejectSupplierInvoice(supplierInvoiceId: string, input: DecideSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
   voidSupplierInvoice(supplierInvoiceId: string, input: DecideSupplierInvoiceInput): Promise<Answer<{ decision_id: string }>>;
+  billsToInvoice(): Promise<Answer<BillToInvoice[]>>;
+  recordInvoiceOnBill(billId: string, input: RecordInvoiceOnBillInput): Promise<Answer<{ decision_id: string }>>;
   paymentRequests(query: PaymentRequestQuery): Promise<Answer<{ requests: readonly PaymentRequestRow[]; next_before: string | null }>>;
   getPaymentRequest(paymentRequestId: string): Promise<Answer<PaymentRequest>>;
   invoicesToPay(): Promise<Answer<readonly InvoiceToPay[]>>;
@@ -4300,6 +4701,24 @@ export interface Api {
   /** 0106: a job's spare parts, and parts handed over for it from the facility's stock. */
   maintenanceJobParts(maintenanceJobId: string): Promise<Answer<readonly MaintenanceJobPart[]>>;
   issueMaintenanceParts(maintenanceJobId: string, input: IssueMaintenancePartsInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0080 (ADR-0090): drivers' usual routes, the day's board, a picking sheet, the driver's own stops, performance. */
+  /** The drivers, read organisation-wide (`null`) or at the supplier dispatched from (0081). */
+  driverRoutes(facilityId: string | null): Promise<Answer<readonly DriverRouteRow[]>>;
+  deliveryBoard(facilityId: string | null, runDate: string): Promise<Answer<readonly DeliveryBoardRow[]>>;
+  pickingSheet(facilityId: string | null, driverId: string, runDate: string): Promise<Answer<readonly PickingLine[]>>;
+  myDeliveries(runDate: string): Promise<Answer<readonly MyDeliveryRow[]>>;
+  driverPerformance(from: string, to: string): Promise<Answer<readonly DriverPerformanceRow[]>>;
+  setDriverRoute(driverId: string, input: SetDriverRouteInput): Promise<Answer<{ decision_id: string }>>;
+  assignDelivery(branchOrderId: string, input: AssignDeliveryInput): Promise<Answer<{ decision_id: string }>>;
+  unassignDelivery(branchOrderId: string, input: UnassignDeliveryInput): Promise<Answer<{ decision_id: string }>>;
+  markLoaded(branchOrderId: string, input: MarkLoadedInput): Promise<Answer<{ decision_id: string }>>;
+  markDelivered(branchOrderId: string, input: MarkDeliveredInput): Promise<Answer<{ decision_id: string }>>;
+  /** 0107: a job's contractor bills, one bill's copy, the contractors, and a bill recorded or voided. */
+  maintenanceJobBills(maintenanceJobId: string): Promise<Answer<readonly MaintenanceBill[]>>;
+  maintenanceBillCopy(billId: string): Promise<Answer<MaintenanceBillCopy>>;
+  maintenanceContractors(): Promise<Answer<readonly MaintenanceContractor[]>>;
+  recordMaintenanceBill(maintenanceJobId: string, input: RecordMaintenanceBillInput): Promise<Answer<{ bill_id: string }>>;
+  voidMaintenanceBill(billId: string, input: { readonly reason: string }): Promise<Answer<{ bill_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -4627,6 +5046,11 @@ export function createApi(config: ApiConfig): Api {
         (b) => b['closings'] as BranchClosingRow[]),
     setBranchClosing: (branchId, input) =>
       call('POST', `/branch-stock/closings/${encodeURIComponent(branchId)}`, input, decision),
+    tillDeductions: (facilityId) =>
+      call('GET', `/branch-stock/till-deductions${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['deductions'] as TillDeductionRow[]),
+    setTillDeduction: (branchId, input) =>
+      call('POST', `/branch-stock/till-deductions/${encodeURIComponent(branchId)}`, input, decision),
     orderCutoffs: (q) =>
       call('GET', `/ordering-setup/cutoffs${query({ facility_id: q.facilityId, after: q.after, limit: q.limit })}`, undefined,
         (b) => ({ cutoffs: b['cutoffs'] as CutoffRow[], next_after: text(b['next_after']) })),
@@ -4695,6 +5119,9 @@ export function createApi(config: ApiConfig): Api {
     branchOrderBranchTotals: (q) =>
       call('GET', `/branch-order-reports/totals${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`,
         undefined, (b) => b['totals'] as BranchOrderTotalRow[]),
+    branchScorecard: (q) =>
+      call('GET', `/branch-order-reports/scorecard${query({ from: q.from, to: q.to })}`,
+        undefined, (b) => b['scorecard'] as BranchScorecardRow[]),
     homeCards: (q) =>
       call('GET', `/home${query({ facility_id: q.facilityId, month: q.month })}`, undefined, (b) => b['cards'] as HomeCard[]),
     managementFigures: (day) =>
@@ -4747,6 +5174,17 @@ export function createApi(config: ApiConfig): Api {
     tillSalesUsage: (branchId, p) =>
       call('GET', `/till-sales/branches/${encodeURIComponent(branchId)}/usage${query({ from: p.from, to: p.to })}`, undefined,
         (b) => b['usage'] as TillUsageRow[]),
+    lazywaitStatus: () => call('GET', '/lazywait/status', undefined, (b) => b['brands'] as LazywaitStatusRow[]),
+    lazywaitConnectStart: (input) => call('POST', '/lazywait/connect/start', input, asIs<LazywaitConnectStart>),
+    lazywaitConnect: (input) => call('POST', '/lazywait/connect', input,
+      (b) => ({ decision_id: String(b['decision_id']), branch_count: Number(b['branch_count']) })),
+    lazywaitDisconnect: (input) => call('POST', '/lazywait/disconnect', input, decision),
+    lazywaitBranches: (brandId) => call('GET', `/lazywait/branches${query({ brand_id: brandId })}`, undefined,
+      (b) => ({ connected: b['connected'] === true, lazywait: b['lazywait'] as LazywaitLiveBranch[], decided: b['decided'] as LazywaitDecidedRow[] })),
+    setLazywaitBranch: (id, input) => call('POST', `/lazywait/branches/${encodeURIComponent(id)}`, input, decision),
+    lazywaitPulls: (brandId, before = null) =>
+      call('GET', `/lazywait/pulls${query({ brand_id: brandId, before, limit: 30 })}`, undefined,
+        (b) => ({ pulls: b['pulls'] as LazywaitPullRow[], next_before: text(b['next_before']) })),
 
     cashPurchases: (q) =>
       call('GET', `/cash-purchases${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`, undefined,
@@ -4817,6 +5255,9 @@ export function createApi(config: ApiConfig): Api {
     approveSupplierInvoice: (id, input) => call('POST', `/supplier-invoices/${encodeURIComponent(id)}/approve`, input, decision),
     rejectSupplierInvoice: (id, input) => call('POST', `/supplier-invoices/${encodeURIComponent(id)}/reject`, input, decision),
     voidSupplierInvoice: (id, input) => call('POST', `/supplier-invoices/${encodeURIComponent(id)}/void`, input, decision),
+    billsToInvoice: () => call('GET', '/supplier-invoices/bills', undefined, (b) => b['bills'] as BillToInvoice[]),
+    recordInvoiceOnBill: (billId, input) =>
+      call('POST', `/supplier-invoices/bills/${encodeURIComponent(billId)}`, input, decision),
     paymentRequests: (q) =>
       call('GET', `/payment-requests${query({ state: q.state, before: q.before, limit: q.limit })}`, undefined,
         (b) => ({ requests: b['requests'] as PaymentRequestRow[], next_before: text(b['next_before']) })),
@@ -4896,5 +5337,32 @@ export function createApi(config: ApiConfig): Api {
       call('GET', `/maintenance/jobs/${encodeURIComponent(id)}/parts`, undefined, (b) => b['parts'] as MaintenanceJobPart[]),
     issueMaintenanceParts: (id, input) =>
       call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/parts`, input, decision),
+    driverRoutes: (facilityId) =>
+      call('GET', `/deliveries/routes${query({ facility_id: facilityId })}`, undefined, (b) => b['drivers'] as DriverRouteRow[]),
+    deliveryBoard: (facilityId, runDate) =>
+      call('GET', `/deliveries/board${query({ facility_id: facilityId, run_date: runDate })}`, undefined,
+        (b) => b['orders'] as DeliveryBoardRow[]),
+    pickingSheet: (facilityId, driverId, runDate) =>
+      call('GET', `/deliveries/picking${query({ facility_id: facilityId, driver_id: driverId, run_date: runDate })}`, undefined,
+        (b) => b['lines'] as PickingLine[]),
+    myDeliveries: (runDate) =>
+      call('GET', `/deliveries/mine${query({ run_date: runDate })}`, undefined, (b) => b['stops'] as MyDeliveryRow[]),
+    driverPerformance: (from, to) =>
+      call('GET', `/deliveries/performance${query({ from, to })}`, undefined, (b) => b['drivers'] as DriverPerformanceRow[]),
+    setDriverRoute: (id, input) => call('POST', `/deliveries/routes/${encodeURIComponent(id)}`, input, decision),
+    assignDelivery: (id, input) => call('POST', `/deliveries/orders/${encodeURIComponent(id)}/assign`, input, decision),
+    unassignDelivery: (id, input) => call('POST', `/deliveries/orders/${encodeURIComponent(id)}/unassign`, input, decision),
+    markLoaded: (id, input) => call('POST', `/deliveries/orders/${encodeURIComponent(id)}/loaded`, input, decision),
+    markDelivered: (id, input) => call('POST', `/deliveries/orders/${encodeURIComponent(id)}/delivered`, input, decision),
+    maintenanceJobBills: (id) =>
+      call('GET', `/maintenance/jobs/${encodeURIComponent(id)}/bills`, undefined, (b) => b['bills'] as MaintenanceBill[]),
+    maintenanceBillCopy: (id) =>
+      call('GET', `/maintenance/bills/${encodeURIComponent(id)}/copy`, undefined, (b) => b['copy'] as MaintenanceBillCopy),
+    maintenanceContractors: () =>
+      call('GET', '/maintenance/contractors', undefined, (b) => b['contractors'] as MaintenanceContractor[]),
+    recordMaintenanceBill: (id, input) =>
+      call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/bills`, input, (b) => ({ bill_id: b['bill_id'] as string })),
+    voidMaintenanceBill: (id, input) =>
+      call('POST', `/maintenance/bills/${encodeURIComponent(id)}/void`, input, (b) => ({ bill_id: b['bill_id'] as string })),
   };
 }

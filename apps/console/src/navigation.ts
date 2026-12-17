@@ -193,6 +193,11 @@ export const NAVIGATION: readonly NavGroup[] = [
       // Its own right, read only (ADR-0035 R3): 0027's reports ask for nothing besides, so the
       // accountant reads them without holding a single order.
       { id: 'branch_order_reports', labelKey: 'branch_order_reports', capability: 'ordering.branch_order_reports', action: 'read' },
+      // 0080 (ADR-0090, W2): the dispatcher's own right, apart from dispatch. Its reads ask for nothing
+      // besides; the board is read at a warehouse or factory, or organisation-wide.
+      { id: 'deliveries', labelKey: 'deliveries', capability: 'ordering.driver_routes', action: 'read' },
+      // A driver's own stops, read with no facility: the token is the driver (W3).
+      { id: 'my_deliveries', labelKey: 'my_deliveries', capability: 'ordering.deliveries', action: 'read' },
     ],
   },
   {
@@ -214,7 +219,12 @@ export const NAVIGATION: readonly NavGroup[] = [
     // 0031: read organisation-wide by the accountant and the general manager, written by the
     // accountant (ADR-0039 S8). Its reads ask for nothing besides; a product's mappings ask
     // read on items too, and a branch's usage reports and items, which the page asks apart.
-    items: [{ id: 'till_sales', labelKey: 'till_sales', capability: 'sales.till_sales', action: 'read' }],
+    items: [
+      { id: 'till_sales', labelKey: 'till_sales', capability: 'sales.till_sales', action: 'read' },
+      // 0120 (ADR-0120): the administrator connects Lazywait, organisation-wide (L4). Matching its
+      // branches and reading its pulls are till sales' own, on that page's Lazywait tab.
+      { id: 'lazywait', labelKey: 'lazywait', capability: 'sales.lazywait', action: 'read' },
+    ],
   },
   {
     labelKey: 'nav_people',

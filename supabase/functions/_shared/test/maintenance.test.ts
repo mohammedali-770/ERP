@@ -28,12 +28,13 @@ import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
+import { deliveriesNotUsed } from './deliveries-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 import type {
   MaintenanceAssetRow, MaintenanceDb, MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow,
 } from '../maintenance-db.ts';
 const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', {
-  branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true, branchTransfers: true, transferBranches: true, branchTransferLines: true, branchUsage: true,
+  branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true, branchTransfers: true, transferBranches: true, branchTransferLines: true, branchUsage: true, tillDeductions: true, setTillDeduction: true,
   sendBranchTransfer: true, receiveBranchTransfer: true, cancelBranchTransfer: true,
 });
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
@@ -109,7 +110,7 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
   receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true, addDeliveryPhoto: true, deliveryPhotos: true, deliveryPhotoContent: true,
 });
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
-  branchOrderItemSummary: true, branchOrderBranchTotals: true,
+  branchOrderItemSummary: true, branchOrderBranchTotals: true, branchScorecard: true,
 });
 const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,
@@ -203,6 +204,17 @@ function fakeDb(person: string | null, fail: Error | null = null, rows: Maintena
     addMaintenanceLicenseCopy: record('addMaintenanceLicenseCopy'),
     maintenanceJobParts: async (actor, id) => { calls.push({ method: 'maintenanceJobParts', actor, args: [id] }); return [PART_ROW]; },
     issueMaintenanceParts: record('issueMaintenanceParts'),
+    maintenanceJobBills: async (actor, id) => { calls.push({ method: 'maintenanceJobBills', actor, args: [id] }); return [BILL_ROW]; },
+    maintenanceBillCopy: async (actor, id) => {
+      calls.push({ method: 'maintenanceBillCopy', actor, args: [id] });
+      return { bill_id: id, maintenance_job_id: JOB, copy_type: 'application/pdf', copy_content: PDF, copy_sha256: 'cd'.repeat(32) };
+    },
+    maintenanceContractors: async (actor) => { calls.push({ method: 'maintenanceContractors', actor, args: [] }); return []; },
+    recordMaintenanceBill: record('recordMaintenanceBill'),
+    voidMaintenanceBill: record('voidMaintenanceBill'),
+    // 0108's are finance's routes (supplier-invoices.test.ts): the maintenance function reaches neither.
+    maintenanceBillsToInvoice: async () => { throw new Error('maintenanceBillsToInvoice is not used'); },
+    recordSupplierInvoiceForBill: async () => { throw new Error('recordSupplierInvoiceForBill is not used'); },
   };
   return {
     calls,
@@ -212,6 +224,7 @@ function fakeDb(person: string | null, fail: Error | null = null, rows: Maintena
     viewer: async () => { throw new Error('not used'); },
     ...itemsNotUsed,
     ...messagesNotUsed,
+    ...deliveriesNotUsed,
     ...preferencesNotUsed,
     ...rolesNotUsed,
     ...supplierInvoicesNotUsed,
@@ -309,6 +322,20 @@ const PART_ROW = {
   item_unit_id: PACK, unit_key: 'each', quantity: '2.5', issued_by: MANAGER, issued_at: '2026-12-17T07:00:00+03:00', reversed: false,
 };
 WRITES.push(['issueMaintenanceParts', `/jobs/${JOB}/parts`, PARTS]);
+const BILL = '01936f00-0000-7000-8000-0000000fa0a1';
+const CONTRACTOR = '01936f00-0000-7000-8000-000000005103';
+const BILL_ADD = {
+  bill_id: BILL, supplier_id: CONTRACTOR, bill_number: 'INV-77', billed_on: '2026-12-16', amount_minor: 57500,
+  work_done: 'Replaced the thermostat.', copy_type: null, copy_base64: null,
+};
+const BILL_ROW = {
+  bill_id: BILL, supplier_id: CONTRACTOR, supplier_code: 'SUP-LOCAL', supplier_name_en: 'Local', supplier_name_ar: 'محلي',
+  bill_number: 'INV-77', billed_on: '2026-12-16', amount_minor: 57500, currency: 'SAR', work_done: 'Replaced the thermostat.',
+  copy_type: null, copy_bytes: null, recorded_by: SUPERVISOR, recorded_at: '2026-12-17T07:00:00+03:00', voided: false,
+  void_reason: null, voided_by: null, voided_at: null,
+};
+WRITES.push(['recordMaintenanceBill', `/jobs/${JOB}/bills`, BILL_ADD]);
+WRITES.push(['voidMaintenanceBill', `/bills/${BILL}/void`, { reason: 'Entered twice.' }]);
 
 // --- the actor ---------------------------------------------------------------
 
@@ -794,4 +821,62 @@ test('CONTROL: parts are read with the stock document limit, so 500 lines reach 
   const response = await maintenance(post(`/jobs/${JOB}/parts`, { ...PARTS, lines: many }), deps(db));
   assert.equal(response.status, 200);
   assert.equal((db.calls[0]!.args[0] as { lines: unknown[] }).lines.length, 500);
+});
+
+// --- contractor bills (0107, owner answers Q2 and Q7) ----------------------------------------
+
+test('a job\'s bills, a bill\'s copy and the contractors are read as asked', async () => {
+  const db = fakeDb(SUPERVISOR);
+  assert.deepEqual(await json(await maintenance(get(`/jobs/${JOB}/bills`), deps(db))), { status: 'ok', bills: [BILL_ROW] });
+  const copy = await json(await maintenance(get(`/bills/${BILL}/copy`), deps(db)));
+  assert.equal(atob(copy['copy']['content_base64']), '%PDF-1.7 scan');
+  await maintenance(get('/contractors'), deps(db));
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]),
+    [['maintenanceJobBills', JOB], ['maintenanceBillCopy', BILL], ['maintenanceContractors', undefined]]);
+});
+
+test('CONTROL: a bill carries on only its own fields; the job is the path, and a copy is both or neither', async () => {
+  const db = fakeDb(SUPERVISOR);
+  await maintenance(post(`/jobs/${JOB}/bills`, { ...BILL_ADD, maintenance_job_id: SUPERVISOR, facility_id: BRANCH, voided: true }), deps(db));
+  const sent = db.calls[0]!.args[0] as Record<string, unknown>;
+  assert.deepEqual(Object.keys(sent).sort(),
+    ['amountMinor', 'billId', 'billNumber', 'billedOn', 'copyContent', 'copyType', 'maintenanceJobId', 'supplierId', 'workDone']);
+  assert.equal(sent['maintenanceJobId'], JOB);
+  assert.equal(sent['copyContent'], null);
+  const with_ = fakeDb(SUPERVISOR);
+  await maintenance(post(`/jobs/${JOB}/bills`, { ...BILL_ADD, copy_type: 'application/pdf', copy_base64: btoa('%PDF-1.7 bill') }), deps(with_));
+  assert.equal(new TextDecoder().decode((with_.calls[0]!.args[0] as { copyContent: Uint8Array }).copyContent), '%PDF-1.7 bill');
+});
+
+test('a bill\'s amount is whole halalas in a JSON integer, its day calendar text, and its copy stated', async () => {
+  const bad: Array<[string, unknown]> = [
+    ['amount_minor', '575.00'], ['amount_minor', 575.5], ['amount_minor', 0], ['amount_minor', undefined],
+    ['billed_on', '16/12/2026'], ['billed_on', undefined], ['supplier_id', 'SUP-LOCAL'], ['bill_number', undefined],
+    ['copy_type', undefined], ['copy_base64', undefined], ['copy_base64', 'not base64!'], ['bill_id', undefined],
+  ];
+  for (const [field, value] of bad) {
+    const body: Record<string, unknown> = { ...BILL_ADD, [field]: value };
+    if (value === undefined) delete body[field];
+    if (field === 'copy_base64' && value !== undefined) body['copy_type'] = 'application/pdf';
+    const db = fakeDb(SUPERVISOR);
+    const response = await maintenance(post(`/jobs/${JOB}/bills`, body), deps(db));
+    assert.equal(response.status, 400, `${field}=${String(value)}`);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, []);
+  }
+  const db = fakeDb(SUPERVISOR);
+  const response = await maintenance(post(`/bills/${BILL}/void`, {}), deps(db));
+  assert.equal((await json(response))['field'], 'reason', 'a void states why');
+});
+
+test('a bill\'s retry, a repeated number and a void\'s retry are answered as such', async () => {
+  for (const [path, body, refusal, http, status] of [
+    [`/jobs/${JOB}/bills`, BILL_ADD, new Refusal('23505', 'bill is already recorded', 'maintenance_contractor_bill_pkey', null, null), 409, 'already_recorded'],
+    [`/jobs/${JOB}/bills`, BILL_ADD, new Refusal('23505', 'this contractor\'s bill INV-77 is already recorded', 'maintenance_bill_number_once', null, null), 409, 'conflict'],
+    [`/bills/${BILL}/void`, { reason: 'Twice.' }, new Refusal('23505', 'bill is already voided', 'maintenance_contractor_bill_void_pkey', null, null), 409, 'already_recorded'],
+  ] as const) {
+    const response = await maintenance(post(path, body), deps(fakeDb(SUPERVISOR, refusal)));
+    assert.equal(response.status, http, refusal.constraint!);
+    assert.equal((await json(response))['status'], status, refusal.constraint!);
+  }
 });

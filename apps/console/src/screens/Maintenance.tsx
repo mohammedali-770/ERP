@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type {
-  Failure, Item, MaintenanceAssetRow, MaintenanceJob, MaintenanceJobPart, MaintenanceJobRow, MaintenanceTechnician, ReportMaintenanceJobInput,
+  Failure, Item, MaintenanceAssetRow, MaintenanceBill, MaintenanceContractor, MaintenanceJob, MaintenanceJobPart, MaintenanceJobRow,
+  MaintenanceTechnician, ReportMaintenanceJobInput,
 } from '../api.ts';
 import { isDay } from '../branch-order-reports.ts';
 import { dayIn } from '../cash-purchases.ts';
@@ -12,7 +13,11 @@ import { isUnanswered, unitName, writeOutcome } from '../items.ts';
 import {
   assignBody, decideJobBody, holdsPart, JOB_CATEGORIES, JOB_PAGE, JOB_PRIORITIES, JOB_STATES, jobActions, jobHoldsDecision, MAX_DESCRIPTION,
   MAX_REASON, MAX_RESOLUTION, MAX_TITLE, partsBody, partsOffered, reportBody, workBody, type JobAction,
+  billBody, billProblem, billsOffered, copyUrl, holdsBill, holdsVoid, MAX_BILL_NUMBER, MAX_WORK_DONE, type PreparedCopy,
 } from '../maintenance.ts';
+import { formatMinor } from '../transfer-prices.ts';
+import { photoSize } from '../delivery-photos.ts';
+import { readCopy } from './MaintenanceLicenses.tsx';
 import { formatQuantity, stockLines, WOULD_GO_NEGATIVE } from '../stock.ts';
 import { formatRiyadh } from '../transfer-prices.ts';
 import type { Done, PageHooks } from '../write.ts';
@@ -398,6 +403,7 @@ export function JobPage({ ctx, maintenanceJobId, from = 'jobs' }: { ctx: Ctx; ma
         .map((a) => <DecideJob key={a} ctx={ctx} job={job} step={a} onDone={onDone} page={page} />)}
 
       <JobParts ctx={ctx} job={job} onDone={onDone} page={page} />
+      <JobBills ctx={ctx} job={job} onDone={onDone} page={page} />
 
       <h2>{t(lang, 'history')}</h2>
       <table className="table">
@@ -773,6 +779,248 @@ function IssueParts({ ctx, job, onDone, page }: { ctx: Ctx; job: MaintenanceJob;
           </Field>
         ) : null}
         <button type="submit" className="primary" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'mnt_parts_issue')}</button>
+        <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
+  );
+}
+
+/**
+ * An outside contractor's bills on a job (0107, ADR-0115; owner answers Q2 and Q7): recorded by the
+ * supervisor with the contractor, the bill's number, day and amount, and a copy; read by whoever
+ * reads the job. A bill entered wrongly is voided, saying why. Paying it is a payment request,
+ * raised by the accountant.
+ */
+function JobBills({ ctx, job, onDone, page }: { ctx: Ctx; job: MaintenanceJob; onDone: Done; page: PageHooks }) {
+  const { api, lang, onFailure } = ctx;
+  const [bills, setBills] = useState<readonly MaintenanceBill[] | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [shown, setShown] = useState<Record<string, string>>({});
+  // Moved by a bill recorded or voided here, so the list is read again with it in.
+  const [reads, setReads] = useState(0);
+  const after: Done = (outcome) => { setReads((n) => n + 1); onDone(outcome); };
+
+  useEffect(() => {
+    let live = true;
+    void api.maintenanceJobBills(job.maintenance_job_id).then((answer) => {
+      if (!live) return;
+      if (answer.ok) {
+        setBills(answer.value);
+        setFailure(null);
+      } else if (!onFailure(answer)) {
+        setFailure(answer);
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, onFailure, job.maintenance_job_id, reads]);
+
+  async function show(billId: string) {
+    if (shown[billId] !== undefined) {
+      setShown(({ [billId]: _, ...rest }) => rest);
+      return;
+    }
+    const answer = await api.maintenanceBillCopy(billId);
+    if (answer.ok) setShown((s) => ({ ...s, [billId]: copyUrl({ content_type: answer.value.copy_type, content_base64: answer.value.content_base64 }) }));
+    else if (!onFailure(answer)) setFailure(answer);
+  }
+
+  const supervises = ctx.maintenance.supervises;
+  return (
+    <>
+      <h2>{t(lang, 'mnt_bills')}</h2>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {bills === null && failure === null ? <Loading lang={lang} /> : null}
+      {bills !== null && bills.length === 0 ? <p className="muted">{t(lang, 'mnt_bills_none')}</p> : null}
+      {bills !== null && bills.length > 0 ? (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t(lang, 'mnt_bill_contractor')}</th><th>{t(lang, 'mnt_bill_number')}</th><th>{t(lang, 'mnt_bill_amount')}</th>
+              <th>{t(lang, 'mnt_bill_work')}</th><th>{t(lang, 'mnt_copy_file')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bills.map((b) => (
+              <tr key={b.bill_id} className={b.voided ? 'retired' : undefined}>
+                <td><bdi dir="ltr">{b.supplier_code}</bdi> — <bdi>{localName(lang, { name_en: b.supplier_name_en, name_ar: b.supplier_name_ar })}</bdi></td>
+                <td>
+                  <bdi dir="ltr">{b.bill_number}</bdi> · <bdi dir="ltr">{b.billed_on}</bdi>
+                  {b.voided ? <div><em>{t(lang, 'mnt_bill_voided')}</em>{b.void_reason !== null ? <> · <bdi>{b.void_reason}</bdi></> : null}</div> : null}
+                </td>
+                <td dir="ltr">{formatMinor(lang, b.amount_minor, b.currency)}</td>
+                <td><bdi className="multiline">{b.work_done}</bdi></td>
+                <td>
+                  {b.copy_type === null ? <span className="muted">{t(lang, 'mnt_bill_no_copy')}</span> : (
+                    <>
+                      <button type="button" onClick={() => void show(b.bill_id)}>
+                        {t(lang, shown[b.bill_id] !== undefined ? 'mnt_copy_hide' : 'mnt_copy_show')} · {b.copy_type === 'application/pdf' ? 'PDF' : t(lang, 'mnt_copy_photo')}
+                        {b.copy_bytes !== null ? <> · {photoSize(b.copy_bytes)}</> : null}
+                      </button>
+                      {shown[b.bill_id] === undefined ? null : b.copy_type === 'application/pdf' ? (
+                        <div><a href={shown[b.bill_id]} download={`bill-${b.bill_number}.pdf`}>{t(lang, 'mnt_copy_download')}</a></div>
+                      ) : (
+                        <div><img className="delivery-photo" src={shown[b.bill_id]} alt={t(lang, 'mnt_bill_copy_alt', { number: b.bill_number })} /></div>
+                      )}
+                    </>
+                  )}
+                  {supervises && !b.voided ? <VoidBill ctx={ctx} job={job} bill={b} onDone={after} page={page} /> : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {billsOffered(job, supervises) ? <RecordBill ctx={ctx} job={job} onDone={after} page={page} /> : null}
+    </>
+  );
+}
+
+/** A contractor's bill recorded on the job (0107's erp.record_maintenance_bill()), known by its own id. */
+function RecordBill({ ctx, job, onDone, page }: { ctx: Ctx; job: MaintenanceJob; onDone: Done; page: PageHooks }) {
+  const { api, lang, onFailure } = ctx;
+  const [open, setOpen] = useState(false);
+  const [ids, setIds] = useState(() => formIds(['bill_id'] as const));
+  const [contractors, setContractors] = useState<readonly MaintenanceContractor[] | null>(null);
+  const [listFailure, setListFailure] = useState<Failure | null>(null);
+  const [supplierId, setSupplierId] = useState('');
+  const [billNumber, setBillNumber] = useState('');
+  const [billedOn, setBilledOn] = useState(() => dayIn(new Date()));
+  const [amount, setAmount] = useState('');
+  const [workDone, setWorkDone] = useState('');
+  const [copy, setCopy] = useState<PreparedCopy | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [fileKey, setFileKey] = useState(0);
+  const [problem, setProblem] = useState<string | null>(null);
+  const w = useWrite(ctx, () => ctx.api.maintenanceJobBills(job.maintenance_job_id), onDone, () => {
+    setIds(formIds(['bill_id'] as const));
+    setOpen(false);
+    setBillNumber('');
+    setAmount('');
+    setWorkDone('');
+    setCopy(null);
+    setFileKey((k) => k + 1);
+  }, (seen) => holdsBill(seen, ids.bill_id), undefined, page);
+
+  useEffect(() => {
+    if (!open || contractors !== null) return;
+    let live = true;
+    void api.maintenanceContractors().then((answer) => {
+      if (!live) return;
+      if (answer.ok) setContractors(answer.value);
+      else if (!onFailure(answer)) setListFailure(answer);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, onFailure, open, contractors]);
+
+  async function pick(file: File | undefined) {
+    setCopy(null);
+    if (file === undefined) return;
+    setPreparing(true);
+    setCopy(await readCopy(file));
+    setPreparing(false);
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    page.started?.();
+    const fields = { supplierId, billNumber, billedOn: billedOn.trim(), amount, workDone };
+    const p = billProblem(fields, dayIn(new Date()));
+    if (p !== null) return setProblem(t(lang, `mnt_bill_bad_${p}`));
+    if (copy !== null && !copy.ok) return setProblem(t(lang, `mnt_copy_${copy.problem}`));
+    setProblem(null);
+    const id = job.maintenance_job_id;
+    const body = billBody(ids, fields, copy);
+    void w.run(() => api.recordMaintenanceBill(id, body));
+  }
+
+  if (!open) {
+    return (
+      <p className="actions">
+        <button type="button" disabled={page.held === true} onClick={() => setOpen(true)}>{t(lang, 'mnt_bill_record')}</button>
+      </p>
+    );
+  }
+  return (
+    <form className="inline-form" onSubmit={submit}>
+      <p className="muted">{t(lang, 'mnt_bill_hint')}</p>
+      {problem ? <Notice tone="error" text={problem} /> : null}
+      {listFailure ? <FailureNotice lang={lang} failure={listFailure} /> : null}
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        <Field label={t(lang, 'mnt_bill_contractor')}>
+          <select required value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+            <option value="">{contractors === null ? t(lang, 'loading') : t(lang, 'mnt_bill_choose_contractor')}</option>
+            {(contractors ?? []).map((c) => (
+              <option key={c.supplier_id} value={c.supplier_id}>{c.code} — {localName(lang, c)}</option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t(lang, 'mnt_bill_number')}>
+          <input type="text" dir="ltr" required maxLength={MAX_BILL_NUMBER} value={billNumber} onChange={(e) => setBillNumber(e.target.value)} />
+        </Field>
+        <Field label={t(lang, 'mnt_bill_day')}>
+          <input type="date" dir="ltr" required value={billedOn} onChange={(e) => setBilledOn(e.target.value)} />
+        </Field>
+        <Field label={t(lang, 'mnt_bill_amount')} hint={t(lang, 'mnt_bill_amount_hint')}>
+          <input type="text" dir="ltr" inputMode="decimal" required maxLength={17} value={amount} onChange={(e) => setAmount(e.target.value)} />
+        </Field>
+        <Field label={t(lang, 'mnt_bill_work')}>
+          <textarea required maxLength={MAX_WORK_DONE} rows={3} value={workDone} onChange={(e) => setWorkDone(e.target.value)} />
+        </Field>
+        <Field label={t(lang, 'mnt_bill_copy')} hint={t(lang, 'mnt_bill_copy_hint')}>
+          <input key={fileKey} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={preparing}
+            onChange={(e) => void pick(e.target.files?.[0])} />
+        </Field>
+        {preparing ? <p className="muted">{t(lang, 'mnt_copy_preparing')}</p>
+          : copy === null ? null
+          : copy.ok ? <p className="muted">{t(lang, 'mnt_copy_ready', { size: photoSize(copy.bytes) })}</p>
+          : <Notice tone="error" text={t(lang, `mnt_copy_${copy.problem}`)} />}
+        <button type="submit" className="primary" disabled={w.busy || preparing}>{w.busy ? t(lang, 'saving') : t(lang, 'mnt_bill_record')}</button>
+        <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
+      </fieldset>
+    </form>
+  );
+}
+
+/** A bill entered wrongly, voided with why (0107's erp.void_maintenance_bill()). */
+function VoidBill({ ctx, job, bill, onDone, page }: { ctx: Ctx; job: MaintenanceJob; bill: MaintenanceBill; onDone: Done; page: PageHooks }) {
+  const { api, lang } = ctx;
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const w = useWrite(ctx, () => ctx.api.maintenanceJobBills(job.maintenance_job_id), onDone, () => {
+    setOpen(false);
+    setReason('');
+  }, (seen) => holdsVoid(seen, bill.bill_id), undefined, page);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    page.started?.();
+    const id = bill.bill_id;
+    const body = { reason: reason.trim() };
+    void w.run(() => api.voidMaintenanceBill(id, body));
+  }
+
+  if (!open) {
+    return (
+      <div>
+        <button type="button" className="small danger" disabled={page.held === true} onClick={() => setOpen(true)}>{t(lang, 'mnt_bill_void')}</button>
+      </div>
+    );
+  }
+  return (
+    <form className="inline-form compact" onSubmit={submit}>
+      {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
+      {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
+      <fieldset className="plain" disabled={w.locked}>
+        <Field label={t(lang, 'reason')}>
+          <input type="text" required maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        <button type="submit" className="danger" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'mnt_bill_void')}</button>
         <button type="button" onClick={() => setOpen(false)}>{t(lang, 'cancel')}</button>
       </fieldset>
     </form>

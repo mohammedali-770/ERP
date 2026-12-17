@@ -1,0 +1,238 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createApi, type Fetch, type LazywaitBranchesAnswer, type ViewerFacility } from '../src/api.ts';
+import { STRINGS } from '../src/i18n.ts';
+import { failureMessage } from '../src/messages.ts';
+import { NAVIGATION, itemIsVisible, itemIsWritable } from '../src/navigation.ts';
+import { formatRoute, navIdOf, parseRoute, type Route } from '../src/route.ts';
+import {
+  brandBranches, branchBody, branchRows, holdsBranchDecision, holdsConnection, LAZYWAIT, lazywaitFailureText, lazywaitRights,
+  newPkce, NO_LAZYWAIT_RIGHTS, outcomeText, PENDING_KEY, PULL_OUTCOMES, PULL_REASONS, reasonText, redirectUriOf, savePending,
+  signInReturnHash, suggestBranch, takeSignInReturn, type StorageLike,
+} from '../src/lazywait.ts';
+import { toViewer } from '../src/viewer.ts';
+
+const root = new URL('../../../', import.meta.url);
+const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
+const MIGRATION = read('supabase/migrations/20261217001000_lazywait_pull.sql');
+const SCREEN = read('apps/console/src/screens/Lazywait.tsx');
+const APP = read('apps/console/src/App.tsx');
+
+const BRAND = '01936f00-0000-7000-8000-000000000201';
+const OTHER_BRAND = '01936f00-0000-7000-8000-000000000202';
+const D = '01936f00-0000-7000-8000-0000000c1001';
+const D2 = '01936f00-0000-7000-8000-0000000c1002';
+const ENTRY = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'lazywait')!;
+
+function viewerWith(perms: string[], state = 'pilot', preview = false) {
+  const v = toViewer({
+    person: { person_id: 'p', employee_number: '1', full_name_en: 'x', full_name_ar: 'س' }, facility_id: null, org_wide: true, facilities: [],
+    permissions: perms, states: { 'sales.lazywait': state }, brands: [], units: [],
+  } as never);
+  return { ...v, preview };
+}
+const rights = (facilityId: string | null, perms: string[], state = 'pilot', preview = false) =>
+  lazywaitRights(facilityId, viewerWith(perms, state, preview), ENTRY, itemIsVisible, itemIsWritable);
+const ADMIN = ['sales.lazywait:read', 'sales.lazywait:write'];
+
+function memory(): StorageLike & { map: Map<string, string> } {
+  const map = new Map<string, string>();
+  return { map, getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) };
+}
+
+const facility = (id: string, code: string, en: string, ar: string, brand = BRAND, type = 'branch'): ViewerFacility =>
+  ({ facility_id: id, code, facility_type: type, name_en: en, name_ar: ar, brand_id: brand });
+const JESH = facility('01936f00-0000-7000-8000-000000000401', 'BR-001', 'Al Jesh', 'الجش');
+const AWJAM = facility('01936f00-0000-7000-8000-000000000402', 'BR-002', 'Al-Awjam', 'العوامية');
+const TWIN = facility('01936f00-0000-7000-8000-000000000404', 'BR-004', 'Al Jesh', 'الجش ٢');
+const ELSEWHERE = facility('01936f00-0000-7000-8000-000000000405', 'BR-005', 'Jarodeyah', 'الجارودية', OTHER_BRAND);
+const STORE = facility('01936f00-0000-7000-8000-000000000403', 'WH-001', 'Jarodeyah', 'الجارودية', BRAND, 'warehouse');
+
+// --- rights and place ---------------------------------------------------------------
+
+test('CONTROL: the connection is the administrator\'s, read and changed organisation-wide only', () => {
+  assert.equal(ENTRY.capability, LAZYWAIT);
+  assert.equal(ENTRY.action, 'read');
+  // 0120 grants sales.lazywait to the administrator alone, and asks it with no facility.
+  assert.match(MIGRATION, /'sales\.lazywait', 'write', null\);/);
+  assert.deepEqual(rights(null, ADMIN), { holds: true, sees: true, connects: true });
+  assert.deepEqual(rights(null, ['sales.lazywait:read']), { holds: true, sees: true, connects: false });
+  assert.deepEqual(rights(JESH.facility_id, ADMIN), { ...NO_LAZYWAIT_RIGHTS, holds: true });
+  assert.deepEqual(rights(null, ADMIN, 'pilot', true), { holds: true, sees: true, connects: false }, 'a preview connects nothing');
+  assert.deepEqual(rights(null, ADMIN, 'hidden'), NO_LAZYWAIT_RIGHTS);
+  assert.deepEqual(rights(null, []), NO_LAZYWAIT_RIGHTS);
+  assert.match(APP, /lazywait: lazywaitRights\(facilityId, viewer, LAZYWAIT, itemIsVisible, itemIsWritable\),/);
+  assert.match(APP, /if \(!ctx\.lazywait\.holds\) return <Notice tone="info" text=\{t\(lang, 'refusal_forbidden'\)\} \/>;\s+if \(!ctx\.lazywait\.sees\) return <Notice tone="info" text=\{t\(lang, 'lw_choose_org'\)\} \/>;/);
+  // Matching is the accountant's till sales write, as 0120 asks (L3); connecting the administrator's.
+  assert.match(MIGRATION, /'sales\.till_sales', 'write', null\);/);
+  assert.match(SCREEN, /\{ctx\.tillSales\.imports && r\.live\s+\? <BranchForm /);
+  assert.match(SCREEN, /\{!ctx\.lazywait\.connects \? null : r\.status === 'connected'/);
+  assert.match(SCREEN, /returned\?\.kind === 'code' && ctx\.lazywait\.connects/);
+});
+
+test('the routes are the Lazywait page and till sales\' own Lazywait tab, and name nothing else', () => {
+  const routes: Route[] = [{ screen: 'lazywait' }, { screen: 'till_sales_lazywait' }];
+  for (const r of routes) assert.deepEqual(parseRoute(formatRoute(r)), r);
+  assert.equal(navIdOf({ screen: 'lazywait' }), 'lazywait');
+  assert.equal(navIdOf({ screen: 'till_sales_lazywait' }), 'till_sales');
+  assert.equal(parseRoute('#lazywait/anything').screen, parseRoute('#nowhere').screen);
+});
+
+// --- the sign-in -------------------------------------------------------------------
+
+test('a PKCE pair is a 43-character verifier and its S256 challenge, with a state of its own', async () => {
+  const p = await newPkce();
+  assert.match(p.verifier, /^[A-Za-z0-9_-]{43}$/);
+  assert.match(p.state, /^[A-Za-z0-9_-]{22}$/);
+  assert.equal(p.challenge, createHash('sha256').update(p.verifier).digest('base64url'));
+  const q = await newPkce();
+  assert.notEqual(p.verifier, q.verifier);
+  assert.notEqual(p.state, q.state);
+});
+
+test('the sign-in returns to this page, without its hash or query', () => {
+  assert.equal(redirectUriOf({ origin: 'https://erp.example.test', pathname: '/' }), 'https://erp.example.test/');
+  assert.match(SCREEN, /redirectUriOf\(window\.location\)/);
+});
+
+test('CONTROL: a code is taken once, only for the state this tab kept, and the pending sign-in is forgotten whatever came back', () => {
+  const pending = { state: 'st8', verifier: 'v'.repeat(43), client_id: 'lwmcpc_x', brand_id: BRAND, decision_id: D, redirect_uri: 'https://e.test/' };
+  let s = memory();
+  savePending(s, pending);
+  assert.deepEqual(takeSignInReturn('?code=abc&state=st8', s), { kind: 'code', code: 'abc', pending });
+  assert.equal(s.map.has(PENDING_KEY), false, 'forgotten once taken');
+  assert.deepEqual(takeSignInReturn('?code=abc&state=st8', s), { kind: 'problem', problem: 'state' }, 'never sent twice');
+
+  s = memory();
+  savePending(s, pending);
+  assert.deepEqual(takeSignInReturn('?code=abc&state=other', s), { kind: 'problem', problem: 'state' }, 'another tab\'s or a forged state');
+  assert.equal(s.map.has(PENDING_KEY), false);
+
+  s = memory();
+  savePending(s, pending);
+  assert.deepEqual(takeSignInReturn('?error=access_denied&state=st8', s), { kind: 'problem', problem: 'denied' });
+
+  s = memory();
+  savePending(s, pending);
+  assert.equal(takeSignInReturn('', s), null, 'an ordinary visit takes nothing');
+  assert.equal(takeSignInReturn('?state=st8', s), null);
+  assert.equal(s.map.has(PENDING_KEY), true, 'and keeps what is pending');
+  s.setItem(PENDING_KEY, '{"state":"st8"}');
+  assert.deepEqual(takeSignInReturn('?code=abc&state=st8', s), { kind: 'problem', problem: 'state' }, 'a half-kept sign-in is none');
+});
+
+test('the tab comes back to the Lazywait page only for a sign-in it started', () => {
+  const s = memory();
+  assert.equal(signInReturnHash('?code=abc&state=st8', s), null, 'nothing pending: wherever the hash says');
+  savePending(s, { state: 'st8', verifier: 'v'.repeat(43), client_id: 'c', brand_id: BRAND, decision_id: D, redirect_uri: 'https://e.test/' });
+  assert.equal(signInReturnHash('?code=abc&state=st8', s), '#lazywait');
+  assert.equal(signInReturnHash('', s), null);
+  assert.equal(signInReturnHash('?code=abc&state=st8', null), null);
+  assert.equal(s.map.has(PENDING_KEY), true, 'it takes nothing');
+  assert.match(APP, /parseRoute\(signInReturnHash\(window\.location\.search, storage\('sessionStorage'\)\) \?\? window\.location\.hash\)/);
+});
+
+test('no token reaches the console: what the tab keeps and what it sends hold none', () => {
+  assert.doesNotMatch(read('apps/console/src/lazywait.ts'), /access_token|refresh_token/);
+  assert.doesNotMatch(SCREEN, /access_token|refresh_token/);
+});
+
+// --- branches ----------------------------------------------------------------------
+
+test('a branch is suggested by its English or Arabic name, without case, among the brand\'s branches alone', () => {
+  const ours = brandBranches([JESH, AWJAM, ELSEWHERE, STORE], BRAND);
+  assert.deepEqual(ours.map((b) => b.code), ['BR-001', 'BR-002'], 'another brand\'s branch and a warehouse are never offered');
+  assert.equal(suggestBranch({ name_en: ' al jesh ', name_ar: null }, ours), JESH.facility_id);
+  assert.equal(suggestBranch({ name_en: 'Awjam', name_ar: 'العوامية' }, ours), AWJAM.facility_id, 'by the Arabic name');
+  assert.equal(suggestBranch({ name_en: 'Jarodeyah', name_ar: null }, ours), null, 'no branch of the brand has it');
+  assert.equal(suggestBranch({ name_en: 'Al Jesh', name_ar: null }, [JESH, TWIN]), null, 'two have it: the person chooses');
+});
+
+const ANSWER: LazywaitBranchesAnswer = {
+  connected: true,
+  lazywait: [{ lazywait_branch_id: 'lwA', name_en: 'Al Jesh', name_ar: 'الجش' }, { lazywait_branch_id: 'lwB', name_en: 'Nasserah', name_ar: null }],
+  decided: [
+    { lazywait_branch_id: 'lwA', name_en: 'Al Jesh', name_ar: 'الجش', facility_id: JESH.facility_id, facility_code: 'BR-001',
+      facility_name_en: 'Al Jesh', facility_name_ar: 'الجش', as_of_decision_id: D, decided_at: '2026-12-17T05:00:00Z' },
+    { lazywait_branch_id: 'lwGone', name_en: 'Old Mall', name_ar: null, facility_id: null, facility_code: null,
+      facility_name_en: null, facility_name_ar: null, as_of_decision_id: D2, decided_at: '2026-12-16T05:00:00Z' },
+  ],
+};
+
+test('Lazywait\'s list stands beside the decisions, and one Lazywait no longer lists is kept, marked', () => {
+  const rows = branchRows(ANSWER);
+  assert.deepEqual(rows.map((r) => [r.lazywait_branch_id, r.live, r.decided?.as_of_decision_id ?? null]),
+    [['lwA', true, D], ['lwB', true, null], ['lwGone', false, D2]]);
+});
+
+test('CONTROL: a branch decision states its facility, null for left out, and the stamp it read, null for none; it names no actor', () => {
+  const [matched, never] = branchRows(ANSWER);
+  const left = branchBody({ decision_id: D2 }, BRAND, matched!, { kind: 'left_out' });
+  assert.deepEqual(left, { decision_id: D2, brand_id: BRAND, name_en: 'Al Jesh', name_ar: 'الجش', facility_id: null, expected_decision_id: D });
+  const first = branchBody({ decision_id: D2 }, BRAND, never!, { kind: 'branch', facilityId: AWJAM.facility_id });
+  assert.equal(first.facility_id, AWJAM.facility_id);
+  assert.equal(first.expected_decision_id, null);
+  assert.ok(Object.hasOwn(first, 'expected_decision_id') && Object.hasOwn(left, 'facility_id'), 'stated, never left out');
+  for (const k of Object.keys(first)) assert.doesNotMatch(k, /actor|person|lazywait_branch_id/, 'the branch is the path; the actor the token');
+});
+
+test('a lost decision is known by its own id when the record is read again', () => {
+  assert.equal(holdsBranchDecision(ANSWER, D), true);
+  assert.equal(holdsBranchDecision(ANSWER, '01936f00-0000-7000-8000-0000000c1003'), false);
+  assert.equal(holdsBranchDecision(null, D), false);
+  const status = [{ brand_id: BRAND, as_of_decision_id: D }];
+  assert.equal(holdsConnection(status, D), true);
+  assert.equal(holdsConnection(status, D2), false);
+});
+
+test('the console calls the lazywait function by its routes, the branch in the path and no facility anywhere', async () => {
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  const fetch: Fetch = async (url, init) => {
+    sent.push({ url, method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
+    return new Response(JSON.stringify({ status: 'ok', brands: [], decision_id: D, branch_count: 2, client_id: 'c', authorize_url: 'u',
+      connected: true, lazywait: [], decided: [], pulls: [], next_before: null }), { status: 200 });
+  };
+  const api = createApi({ base: 'https://edge.test/functions/v1', fetch, token: () => 'tok' });
+  await api.lazywaitStatus();
+  await api.lazywaitBranches(BRAND);
+  await api.setLazywaitBranch('lwA', branchBody({ decision_id: D }, BRAND, branchRows(ANSWER)[0]!, { kind: 'left_out' }));
+  await api.lazywaitPulls(BRAND, '42');
+  await api.lazywaitDisconnect({ decision_id: D, brand_id: BRAND });
+  assert.deepEqual(sent.map((s) => `${s.method} ${s.url.replace('https://edge.test/functions/v1', '')}`), [
+    'GET /lazywait/status', `GET /lazywait/branches?brand_id=${BRAND}`, 'POST /lazywait/branches/lwA',
+    `GET /lazywait/pulls?brand_id=${BRAND}&before=42&limit=30`, 'POST /lazywait/disconnect',
+  ]);
+  assert.doesNotMatch(JSON.stringify(sent), /facility_id=|actor/);
+});
+
+// --- words -------------------------------------------------------------------------
+
+test('every reason and outcome 0120 records, and every refusal of its routes, is worded in both languages', () => {
+  const check = (name: string) => {
+    const m = new RegExp(`constraint ${name}\\s+check \\(\\w+ in \\(([^)]+)\\)\\)`).exec(MIGRATION);
+    assert.ok(m, name);
+    return [...m[1]!.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]!);
+  };
+  const reasons = check('lazywait_pull_reason_is_known');
+  const outcomes = check('lazywait_pull_outcome_is_known');
+  assert.deepEqual([...PULL_REASONS].sort(), [...reasons].sort());
+  assert.deepEqual([...PULL_OUTCOMES].sort(), [...outcomes].sort());
+  for (const lang of ['en', 'ar'] as const) {
+    for (const r of reasons) assert.notEqual(reasonText(lang, r), r, `${lang} ${r}`);
+    for (const o of outcomes) assert.notEqual(outcomeText(lang, o), o, `${lang} ${o}`);
+    const text = lazywaitFailureText(lang, { ok: false, http: 502, status: 'lazywait_failed', message: null, constraint: null, detail: 'signed_out', field: null });
+    assert.ok(text !== null && text.includes(reasonText(lang, 'signed_out')));
+    for (const c of ['lazywait_branch_is_ours', 'ux_lazywait_branch_facility', 'lazywait_branch_facility_is_open', 'lazywait_is_connected',
+      'lazywait_branch_name_en_is_canonical', 'lazywait_branch_name_ar_is_canonical']) {
+      assert.match(MIGRATION, new RegExp(`constraint = '${c}'`), `${c} is 0120's`);
+      const m = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'x', constraint: c, detail: null, field: null });
+      assert.notEqual(m.text, STRINGS[lang].refusal_refused, `${lang}: ${c} has words of its own`);
+    }
+  }
+  assert.equal(lazywaitFailureText('en', { ok: false, http: 409, status: 'stale', message: null, constraint: null, detail: null, field: null }), null);
+  for (const key of Object.keys(STRINGS.en).filter((k) => k.startsWith('lw_') || k.startsWith('rule_lw_'))) {
+    assert.ok((STRINGS.ar as Record<string, string>)[key]?.trim(), `ar ${key}`);
+  }
+});

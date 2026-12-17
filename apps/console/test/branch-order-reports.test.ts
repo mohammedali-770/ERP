@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createApi, type BranchOrderSummaryRow, type BranchOrderTotalRow, type Fetch, type ViewerFacility, type ViewerUnit } from '../src/api.ts';
+import { createApi, type BranchOrderSummaryRow, type BranchOrderTotalRow, type BranchScorecardRow, type Fetch, type ViewerFacility, type ViewerUnit } from '../src/api.ts';
 import {
   addDays, BRANCH_ORDER_REPORTS, daysBetween, formatTotal, isDay, lastDay, MAX_PERIOD_DAYS, monthOf, monthPeriod, rangePeriod,
-  reportFileName, reportPlace, riyals, shiftMonth, summaryCsv, toCsv, totalMinor, totalsCsv, unpricedLines, unpricedShown,
+  reportFileName, reportPlace, riyals, scorecardCsv, SCORE_MONEY, scoreTotal, shiftMonth, summaryCsv, toCsv, totalMinor, totalsCsv,
+  unpricedItems, unpricedLines, unpricedShown,
 } from '../src/branch-order-reports.ts';
 import { asKey } from '../src/i18n.ts';
 import { failureMessage } from '../src/messages.ts';
@@ -19,6 +20,7 @@ const EDGE = read('supabase/functions/_shared/branch-order-reports.ts');
 const LOGIC = read('apps/console/src/branch-order-reports.ts');
 const SCREEN = read('apps/console/src/screens/BranchOrderReports.tsx');
 const APP = read('apps/console/src/App.tsx');
+const SCORECARD_SQL = read('supabase/migrations/20261216007700_branch_scorecard.sql');
 
 const BRANCH = '01936f00-0000-7000-8000-000000000401';
 const OTHER_BRANCH = '01936f00-0000-7000-8000-000000000402';
@@ -248,8 +250,9 @@ test('the entry is 0027\'s right alone, read only: the accountant reads reports 
   assert.equal((MIGRATION.match(/erp\.assert_permitted\(p_actor_id, 'ordering\.branch_order_reports', 'read', v_at\)/g) ?? []).length, 2);
   assert.match(APP, /reportPlace: reportsFrom,\s+holdsBranchOrderReports: itemIsVisible\(BRANCH_ORDER_REPORTS, viewer\),/);
   assert.match(APP, /navIdOf\(route\) === 'branch_order_reports'\) \{[^}]*ctx\.holdsBranchOrderReports \? <BranchOrderReports/);
-  // The screen offers nothing to change: it calls only the two reads.
-  assert.deepEqual([...new Set([...SCREEN.matchAll(/api\.(\w+)\(/g)].map((m) => m[1]))].sort(), ['branchOrderBranchTotals', 'branchOrderItemSummary']);
+  // The screen offers nothing to change: it calls only the two reads, and 0077's scorecard on the same right.
+  assert.deepEqual([...new Set([...SCREEN.matchAll(/api\.(\w+)\(/g)].map((m) => m[1]))].sort(),
+    ['branchOrderBranchTotals', 'branchOrderItemSummary', 'branchScorecard']);
 });
 
 test('the reports\' route parses and formats both ways, names no facility or day, and marks its own entry, not branch orders\'', () => {
@@ -272,4 +275,57 @@ test('every constraint 0027 raises is worded, and every report rule the console 
   const messages = read('apps/console/src/messages.ts');
   for (const c of [...messages.matchAll(/^\s+(branch_order_report_\w+): '/gm)].map((m) => m[1]!)) assert.ok(raised.includes(c), c);
   for (const k of ['branch_order_reports', 'bor_unpriced_warning', 'bor_problem_too_long', 'bor_download']) assert.notEqual(asKey(k), null, k);
+});
+
+// --- the branch scorecard (0077, ADR-0080's step 5 addendum) --------------------
+
+const SCORE: BranchScorecardRow[] = [
+  { branch_id: BRANCH, code: 'BR-001', name_en: 'Olaya', name_ar: 'العليا', status: 'open', days_closed: 30, closing_counts: 28,
+    written_off_minor: 9500, unexplained_minor: -1205, shortfall_minor: 19000, unpriced_items: 0, currency: 'SAR' },
+  { branch_id: OTHER_BRANCH, code: '=BR-002', name_en: 'Malaz', name_ar: 'الملز', status: 'closed', days_closed: 3, closing_counts: 1,
+    written_off_minor: 0, unexplained_minor: 9007199254740991, shortfall_minor: 0, unpriced_items: 2, currency: 'SAR' },
+];
+
+test('CONTROL: the scorecard is asked organisation-wide, its period alone, and names no facility or actor (W3-I)', async () => {
+  const f = fake();
+  await api(f).branchScorecard({ from: '2026-12-01', to: '2027-01-01' });
+  assert.deepEqual(f.sent.map((s) => [s.method, s.url.replace('https://edge.test/functions/v1', '')]),
+    [['GET', '/branch-order-reports/scorecard?from=2026-12-01&to=2027-01-01']]);
+  assert.match(EDGE, /'scorecard'/);
+  assert.match(SCORECARD_SQL, /assert_permitted\(p_actor_id, 'ordering\.branch_order_reports', 'read', null\)/,
+    'the right the page is entered by is the one 0077 asks, organisation-wide');
+});
+
+test('CONTROL: the scorecard\'s money is three figures, each totalled in BigInt, never added into one score (W3-G)', () => {
+  assert.deepEqual([...SCORE_MONEY], ['written_off_minor', 'unexplained_minor', 'shortfall_minor']);
+  for (const k of SCORE_MONEY) assert.match(SCORECARD_SQL, new RegExp(`${k} bigint`), `${k} is 0077's`);
+  assert.equal(scoreTotal(SCORE, 'unexplained_minor'), 9007199254739786n, 'past a float\'s exact range, and below nothing, in BigInt');
+  assert.equal(scoreTotal(SCORE, 'written_off_minor'), 9500n);
+  assert.equal(unpricedItems(SCORE), 2);
+  assert.doesNotMatch(LOGIC, /score_total|combined|weight/i);
+});
+
+test('CONTROL: the scorecard\'s download is what is shown, riyals from halalas, a code shaped like a formula never run', () => {
+  const csv = scorecardCsv('en', SCORE);
+  const lines = csv.slice(1).split('\r\n');
+  assert.equal(lines[0], 'Branch code,Branch,Days closed,Closing counts,Written off (SAR),Unexplained usage (SAR),Delivery shortfalls (SAR),Items with no price');
+  assert.equal(lines[1], 'BR-001,Olaya,30,28,95.00,-12.05,190.00,0');
+  assert.equal(lines[2], "'=BR-002,Malaz,3,1,0.00,90071992547409.91,0.00,2");
+  assert.equal(lines[3], ',Total,33,29,95.00,90071992547397.86,190.00,2');
+  assert.equal(reportFileName('scorecard', { kind: 'org', facilityId: null }, { from: '2026-12-01', to: '2027-01-01' }),
+    'branch-orders-scorecard_all_2026-12-01_2026-12-31.csv');
+});
+
+test('the scorecard view is offered organisation-wide only, asked only when shown, and every word is in both languages', () => {
+  assert.match(SCREEN, /place\.kind === 'org' \? \(\s*<button[^>]*aria-pressed=\{view === 'scorecard'\}/);
+  assert.match(SCREEN, /const scorecardShown = view === 'scorecard' && place\.kind === 'org';/);
+  assert.match(SCREEN, /if \(!scorecardShown \|\| period === null\) return;/);
+  assert.match(SCREEN, /api\.branchScorecard\(\{ from: period\.from, to: period\.to \}\)/);
+  assert.doesNotMatch(SCREEN, /setInterval|setTimeout/);
+  const i18n = read('apps/console/src/i18n.ts');
+  for (const k of ['bor_view_scorecard', 'score_hint', 'score_days_closed', 'score_closing_counts', 'score_written_off',
+    'score_unexplained', 'score_shortfall', 'score_unpriced_items', 'score_unpriced_warning', 'score_closed_branch', 'score_none']) {
+    assert.notEqual(asKey(k), null, k);
+    assert.equal(i18n.split(`\n  ${k}: '`).length, 3, `${k} in English and Arabic`);
+  }
 });

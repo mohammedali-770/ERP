@@ -29,8 +29,9 @@ import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
 import { maintenanceNotUsed } from './maintenance-not-used.ts';
+import { deliveriesNotUsed } from './deliveries-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
-const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', { branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true, branchTransfers: true, transferBranches: true, branchTransferLines: true, branchUsage: true,
+const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', { branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true, branchTransfers: true, transferBranches: true, branchTransferLines: true, branchUsage: true, tillDeductions: true, setTillDeduction: true,
   sendBranchTransfer: true, receiveBranchTransfer: true, cancelBranchTransfer: true });
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
   supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,
@@ -102,7 +103,7 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
   receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true, addDeliveryPhoto: true, deliveryPhotos: true, deliveryPhotoContent: true,
 });
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
-  branchOrderItemSummary: true, branchOrderBranchTotals: true,
+  branchOrderItemSummary: true, branchOrderBranchTotals: true, branchScorecard: true,
 });
 const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
   importTillSales: true, setTillProductMapping: true, clearTillProductMapping: true, tillSalesImports: true,
@@ -151,6 +152,7 @@ function fakeDb(person: string | null, override: Partial<LotsDb> = {}): Db & { c
     resolveSession: async () => session,
     viewer: async () => { throw new Error('not used'); },
     ...maintenanceNotUsed,
+    ...deliveriesNotUsed,
     ...itemsNotUsed,
     ...suppliersNotUsed,
     ...transferPricesNotUsed,

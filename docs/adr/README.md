@@ -84,6 +84,7 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0063](./ADR-0063-possible-repeated-payments.md) | Possible repeated payments: an invoice like another is approved for payment only once checked |
 | [ADR-0064](./ADR-0064-supplier-statement-check.md) | Supplier statement check: a statement typed in, checked line by line against the ERP |
 | [ADR-0080](./ADR-0080-branch-business-day-and-branch-stock.md) | Branch stock: a branch's business day ends at its closing time |
+| [ADR-0090](./ADR-0090-drivers-and-deliveries.md) | Drivers and deliveries: who carries a branch order, in what order, loaded and delivered |
 | [ADR-0100](./ADR-0100-teams-and-messages.md) | Teams and messages: people write to each other, and to a team, inside the ERP |
 | [ADR-0101](./ADR-0101-requests.md) | Requests: work asked of one person, with a day it is due |
 | [ADR-0102](./ADR-0102-people-on-the-bell.md) | People on the bell: messages and requests, and each person's choices |
@@ -94,3 +95,6 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0112](./ADR-0112-maintenance-licenses.md) | Licenses and documents: what a facility must hold, when it runs out, and its renewal job |
 | [ADR-0113](./ADR-0113-maintenance-assets.md) | Vehicles and equipment: a register of what is maintained, and the jobs about each |
 | [ADR-0114](./ADR-0114-maintenance-spare-parts.md) | Spare parts: ordinary stock handed over for a maintenance job |
+| [ADR-0115](./ADR-0115-maintenance-contractor-bills.md) | Contractor bills: an outside contractor's bill, recorded on the maintenance job |
+| [ADR-0116](./ADR-0116-supplier-invoice-on-a-bill.md) | A supplier invoice that stands on a contractor's bill, so the bill is paid as any invoice |
+| [ADR-0120](./ADR-0120-lazywait-sales-pull.md) | Till sales pulled from Lazywait each night, through its MCP server |

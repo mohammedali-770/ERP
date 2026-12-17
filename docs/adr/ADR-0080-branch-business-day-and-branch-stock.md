@@ -371,3 +371,66 @@ off anyway**; the stock page shows the shortfall and the next closing count corr
 `stock-ledger-matches-its-decisions`, and the retry probe on `set_till_deduction`); Node tests
 (`apps/console/test/stock.test.ts`) for the kind's words. The edge routes, the console's switch
 page and the usage page's `sold` column are step 4b.
+
+## Addendum — 2026-12-17: the till sales switch over the edge and in the console (step 4b)
+
+- The branch-stock function serves `GET /branch-stock/till-deductions` (at the query's
+  `facility_id`, or organisation-wide) and `POST /branch-stock/till-deductions/{facility_id}`. The
+  branch is the path; `starts_on` is stated, calendar text to switch on from or `null` to stop, and
+  absent, a moment or a day off the calendar is a 400 naming it; `expected_decision_id` is stated as
+  a closing time's is. A retry is answered on `till_deduction_decision_pkey`. The usage read passes
+  `sold` and `unaccounted` as decimal text.
+- The console sets the switch on the branch closing times page, beside the closing time, for
+  whoever sets closing times, at an open branch that has one. The day is typed as a calendar day
+  and refused before sending when it is before the business day the list reads; a stop sends
+  `null`; each is sent against the stamp the switches list read. Every 0076 refusal is worded in
+  both languages. The usage page shows what the tills sold and what is left unexplained.
+
+**Verification:** Node tests (`supabase/functions/_shared/test/branch-stock.test.ts`,
+`apps/console/test/branch-stock.test.ts`); the Deno branch-stock test.
+
+## Addendum — 2026-12-17: the branch scorecard (step 5)
+
+The owner answered three questions on 2026-12-17, one card each:
+
+- **W3-G: stock figures side by side, no combined score.** Each branch gets one row: business days
+  closed in the period, closing counts done, what was written off (waste, damage and expiry), usage
+  the records do not explain (0076's `unaccounted`) and what branch-order deliveries brought short
+  or damaged. Nothing is weighted or added into one mark.
+- **W3-H: losses across items are added in riyals at the transfer price**, held as whole halalas.
+  An item's price per base unit is the price in force at the movement's moment of its smallest
+  pack that has one, divided by that pack's factor (`erp.transfer_price_per_base()`). A quantity's
+  value is rounded half away from zero entry by entry, as 0026 rounds a line. An item with no
+  price counts at nothing and is counted apart (`unpriced_items`), never guessed at. A delivery
+  shortfall is valued at its order line's own price, as 0027 values what arrived.
+- **W3-I: management only, all branches side by side**, on 0027's right: read on
+  `ordering.branch_order_reports`, organisation-wide. No branch reads it. The period is 0027's:
+  `[from, to)` in calendar days, 1 to 366.
+
+Migration 0077 builds it as `erp.branch_scorecard(actor, from, to)`. Days are the branch's
+business days (Q-06):
+
+- A write-off counts on the business day of its moment. A reversal counts against the kind it
+  reverses, on its own day.
+- Unexplained usage counts on the day of the closing count that ends its window (W3-E).
+- A shortfall counts on the business day its standing receipt was made. Where the branch had no
+  closing time then, it counts on the calendar day.
+- A day is closed once its closing moment has passed under a closing time in force.
+
+0076's usage window query moved into `erp.branch_usage_figures()`, granted to nobody.
+`erp.branch_usage()` was recreated over it with the same columns and refusals, so the scorecard's
+unexplained figure is the usage page's, line for line. A read only: no table, log or decision.
+
+**Verification:** pgTAP 770, and 750 and 760 unchanged.
+
+**Over the edge and in the console.** The scorecard is the branch-order-reports function's third
+read, `GET /branch-order-reports/scorecard?from=&to=`, since it shares their right and their
+period. It names no facility: a `facility_id` sent with it is never passed on. Money answers as
+whole halalas. The console shows it as a third view, "Branch scorecard", on the branch order
+reports page. The view is offered organisation-wide only and asked only when shown. Each money
+column is totalled in BigInt, and nothing is added into one score. Items with no price are
+counted and said. The download is what is shown, in riyals from halalas.
+
+**Verification (edge and console):** Node tests
+(`supabase/functions/_shared/test/branch-order-reports.test.ts`,
+`apps/console/test/branch-order-reports.test.ts`); the Deno branch-order-reports test.

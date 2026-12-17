@@ -96,8 +96,8 @@ In all, about 36 modules and 20 small steps. The modules built so far took one t
 1. A closing time per branch and the business-day rule of decision 2, recorded as the answer to Q-06. **Database layer built 2026-12-16** under [ADR-0080](../adr/ADR-0080-branch-business-day-and-branch-stock.md): counts, adjustments and write-offs at a branch, under a hidden `inventory.branch_stock`.
 2. Branch stock ledger through the existing stock seam: closing counts, waste with reason and photo, branch-to-branch transfers confirmed by the receiver. **Closing counts built 2026-12-16** (0071): a count entered within 6 hours after closing closes that day (owner answer W3-A). **Waste and damage with a photo built 2026-12-17** (0072): at a branch, one to three photos are required (owner answer W3-B). **Transfers between branches built 2026-12-17** (0073): the receiver confirms what arrived, and what it does not confirm goes back to the sender's stock (owner answer W3-C).
 3. Usage between two counts; branches see quantities, never costs (74). **Branch-order deliveries into branch stock built 2026-12-17** (0074): what arrived usable goes in when the branch records its receipt, and comes out only with the receipt's reversal (owner answer W3-D, 2026-12-17: automatically on receipt). **Usage built 2026-12-17** (0075): between closing counts, day by day, quantities only (owner answer W3-E).
-4. Switch on the till-sales stock deduction that module 18 already designed. **Database layer built 2026-12-17** (0076): a switch per branch, off by default; an import takes what its sales use off branch stock, even below zero (owner answer W3-F), and a re-import corrects by the difference.
-5. Branch scorecard (45).
+4. Switch on the till-sales stock deduction that module 18 already designed. **Database layer built 2026-12-17** (0076): a switch per branch, off by default; an import takes what its sales use off branch stock, even below zero (owner answer W3-F), and a re-import corrects by the difference. **Switch and usage columns in the console 2026-12-17**: set beside the closing time; usage shows what was sold and what is unexplained.
+5. Branch scorecard (45). **Database layer built 2026-12-17** (0077): per branch, side by side with no combined score (owner answer W3-G): days closed and closing counts done, written off, unexplained usage and delivery shortfalls, in riyals at the transfer price (W3-H), read by management on the branch order reports' right, all branches together (W3-I). **In the console 2026-12-17**: a third view, "Branch scorecard", on the branch order reports page, organisation-wide.
 
 ### Wave 4: drivers
 
@@ -105,6 +105,8 @@ In all, about 36 modules and 20 small steps. The modules built so far took one t
 2. Assigning dispatched orders to drivers in stop order; a picking sheet per driver (53).
 3. Phone screens: today's load with totals per item, stops in order, Loaded and Delivered times (55).
 4. Driver performance: stops, deliveries, differences on arrival (54). Driver tasks come with requests in Wave 7.
+
+**Database layer built 2026-12-17** under [ADR-0090](../adr/ADR-0090-drivers-and-deliveries.md) (0080): usual routes, assigning in stop order, the picking sheet, the driver's day, Loaded and Delivered, and performance, under two hidden capabilities. The owner's answers W1 to W4 (2026-12-16): the position is checked at the branch only and never kept; a separate dispatcher right assigns; the driver marks Loaded and Delivered while the branch still receives; one saved stop order per driver.
 
 ### Wave 5: payables
 

@@ -44,18 +44,23 @@ import { reportPlace } from './branch-order-reports.ts';
 import { productionPlace, productionRights } from './production.ts';
 import { BatchNew, BatchPage, BatchesList, ProductionPlan, RecipeItem, RecipesList } from './screens/Production.tsx';
 import { tillSalesRights } from './till-sales.ts';
+import { lazywaitRights, signInReturnHash } from './lazywait.ts';
 import { supplierInvoiceRights } from './supplier-invoices.ts';
 import { InvoiceNew, InvoicePage, InvoicesList } from './screens/SupplierInvoices.tsx';
+import { BillsToInvoice, InvoiceOnBill } from './screens/InvoiceOnBill.tsx';
 import { paymentRequestRights } from './payment-requests.ts';
 import { maintenanceRights } from './maintenance.ts';
+import { deliveryRights } from './deliveries.ts';
 import { JobNew, JobPage, JobsList, MyJobs } from './screens/Maintenance.tsx';
 import { ScheduleNew, SchedulePage, SchedulesList } from './screens/MaintenanceSchedules.tsx';
 import { LicenseNew, LicensePage, LicensesList } from './screens/MaintenanceLicenses.tsx';
 import { AssetNew, AssetPage, AssetsList } from './screens/MaintenanceAssets.tsx';
+import { DeliveryBoard, DriverPerformance, DriverRoutes, MyDeliveries, PickingSheet } from './screens/Deliveries.tsx';
 import { ChangeNew, ChangePage, ChangesList } from './screens/PaymentChanges.tsx';
 import { StatementNew, StatementPage, StatementsList } from './screens/SupplierStatements.tsx';
 import { RequestNew, RequestPage, RequestsList } from './screens/PaymentRequests.tsx';
 import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
+import { LazywaitBranches, LazywaitConnection } from './screens/Lazywait.tsx';
 import { cashPurchaseRights } from './cash-purchases.ts';
 import { CashPurchaseNew, CashPurchasePage, CashPurchasesList, StockDay } from './screens/CashPurchases.tsx';
 import { ChangeLog } from './screens/ChangeLog.tsx';
@@ -115,6 +120,7 @@ const BRANCH_ORDERS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.
 const BRANCH_ORDER_REPORTS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_order_reports')!;
 const PRODUCTION: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'production')!;
 const TILL_SALES: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'till_sales')!;
+const LAZYWAIT: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'lazywait')!;
 const CASH = {
   purchases: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'cash_purchases')!,
   day: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'stock_day')!,
@@ -124,6 +130,10 @@ const PAYMENT_REQUESTS: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) =>
 const MAINTENANCE = {
   jobs: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'maintenance')!,
   work: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'my_jobs')!,
+};
+const DELIVERY_ENTRIES = {
+  routes: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'deliveries')!,
+  mine: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'my_deliveries')!,
 };
 const CHANGE_LOG: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'change_log')!;
 
@@ -149,7 +159,9 @@ export function App() {
   const [facilityId, setFacilityId] = useState<string | null | undefined>(undefined);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
+  // Back from Lazywait's sign-in, the tab opens the page that finishes it (lazywait.ts).
+  const [route, setRoute] = useState<Route>(() =>
+    parseRoute(signInReturnHash(window.location.search, storage('sessionStorage')) ?? window.location.hash));
   /** A notice for the screen it was addressed to, shown there once. */
   const [arrival, setArrival] = useState<{ hash: string; text: string } | null>(null);
   // Read through a ref so onFailure stays one function: depending on the language made
@@ -480,6 +492,8 @@ export function App() {
     // Organisation-wide only: every 0031 route asks with no facility (ADR-0039 §6).
     tillSales: tillSalesRights(facilityId, viewer, TILL_SALES, itemIsVisible, itemIsWritable,
       itemIsVisible(ITEMS, viewer), itemIsVisible(BRANCH_ORDER_REPORTS, viewer)),
+    // Organisation-wide only, and the administrator's (0120, L4).
+    lazywait: lazywaitRights(facilityId, viewer, LAZYWAIT, itemIsVisible, itemIsWritable),
     // As stock: cash purchases and the day's sheet only AT a warehouse or a factory, where 0034 asks.
     cashPurchases: cashPurchaseRights(workingFacility(data.facilities, facilityId), viewer, CASH, itemIsVisible),
     // Organisation-wide only: every 0050 route asks its rights with no facility (ADR-0060 F4).
@@ -487,6 +501,8 @@ export function App() {
     paymentRequests: paymentRequestRights(facilityId, viewer, PAYMENT_REQUESTS, itemIsVisible),
     // A problem is reported AT a facility; given out, closed and worked organisation-wide too (0100).
     maintenance: maintenanceRights(facilityId, viewer, MAINTENANCE, itemIsVisible),
+    // The board at a warehouse or factory, or organisation-wide; a driver's own stops anywhere (0080).
+    deliveries: deliveryRights(viewer, DELIVERY_ENTRIES, itemIsVisible),
     navigate: (r, notice) => {
       setArrival(notice === undefined ? null : { hash: formatRoute(r), text: notice });
       // A form's own way out after a save asks nothing; only a real change of hash uses the pass.
@@ -829,7 +845,14 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'till_sales': return <TillSalesReport ctx={ctx} />;
       case 'till_sales_import': return <TillSalesImport ctx={ctx} />;
       case 'till_sales_products': return <TillProducts ctx={ctx} />;
+      case 'till_sales_lazywait': return <LazywaitBranches ctx={ctx} />;
     }
+  }
+  if (navIdOf(route) === 'lazywait') {
+    // Refused without the right; with it, at a facility the page says the connection is the organisation's.
+    if (!ctx.lazywait.holds) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    if (!ctx.lazywait.sees) return <Notice tone="info" text={t(lang, 'lw_choose_org')} />;
+    return <LazywaitConnection ctx={ctx} />;
   }
   if (navIdOf(route) === 'supplier_invoices') {
     // Refused without the right; with it, at a facility the page says finance is the organisation's.
@@ -839,6 +862,8 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'invoices': return <InvoicesList ctx={ctx} />;
       case 'invoice_new': return <InvoiceNew ctx={ctx} />;
       case 'invoice': return <InvoicePage ctx={ctx} supplierInvoiceId={route.supplierInvoiceId} />;
+      case 'invoice_bills': return <BillsToInvoice ctx={ctx} />;
+      case 'invoice_on_bill': return <InvoiceOnBill ctx={ctx} billId={route.billId} />;
     }
   }
   if (navIdOf(route) === 'payment_requests') {
@@ -880,6 +905,18 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'my_jobs': return <MyJobs ctx={ctx} />;
       case 'my_job': return <JobPage ctx={ctx} maintenanceJobId={route.maintenanceJobId} from="mine" />;
     }
+  }
+  if (navIdOf(route) === 'deliveries') {
+    if (!ctx.deliveries.holdsRoutes) return <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+    switch (route.screen) {
+      case 'delivery_board': return <DeliveryBoard ctx={ctx} />;
+      case 'delivery_routes': return <DriverRoutes ctx={ctx} />;
+      case 'picking_sheet': return <PickingSheet ctx={ctx} />;
+      case 'driver_performance': return <DriverPerformance ctx={ctx} />;
+    }
+  }
+  if (navIdOf(route) === 'my_deliveries') {
+    return ctx.deliveries.holdsDeliveries ? <MyDeliveries ctx={ctx} /> : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
   }
   if (navIdOf(route) === 'cash_purchases') {
     // Refused without the right; with it, organisation-wide, at a branch or an office the page says where purchases are.

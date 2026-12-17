@@ -31,6 +31,7 @@ import type { SupplierInvoicesDb } from '../supplier-invoices-db.ts';
 import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { maintenanceNotUsed } from './maintenance-not-used.ts';
+import { deliveriesNotUsed } from './deliveries-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
 import type { MessagesDb } from '../messages-db.ts';
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
@@ -49,7 +50,7 @@ const TOKEN = 'ef'.repeat(32);
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
 const MANAGER = '01936f00-0000-7000-8000-000000000904';
 const BRANCH = '01936f00-0000-7000-8000-000000000401';
-const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', { branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true, branchTransfers: true, transferBranches: true, branchTransferLines: true, branchUsage: true,
+const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', { branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true, branchTransfers: true, transferBranches: true, branchTransferLines: true, branchUsage: true, tillDeductions: true, setTillDeduction: true,
   sendBranchTransfer: true, receiveBranchTransfer: true, cancelBranchTransfer: true });
 const WORKER = '01936f00-0000-7000-8000-000000000901';
 type Call = { method: string; actor: string; args: unknown[] };
@@ -108,7 +109,7 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
   receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true, addDeliveryPhoto: true, deliveryPhotos: true, deliveryPhotoContent: true,
 });
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
-  branchOrderItemSummary: true, branchOrderBranchTotals: true,
+  branchOrderItemSummary: true, branchOrderBranchTotals: true, branchScorecard: true,
 });
 const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,
@@ -217,6 +218,7 @@ function fakeDb(person: string | null, fail: Error | null = null): Db & { calls:
     ...cashPurchasesNotUsed,
     ...branchStockNotUsed,
     ...maintenanceNotUsed,
+    ...deliveriesNotUsed,
     ...m,
   };
 }

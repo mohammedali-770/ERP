@@ -29,8 +29,9 @@ import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
 import { maintenanceNotUsed } from './maintenance-not-used.ts';
+import { deliveriesNotUsed } from './deliveries-not-used.ts';
 import type {
-  BranchClosing, BranchStockDb, BranchTransfer, BranchTransferLine, BranchUsageRow, ClosingCountDue, WastePhotoRow,
+  BranchClosing, BranchStockDb, BranchTransfer, BranchTransferLine, BranchUsageRow, ClosingCountDue, TillDeduction, WastePhotoRow,
 } from '../branch-stock-db.ts';
 const changeLogNotUsed = notUsed<ChangeLogDb>('change log', { changeLog: true });
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
@@ -55,6 +56,12 @@ const USAGE: BranchUsageRow = {
   from_day: '2026-12-16', to_day: '2026-12-16', closing_count_id: '01936f00-0000-7000-8000-0000000f7501',
   item_id: '01936f00-0000-7000-8000-000000004101', code: 'RM-CHK-BREAST', name_en: 'Chicken breast', name_ar: 'صدر دجاج',
   base_unit_key: 'kg', opening: '10', received: '20', sent: '1', written_off: '2', adjusted: '5', closing: '25', used: '7',
+  sold: '6', unaccounted: '1',
+};
+
+const DEDUCTION: TillDeduction = {
+  facility_id: '01936f00-0000-7000-8000-000000000401', code: 'BR-001', name_en: 'Test Branch One',
+  name_ar: 'الفرع التجريبي الأول', starts_on: '2026-12-18', as_of_decision_id: '01936f00-0000-7000-8000-0000000f7601',
 };
 
 const tillSalesNotUsed = notUsed<TillSalesDb>('till sales', {
@@ -111,7 +118,7 @@ const branchOrdersNotUsed = notUsed<BranchOrdersDb>('branch orders', {
   receiveBranchOrder: true, reverseBranchOrderDispatch: true, reverseBranchOrderReceipt: true, addDeliveryPhoto: true, deliveryPhotos: true, deliveryPhotoContent: true,
 });
 const branchOrderReportsNotUsed = notUsed<BranchOrderReportsDb>('branch order reports', {
-  branchOrderItemSummary: true, branchOrderBranchTotals: true,
+  branchOrderItemSummary: true, branchOrderBranchTotals: true, branchScorecard: true,
 });
 const productionNotUsed = notUsed<ProductionDb>('production', {
   recipes: true, itemRecipes: true, productionRequirements: true, productionBatches: true, productionYield: true, productionPlan: true, getProductionBatch: true,
@@ -218,6 +225,14 @@ function fakeDb(person: string | null, fail: Error | null = null): Db & { calls:
       if (fail !== null) throw fail;
       return [USAGE];
     },
+    tillDeductions: async (actor, facilityId) => {
+      calls.push({ method: 'tillDeductions', actor, args: [facilityId] });
+      return [DEDUCTION];
+    },
+    setTillDeduction: async (actor, input) => {
+      calls.push({ method: 'setTillDeduction', actor, args: [input] });
+      if (fail !== null) throw fail;
+    },
   };
   return {
     calls,
@@ -226,6 +241,7 @@ function fakeDb(person: string | null, fail: Error | null = null): Db & { calls:
     resolveSession: async () => session,
     viewer: async () => { throw new Error('not used'); },
     ...maintenanceNotUsed,
+    ...deliveriesNotUsed,
     ...itemsNotUsed,
     ...preferencesNotUsed,
     ...rolesNotUsed,
@@ -641,4 +657,71 @@ test('a usage period too long, or a warehouse, is answered in 0075\'s words', as
   const r2 = await branchStock(get(`/usage/${BRANCH}`, 'from=2026-12-01&to=2026-12-16'), deps(warehouse));
   assert.equal(r2.status, 422);
   assert.equal((await json(r2))['constraint'], 'branch_usage_at_a_branch');
+});
+
+// --- the till sales switch (0076, W3-F) -------------------------------------------------
+
+const SWITCH = { decision_id: D1, starts_on: '2026-12-18', expected_decision_id: null, reason: 'Tills mapped.' };
+
+test('CONTROL: a till sales switch names its branch only in the path and is the signed-in person\'s', async () => {
+  const db = fakeDb(ADMIN);
+  const response = await branchStock(post(`/till-deductions/${BRANCH}`,
+    { ...SWITCH, facility_id: OTHER, actor_id: WORKER }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1 });
+  assert.equal(db.calls[0]!.actor, ADMIN);
+  assert.deepEqual(db.calls[0]!.args[0], {
+    decisionId: D1, facilityId: BRANCH, startsOn: '2026-12-18', expectedDecisionId: null, reason: 'Tills mapped.',
+  });
+});
+
+test('the switches are read at the facility asked, or organisation-wide', async () => {
+  const db = fakeDb(WORKER);
+  const response = await branchStock(get('/till-deductions', `facility_id=${BRANCH}`), deps(db));
+  assert.deepEqual(await json(response), { status: 'ok', deductions: [DEDUCTION] });
+  await branchStock(get('/till-deductions'), deps(db));
+  assert.deepEqual(db.calls.map((c) => c.args[0]), [BRANCH, null]);
+});
+
+test('starts_on is stated: null stops, a calendar day starts, and absent, a moment or an unreal day is a 400', async () => {
+  const db = fakeDb(ADMIN);
+  await branchStock(post(`/till-deductions/${BRANCH}`, { ...SWITCH, starts_on: null }), deps(db));
+  assert.equal((db.calls[0]!.args[0] as { startsOn: unknown }).startsOn, null);
+  const { starts_on: _, ...missing } = SWITCH;
+  for (const body of [missing, { ...SWITCH, starts_on: '' }, { ...SWITCH, starts_on: '2026-02-30' },
+    { ...SWITCH, starts_on: '2026-12-18T00:00:00+03:00' }, { ...SWITCH, starts_on: 20261218 }]) {
+    const d = fakeDb(ADMIN);
+    const response = await branchStock(post(`/till-deductions/${BRANCH}`, body), deps(d));
+    assert.equal(response.status, 400, JSON.stringify(body));
+    assert.equal((await json(response))['field'], 'starts_on');
+    assert.deepEqual(d.calls, []);
+  }
+});
+
+test('a switch\'s stamp is stated: absent or empty is a 400', async () => {
+  const { expected_decision_id: _, ...missing } = SWITCH;
+  for (const body of [missing, { ...SWITCH, expected_decision_id: '' }]) {
+    const d = fakeDb(ADMIN);
+    const response = await branchStock(post(`/till-deductions/${BRANCH}`, body), deps(d));
+    assert.equal(response.status, 400);
+    assert.equal((await json(response))['field'], 'expected_decision_id');
+    assert.deepEqual(d.calls, []);
+  }
+});
+
+test('a switch refused, or retried, is answered in 0076\'s words', async () => {
+  const ahead = fakeDb(ADMIN, new Refusal('23514', 'till sales start no earlier than the branch\'s business day',
+    'till_deduction_starts_ahead', null, null));
+  const r1 = await branchStock(post(`/till-deductions/${BRANCH}`, SWITCH), deps(ahead));
+  assert.equal(r1.status, 422);
+  assert.equal((await json(r1))['constraint'], 'till_deduction_starts_ahead');
+  const stale = fakeDb(ADMIN, new Refusal('23001', 'the till sales switch at BR-001 has changed since it was read',
+    'till_deduction_stale', null, null));
+  const r3 = await branchStock(post(`/till-deductions/${BRANCH}`, SWITCH), deps(stale));
+  assert.equal(r3.status, 409);
+  assert.equal((await json(r3))['status'], 'stale', 'so the console reads the switches again');
+  const retry = fakeDb(ADMIN, new Refusal('23505', 'decision is already recorded', 'till_deduction_decision_pkey', null, null));
+  const r2 = await branchStock(post(`/till-deductions/${BRANCH}`, SWITCH), deps(retry));
+  assert.equal(r2.status, 409);
+  assert.equal((await json(r2))['status'], 'already_recorded');
 });
