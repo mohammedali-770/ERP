@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import type { Db, SessionAnswer } from '../db.ts';
 import type { Deps } from '../http.ts';
 import type { LazywaitDb, LazywaitStatusRow, PullDay, PullTarget } from '../lazywait-db.ts';
-import { lazywait, pullBrand, riyadhYesterday, sameSecret, syncStaffBrand, uuidv7, type LazywaitConfig } from '../lazywait.ts';
-import { employeeOf, halalas, ONLY_TOOLS, type Fetch } from '../lazywait-mcp.ts';
+import { lazywait, pullBrand, riyadhYesterday, sameSecret, syncStaffBrand, syncSuppliersBrand, uuidv7, type LazywaitConfig } from '../lazywait.ts';
+import { employeeOf, halalas, ONLY_TOOLS, supplierOf, termsDays, type Fetch } from '../lazywait-mcp.ts';
 import { open, seal, sealKey } from '../lazywait-seal.ts';
 import { Refusal } from '../refusal.ts';
 
@@ -44,6 +44,8 @@ function fakeDb(targets: PullTarget[], override: Partial<LazywaitDb> = {}): Lazy
     pullLazywaitDay: { outcome: 'imported', import_decision_id: D1 },
     syncLazywaitStaff: { outcome: 'synced', added: 0, linked: 0, switched_off: 0, switched_on: 0, skipped: 0 },
     lazywaitStaffSyncs: [], lazywaitStaffLines: [],
+    syncLazywaitSuppliers: { outcome: 'synced', added: 0, linked: 0, retired: 0, reinstated: 0, skipped: 0 },
+    lazywaitSupplierSyncs: [], lazywaitSupplierLines: [],
   };
   return new Proxy({ calls } as LazywaitDb & { calls: Call[] }, {
     get: (t, name) => {
@@ -68,7 +70,7 @@ interface Lazywait {
 
 /** Lazywait's MCP and OAuth, as the evaluation saw them answer (ADR-0120). */
 function fakeLazywait(items: Record<string, unknown[]>,
-                      opts: { tokenStatus?: number; mcpStatus?: number; staff?: unknown[] } = {}): Lazywait {
+                      opts: { tokenStatus?: number; mcpStatus?: number; staff?: unknown[]; suppliers?: unknown[] } = {}): Lazywait {
   const tools: string[] = [];
   const tokenForms: URLSearchParams[] = [];
   const bearer: string[] = [];
@@ -97,6 +99,14 @@ function fakeLazywait(items: Record<string, unknown[]>,
       // search_employees: pages of opts.staff, the cursor naming the page; the default is one page of none.
       if (name === 'search_employees') {
         const pages = (opts.staff ?? [{ employees: [], next_cursor: null }]) as unknown[];
+        const page = (m.params!['arguments'] as Record<string, unknown>)['cursor'];
+        const structured = pages[page === undefined ? 0 : Number(page)];
+        return Response.json({ jsonrpc: '2.0', id: m.id, result: { structuredContent: structured } });
+      }
+      // list_suppliers: the same, from opts.suppliers; it must ask for active suppliers only.
+      if (name === 'list_suppliers') {
+        if ((m.params!['arguments'] as Record<string, unknown>)['approval_status'] !== 'active') throw new Error('not active');
+        const pages = (opts.suppliers ?? [{ suppliers: [], next_cursor: null }]) as unknown[];
         const page = (m.params!['arguments'] as Record<string, unknown>)['cursor'];
         const structured = pages[page === undefined ? 0 : Number(page)];
         return Response.json({ jsonrpc: '2.0', id: m.id, result: { structuredContent: structured } });
@@ -489,5 +499,79 @@ test('the staff syncs and their lines are read as the token\'s person', async ()
     [['lazywaitStaffSyncs', ACCOUNTANT], ['lazywaitStaffLines', ACCOUNTANT]]);
   assert.equal((db.calls[1]!.args[1]), D1);
   r = await lazywait(await config(db, lw))(get('/staff-syncs/not-a-uuid/lines'), deps(ACCOUNTANT));
+  assert.equal(r.status, 400);
+});
+
+// --- the supplier sync (ADR-0140) -----------------------------------------------------
+
+const SUPPLIER = { supplier_id: 'sup_3', name: 'Fresh Farms', name_ar: 'مزارع طازجة', approval_status: 'active',
+                   payment_terms: 'Net 45', rating: 4, contact_name: 'Khalid', phone: '+966511111111',
+                   email: 'k@example.test' };
+
+test('the night syncs the active suppliers after the staff, page by page, sending ids, names and terms only', async () => {
+  const lw = fakeLazywait({}, { suppliers: [
+    { suppliers: [SUPPLIER], next_cursor: '1' },
+    { suppliers: [{ id: 9, name_en: 'Gulf Pack', payment_terms_days: 30 },
+                  { id: 'gone', name: 'Pending one', approval_status: 'pending_approval' }], next_cursor: null },
+  ] });
+  const db = fakeDb([await target(FRESH)]);
+  const r = await lazywait(await config(db, lw))(post('/pull', {}, { 'x-lazywait-pull-secret': SECRET }), deps(null));
+  assert.equal(r.status, 200);
+  const body = await json(r);
+  assert.equal(body['suppliers'][0]['outcome'], 'synced');
+  const methods = db.calls.map((c) => c.method);
+  assert.ok(methods.indexOf('syncLazywaitStaff') < methods.indexOf('syncLazywaitSuppliers'), 'staff first, then suppliers');
+  const sent = db.calls.find((c) => c.method === 'syncLazywaitSuppliers')!.args[0] as Record<string, unknown>;
+  assert.equal(sent['connectionDecisionId'], CONNECTION);
+  assert.deepEqual(sent['suppliers'], [
+    { lazywait_supplier_id: 'sup_3', name_en: 'Fresh Farms', name_ar: 'مزارع طازجة', payment_terms_days: 45 },
+    { lazywait_supplier_id: '9', name_en: 'Gulf Pack', name_ar: null, payment_terms_days: 30 },
+  ]);
+  assert.doesNotMatch(JSON.stringify(sent), /Khalid|966|example/, 'no contact crosses');
+  assert.equal(lw.tools.filter((t) => t === 'list_suppliers').length, 2);
+});
+
+test('CONTROL: a supplier page that cannot be read sends nothing, so nothing is retired for it', async () => {
+  const lw = fakeLazywait({}, { suppliers: [{ suppliers: [SUPPLIER], next_cursor: '1' }, { nothing: true }] });
+  const db = fakeDb([]);
+  const result = await syncSuppliersBrand(await config(db, lw), await target(FRESH));
+  assert.deepEqual(result, { brand_id: BRAND, outcome: 'failed', reason: 'lazywait_answer_unreadable' });
+  assert.ok(!db.calls.some((c) => c.method === 'syncLazywaitSuppliers'));
+  const failed = db.calls.find((c) => c.method === 'recordLazywaitSupplierFailure')!.args[0] as Record<string, string>;
+  assert.equal(failed['reason'], 'lazywait_answer_unreadable');
+});
+
+test('a supplier list that never ends is too_many_suppliers, and a refusal by 0200 is recorded in its words', async () => {
+  const pages = Array.from({ length: 21 }, (_, p) => ({
+    suppliers: Array.from({ length: 100 }, (_, i) => ({ supplier_id: `s${i}p${p}`, name: 'x' })), next_cursor: String(p + 1) }));
+  let db = fakeDb([]);
+  let result = await syncSuppliersBrand(await config(db, fakeLazywait({}, { suppliers: pages })), await target(FRESH));
+  assert.equal(result.reason, 'too_many_suppliers');
+  db = fakeDb([], { syncLazywaitSuppliers: async () => { throw new Refusal('23001', 'no', null, null, null); } });
+  result = await syncSuppliersBrand(await config(db, fakeLazywait({})), await target(FRESH));
+  assert.equal(result.reason, 'refused_by_suppliers');
+});
+
+test('a supplier is read by its id, its terms only as whole days, and one not active is left out', () => {
+  assert.equal(supplierOf({ supplier_id: 'a-1', payment_terms: '30 days' })!.payment_terms_days, 30);
+  assert.equal(supplierOf({ supplier_id: 'a-1', payment_terms: 'Net 30 (EOM)' })!.payment_terms_days, null);
+  assert.equal(supplierOf({ supplier_id: 'a-1', payment_terms_days: 30.5 })!.payment_terms_days, null);
+  assert.equal(supplierOf({ supplier_id: 'a-1', payment_terms_days: 400 })!.payment_terms_days, null);
+  assert.equal(supplierOf({ supplier_id: 'a-1', status: 'rejected' }), null);
+  assert.equal(termsDays(0), 0);
+  assert.throws(() => supplierOf({ name: 'no id' }));
+  assert.throws(() => supplierOf({ supplier_id: 'has space' }));
+});
+
+test('the supplier syncs and their lines are read as the token\'s person', async () => {
+  const db = fakeDb([]);
+  const lw = fakeLazywait({});
+  let r = await lazywait(await config(db, lw))(get(`/supplier-syncs?brand_id=${BRAND}&actor_id=${ADMIN}`), deps(ACCOUNTANT));
+  assert.equal(r.status, 200);
+  r = await lazywait(await config(db, lw))(get(`/supplier-syncs/${D1}/lines`), deps(ACCOUNTANT));
+  assert.equal(r.status, 200);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]),
+    [['lazywaitSupplierSyncs', ACCOUNTANT], ['lazywaitSupplierLines', ACCOUNTANT]]);
+  r = await lazywait(await config(db, lw))(get('/supplier-syncs/not-a-uuid/lines'), deps(ACCOUNTANT));
   assert.equal(r.status, 400);
 });

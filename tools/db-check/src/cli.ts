@@ -638,6 +638,12 @@ try {
        ${decisionOf('connect_lazywait')},
        '[{"lazywait_employee_id": "dc-e1", "employee_number": "9001", "name_en": "Probe Cook", "name_ar": null,
           "lazywait_branch_id": "dc-2"}]'::jsonb, now())`, 'lazywait_staff_sync_log_pkey'],
+    // 0200's one write route that takes an id, under the same connection: the night's supplier sync
+    // adds Lazywait supplier dc-s1 as a new supplier, as by the administrator who connected.
+    ['sync_lazywait_suppliers', (d) => `select erp.sync_lazywait_suppliers(${d}, ${id('000000000201')},
+       ${decisionOf('connect_lazywait')},
+       '[{"lazywait_supplier_id": "dc-s1", "name_en": "Probe Farms", "name_ar": null,
+          "payment_terms_days": 14}]'::jsonb, now())`, 'lazywait_supplier_sync_log_pkey'],
     // 0034's two write routes, against 0070's seed: the same lock, under the stock log. The
     // administrator buys 5 kg of rice for cash at WH-001 from the seeded supplier, then reverses
     // it. Both are stock decisions, so they answer on stock_decision_pkey.
