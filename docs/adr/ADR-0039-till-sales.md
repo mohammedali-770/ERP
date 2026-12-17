@@ -336,3 +336,13 @@ The owner answered the pack's questions B to F on 2026-12-16, one at a time:
   is that capability decision.
 
 A, a real Lazywait export, is still awaited. It is the first item under Open.
+
+## Addendum — 2026-12-17: the switch is built (ADR-0080 step 4, migration 0076)
+
+§7 is built by [ADR-0080](ADR-0080-branch-business-day-and-branch-stock.md)'s step 4 addendum, with
+two changes it records there: a day imported again is **corrected by the difference**, never by
+reversing the earlier decision, since D3 refuses a reversal after a count; and a till sale is
+**dated when the import is recorded**, not at the sale day, since a closing count of that day
+usually stands already. Usage still attributes sales to their sale day. The switch is off at every
+branch until someone holding write on `inventory.branch_stock` organisation-wide turns it on.
+`import_till_sales()` is untouched: the deduction is a trigger on `till_sales_day`.
