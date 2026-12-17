@@ -257,7 +257,7 @@ test('CONTROL: the bell is asked on the person\'s doing, never on a timer that w
   assert.match(effect, /\[api, seesBell, facilityId, route, bellAsk, onFailure\]/,
     'read again on another facility, another screen, and a mark');
   assert.match(APP, /visibilitychange/, 'and on coming back to the tab');
-  const bell = APP.slice(APP.indexOf('className="bell"'), APP.indexOf('<span className="person">'));
+  const bell = APP.slice(APP.indexOf('className="hud-btn bell"'), APP.indexOf('className="hud-btn hud-lang"'));
   assert.match(bell, /if \(current !== 'notifications'\) return;\s+setBellAsk\(\(n\) => n \+ 1\);\s+setBellPage\(\(n\) => n \+ 1\);/,
     'a click on the bell from its own page asks afresh, as the hash does not change');
   assert.match(SCREEN, /\[api, facilityId, ctx\.bellPage, reload\]/, 'and the list is read again with it, and when a choice changes (0092)');

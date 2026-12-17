@@ -5,7 +5,7 @@ import { dir, label, localName, t, type Lang } from './i18n.ts';
 import { leaveGuard } from './leave.ts';
 import { failureMessage } from './messages.ts';
 import { connectivity } from './offline.ts';
-import { NAVIGATION, itemIsVisible, itemIsWritable, menuGroups, visibleNavigation, type NavItem } from './navigation.ts';
+import { NAVIGATION, appOf, itemIsVisible, itemIsWritable, menuGroups, visibleNavigation, type NavItem } from './navigation.ts';
 import { formatRoute, navIdOf, parseRoute, type Route } from './route.ts';
 import { storeLang, storedLang, tokenStore, type StorageLike } from './session.ts';
 import { defaultFacility, facilitiesWritable, itemsWritable, suppliersWritable, toViewer, transferPricesWritable } from './viewer.ts';
@@ -18,7 +18,9 @@ import { ItemImport } from './screens/ItemImport.tsx';
 import { ItemPrices } from './screens/ItemPrices.tsx';
 import { ItemsList } from './screens/ItemsList.tsx';
 import { SignIn } from './screens/SignIn.tsx';
-import { Sidebar } from './screens/Sidebar.tsx';
+import { AppSwitcher, AppTabs } from './screens/AppBar.tsx';
+import { Icon } from './screens/Icon.tsx';
+import { Launcher } from './screens/Launcher.tsx';
 import { SupplierContact } from './screens/SupplierContact.tsx';
 import { SupplierDetail } from './screens/SupplierDetail.tsx';
 import { SupplierCreate, SupplierEdit } from './screens/SupplierForm.tsx';
@@ -189,9 +191,6 @@ export function App() {
   const [bellPage, setBellPage] = useState(0);
   /** The screen search (Ctrl K) and the person's recent screens in this browser (screen-search.ts). */
   const [searchOpen, setSearchOpen] = useState(false);
-  /** Whether the sidebar's drawer is open, on a narrow screen (screens/Sidebar.tsx). */
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const [recent, setRecent] = useState<readonly string[]>([]);
   /** The person's favourite screens, kept on them (preferences.ts); and a counter that reads them again. */
   const [favourites, setFavourites] = useState<readonly string[]>([]);
@@ -551,25 +550,35 @@ export function App() {
   const person = localName(lang, { name_en: data.person.full_name_en, name_ar: data.person.full_name_ar })
     || data.person.employee_number;
 
+  const apps = menuGroups(NAVIGATION, viewer);
+  const navId = current ?? (route.screen === 'unknown' ? route.id : null);
+  const currentApp = route.screen === 'home' ? null : appOf(apps, navId);
+  const here = data.facilities.find((f) => f.facility_id === facilityId);
+  const placeName = here === undefined ? t(lang, 'org_wide') : localName(lang, here);
+  const screen = <Screen ctx={ctx} route={route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />;
+
   return (
     <div className="shell">
-      <header className="topbar">
-        <button type="button" className="menu-toggle" aria-controls="console-menu" aria-expanded={drawerOpen}
-                onClick={() => setDrawerOpen((o) => !o)}>
-          <span aria-hidden="true">☰</span>
-          <span className="visually-hidden">{t(lang, 'menu_label')}</span>
-        </button>
-        <strong className="brand">
-          <picture>
-            <source srcSet={markDark} media="(prefers-color-scheme: dark)" />
-            <img src={mark} alt="" width={34} height={35} />
-          </picture>
-          {t(lang, 'app_title')}
-        </strong>
-        <label className="facility">
-          <span>{t(lang, 'facility')}</span>
+      {/* The bar at the top of every screen and the application's tabs under it (Spicy Meal merge
+          plan, Phase A, owner answer 1, 2026-12-17): there is no sidebar on any screen size. */}
+      <header className="hud">
+        <a className="hud-logo" href="#" aria-current={route.screen === 'home' ? 'page' : undefined} title={t(lang, 'home')}>
+          <span className="hud-mark">
+            <picture>
+              <source srcSet={markDark} media="(prefers-color-scheme: dark)" />
+              <img src={mark} alt="" width={22} height={23} />
+            </picture>
+          </span>
+          <span className="hud-word">{t(lang, 'app_title')}</span>
+          <span className="visually-hidden">{t(lang, 'home')}</span>
+        </a>
+        <AppSwitcher lang={lang} groups={apps} current={currentApp} />
+        <span className="hud-gap" />
+        <label className="hud-facility">
+          <span className="visually-hidden">{t(lang, 'facility')}</span>
           <select
             value={facilityId ?? ''}
+            title={t(lang, 'facility')}
             onChange={(e) => {
               if (!guard.allows()) return;
               setSession(null);
@@ -582,52 +591,58 @@ export function App() {
             ))}
           </select>
         </label>
-        {seesBell ? (
-          <a className="bell" href="#notifications" aria-label={t(lang, 'bell_label', { n: unread })}
-             aria-current={current === 'notifications' ? 'page' : undefined}
-             onClick={() => {
-               // Already there, the hash does not change: the click itself asks afresh.
-               if (current !== 'notifications') return;
-               setBellAsk((n) => n + 1);
-               setBellPage((n) => n + 1);
-             }}>
-            <span aria-hidden="true">🔔</span>
-            {badge(unread) !== '' ? <span className="badge" aria-hidden="true">{badge(unread)}</span> : null}
-          </a>
-        ) : null}
-        <button type="button" className="screen-search-open" onClick={() => setSearchOpen(true)}
+        <button type="button" className="hud-search" onClick={() => setSearchOpen(true)}
                 aria-keyshortcuts="Control+K Meta+K" title="Ctrl K">
-          <span aria-hidden="true">⌕</span> {t(lang, 'finder_open')} <kbd aria-hidden="true">Ctrl K</kbd>
+          <Icon name="search" /> <span>{t(lang, 'finder_open')}</span> <kbd aria-hidden="true">Ctrl K</kbd>
         </button>
-        <span className="person">{person}</span>
-        <button type="button" className="link" onClick={toggleLang}>{t(lang, 'language')}</button>
-        <button type="button" onClick={() => signOut()}>{t(lang, 'sign_out')}</button>
-      </header>
-      <div className="body">
-        <Sidebar lang={lang} groups={menuGroups(NAVIGATION, viewer)} favourites={starredScreens}
-                 navId={current ?? (route.screen === 'unknown' ? route.id : null)}
-                 hash={formatRoute(route)} isHome={route.screen === 'home'} personId={data.person.person_id}
-                 storage={prefs} drawerOpen={drawerOpen} onCloseDrawer={closeDrawer} />
-        <main className="content">
-          {offlineNotice}
-          {viewer.preview ? <p role="status">{t(lang, 'preview_read_only')}</p> : null}
-          {currentScreen !== undefined ? (
-            <button type="button" className="favourite-toggle link" aria-pressed={favourites.includes(currentScreen.id)}
-                    disabled={starring === currentScreen.id || (!favourites.includes(currentScreen.id) && !canStarMore(favourites))}
-                    title={!favourites.includes(currentScreen.id) && !canStarMore(favourites) ? t(lang, 'favourite_full') : undefined}
-                    onClick={() => toggleStar(currentScreen.id)}>
-              <span className="star" aria-hidden="true">{favourites.includes(currentScreen.id) ? '★' : '☆'}</span>
-              {t(lang, favourites.includes(currentScreen.id) ? 'favourite_remove' : 'favourite_add')}
-            </button>
+        <div className="hud-tools">
+          {seesBell ? (
+            <a className="hud-btn bell" href="#notifications" aria-label={t(lang, 'bell_label', { n: unread })}
+               aria-current={current === 'notifications' ? 'page' : undefined}
+               onClick={() => {
+                 // Already there, the hash does not change: the click itself asks afresh.
+                 if (current !== 'notifications') return;
+                 setBellAsk((n) => n + 1);
+                 setBellPage((n) => n + 1);
+               }}>
+              <Icon name="bell" />
+              {badge(unread) !== '' ? <span className="badge" aria-hidden="true">{badge(unread)}</span> : null}
+            </a>
           ) : null}
-          {/* "Ask someone about this screen" (0091): a new request carrying this page, where requests are written. */}
-          {requestRights(viewer).writes && askHref(route) !== null
-            ? <a className="ask-about link" href={askHref(route)!}>{t(lang, 'request_ask_about')}</a> : null}
-          {prefFailed ? <Notice tone="error" text={t(lang, 'preference_not_saved')} /> : null}
-          {arrival !== null && arrival.hash === formatRoute(route) ? <Notice tone="info" text={arrival.text} /> : null}
-          <Screen ctx={ctx} route={route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />
-        </main>
-      </div>
+          <button type="button" className="hud-btn hud-lang" onClick={toggleLang} title={t(lang, 'language')}>
+            <Icon name="globe" /><span>{t(lang, 'language')}</span>
+          </button>
+          <span className="hud-me" title={person}><Icon name="user" /><span className="hud-me-n">{person}</span></span>
+          <button type="button" className="hud-btn hud-out" onClick={() => signOut()} title={t(lang, 'sign_out')}>
+            <Icon name="out" /><span>{t(lang, 'sign_out')}</span>
+          </button>
+        </div>
+      </header>
+      {currentApp !== null ? <AppTabs lang={lang} app={currentApp} navId={navId} hash={formatRoute(route)} /> : null}
+      <main className="main content">
+        {offlineNotice}
+        {viewer.preview ? <p role="status">{t(lang, 'preview_read_only')}</p> : null}
+        {currentScreen !== undefined ? (
+          <button type="button" className="favourite-toggle link" aria-pressed={favourites.includes(currentScreen.id)}
+                  disabled={starring === currentScreen.id || (!favourites.includes(currentScreen.id) && !canStarMore(favourites))}
+                  title={!favourites.includes(currentScreen.id) && !canStarMore(favourites) ? t(lang, 'favourite_full') : undefined}
+                  onClick={() => toggleStar(currentScreen.id)}>
+            <span className="star" aria-hidden="true">{favourites.includes(currentScreen.id) ? '★' : '☆'}</span>
+            {t(lang, favourites.includes(currentScreen.id) ? 'favourite_remove' : 'favourite_add')}
+          </button>
+        ) : null}
+        {/* "Ask someone about this screen" (0091): a new request carrying this page, where requests are written. */}
+        {requestRights(viewer).writes && askHref(route) !== null
+          ? <a className="ask-about link" href={askHref(route)!}>{t(lang, 'request_ask_about')}</a> : null}
+        {prefFailed ? <Notice tone="error" text={t(lang, 'preference_not_saved')} /> : null}
+        {arrival !== null && arrival.hash === formatRoute(route) ? <Notice tone="info" text={arrival.text} /> : null}
+        {route.screen === 'home' ? (
+          <Launcher lang={lang} groups={apps} person={person} place={placeName}
+                    favourites={starredScreens} recent={entriesFor(recent, screens)}>
+            {screen}
+          </Launcher>
+        ) : screen}
+      </main>
       <ScreenSearch lang={lang} open={searchOpen} entries={screens} favourites={favourites} recent={recent}
               onClose={() => setSearchOpen(false)} />
     </div>
