@@ -4683,6 +4683,87 @@ export interface TrialBalanceRow {
   readonly closing_minor: number;
 }
 
+/** 0321: one employee on the staff list, with their details where any were set. */
+export interface StaffRow {
+  readonly person_id: string;
+  readonly employee_number: string;
+  readonly full_name_en: string;
+  readonly full_name_ar: string;
+  readonly status: 'active' | 'suspended' | 'terminated';
+  readonly facility_id: string | null;
+  readonly facility_code: string | null;
+  readonly facility_en: string | null;
+  readonly facility_ar: string | null;
+  readonly job_title: string | null;
+  readonly department: string | null;
+  readonly workplace: string | null;
+  readonly note: string | null;
+  readonly last_day: string | null;
+  /** The details' stamp; null where none were ever set. */
+  readonly as_of_decision_id: string | null;
+}
+
+/** 0321: one change to a person, their details' or their own, newest first. */
+export interface StaffHistoryRow {
+  readonly decision_id: string;
+  readonly kind: string;
+  readonly job_title: string | null;
+  readonly department: string | null;
+  readonly workplace: string | null;
+  readonly note: string | null;
+  readonly last_day: string | null;
+  readonly status: string | null;
+  readonly role_key: string | null;
+  readonly reason: string | null;
+  readonly file_name: string | null;
+  readonly actor_id: string | null;
+  readonly actor_en: string | null;
+  readonly actor_ar: string | null;
+  readonly decided_at: string;
+}
+
+/** 0321: one staff file imported, newest first. */
+export interface StaffImportRow {
+  readonly import_id: string;
+  readonly file_name: string;
+  readonly rows_read: number;
+  readonly changed: number;
+  readonly actor_en: string;
+  readonly actor_ar: string;
+  readonly decided_at: string;
+}
+
+/** 0321: a person's details, stated whole against the stamp read. */
+export interface SetStaffProfileInput {
+  readonly decision_id: string;
+  readonly job_title: string | null;
+  readonly department: string | null;
+  readonly workplace: string | null;
+  readonly note: string | null;
+  readonly last_day: string | null;
+  readonly expected_decision_id: string | null;
+}
+
+/** 0321: a staff file, each row's details as text or null to keep what is there. */
+export interface ImportStaffInput {
+  readonly import_id: string;
+  readonly file_name: string;
+  readonly rows: readonly {
+    readonly line: number;
+    readonly employee_number: string;
+    readonly job_title: string | null;
+    readonly department: string | null;
+    readonly workplace: string | null;
+    readonly note: string | null;
+  }[];
+}
+
+export interface StaffImportResult {
+  readonly import_id: string;
+  readonly changed: number;
+  readonly unchanged: number;
+}
+
 /** 0320: one line of the books, as the auditor export reads it. Debit positive, credit negative. */
 export interface GlExportLineRow {
   readonly entry_seq: number;
@@ -5966,6 +6047,11 @@ export interface Api {
   glTrialBalance(from: string, to: string): Promise<Answer<readonly TrialBalanceRow[]>>;
   glAccountLines(glAccountId: string, from: string, to: string): Promise<Answer<readonly GlLineRow[]>>;
   glExportLines(from: string, to: string): Promise<Answer<readonly GlExportLineRow[]>>;
+  staffList(): Promise<Answer<readonly StaffRow[]>>;
+  staffHistory(personId: string): Promise<Answer<readonly StaffHistoryRow[]>>;
+  staffImports(): Promise<Answer<readonly StaffImportRow[]>>;
+  setStaffProfile(personId: string, input: SetStaffProfileInput): Promise<Answer<{ decision_id: string }>>;
+  importStaffProfiles(input: ImportStaffInput): Promise<Answer<StaffImportResult>>;
   setGlAccount(glAccountId: string, body: { decision_id: string; code: string; account_type: GlAccountRow['account_type'];
     statement_group: string; name_en: string; name_ar: string; expected_decision_id: string | null; reason: string | null }):
     Promise<Answer<{ decision_id: string }>>;
@@ -6738,6 +6824,14 @@ export function createApi(config: ApiConfig): Api {
     glAccounts: () => call('GET', '/books/accounts', undefined, (b) => b['accounts'] as GlAccountRow[]),
     glTrialBalance: (from, to) =>
       call('GET', `/books/trial-balance${query({ from, to })}`, undefined, (b) => b['accounts'] as TrialBalanceRow[]),
+    staffList: () => call('GET', '/staff', undefined, (b) => b['staff'] as StaffRow[]),
+    staffHistory: (personId) =>
+      call('GET', `/staff/${encodeURIComponent(personId)}/history`, undefined, (b) => b['decisions'] as StaffHistoryRow[]),
+    staffImports: () => call('GET', '/staff/imports', undefined, (b) => b['imports'] as StaffImportRow[]),
+    setStaffProfile: (personId, input) => call('POST', `/staff/${encodeURIComponent(personId)}`, input, decision),
+    importStaffProfiles: ({ import_id, ...body }) => call('POST', `/staff/imports/${encodeURIComponent(import_id)}`, body, (b) => ({
+      import_id: b['import_id'] as string, changed: b['changed'] as number, unchanged: b['unchanged'] as number,
+    })),
     glExportLines: (from, to) =>
       call('GET', `/books/export${query({ from, to })}`, undefined, (b) => b['lines'] as GlExportLineRow[]),
     glAccountLines: (glAccountId, from, to) =>

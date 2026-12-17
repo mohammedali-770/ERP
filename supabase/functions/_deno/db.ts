@@ -1685,6 +1685,28 @@ export function makeDb(sql: Sql): Db {
     voidBankLine: (actor, i) => run(async () => {
       await sql`select erp.void_bank_line(${i.decisionId}::uuid, ${i.lineId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    // 0321 (ADR-0322). The staff list: details beside each person, and the file import.
+    staffList: (actor) => run(async () => await sql`
+      select person_id, employee_number, full_name_en, full_name_ar, status, facility_id, facility_code, facility_en, facility_ar,
+             job_title, department, workplace, note, last_day::text as last_day, as_of_decision_id
+        from erp.staff_list(${actor}::uuid)`),
+    staffHistory: (actor, personId) => run(async () => await sql`
+      select decision_id, kind, job_title, department, workplace, note, last_day::text as last_day, status, role_key, reason,
+             file_name, actor_id, actor_en, actor_ar, decided_at::text as decided_at
+        from erp.staff_history(${actor}::uuid, ${personId}::uuid)`),
+    staffImports: (actor) => run(async () => await sql`
+      select import_id, file_name, rows_read, changed, actor_id, actor_en, actor_ar, decided_at::text as decided_at
+        from erp.staff_imports(${actor}::uuid)`),
+    setStaffProfile: (actor, i) => run(async () => {
+      await sql`select erp.set_staff_profile(
+        ${i.decisionId}::uuid, ${i.personId}::uuid, ${i.jobTitle}::text, ${i.department}::text, ${i.workplace}::text,
+        ${i.note}::text, ${i.lastDay}::date, ${i.expectedDecisionId}::uuid, ${actor}::uuid, now())`;
+    }),
+    importStaffProfiles: (actor, i) => run(async () => {
+      const [row] = await sql`select changed, unchanged from erp.import_staff_profiles(
+        ${i.importId}::uuid, ${i.fileName}::text, ${sql.json(i.rows as unknown as postgres.JSONValue)}::jsonb, ${actor}::uuid, now())`;
+      return { changed: Number(row!.changed), unchanged: Number(row!.unchanged) };
+    }),
     // 0056 (ADR-0066). The two lists every payment names, kept by the accountant.
     expenseCategories: (actor) => run(async () => (await sql`
       select expense_category_id, code, name_en, name_ar, status, as_of_decision_id
