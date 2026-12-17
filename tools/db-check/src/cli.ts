@@ -632,6 +632,12 @@ try {
        '[{"lazywait_branch_id": "dc-2", "name_en": "Branch two"}]'::jsonb,
        '[{"lazywait_branch_id": "dc-2", "code": "SW-01", "name": "Spicy wrap", "quantity": "3", "amount_minor": 6000}]'::jsonb,
        now())`, 'lazywait_pull_log_pkey'],
+    // 0160's one write route that takes an id, under the same connection: the night's staff sync
+    // adds Lazywait employee dc-e1 as a new person, as by the administrator who connected.
+    ['sync_lazywait_staff', (d) => `select erp.sync_lazywait_staff(${d}, ${id('000000000201')},
+       ${decisionOf('connect_lazywait')},
+       '[{"lazywait_employee_id": "dc-e1", "employee_number": "9001", "name_en": "Probe Cook", "name_ar": null,
+          "lazywait_branch_id": "dc-2"}]'::jsonb, now())`, 'lazywait_staff_sync_log_pkey'],
     // 0034's two write routes, against 0070's seed: the same lock, under the stock log. The
     // administrator buys 5 kg of rice for cash at WH-001 from the seeded supplier, then reverses
     // it. Both are stock decisions, so they answer on stock_decision_pkey.
@@ -705,6 +711,14 @@ try {
     ['mark_payment_request_paid', (d) => `select erp.mark_payment_request_paid(${d}, ${id('0000000d5101')},
        (now() at time zone 'Asia/Riyadh')::date, 'bank_transfer', 'TRX-RETRY', 'db-check retry probe',
        ${id('000000000907')}, now())`, 'payment_request_decision_pkey'],
+    // 0057's two write routes: the accountant adds a scanned copy of INV-PAY, and the proof of
+    // the payment just marked paid, against that decision; each id the retried one.
+    ['add_supplier_invoice_copy', (d) => `select erp.add_supplier_invoice_copy(${d}, ${id('0000000d5002')},
+       'application/pdf', convert_to('%PDF-1.7 db-check', 'UTF8'), ${id('000000000907')}, now())`,
+     'supplier_invoice_copy_pkey'],
+    ['add_payment_proof', (d) => `select erp.add_payment_proof(${d}, ${id('0000000d5101')},
+       ${decisionOf('mark_payment_request_paid')}, 'application/pdf', convert_to('%PDF-1.7 db-check', 'UTF8'),
+       ${id('000000000907')}, now())`, 'payment_proof_pkey'],
     // 0059's two write routes: the accountant proposes a budget for INV-PAY's month under RENT and
     // CC-HQ (…d5901), and the CFO approves it against that decision.
     ['propose_budget', (d) => `select erp.propose_budget(${d}, ${id('0000000d5901')},

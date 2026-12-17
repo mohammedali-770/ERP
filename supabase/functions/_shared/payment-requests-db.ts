@@ -367,6 +367,40 @@ export interface RetireListEntry {
   readonly reason: string;
 }
 
+/** One proof of a payment, as erp.payment_proofs() lists it, without its bytes (0057). */
+export interface PaymentProofRow {
+  readonly copy_id: string;
+  /** The request_paid decision it shows: a payment taken back and paid again is a new one. */
+  readonly paid_decision_id: string;
+  readonly seq: number;
+  readonly content_type: string;
+  readonly byte_size: number;
+  readonly sha256: string;
+  readonly added_by: string;
+  readonly added_at: string;
+  /** Whether it shows the payment as the request stands. */
+  readonly current: boolean;
+}
+
+/** One proof whole (0057). */
+export interface PaymentProofContent {
+  readonly copy_id: string;
+  readonly payment_request_id: string;
+  readonly content_type: string;
+  readonly content: Uint8Array;
+  readonly sha256: string;
+}
+
+/** A proof added to a payment marked paid, against the stamp the page read (0057). */
+export interface AddPaymentProof {
+  /** Minted by the console; a retry is answered on payment_proof_pkey. */
+  readonly copyId: string;
+  readonly paymentRequestId: string;
+  readonly expectedDecisionId: string;
+  readonly contentType: string;
+  readonly content: Uint8Array;
+}
+
 /**
  * One budget line of a month as erp.budgets() lists it (0059, ADR-0067): a budget set for a cost
  * centre and expense category, or spending with none (budget_id null). Spent is what approved
@@ -452,6 +486,9 @@ export interface PaymentRequestsDb {
   costCentreDepartments(actor: string): Promise<readonly CostCentreDepartmentRow[]>;
   setCostCentre(actor: string, input: SetCostCentre): Promise<void>;
   retireCostCentre(actor: string, input: RetireListEntry): Promise<void>;
+  paymentProofs(actor: string, paymentRequestId: string): Promise<readonly PaymentProofRow[]>;
+  paymentProofContent(actor: string, copyId: string): Promise<PaymentProofContent>;
+  addPaymentProof(actor: string, input: AddPaymentProof): Promise<void>;
   /** A month, named by its first day. */
   budgets(actor: string, month: string): Promise<readonly BudgetRow[]>;
   getBudget(actor: string, budgetId: string): Promise<Record<string, unknown>>;

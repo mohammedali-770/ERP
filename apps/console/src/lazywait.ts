@@ -254,3 +254,46 @@ export function outcomeText(lang: Lang, outcome: string): string {
   const key = OUTCOME_KEY[outcome];
   return key === undefined ? outcome : t(lang, key);
 }
+
+// --- staff (0160, ADR-0121) ---------------------------------------------------------
+
+const STAFF_REASON_KEY: Readonly<Record<string, Key>> = {
+  signed_out: 'lw_reason_signed_out',
+  lazywait_unreachable: 'lw_reason_unreachable',
+  lazywait_refused: 'lw_reason_refused',
+  lazywait_answer_unreadable: 'lw_reason_unreadable',
+  too_many_staff: 'lw_staff_reason_too_many_staff',
+  too_many_leavers: 'lw_staff_reason_too_many_leavers',
+  refused_by_identity: 'lw_staff_reason_refused_by_identity',
+  employee_number_unreadable: 'lw_staff_reason_number_unreadable',
+  employee_number_taken: 'lw_staff_reason_number_taken',
+  name_missing: 'lw_staff_reason_name_missing',
+  keeps_a_protected_role: 'lw_staff_reason_protected_role',
+};
+
+/** Every reason 0160 records, for a night or a line, worded. */
+export const STAFF_REASONS: readonly string[] = Object.keys(STAFF_REASON_KEY);
+
+export function staffReasonText(lang: Lang, reason: string | null): string {
+  if (reason === null) return '';
+  const key = STAFF_REASON_KEY[reason];
+  return key === undefined ? reason : t(lang, key);
+}
+
+const STAFF_OUTCOME_KEY: Readonly<Record<string, Key>> = {
+  synced: 'lw_staff_outcome_synced',
+  failed: 'lw_outcome_failed',
+  added: 'lw_staff_outcome_added',
+  linked: 'lw_staff_outcome_linked',
+  switched_off: 'lw_staff_outcome_switched_off',
+  switched_on: 'lw_staff_outcome_switched_on',
+  skipped: 'lw_staff_outcome_skipped',
+};
+
+/** Every outcome 0160 records, for a night or a line, worded. */
+export const STAFF_OUTCOMES: readonly string[] = Object.keys(STAFF_OUTCOME_KEY);
+
+export function staffOutcomeText(lang: Lang, outcome: string): string {
+  const key = STAFF_OUTCOME_KEY[outcome];
+  return key === undefined ? outcome : t(lang, key);
+}

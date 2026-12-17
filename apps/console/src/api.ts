@@ -2864,6 +2864,40 @@ export interface LazywaitPullPage {
   readonly next_before: string | null;
 }
 
+/** One night's staff sync of one brand (erp.lazywait_staff_syncs(), ADR-0121), newest first. */
+export interface LazywaitStaffSyncRow {
+  readonly seq: string;
+  readonly sync_id: string;
+  readonly outcome: 'synced' | 'failed';
+  readonly reason: string | null;
+  readonly staff_count: number;
+  readonly added_count: number;
+  readonly linked_count: number;
+  readonly switched_off_count: number;
+  readonly switched_on_count: number;
+  readonly skipped_count: number;
+  readonly actor_id: string;
+  readonly started_at: string;
+  readonly recorded_at: string;
+}
+
+export interface LazywaitStaffSyncPage {
+  readonly syncs: readonly LazywaitStaffSyncRow[];
+  readonly next_before: string | null;
+}
+
+/** What one staff sync did to one Lazywait employee (erp.lazywait_staff_lines()). */
+export interface LazywaitStaffLineRow {
+  readonly line_no: number;
+  readonly lazywait_employee_id: string;
+  readonly outcome: 'added' | 'linked' | 'switched_off' | 'switched_on' | 'skipped';
+  readonly reason: string | null;
+  readonly person_id: string | null;
+  readonly employee_number: string | null;
+  readonly full_name_en: string | null;
+  readonly full_name_ar: string | null;
+}
+
 // --- cash purchases (0034, module 15) ------------------------------------------
 
 /** One line of a cash purchase as sent: a pack, a quantity as decimal text, what was paid in whole halalas, and the label's expiry where the item expires. */
@@ -3997,6 +4031,44 @@ export interface SetExpenseCategoryInput {
 }
 
 /** A cost centre set: where it sits stated, null for the organisation and for no department. */
+/** One scanned copy of a supplier invoice, or one proof of a payment, without its bytes (0057). */
+export interface PayablesDocumentRow {
+  readonly copy_id: string;
+  readonly seq: number;
+  readonly content_type: string;
+  readonly byte_size: number;
+  readonly sha256: string;
+  readonly added_by: string;
+  readonly added_at: string;
+  /** A proof only: the paid decision it shows. */
+  readonly paid_decision_id?: string;
+  /** A proof only: whether it shows the payment as the request stands, not one taken back. */
+  readonly current?: boolean;
+}
+
+/** One document whole, as the edge answers it (0057). */
+export interface PayablesDocument {
+  readonly copy_id: string;
+  readonly content_type: string;
+  readonly sha256: string;
+  readonly content_base64: string;
+}
+
+/** An invoice's scanned copy added: the invoice is the path (0057). */
+export interface AddSupplierInvoiceCopyInput {
+  readonly copy_id: string;
+  readonly content_type: string;
+  readonly content_base64: string;
+}
+
+/** A payment's proof added: the request is the path; the stamp is the paid decision the page read (0057). */
+export interface AddPaymentProofInput {
+  readonly copy_id: string;
+  readonly expected_decision_id: string;
+  readonly content_type: string;
+  readonly content_base64: string;
+}
+
 export interface SetCostCentreInput {
   readonly decision_id: string;
   readonly cost_centre_id: string;
@@ -4923,6 +4995,8 @@ export interface Api {
   /** The Lazywait branch is the one the path names. */
   setLazywaitBranch(lazywaitBranchId: string, input: SetLazywaitBranchInput): Promise<Answer<{ decision_id: string }>>;
   lazywaitPulls(brandId: string, before?: string | null): Promise<Answer<LazywaitPullPage>>;
+  lazywaitStaffSyncs(brandId: string, before?: string | null): Promise<Answer<LazywaitStaffSyncPage>>;
+  lazywaitStaffLines(syncId: string): Promise<Answer<readonly LazywaitStaffLineRow[]>>;
   cashPurchases(query: CashPurchaseQuery): Promise<Answer<readonly CashPurchaseRow[]>>;
   getCashPurchase(facilityId: string, decisionId: string): Promise<Answer<CashPurchase>>;
   /** The day is stated, never "today": the console's Riyadh day, sent as 'YYYY-MM-DD'. */
@@ -5011,6 +5085,12 @@ export interface Api {
   costCentreDepartments(): Promise<Answer<readonly CostCentreDepartmentRow[]>>;
   setCostCentre(input: SetCostCentreInput): Promise<Answer<{ decision_id: string }>>;
   retireCostCentre(costCentreId: string, input: RetireListEntryInput): Promise<Answer<{ decision_id: string }>>;
+  supplierInvoiceCopies(supplierInvoiceId: string): Promise<Answer<readonly PayablesDocumentRow[]>>;
+  supplierInvoiceCopy(supplierInvoiceId: string, copyId: string): Promise<Answer<PayablesDocument>>;
+  addSupplierInvoiceCopy(supplierInvoiceId: string, input: AddSupplierInvoiceCopyInput): Promise<Answer<{ copy_id: string }>>;
+  paymentProofs(paymentRequestId: string): Promise<Answer<readonly PayablesDocumentRow[]>>;
+  paymentProof(paymentRequestId: string, copyId: string): Promise<Answer<PayablesDocument>>;
+  addPaymentProof(paymentRequestId: string, input: AddPaymentProofInput): Promise<Answer<{ copy_id: string }>>;
   /** A month, named by its first day. */
   budgets(month: string): Promise<Answer<readonly BudgetRow[]>>;
   paymentRequestBudget(paymentRequestId: string): Promise<Answer<PaymentRequestBudget>>;
@@ -5532,6 +5612,12 @@ export function createApi(config: ApiConfig): Api {
     lazywaitPulls: (brandId, before = null) =>
       call('GET', `/lazywait/pulls${query({ brand_id: brandId, before, limit: 30 })}`, undefined,
         (b) => ({ pulls: b['pulls'] as LazywaitPullRow[], next_before: text(b['next_before']) })),
+    lazywaitStaffSyncs: (brandId, before = null) =>
+      call('GET', `/lazywait/staff-syncs${query({ brand_id: brandId, before, limit: 30 })}`, undefined,
+        (b) => ({ syncs: b['syncs'] as LazywaitStaffSyncRow[], next_before: text(b['next_before']) })),
+    lazywaitStaffLines: (syncId) =>
+      call('GET', `/lazywait/staff-syncs/${encodeURIComponent(syncId)}/lines`, undefined,
+        (b) => b['lines'] as LazywaitStaffLineRow[]),
 
     cashPurchases: (q) =>
       call('GET', `/cash-purchases${query({ facility_id: q.facilityId, from: q.from, to: q.to })}`, undefined,
@@ -5655,6 +5741,21 @@ export function createApi(config: ApiConfig): Api {
     setCostCentre: (input) => call('POST', '/payment-requests/cost-centres', input, decision),
     retireCostCentre: (id, input) =>
       call('POST', `/payment-requests/cost-centres/${encodeURIComponent(id)}/retire`, input, decision),
+    // 0057: an invoice's scanned copies and a payment's proofs, each read whole only when asked for.
+    supplierInvoiceCopies: (id) =>
+      call('GET', `/supplier-invoices/${encodeURIComponent(id)}/copies`, undefined, (b) => b['copies'] as PayablesDocumentRow[]),
+    supplierInvoiceCopy: (id, copyId) =>
+      call('GET', `/supplier-invoices/${encodeURIComponent(id)}/copies/${encodeURIComponent(copyId)}`, undefined,
+        (b) => b['copy'] as PayablesDocument),
+    addSupplierInvoiceCopy: (id, input) =>
+      call('POST', `/supplier-invoices/${encodeURIComponent(id)}/copies`, input, (b) => ({ copy_id: b['copy_id'] as string })),
+    paymentProofs: (id) =>
+      call('GET', `/payment-requests/${encodeURIComponent(id)}/proofs`, undefined, (b) => b['proofs'] as PayablesDocumentRow[]),
+    paymentProof: (id, copyId) =>
+      call('GET', `/payment-requests/${encodeURIComponent(id)}/proofs/${encodeURIComponent(copyId)}`, undefined,
+        (b) => b['proof'] as PayablesDocument),
+    addPaymentProof: (id, input) =>
+      call('POST', `/payment-requests/${encodeURIComponent(id)}/proofs`, input, (b) => ({ copy_id: b['copy_id'] as string })),
     budgets: (month) => call('GET', `/payment-requests/budgets${query({ month })}`, undefined, (b) => b['budgets'] as BudgetRow[]),
     paymentRequestBudget: (id) =>
       call('GET', `/payment-requests/${encodeURIComponent(id)}/budget`, undefined, (b) => b['budget'] as PaymentRequestBudget),

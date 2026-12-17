@@ -161,7 +161,7 @@ const COPY_MAX_BYTES = 2_097_152;
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
 /** Standard base64, padded, to bytes: anything else, nothing, or past 2 MiB is malformed. */
-function copyBytes(source: Source, field: string): Uint8Array {
+export function copyBytes(source: Source, field: string): Uint8Array {
   const v = source[field];
   if (typeof v !== 'string' || v.length === 0 || !BASE64.test(v)) throw new Malformed(field);
   const binary = atob(v);
