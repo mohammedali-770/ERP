@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Failure, InvoiceToPay, PaymentRequest, PaymentRequestRow, PossibleRepeat, RaisePaymentRequestInput } from '../api.ts';
+import type { Failure, InvoiceToPay, PaymentRequest, PaymentRequestBudget, PaymentRequestRow, PossibleRepeat, RaisePaymentRequestInput } from '../api.ts';
+import { budgetWarning } from '../budgets.ts';
 import { isDay } from '../branch-order-reports.ts';
 import { dayIn } from '../cash-purchases.ts';
 import type { Ctx } from '../context.ts';
@@ -100,6 +101,7 @@ export function RequestsList({ ctx }: { ctx: Ctx }) {
           <a className="button" href="#payment_requests/calendar">{t(lang, 'paycal_title')}</a>
           <a className="button" href="#payment_requests/recurring">{t(lang, 'rec_title')}</a>
           <a className="button" href="#payment_requests/lists">{t(lang, 'spend_title')}</a>
+          <a className="button" href="#payment_requests/budgets">{t(lang, 'bud_title')}</a>
           <a className="button" href="#payment_requests/changes">{t(lang, 'pch_title')}</a>
           {statementRights(ctx.supplierInvoices, ctx.paymentRequests).reads
             ? <a className="button" href="#payment_requests/statements">{t(lang, 'stm_open')}</a> : null}
@@ -396,6 +398,7 @@ export function RequestPage({ ctx, paymentRequestId }: { ctx: Ctx; paymentReques
       {own ? <Notice tone="info" text={t(lang, 'pay_own_request')} /> : null}
       {request.state === 'requested' && request.possible_repeats.length > 0
         ? <RepeatNotice lang={lang} repeats={request.possible_repeats} /> : null}
+      {request.state === 'requested' ? <BudgetNotice ctx={ctx} paymentRequestId={request.payment_request_id} /> : null}
       <dl className="facts">
         <dt>{t(lang, 'supplier')}</dt><dd><bdi dir="ltr">{request.supplier_code}</bdi> — {supplierName(lang, request)}</dd>
         {request.supplier_invoice_id !== null ? (
@@ -478,6 +481,47 @@ function RepeatNotice({ lang, repeats }: { lang: Lang; repeats: readonly Possibl
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * The request against its month's budget (0059, ADR-0067): how far over it would take the
+ * figure the CFO approved for its cost centre and category. A warning only: over budget never
+ * stops an approval (the owner, 2026-12-17). Read when the page opens, never on a timer.
+ */
+function BudgetNotice({ ctx, paymentRequestId }: { ctx: Ctx; paymentRequestId: string }) {
+  const { api, lang, onFailure } = ctx;
+  const [budget, setBudget] = useState<PaymentRequestBudget | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void api.paymentRequestBudget(paymentRequestId).then((a) => {
+      if (!live) return;
+      if (a.ok) setBudget(a.value);
+      else onFailure(a);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, onFailure, paymentRequestId]);
+
+  if (budget === null) return null;
+  const warning = budgetWarning(budget);
+  const month = <bdi dir="ltr">{budget.month.slice(0, 7)}</bdi>;
+  if (warning === 'none') {
+    return <div className="notice notice-info" role="status"><p>{t(lang, 'bud_request_none')} {month}</p></div>;
+  }
+  return (
+    <div className={warning === 'over' ? 'notice notice-error' : 'notice notice-info'} role="status">
+      <p>{t(lang, warning === 'over' ? 'bud_request_over' : 'bud_request_within')}</p>
+      <ul>
+        <li>{t(lang, 'bud_month_of')} {month}</li>
+        <li>{t(lang, 'bud_approved')}: <bdi dir="ltr">{formatMinor(lang, budget.approved_minor ?? 0)}</bdi></li>
+        <li>{t(lang, 'bud_spent_before')}: <bdi dir="ltr">{formatMinor(lang, budget.spent_minor)}</bdi></li>
+        {warning === 'over' ? <li><strong>{t(lang, 'bud_over_by')}: <bdi dir="ltr">{formatMinor(lang, budget.over_minor ?? 0)}</bdi></strong></li> : null}
+      </ul>
+      <p><a href="#payment_requests/budgets">{t(lang, 'bud_title')}</a></p>
     </div>
   );
 }
