@@ -139,3 +139,12 @@ any technician: `technician_id = actor` is NULL for such a job, and `if not v_se
 0101 replaces the function so that a technician without `maintenance.jobs` read opens only a job
 given to them; a job waiting or cancelled before it was given out answers as missing. Verified by
 pgTAP `1010_maintenance_job_read_test.sql`, whose controls fail against 0100 alone.
+
+## Addendum, 2026-12-17: the owner's answers
+
+- **Who supervises (2026-12-17, decision card):** a maintenance supervisor role of its own, as
+  built.
+- **Who signs in (2026-12-17, decision card):** staff technicians sign in and see only the jobs
+  given to them, as built. Outside contractors do not sign in: the supervisor records their work
+  on the job, and their bill becomes a payment request (gap 65, a later step of Wave 8).
+- **Repeating work (2026-12-17):** a due schedule raises its job by itself; see ADR-0111.
