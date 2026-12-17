@@ -661,6 +661,9 @@ try {
     ['record_stock_adjustment (branch)', (d) => `select erp.record_stock_adjustment(${d}, ${id('000000000401')},
        'adjustment', null, '[{"item_unit_id": "01936f00-0000-7000-8000-000000004225", "quantity": "2", "direction": "in"}]'::jsonb,
        'db-check retry probe', null, ${id('000000000901')}, now())`, 'stock_decision_pkey'],
+    // 0076's: till sales switched on at BR-001 from a month ahead, so no probe's stock moves.
+    ['set_till_deduction', (d) => `select erp.set_till_deduction(${d}, ${id('000000000401')},
+       current_date + 30, null, 'db-check retry probe', ${admin}, now())`, 'till_deduction_decision_pkey'],
     // 0071's: a closing count at the first probe branch, closing the day that closed an hour ago.
     ['record_branch_closing_count', (d) => closingCount(d, '0000000d7005'), 'stock_decision_pkey'],
     // 0072's: a kilogram of the rice just taken in at BR-001 wasted there by its worker, with a
