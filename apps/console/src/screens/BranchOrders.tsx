@@ -27,6 +27,7 @@ import {
   addPhotoBody, fitWithin, holdsPhoto, JPEG_QUALITIES, PHOTO_MAX_BYTES, photoSize, photoTarget, photoUrl, preparePhoto,
   type PreparedPhoto,
 } from '../delivery-photos.ts';
+import { quietRead } from '../refresh.ts';
 
 type Banner = { tone: 'ok' | 'info'; text: string } | null;
 
@@ -128,12 +129,23 @@ export function BranchOrdersList({ ctx }: { ctx: Ctx }) {
   // Only the newest load may draw, as on the other lists.
   const seq = useRef(0);
 
+  // The refresh tick (refresh.ts): read again quietly on it, keeping the rows shown, and never
+  // while older pages the person opened are shown, which a first page would fold away.
+  const lastTick = useRef(ctx.refreshTick);
+  const paged = useRef(false);
+
   useEffect(() => {
+    const quiet = quietRead(lastTick.current, ctx.refreshTick);
+    lastTick.current = ctx.refreshTick;
+    if (quiet && paged.current) return;
+    paged.current = false;
     const mine = ++seq.current;
-    setRows(null);
-    setNext(null);
-    setFailure(null);
-    setLoadingMore(false);
+    if (!quiet) {
+      setRows(null);
+      setNext(null);
+      setFailure(null);
+      setLoadingMore(false);
+    }
     if (facilityId === undefined) return;
     void api.branchOrders({ facilityId, state: state === '' ? null : state }).then((answer) => {
       if (mine !== seq.current) return;
@@ -147,7 +159,7 @@ export function BranchOrdersList({ ctx }: { ctx: Ctx }) {
     return () => {
       seq.current++;
     };
-  }, [api, facilityId, state]);
+  }, [api, facilityId, state, ctx.refreshTick]);
 
   async function older() {
     if (next === null || facilityId === undefined) return;
@@ -157,6 +169,7 @@ export function BranchOrdersList({ ctx }: { ctx: Ctx }) {
     if (mine !== seq.current) return;
     setLoadingMore(false);
     if (answer.ok) {
+      paged.current = true;
       setRows((current) => [...(current ?? []), ...answer.value.orders]);
       setNext(answer.value.next_before);
     } else if (!ctx.onFailure(answer)) {

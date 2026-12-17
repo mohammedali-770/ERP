@@ -200,6 +200,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'lazywait_raw_material_sync_log_pkey', 'lazywait_raw_material_decision_pkey',
   // 0172: a capability decision taken from the console (ADR-0130 §6).
   'capability_decision_pkey',
+  // 0300: an item's barcode (ADR-0300).
+  'item_barcode_decision_pkey',
 ]);
 
 /** The stamps an edit form sends back, whose 23001 means someone changed the record since. */
@@ -214,6 +216,7 @@ const STALE: ReadonlySet<string> = new Set([
   'driver_route_stale',
   'lazywait_branch_stale', 'lazywait_connection_stale',
   'capability_stale',
+  'item_barcode_stale',
 ]);
 
 export function refusalReply(r: Refusal): Reply {

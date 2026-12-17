@@ -249,18 +249,22 @@ test('a kind is worded only if it is one the console knows: no kind borrows anot
 
 // --- the bell -------------------------------------------------------------------
 
-test('CONTROL: the bell is asked on the person\'s doing, never on a timer that would hold the session open', () => {
+test('CONTROL: the bell is asked on the person\'s doing and on the one refresh tick, never on a timer of its own', () => {
+  // Owner decision 5 (2026-12-16): waiting screens refresh themselves, and an open console stays
+  // signed in to the 12-hour limit. The only timer is screens/useRefresh.tsx's (refresh.test.ts).
   for (const [name, source] of [['App.tsx', APP], ['Notifications.tsx', SCREEN], ['notifications.ts', LOGIC]] as const) {
-    assert.doesNotMatch(source, /setInterval|setTimeout|requestAnimationFrame/, `${name}: every request moves the session's idle clock (0014)`);
+    assert.doesNotMatch(source, /setInterval|setTimeout|requestAnimationFrame/, `${name}: the refresh tick is the one timer`);
   }
   const effect = APP.slice(APP.indexOf('api.unreadNotifications'), APP.indexOf('const toggleLang'));
-  assert.match(effect, /\[api, seesBell, facilityId, route, bellAsk, onFailure\]/,
-    'read again on another facility, another screen, and a mark');
+  assert.match(effect, /\[api, seesBell, facilityId, route, bellAsk, refreshTick, onFailure\]/,
+    'read again on another facility, another screen, a mark, and the tick');
+  assert.match(SCREEN, /\[api, facilityId, ctx\.bellPage, reload, ctx\.refreshTick\]/, 'the page reads again on the tick');
+  assert.match(SCREEN, /if \(quiet && paged\.current\) return;/, 'and never folds away the pages the person opened');
   assert.match(APP, /visibilitychange/, 'and on coming back to the tab');
   const bell = APP.slice(APP.indexOf('className="hud-btn bell"'), APP.indexOf('className="hud-btn hud-lang"'));
   assert.match(bell, /if \(current !== 'notifications'\) return;\s+setBellAsk\(\(n\) => n \+ 1\);\s+setBellPage\(\(n\) => n \+ 1\);/,
     'a click on the bell from its own page asks afresh, as the hash does not change');
-  assert.match(SCREEN, /\[api, facilityId, ctx\.bellPage, reload\]/, 'and the list is read again with it, and when a choice changes (0092)');
+  assert.match(SCREEN, /\[api, facilityId, ctx\.bellPage, reload, ctx\.refreshTick\]/, 'and the list is read again with it, and when a choice changes (0092)');
 });
 
 test('the bell\'s door is 0021\'s capability, asked as its routes ask it: hidden, it is not shown', () => {

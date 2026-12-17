@@ -12,6 +12,7 @@ import {
 import type { Done, PageHooks } from '../write.ts';
 import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
 import { useWrite } from './useWrite.tsx';
+import { quietRead } from '../refresh.ts';
 
 const ownerName = (lang: Ctx['lang'], r: RequestRow) => personName(lang, { full_name_en: r.owner_name_en, full_name_ar: r.owner_name_ar });
 const raiserName = (lang: Ctx['lang'], r: RequestRow) => personName(lang, { full_name_en: r.raised_by_name_en, full_name_ar: r.raised_by_name_ar });
@@ -23,7 +24,7 @@ function statusWord(lang: Ctx['lang'], r: RequestRow): string {
 
 /**
  * A person's requests: those given to them and those they asked (0091, ADR-0101). Asked where
- * the person works, on their doing only, never on a timer.
+ * the person works, on their doing and quietly on the refresh tick (refresh.ts).
  */
 export function AsksList({ ctx }: { ctx: Ctx }) {
   const { api, lang, facilityId, onFailure } = ctx;
@@ -52,6 +53,14 @@ export function AsksList({ ctx }: { ctx: Ctx }) {
       seq.current++;
     };
   }, [load]);
+
+  // The refresh tick (refresh.ts): read again quietly, keeping the lists shown.
+  const lastTick = useRef(ctx.refreshTick);
+  useEffect(() => {
+    if (!quietRead(lastTick.current, ctx.refreshTick)) return;
+    lastTick.current = ctx.refreshTick;
+    void load();
+  }, [ctx.refreshTick, load]);
 
   return (
     <section>

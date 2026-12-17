@@ -28,7 +28,7 @@ import {
   asSessionAnswer, asSignInAnswer, asSignOutAnswer, asViewerAnswer, UnexpectedAnswer,
   type Db,
 } from '../_shared/db.ts';
-import type { ImportSummary, Item } from '../_shared/items-db.ts';
+import type { ImportSummary, Item, ScanMatch } from '../_shared/items-db.ts';
 import type { Supplier, SupplierDetail, SupplierImportSummary } from '../_shared/suppliers-db.ts';
 import { withMinor, type ItemPrice, type PriceListRow } from '../_shared/transfer-prices-db.ts';
 import type { Facility } from '../_shared/facilities-db.ts';
@@ -163,6 +163,25 @@ export function makeDb(sql: Sql): Db {
       const [row] = await sql`select erp.import_items(
         ${actor}::uuid, ${reason}::text, now(), ${sql.json(rows as postgres.JSONValue)}::jsonb) as summary`;
       return row?.['summary'] as ImportSummary;
+    }),
+    // 0300: an item's barcode, and finding an item by what is scanned.
+    itemBarcodeHistory: (actor, facilityId, itemId) => run(async () =>
+      [...await sql`
+        select decision_id, seq::text as seq, kind, barcode, reason, actor_id, decided_at, recorded_at, is_current
+          from erp.item_barcode_history(${actor}::uuid, ${facilityId}::uuid, ${itemId}::uuid)`]),
+    setItemBarcode: (actor, i) => run(async () => {
+      await sql`select erp.set_item_barcode(
+        ${i.decisionId}::uuid, ${i.itemId}::uuid, ${i.barcode}::text, ${i.expectedDecisionId}::uuid,
+        ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    clearItemBarcode: (actor, i) => run(async () => {
+      await sql`select erp.clear_item_barcode(
+        ${i.decisionId}::uuid, ${i.itemId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    findItemByScan: (actor, facilityId, code) => run(async () => {
+      const [row] = await sql`select item_id, matched_by
+        from erp.find_item_by_scan(${actor}::uuid, ${facilityId}::uuid, ${code}::text)`;
+      return row as unknown as ScanMatch;
     }),
 
     listSuppliers: (actor, q) => run(async () => (await sql`

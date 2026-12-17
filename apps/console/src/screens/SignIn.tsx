@@ -11,7 +11,7 @@ import logoOnPlum from '../assets/brand/logo-on-plum.svg';
  * the database's to judge and record (IAM-008); this screen checks nothing but that both
  * are filled, and shows the database's answer.
  */
-export function SignIn({ api, lang, notice, offlineNotice, onSignedIn, onToggleLang }: {
+export function SignIn({ api, lang, notice, offlineNotice, onSignedIn, onToggleLang, lockedNumber = null }: {
   api: Api;
   lang: Lang;
   notice: string | null;
@@ -19,8 +19,10 @@ export function SignIn({ api, lang, notice, offlineNotice, onSignedIn, onToggleL
   offlineNotice: ReactNode;
   onSignedIn: (token: string) => void;
   onToggleLang: () => void;
+  /** After Lock (App.tsx): the employee number of whoever locked, so only their PIN is asked. */
+  lockedNumber?: string | null;
 }) {
-  const [number, setNumber] = useState('');
+  const [number, setNumber] = useState(lockedNumber ?? '');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);

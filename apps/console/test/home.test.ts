@@ -83,10 +83,12 @@ test('the home asks once, as GET, naming where and the month, and never a person
   assert.doesNotMatch(SCREEN + LOGIC, new RegExp(`${ADMIN}|actor|person_id`), 'no actor is named');
 });
 
-test('CONTROL: the home is asked on the person\'s doing, never on a timer that would hold the session open', () => {
+test('CONTROL: the home is asked on the person\'s doing and on the one refresh tick, never on a timer of its own', () => {
   for (const [name, source] of [['Home.tsx', SCREEN], ['home.ts', LOGIC]] as const) {
-    assert.doesNotMatch(source, /setInterval|setTimeout|requestAnimationFrame/, `${name}: every request moves the session's idle clock (0014)`);
+    assert.doesNotMatch(source, /setInterval|setTimeout|requestAnimationFrame/, `${name}: the refresh tick is the one timer (refresh.test.ts)`);
   }
+  assert.equal([...SCREEN.matchAll(/\[api, facilityId, asked, ctx\.refreshTick\]/g)].length, 2, 'cards and figures read again on the tick');
+  assert.match(SCREEN, /if \(!quiet\) \{\s+setCards\(null\);/, 'quietly, keeping the cards shown');
   assert.match(SCREEN, /homeMonth\(new Date\(\)\)/, 'the month is read off the clock when asked');
   assert.match(APP, /<Home ctx=\{ctx\} \/>/, 'the home route shows the home');
 });

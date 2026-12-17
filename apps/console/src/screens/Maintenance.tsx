@@ -24,6 +24,7 @@ import type { Done, PageHooks } from '../write.ts';
 import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
 import { basePack, ItemFinder, Lines, problemText, type FormLine } from './StockEntry.tsx';
 import { useWrite } from './useWrite.tsx';
+import { quietRead } from '../refresh.ts';
 
 type Banner = { tone: 'ok' | 'info'; text: string } | null;
 /** Which door a job page was opened from: its back link returns there. */
@@ -72,12 +73,23 @@ function JobTable({ ctx, mine }: { ctx: Ctx; mine: boolean }) {
     return mine ? api.myMaintenanceJobs(q) : api.maintenanceJobs({ ...q, facilityId });
   }, [api, facilityId, mine, state]);
 
+  // The refresh tick (refresh.ts): read again quietly on it, keeping the rows shown, and never
+  // while older pages the person opened are shown, which a first page would fold away.
+  const lastTick = useRef(ctx.refreshTick);
+  const paged = useRef(false);
+
   useEffect(() => {
+    const quiet = quietRead(lastTick.current, ctx.refreshTick);
+    lastTick.current = ctx.refreshTick;
+    if (quiet && paged.current) return;
+    paged.current = false;
     const now = ++seq.current;
-    setRows(null);
-    setNext(null);
-    setFailure(null);
-    setLoadingMore(false);
+    if (!quiet) {
+      setRows(null);
+      setNext(null);
+      setFailure(null);
+      setLoadingMore(false);
+    }
     void ask(null).then((answer) => {
       if (now !== seq.current) return;
       if (answer.ok) {
@@ -90,7 +102,7 @@ function JobTable({ ctx, mine }: { ctx: Ctx; mine: boolean }) {
     return () => {
       seq.current++;
     };
-  }, [ask, onFailure]);
+  }, [ask, onFailure, ctx.refreshTick]);
 
   async function older() {
     if (next === null) return;
@@ -100,6 +112,7 @@ function JobTable({ ctx, mine }: { ctx: Ctx; mine: boolean }) {
     if (now !== seq.current) return;
     setLoadingMore(false);
     if (answer.ok) {
+      paged.current = true;
       setRows((current) => [...(current ?? []), ...answer.value.jobs]);
       setNext(answer.value.next_before);
     } else if (!onFailure(answer)) {

@@ -468,3 +468,10 @@ once per drop. It widens 0021's two checks on a row's kind and source, and repla
 0022; 0021 is unchanged. By the owner's decision A3 its actor **is** told, so §4's "the
 person who acted is not told of their own act" is now the rule of the below-zero kind,
 and SUP-P01 says each kind's own rule decides.
+
+## Addendum, 2026-12-17: the bell reads again on the refresh tick
+
+Step 3's rule that the bell is asked only on the person's doing, never on a timer, is replaced
+by owner decision 5 (ADR-0025's addendum of 2026-12-17): the count and the bell's page are read
+again on the console's one refresh tick, every 20 seconds, while the tab is in front and nobody
+is typing. The page reads quietly, keeping the lines shown, and waits while older pages are open.

@@ -71,6 +71,7 @@ const VIEWER: ViewerAnswer = {
 const itemsNotUsed = notUsed<ItemsDb>('items', {
   listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,
   changeItemStatus: true, addItemUnit: true, retireItemUnit: true, importItems: true,
+  itemBarcodeHistory: true, setItemBarcode: true, clearItemBarcode: true, findItemByScan: true,
 });
 
 /** The suppliers routes, which these tests never reach either. */

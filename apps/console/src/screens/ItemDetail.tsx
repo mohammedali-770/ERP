@@ -5,6 +5,7 @@ import { factorInput, formatDateTime, formatFactor, shortId } from '../format.ts
 import { formIds } from '../ids.ts';
 import { label, localName, t } from '../i18n.ts';
 import { addableUnits, factorIsDerived, isBaseUnit, unitName, unitSymbol } from '../items.ts';
+import { ItemBarcode } from './ItemBarcode.tsx';
 import { ItemLotRule } from './ItemLotRule.tsx';
 import { ItemSuppliers } from './ItemSuppliers.tsx';
 import type { Done } from '../write.ts';
@@ -121,6 +122,7 @@ export function ItemDetail({ ctx, itemId }: { ctx: Ctx; itemId: string }) {
       {canChange ? <AddUnit ctx={ctx} item={item} onDone={afterWrite} /> : null}
       {ctx.seesTransferPrices ? <p><a className="button" href={`#transfer_prices/${item.item_id}`}>{t(lang, 'prices_link')}</a></p> : null}
 
+      <ItemBarcode ctx={ctx} item={item} canChange={canChange} />
       <ItemLotRule ctx={ctx} item={item} canChange={canChange} />
 
       {ctx.writable ? <StatusChange ctx={ctx} item={item} onDone={afterWrite} /> : null}

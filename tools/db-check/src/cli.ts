@@ -597,6 +597,12 @@ try {
        'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
     ['clear_lot_rule', (d) => `select erp.clear_lot_rule(${d}, ${id('000000004110')}, ${decisionOf('set_lot_rule')},
        'db-check retry probe', ${admin}, now())`, 'lot_rule_decision_pkey'],
+    // 0300's two write routes (Spicy Meal merge): the administrator gives the frying oil a
+    // barcode, then clears it from that decision.
+    ['set_item_barcode', (d) => `select erp.set_item_barcode(${d}, ${id('000000004110')}, '6281000000017', null,
+       'db-check retry probe', ${admin}, now())`, 'item_barcode_decision_pkey'],
+    ['clear_item_barcode', (d) => `select erp.clear_item_barcode(${d}, ${id('000000004110')}, ${decisionOf('set_item_barcode')},
+       'db-check retry probe', ${admin}, now())`, 'item_barcode_decision_pkey'],
     // 0030's import, against 0070's seed: the warehouse manager imports WH-001's gloves, which
     // no other probe moves, as 4 cartons and 3 loose boxes. An import is a count, so it answers
     // on stock_decision_pkey, before any line is read.

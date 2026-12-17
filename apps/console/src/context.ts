@@ -102,6 +102,12 @@ export interface Ctx {
   /** Changes when the person asks for the bell's page afresh: a click on the bell there, or coming back to the tab. */
   readonly bellPage: number;
   /**
+   * The console's refresh tick (screens/useRefresh.tsx): moves every 20 seconds while the tab is
+   * in front and nobody is typing. A waiting screen adds it to its read's dependencies and reads
+   * quietly on it (refresh.ts, quietRead), keeping what it shows until the answer arrives.
+   */
+  readonly refreshTick: number;
+  /**
    * Switches where the person is working to `facilityId`, then goes to `route`: how a
    * notification from another facility is opened, since a stock route reads only the
    * facility worked at. Asks first when a form holds unsaved lines, as the picker does;

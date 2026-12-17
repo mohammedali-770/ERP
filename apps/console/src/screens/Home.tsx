@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { quietRead } from '../refresh.ts';
 import type { Failure, HomeCard, ManagementFigure } from '../api.ts';
 import type { Ctx } from '../context.ts';
 import { t, type Lang } from '../i18n.ts';
@@ -13,7 +14,7 @@ import { FailureNotice, Loading, Notice } from './ui.tsx';
  * The home cards (module 19, ADR-0040), drawn under the launcher's tiles as "Waiting for you"
  * (Spicy Meal merge plan, Phase A): erp.home_cards() for the person where they are working,
  * one card each, every card a link to the list it counts. Asked when the page opens, when the
- * facility worked at changes, and when the person presses Refresh; never on a timer (home.ts).
+ * facility worked at changes, and when the person presses Refresh, and quietly on the refresh tick (refresh.ts).
  */
 export function Home({ ctx }: { ctx: Ctx }) {
   const { api, lang, facilityId } = ctx;
@@ -25,10 +26,18 @@ export function Home({ ctx }: { ctx: Ctx }) {
   const [figures, setFigures] = useState<readonly ManagementFigure[] | null>(null);
   const figureSeq = useRef(0);
 
+  // The tick last read on (refresh.ts): the home reads again quietly on it, keeping its cards.
+  const lastTick = useRef(ctx.refreshTick);
+  const lastFigureTick = useRef(ctx.refreshTick);
+
   useEffect(() => {
+    const quiet = quietRead(lastTick.current, ctx.refreshTick);
+    lastTick.current = ctx.refreshTick;
     const mine = ++seq.current;
-    setCards(null);
-    setFailure(null);
+    if (!quiet) {
+      setCards(null);
+      setFailure(null);
+    }
     void api.homeCards({ facilityId, month: homeMonth(new Date()) }).then((answer) => {
       if (mine !== seq.current) return;
       if (answer.ok) setCards(cardsInOrder(answer.value));
@@ -37,14 +46,16 @@ export function Home({ ctx }: { ctx: Ctx }) {
     return () => {
       seq.current++;
     };
-  }, [api, facilityId, asked]);
+  }, [api, facilityId, asked, ctx.refreshTick]);
 
   // The dashboard (0044, ADR-0053): organisation-wide only, for Riyadh's today. A figure the
   // person may not open never comes back; with none, the section is not drawn. Asked with the
-  // cards, on the same doings, never on a timer.
+  // cards, on the same doings and the same tick.
   useEffect(() => {
+    const quiet = quietRead(lastFigureTick.current, ctx.refreshTick);
+    lastFigureTick.current = ctx.refreshTick;
     const mine = ++figureSeq.current;
-    setFigures(null);
+    if (!quiet) setFigures(null);
     if (!asksFigures(facilityId)) return;
     void api.managementFigures(riyadhToday(new Date())).then((answer) => {
       if (mine !== figureSeq.current) return;
@@ -54,7 +65,7 @@ export function Home({ ctx }: { ctx: Ctx }) {
     return () => {
       figureSeq.current++;
     };
-  }, [api, facilityId, asked]);
+  }, [api, facilityId, asked, ctx.refreshTick]);
 
   return (
     <section className="lx-sec home-waiting">

@@ -28,6 +28,8 @@ const SHAPES: Readonly<Record<string, readonly Shape[]>> = {
   chevR: [['path', { d: 'm9 18 6-6-6-6' }]],
   chevD: [['path', { d: 'm6 9 6 6 6-6' }]],
   x: [['path', { d: 'M18 6 6 18' }], ['path', { d: 'm6 6 12 12' }]],
+  lock: [['rect', { x: '4', y: '11', width: '16', height: '10', rx: '2' }], ['path', { d: 'M8 11V7a4 4 0 0 1 8 0v4' }]],
+  scan: [['path', { d: 'M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M17 8v8' }]],
   user: [['circle', { cx: '12', cy: '8', r: '4' }], ['path', { d: 'M4 21c0-4 4-7 8-7s8 3 8 7' }]],
   list: [['path', { d: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01' }]],
   check: [['path', { d: 'M20 6 9 17l-5-5' }]],

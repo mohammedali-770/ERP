@@ -166,6 +166,30 @@ Deno.test('every items route, as erp_edge, through the router and the driver, ro
         equal(r.body.items.map((i: { item_id: string }) => i.item_id), [item], 'found');
       });
 
+      await t.step('a barcode is set, read back, scanned, refused stale and cleared (0300)', async () => {
+        const barcode = `zzbc${suffix}`;
+        const set = id();
+        equal(await send('POST', `/${item}/barcode`, { decision_id: set, barcode: ` ${barcode} `, expected_decision_id: null,
+          reason: 'Carton.' }), { http: 200, body: { status: 'ok', decision_id: set } }, 'set');
+        const h = await send('GET', `/${item}/barcode`);
+        equal([h.body.decisions[0].decision_id, h.body.decisions[0].barcode, h.body.decisions[0].is_current],
+          [set, barcode, true], 'read back trimmed, in its own case');
+        const scan = await send('GET', `/scan?code=${encodeURIComponent(barcode)}&facility_id=${BRANCH_ONE}`);
+        equal(scan.body.match, { item_id: item, matched_by: 'barcode' }, 'the scan finds it');
+        const byCode = await send('GET', `/scan?code=${encodeURIComponent(code)}`);
+        equal(byCode.body.match, { item_id: item, matched_by: 'item_code' }, 'and its code does too');
+        const none = await send('GET', `/scan?code=nothing-${suffix}`);
+        equal([none.http, none.body.constraint], [404, 'scan_matches_an_item'], 'nothing found is said by name');
+        const stale = await send('POST', `/${item}/barcode`, { decision_id: id(), barcode: `${barcode}x`,
+          expected_decision_id: null, reason: 'Late.' });
+        equal([stale.http, stale.body.status], [409, 'stale'], 'a form that read none is stale');
+        const again = await send('POST', `/${item}/barcode`, { decision_id: set, barcode, expected_decision_id: null, reason: 'x' });
+        equal([again.http, again.body.status], [409, 'already_recorded'], 'a retry is a retry');
+        const cleared = id();
+        equal(await send('POST', `/${item}/barcode/clear`, { decision_id: cleared, expected_decision_id: set, reason: 'Gone.' }),
+          { http: 200, body: { status: 'ok', decision_id: cleared } }, 'clear');
+      });
+
       await t.step('a name already in use is a conflict, in the edge\'s words, not PostgreSQL\'s', async () => {
         const r = await send('POST', '', {
           decision_id: id(), item_id: id(), base_unit_decision_id: id(), base_item_unit_id: id(),

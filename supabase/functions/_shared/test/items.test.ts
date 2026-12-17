@@ -163,6 +163,8 @@ function fakeDb(person: string | null, override: Partial<ItemsDb> = {}): Db & { 
     if (method === 'getItem') return ITEM_ROW;
     if (method === 'itemHistory') return [{ decision_id: D1, kind: 'item_created' }];
     if (method === 'importItems') return { created: 1, amended: 0, unchanged: 0 };
+    if (method === 'findItemByScan') return { item_id: ITEM, matched_by: 'barcode' };
+    if (method === 'itemBarcodeHistory') return [];
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -209,6 +211,10 @@ function fakeDb(person: string | null, override: Partial<ItemsDb> = {}): Db & { 
     addItemUnit: record('addItemUnit'),
     retireItemUnit: record('retireItemUnit'),
     importItems: record('importItems'),
+    itemBarcodeHistory: record('itemBarcodeHistory'),
+    setItemBarcode: record('setItemBarcode'),
+    clearItemBarcode: record('clearItemBarcode'),
+    findItemByScan: record('findItemByScan'),
   } as Db & { calls: Call[] };
 }
 
@@ -241,6 +247,8 @@ const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> 
   ['addItemUnit', `/${ITEM}/units`, { decision_id: D1, item_unit_id: UNIT, unit_key: 'carton', factor: '12', reason: 'Packs.' }],
   ['retireItemUnit', `/units/${UNIT}/retire`, { decision_id: D1, reason: 'Pack size changed.' }],
   ['importItems', '/import', { reason: 'Opening catalogue.', rows: [{ code: 'RICE-02' }] }],
+  ['setItemBarcode', `/${ITEM}/barcode`, { decision_id: D1, barcode: '6281000000017', expected_decision_id: null, reason: 'Carton.' }],
+  ['clearItemBarcode', `/${ITEM}/barcode/clear`, { decision_id: D1, expected_decision_id: D2, reason: 'Gone.' }],
 ];
 
 // --- the actor ---------------------------------------------------------------
@@ -260,7 +268,7 @@ test('CONTROL: every write acts as the signed-in person, whatever the request na
 });
 
 test('every read asks as the signed-in person', async () => {
-  for (const path of ['', `/${ITEM}`, `/${ITEM}/history`]) {
+  for (const path of ['', `/${ITEM}`, `/${ITEM}/history`, `/${ITEM}/barcode`, '/scan?code=6281000000017&']) {
     const db = fakeDb(CASHIER);
     const response = await items(get(`${path}?facility_id=${FACILITY}&actor_id=${ADMIN}`), deps(db));
     assert.equal(response.status, 200, path);
@@ -487,4 +495,44 @@ test('only the refusal classes become refusals', () => {
   assert.equal(asRefusal(new Error('no code')), null);
   assert.equal(asRefusal('a string'), null);
   assert.deepEqual(refusalReply(new Refusal('23001', 'm', null, null, null)).http, 403);
+});
+
+// --- barcodes (0300, ADR-0300) ------------------------------------------------
+
+test('a barcode is the item\'s: set and clear name it only in the path, and state their stamp', async () => {
+  const db = fakeDb(ADMIN);
+  await items(post(`/${ITEM}/barcode`, { decision_id: D1, item_id: D3, barcode: '6281000000017', expected_decision_id: null,
+    facility_id: FACILITY, reason: 'Carton.' }), deps(db));
+  assert.deepEqual(db.calls[0]!.args, [{ decisionId: D1, itemId: ITEM, barcode: '6281000000017', expectedDecisionId: null, reason: 'Carton.' }]);
+
+  const db2 = fakeDb(ADMIN);
+  await items(post(`/${ITEM}/barcode/clear`, { decision_id: D1, expected_decision_id: D2, reason: 'Gone.' }), deps(db2));
+  assert.deepEqual(db2.calls[0]!.args, [{ decisionId: D1, itemId: ITEM, expectedDecisionId: D2, reason: 'Gone.' }]);
+});
+
+test('CONTROL: a set with no stamp, or a clear with a null one, is a 400 and nothing reaches the database', async () => {
+  for (const [path, body, field] of [
+    [`/${ITEM}/barcode`, { decision_id: D1, barcode: '6281000000017', reason: 'x' }, 'expected_decision_id'],
+    [`/${ITEM}/barcode/clear`, { decision_id: D1, expected_decision_id: null, reason: 'x' }, 'expected_decision_id'],
+    [`/${ITEM}/barcode`, { decision_id: D1, barcode: 6281000000017, expected_decision_id: null, reason: 'x' }, 'barcode'],
+    [`/${ITEM}/barcode`, { decision_id: D1, barcode: 'x'.repeat(61), expected_decision_id: null, reason: 'x' }, 'barcode'],
+  ] as const) {
+    const db = fakeDb(ADMIN);
+    const response = await items(post(path, body), deps(db));
+    assert.equal(response.status, 400, `${path} ${field}`);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, []);
+  }
+});
+
+test('a scan is read at the facility asked, its code text of at most 60 characters', async () => {
+  const db = fakeDb(ADMIN);
+  const response = await items(get(`/scan?code=6281000000017&facility_id=${FACILITY}`), deps(db));
+  assert.deepEqual(await response.json(), { status: 'ok', match: { item_id: ITEM, matched_by: 'barcode' } });
+  assert.deepEqual(db.calls[0], { method: 'findItemByScan', actor: ADMIN, args: [FACILITY, '6281000000017'] });
+  for (const q of ['', '?code=', `?code=${'9'.repeat(61)}`]) {
+    const db2 = fakeDb(ADMIN);
+    assert.equal((await items(get(`/scan${q}`), deps(db2))).status, 400, q);
+    assert.deepEqual(db2.calls, []);
+  }
 });

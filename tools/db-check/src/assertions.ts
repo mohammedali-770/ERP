@@ -1386,6 +1386,27 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'item-barcode-guard-triggers-exist',
+    title: 'erp.item_barcode carries its guards',
+    because:
+      'I-8, B-11, ADR-0300: an item\'s barcode row stays its item\'s and is cleared, never deleted — ' +
+      'only because 0300\'s triggers say so, binding the owner too. The log, item_barcode_decision, ' +
+      'is covered by every-decision-log-is-append-only; the projection is not a log by name, so it is ' +
+      'named here. A consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.item_barcode'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.item_barcode_is_fixed()'::regprocedure),
+                  ('erp.item_barcode'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.item_barcode_is_fixed()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'till-sales-guard-triggers-exist',
     title: 'erp.till_sales_day carries its guards, and a till product, an import\'s days and lines, and a mapping\'s lines refuse every change',
     because:
@@ -3094,6 +3115,30 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           from erp.lot_rule_decision d
           join erp.item i on i.item_id = d.item_id
           where d.shelf_life_days is not null and i.item_kind not in ('semi_finished', 'finished_product')`,
+  },
+  {
+    id: 'item-barcodes-match-their-decisions',
+    title: 'every item barcode equals the latest decision about it, and none is another item\'s code',
+    because:
+      'I-8, as lot-rules-match-their-decisions holds it for 0029: each barcode must EQUAL its stamp, ' +
+      'empty once cleared, with no later decision about the same item, and every decision must be ' +
+      'about a row that exists. A scan reads the projection (ADR-0300 B3), so a drifted barcode ' +
+      'would add a line for an item nobody chose; and a barcode that is another item\'s code would ' +
+      'hide that item from a scan (B2).',
+    sql: `select 'barcode of ' || b.item_id as violation
+          from erp.item_barcode b
+          left join erp.item_barcode_decision d on d.decision_id = b.as_of_decision_id
+          where d.decision_id is null
+             or (d.item_id, d.barcode) is distinct from (b.item_id, b.barcode)
+             or exists (select 1 from erp.item_barcode_decision l where l.item_id = b.item_id and l.seq > d.seq)
+          union all
+          select 'decision ' || d.decision_id || ' names no barcode row'
+          from erp.item_barcode_decision d
+          where not exists (select 1 from erp.item_barcode b where b.item_id = d.item_id)
+          union all
+          select 'barcode of ' || b.item_id || ' is the code of ' || i.item_id
+          from erp.item_barcode b
+          join erp.item i on i.code = upper(b.barcode) and i.item_id <> b.item_id`,
   },
   {
     id: 'stock-lots-match-their-ledger',
