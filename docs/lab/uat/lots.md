@@ -88,12 +88,12 @@ are ones the session's staff will meet.
 
 | # | Question | Today | Answer |
 |---|---|---|---|
-| A | Who sets expiry rules: whoever keeps the item list, or food safety, or the factory manager for what it makes? Should a rule need a second person's approval (MFG-007 says "approved")? | Whoever writes the item list organisation-wide sets a rule alone. In the test data, the administrator (Part 2) | |
-| B | Stock that appears without a label, from an adjustment in or a count that found more, begins a lot of unknown expiry, which goes out last. Should an adjustment in of an expiring item state an expiry, and should a count count lot by lot? | It begins a lot of unknown expiry | |
-| C | Should a receipt line keep the supplier's own batch number from the label, for a recall? | Only the expiry is kept (Part 3) | |
-| D | A lot is in date through its expiry day, as a "use by" reads, and expired the day after. Is that right for "best before" too? | One rule for every item | |
-| E | The bell tells everyone who reads the facility's stock and items, the person who received the goods included. Is that the right list? | As built (Part 5) | |
-| F | Where, and for which roles, are lots switched on? | The test data opens stock and items everywhere. A real database shows nothing until module 14 is switched on | |
+| A | Who sets expiry rules: whoever keeps the item list, or food safety, or the factory manager for what it makes? Should a rule need a second person's approval (MFG-007 says "approved")? | Whoever writes the item list organisation-wide sets a rule alone. In the test data, the administrator (Part 2) || **Decided 2026-12-16: as built.** Whoever keeps the item list sets a rule alone; no second approval |
+| B | Stock that appears without a label, from an adjustment in or a count that found more, begins a lot of unknown expiry, which goes out last. Should an adjustment in of an expiring item state an expiry, and should a count count lot by lot? | It begins a lot of unknown expiry || **Decided 2026-12-16: as built.** A lot of unknown expiry, dispatched last |
+| C | Should a receipt line keep the supplier's own batch number from the label, for a recall? | Only the expiry is kept (Part 3) || **Decided 2026-12-17: yes, optional.** A receipt line may keep the supplier's batch number, shown on its lot. To be built as its own step; not in this session |
+| D | A lot is in date through its expiry day, as a "use by" reads, and expired the day after. Is that right for "best before" too? | One rule for every item || **Decided 2026-12-17: as built.** In date through the expiry day, expired the day after, for every item |
+| E | The bell tells everyone who reads the facility's stock and items, the person who received the goods included. Is that the right list? | As built (Part 5) || **Decided 2026-12-17: as built.** Everyone who reads that facility's stock and items |
+| F | Where, and for which roles, are lots switched on? | The test data opens stock and items everywhere. A real database shows nothing until module 14 is switched on || **Decided 2026-12-17: everywhere at once.** Every warehouse and factory, for every role that already reads stock, once the pack is signed |
 
 ## Setup — the team, before the participant arrives
 
