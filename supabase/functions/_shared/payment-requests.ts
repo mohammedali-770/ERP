@@ -31,6 +31,22 @@
  *   GET   /payment-requests/cost-centres/departments    erp.cost_centre_departments()
  *   POST  /payment-requests/cost-centres                erp.set_cost_centre()
  *   POST  /payment-requests/cost-centres/{id}/retire    erp.retire_cost_centre()
+ *   GET   /payment-requests/{id}/proofs                 erp.payment_proofs() (0057), no bytes
+ *   GET   /payment-requests/{id}/proofs/{copy_id}       erp.payment_proof_content(), whole as base64
+ *   POST  /payment-requests/{id}/proofs                 erp.add_payment_proof() (0057)
+ *
+ * A PAYMENT'S PROOF (0057, ADR-0066's documents addendum) is added one at a time, its copy_id
+ * minted by the console, stating expected_decision_id — the paid decision the page read —
+ * content_type and content_base64, standard padded base64 of 1 byte to 2 MiB, in a body of up to
+ * 3 MB. That the request is paid, and how many its payment holds, are 0057's. A proof is read
+ * only under its own request: another request's is 404. A retry is 409 on payment_proof_pkey.
+ *   GET   /payment-requests/budgets?month=              erp.budgets()
+ *   GET   /payment-requests/budgets/{budget_id}         erp.get_budget()
+ *   POST  /payment-requests/budgets                     erp.propose_budget()
+ *   POST  /payment-requests/budgets/{id}/approve        erp.decide_budget(), budget_approved
+ *   POST  /payment-requests/budgets/{id}/reject         erp.decide_budget(), budget_rejected
+ *   POST  /payment-requests/budgets/{id}/withdraw       erp.decide_budget(), budget_withdrawn
+ *   GET   /payment-requests/{payment_request_id}/budget erp.payment_request_budget()
  *
  * The changes are 0052's (ADR-0062): an adjustment to what an invoice costs, or a payment
  * taken back, asked by the accountant and decided by the CFO, under the same capability.
@@ -87,6 +103,15 @@
  *   A retirement states its stamp and why. A retry is 409 on expense_category_decision_pkey or
  *   cost_centre_decision_pkey.
  *
+ *   A MONTHLY BUDGET (0059, ADR-0067, the owner 2026-12-17) is for one cost centre and expense
+ *   category in one month, named by its first day. The accountant proposes a figure, amount_minor
+ *   a whole JSON number of halalas, nothing or more, against expected_decision_id (null for a
+ *   budget not yet set) with reason stated, null for none; the CFO approves or rejects it, and
+ *   whoever proposed may withdraw it: three paths, each stating its stamp and reason (a reject's
+ *   why is 0059's to require). Over budget never stops a request: /{id}/budget only says how far
+ *   over it would go, for the CFO to read. The month read is stated, never defaulted. A retry is
+ *   409 on budget_decision_pkey.
+ *
  *   NOTHING IS PAID (F3, CLAUDE.md §6). /paid records a payment made by hand: its day, its way
  *   and its reference, stated, null where there is none. No route talks to a bank or a
  *   provider, and none ever will from here.
@@ -97,9 +122,11 @@ import {
   form, listLimit, Malformed, noSuchRoute, ok, optionalText, routeOf, shaped, text, uuid, type Source,
 } from './fields.ts';
 import { day } from './branch-order-reports.ts';
+import { base64Of } from './branch-orders.ts';
+import { COPY_BODY_LIMIT, copyBytes } from './maintenance.ts';
 import type {
-  DecidePaymentChange, DecidePaymentRequest, RecordSupplierStatement, RequestPaymentChange, RetireListEntry,
-  SetCostCentre, SetExpenseCategory, SetRecurringPayment, SupplierStatementLine,
+  DecideBudget, DecidePaymentChange, DecidePaymentRequest, ProposeBudget, RecordSupplierStatement, RequestPaymentChange,
+  RetireListEntry, SetCostCentre, SetExpenseCategory, SetRecurringPayment, SupplierStatementLine,
 } from './payment-requests-db.ts';
 
 /** 500 lines of a 64-character number, an amount and a day, with room: 128 KiB. */
@@ -109,6 +136,12 @@ const CHANGE_DECISIONS: Readonly<Record<string, DecidePaymentChange['kind']>> = 
   approve: 'change_approved',
   reject: 'change_rejected',
   cancel: 'change_cancelled',
+};
+
+const BUDGET_DECISIONS: Readonly<Record<string, DecideBudget['kind']>> = {
+  approve: 'budget_approved',
+  reject: 'budget_rejected',
+  withdraw: 'budget_withdrawn',
 };
 
 const DECISIONS: Readonly<Record<string, DecidePaymentRequest['kind']>> = {
@@ -274,6 +307,31 @@ async function retirement(request: Request, idField: string, id: string | undefi
   };
 }
 
+/** A budget's figure: whole halalas as a JSON number, nothing or more. */
+function budgetAmount(source: Source): number {
+  const v = source['amount_minor'];
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) throw new Malformed('amount_minor');
+  return v;
+}
+
+function budgetProposed(b: Source): ProposeBudget {
+  return {
+    decisionId: uuid(b, 'decision_id'), budgetId: uuid(b, 'budget_id'), month: day(b, 'month'),
+    amountMinor: budgetAmount(b), ...spend(b),
+    expectedDecisionId: stated(b, 'expected_decision_id', () => uuid(b, 'expected_decision_id')),
+    reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+  };
+}
+
+async function readBudgets(q: Source, path: string[], actor: string, deps: Deps): Promise<Reply> {
+  if (path.length === 0) return ok({ budgets: await deps.db.budgets(actor, day(q, 'month')) });
+  if (path.length === 1) {
+    const budgetId = uuid({ budget_id: path[0] }, 'budget_id');
+    return ok({ budget: await deps.db.getBudget(actor, budgetId) });
+  }
+  return noSuchRoute;
+}
+
 async function readRecurring(path: string[], actor: string, deps: Deps): Promise<Reply> {
   if (path.length === 0) return ok({ recurring: await deps.db.recurringPayments(actor) });
   if (path.length === 1) {
@@ -332,6 +390,7 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   if (path[0] === 'changes') return readChanges(q, path.slice(1), actor, deps);
   if (path[0] === 'statements') return readStatements(q, path.slice(1), actor, deps);
   if (path[0] === 'recurring') return readRecurring(path.slice(1), actor, deps);
+  if (path[0] === 'budgets') return readBudgets(q, path.slice(1), actor, deps);
   if (path[0] === 'categories') {
     if (path.length !== 1) return noSuchRoute;
     return ok({ categories: await db.expenseCategories(actor) });
@@ -361,6 +420,19 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   if (path.length === 1) {
     const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
     return ok({ request: await db.getPaymentRequest(actor, paymentRequestId) });
+  }
+  if ((path.length === 2 || path.length === 3) && path[1] === 'proofs' && path[0] !== 'invoices') {
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    if (path.length === 2) return ok({ proofs: await db.paymentProofs(actor, paymentRequestId) });
+    const proof = await db.paymentProofContent(actor, uuid({ copy_id: path[2] }, 'copy_id'));
+    if (proof.payment_request_id !== paymentRequestId) return noSuchRoute;
+    return ok({
+      proof: { copy_id: proof.copy_id, content_type: proof.content_type, sha256: proof.sha256, content_base64: base64Of(proof.content) },
+    });
+  }
+  if (path.length === 2 && path[1] === 'budget') {
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    return ok({ budget: await db.paymentRequestBudget(actor, paymentRequestId) });
   }
   return noSuchRoute;
 }
@@ -400,6 +472,23 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     const retired = await retirement(request, 'cost_centre_id', path[1]);
     await db.retireCostCentre(actor, retired);
     return ok({ decision_id: retired.decisionId });
+  }
+  if (path[0] === 'budgets') {
+    if (path.length === 1) {
+      const proposed = budgetProposed(await form(request));
+      await db.proposeBudget(actor, proposed);
+      return ok({ decision_id: proposed.decisionId, budget_id: proposed.budgetId });
+    }
+    const budgetKind = path.length === 3 ? BUDGET_DECISIONS[path[2]!] : undefined;
+    if (budgetKind === undefined) return noSuchRoute;
+    const budgetId = uuid({ budget_id: path[1] }, 'budget_id');
+    const b = await form(request);
+    const decisionId = uuid(b, 'decision_id');
+    await db.decideBudget(actor, {
+      decisionId, budgetId, kind: budgetKind, expectedDecisionId: uuid(b, 'expected_decision_id'),
+      reason: stated(b, 'reason', () => text(b, 'reason', 500)),
+    });
+    return ok({ decision_id: decisionId });
   }
   if (path[0] === 'recurring') {
     if (path.length === 1) {
@@ -441,7 +530,17 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     });
     return ok({ decision_id: decisionId, payment_request_id: paymentRequestId });
   }
-  if (path.length !== 2 || ['invoices', 'statements', 'categories', 'cost-centres'].includes(path[0]!)) return noSuchRoute;
+  if (path.length !== 2 || ['invoices', 'statements', 'categories', 'cost-centres', 'budgets'].includes(path[0]!)) return noSuchRoute;
+  if (path[1] === 'proofs') {
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    const b = await form(request, COPY_BODY_LIMIT);
+    const copyId = uuid(b, 'copy_id');
+    await db.addPaymentProof(actor, {
+      copyId, paymentRequestId, expectedDecisionId: uuid(b, 'expected_decision_id'),
+      contentType: text(b, 'content_type', 32), content: copyBytes(b, 'content_base64'),
+    });
+    return ok({ copy_id: copyId, payment_request_id: paymentRequestId });
+  }
   const kind = DECISIONS[path[1]!];
   if (kind === undefined && path[1] !== 'paid') return noSuchRoute;
   const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');

@@ -1046,3 +1046,29 @@ requirements:
       - INV-006
       - MFG-006
       - INV-P01
+
+  # ---------------------------------------------------------------------------
+  # Who carries a branch order: drivers, their routes and their stops
+  #
+  # Owner decisions, 2026-12-16 and 2026-12-17 (ADR-0090 W1 to W6). The PRD's DLV
+  # requirements are about the customer delivery app; nothing in it says who carries a
+  # branch order from the warehouse. The warehouse kept a driver as a column rewritten by
+  # hand and took Delivered from anywhere. pgTAP 800, 810 and 1900 exercise it; the staff
+  # testing pack (UAT-drivers), Wave 4's last step, evidences it.
+  # ---------------------------------------------------------------------------
+
+  - id: "INV-P12"
+    module: "INV"
+    proposed_phase: "F1"
+    proposed_priority: "P2"
+    origin: "Owner decisions, 2026-12-16 and 2026-12-17"
+    status: "proposed"
+    text_en: "A branch order going out shall be given to a driver for a day at a stop by a person permitted to give out deliveries, the stop defaulting to the branch's place on the driver's one saved route; the driver shall mark it loaded once it is sent, and delivered only from inside the branch's area, the position used for the check and not retained; whoever may open the branch's orders shall be told when it is loaded; the branch shall still record its receipt; and a loaded order shall be taken back only by a permitted person who states why, the reason kept."
+    text_ar: "يجب أن يُسند طلب الفرع الخارج إلى سائق ليوم وفي محطة من قِبل شخص مخوَّل بإسناد التوصيلات، وتكون المحطة افتراضياً موضع الفرع في مسار السائق الوحيد المحفوظ؛ ويسجّل السائق تحميله بعد إرساله، وتسليمه من داخل نطاق الفرع فقط، ويُستخدم الموقع للتحقق ولا يُحتفظ به؛ ويُخبَر من يحق له فتح طلبات الفرع عند تحميله؛ ويظل الفرع يسجّل استلامه؛ ولا يُسحب الطلب المحمّل إلا من قِبل شخص مخوَّل يذكر السبب، ويُحفظ السبب."
+    test_refs:
+      - UAT-drivers
+    relates_to:
+      - INV-014
+      - INV-016
+      - IAM-006
+      - IAM-P11

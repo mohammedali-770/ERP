@@ -200,6 +200,28 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
           'its history');
       });
 
+      await t.step('the accountant adds the payment\'s proof against its stamp; the CFO reads it whole (0057)', async () => {
+        const stamp = ((await byCfo('GET', `/${first}`)).body.request as Row).as_of_decision_id as string;
+        const proof = id();
+        const slip = { copy_id: proof, expected_decision_id: stamp, content_type: 'application/pdf', content_base64: btoa('%PDF-1.7 slip') };
+        const cfoAdds = await byCfo('POST', `/${first}/proofs`, { ...slip, copy_id: id() });
+        equal(cfoAdds.http, 403, 'the CFO holds no write');
+        equal((await byAccountant('POST', `/${first}/proofs`, slip)).http, 200, 'the accountant adds it');
+        const again = await byAccountant('POST', `/${first}/proofs`, slip);
+        equal([again.http, again.body.constraint], [409, 'payment_proof_pkey'], 'retry');
+        const lying = await byAccountant('POST', `/${first}/proofs`, { ...slip, copy_id: id(), content_type: 'image/png' });
+        equal([lying.http, lying.body.constraint], [422, 'payment_proof_is_a_scan'], 'a PDF sent as a PNG is refused');
+        const stale = await byAccountant('POST', `/${first}/proofs`, { ...slip, copy_id: id(), expected_decision_id: id() });
+        equal([stale.http, stale.body.constraint], [422, 'payment_proof_stale'], 'against another stamp, refused');
+        const listed = await byCfo('GET', `/${first}/proofs`);
+        equal((listed.body.proofs as Row[]).map((p) => [p.copy_id, p.seq, p.byte_size, p.current, p.paid_decision_id]),
+          [[proof, 1, 13, true, stamp]], 'listed without its bytes');
+        const whole = await byCfo('GET', `/${first}/proofs/${proof}`);
+        equal([whole.http, atob((whole.body.proof as Row).content_base64 as string)], [200, '%PDF-1.7 slip'], 'read whole');
+        const unpaid = await byAccountant('POST', `/${rest}/proofs`, { ...slip, copy_id: id() });
+        equal(unpaid.http, 404, 'a request not raised yet is missing');
+      });
+
       await t.step('the rest is asked for, then cancelled; the CFO cancels nothing', async () => {
         const asked = await byAccountant('POST', '', {
           ...raise, decision_id: id(), payment_request_id: rest, amount_minor: 160000, pay_by: riyadhDay(),
@@ -342,6 +364,41 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
           reason: 'On a retired category.', expense_category_id: travel, cost_centre_id: HQ_CENTRE,
         });
         equal([spent.http, spent.body.constraint], [422, 'expense_category_is_active'], 'a retired category names no payment');
+      });
+
+      await t.step('the accountant proposes a monthly budget, the CFO approves it, and over budget is said, never refused (0059)', async () => {
+        const before = (await byCfo('GET', `/${first}/budget`)).body.budget as Row;
+        const month = before.month as string;
+        equal([before.amount_minor, before.over_minor], [300000, null], 'a request set against a month with no budget');
+        const budget = id();
+        const proposal = {
+          decision_id: id(), budget_id: budget, month, expense_category_id: RENT_CATEGORY, cost_centre_id: HQ_CENTRE,
+          amount_minor: 100000, expected_decision_id: null, reason: null,
+        };
+        const cfoProposes = await byCfo('POST', '/budgets', { ...proposal, decision_id: id() });
+        equal(cfoProposes.http, 403, 'the CFO, holding approve without write, proposes none');
+        const proposed = await byAccountant('POST', '/budgets', proposal);
+        equal([proposed.http, proposed.body.budget_id], [200, budget], 'proposed');
+        equal((await byAccountant('POST', '/budgets', proposal)).body.constraint, 'budget_decision_pkey', 'retry');
+        const own = await byAccountant('POST', `/budgets/${budget}/approve`,
+          { decision_id: id(), expected_decision_id: proposal.decision_id, reason: null });
+        equal(own.http, 403, 'the accountant holds no approve');
+        const unsaid = await byCfo('POST', `/budgets/${budget}/reject`,
+          { decision_id: id(), expected_decision_id: proposal.decision_id, reason: null });
+        equal(unsaid.http, 422, 'a rejection says why');
+        const approved = await byCfo('POST', `/budgets/${budget}/approve`,
+          { decision_id: id(), expected_decision_id: proposal.decision_id, reason: null });
+        equal(approved.http, 200, 'the CFO approves');
+        const line = ((await byAccountant('GET', `/budgets?month=${month}`)).body.budgets as Row[])
+          .find((b) => b.budget_id === budget);
+        equal([line?.approved_minor, line?.proposed_minor, typeof line?.spent_minor], [100000, null, 'number'], 'listed in halalas');
+        const after = (await byCfo('GET', `/${first}/budget`)).body.budget as Row;
+        equal([after.budget_id, after.approved_minor, after.over_minor],
+          [budget, 100000, (after.spent_minor as number) + 300000 - 100000], 'how far over, for the CFO to read');
+        const history = ((await byCfo('GET', `/budgets/${budget}`)).body.budget as Row).history as Row[];
+        equal(history.map((h) => h.kind), ['budget_proposed', 'budget_approved'], 'its history');
+        const unmonthly = await byAccountant('GET', '/budgets');
+        equal([unmonthly.http, unmonthly.body.field], [400, 'month'], 'a month read is stated, never defaulted');
       });
 
       throw new Rollback();

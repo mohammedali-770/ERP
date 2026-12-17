@@ -210,9 +210,11 @@ test('every constraint 0050 raises for a person to act on is worded in both lang
   // supplier_invoice_bill_* are 0108's, raised for an invoice on a contractor's bill (test/invoice-on-bill.test.ts).
   const requests = read('supabase/migrations/20261216005100_payment_requests.sql');
   const onBill = read('supabase/migrations/20261216010800_supplier_invoice_on_a_bill.sql');
+  // supplier_invoice_copy_* are 0057's, an invoice's scanned copy (test/payables-documents.test.ts).
+  const documents = read('supabase/migrations/20261216005700_payables_documents.sql');
   for (const c of [...messages.matchAll(/^\s+(supplier_invoice_\w+): '/gm)].map((m) => m[1]!)) {
-    assert.ok(MIGRATION.includes(`constraint = '${c}'`) || requests.includes(`constraint = '${c}'`) || onBill.includes(`constraint = '${c}'`),
-      `${c} is one 0050, 0051 or 0108 raises`);
+    assert.ok([MIGRATION, requests, onBill, documents].some((m) => m.includes(`constraint = '${c}'`)),
+      `${c} is one 0050, 0051, 0057 or 0108 raises`);
   }
 });
 
