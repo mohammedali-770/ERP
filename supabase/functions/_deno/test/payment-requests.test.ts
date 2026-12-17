@@ -368,6 +368,15 @@ Deno.test('every payment requests route, as erp_edge, through the router and the
         equal([spent.http, spent.body.constraint], [422, 'expense_category_is_active'], 'a retired category names no payment');
       });
 
+      await t.step('the dashboard is read for a stated day, its figures whole numbers (0221)', async () => {
+        const d = await byCfo('GET', '/dashboard?day=2026-12-17');
+        equal(d.http, 200, 'the CFO reads it');
+        const fig = d.body.dashboard as Row;
+        equal([typeof fig.requests_waiting, typeof fig.paid_month_minor, typeof fig.boxes_low], ['number', 'number', 'number'],
+          'counts and halalas as JSON numbers; the CFO reads petty cash');
+        equal((await byCfo('GET', '/dashboard')).http, 400, 'no day is no day, never the edge\'s today');
+      });
+
       await t.step('the accountant proposes a monthly budget, the CFO approves it, and over budget is said, never refused (0059)', async () => {
         const before = (await byCfo('GET', `/${first}/budget`)).body.budget as Row;
         const month = before.month as string;

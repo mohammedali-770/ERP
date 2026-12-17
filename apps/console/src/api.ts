@@ -4191,6 +4191,18 @@ export interface RetireListEntryInput {
 }
 
 /** One budget line of a month (0059, ADR-0067): a budget set, or spending with none (budget_id null). */
+/** The payments dashboard's figures (0221): counts, and amounts in whole halalas; petty cash's null where it is not read. */
+export interface PaymentsDashboard {
+  readonly requests_waiting: number; readonly requests_waiting_minor: number;
+  readonly changes_waiting: number; readonly budgets_waiting: number;
+  readonly overdue: number; readonly overdue_minor: number;
+  readonly due_week: number; readonly due_week_minor: number;
+  readonly due_month: number; readonly due_month_minor: number;
+  readonly paid_month: number; readonly paid_month_minor: number;
+  readonly boxes_waiting: number | null; readonly top_ups_waiting: number | null;
+  readonly top_ups_waiting_minor: number | null; readonly boxes_low: number | null;
+}
+
 export interface BudgetRow {
   readonly budget_id: string | null;
   readonly month: string;
@@ -5370,6 +5382,8 @@ export interface Api {
   paymentProof(paymentRequestId: string, copyId: string): Promise<Answer<PayablesDocument>>;
   addPaymentProof(paymentRequestId: string, input: AddPaymentProofInput): Promise<Answer<{ copy_id: string }>>;
   /** A month, named by its first day. */
+  /** The dashboard for a stated day, Riyadh's today (0221). */
+  paymentsDashboard(day: string): Promise<Answer<PaymentsDashboard>>;
   budgets(month: string): Promise<Answer<readonly BudgetRow[]>>;
   paymentRequestBudget(paymentRequestId: string): Promise<Answer<PaymentRequestBudget>>;
   proposeBudget(input: ProposeBudgetInput): Promise<Answer<{ decision_id: string }>>;
@@ -6063,6 +6077,8 @@ export function createApi(config: ApiConfig): Api {
         (b) => b['proof'] as PayablesDocument),
     addPaymentProof: (id, input) =>
       call('POST', `/payment-requests/${encodeURIComponent(id)}/proofs`, input, (b) => ({ copy_id: b['copy_id'] as string })),
+    paymentsDashboard: (day) =>
+      call('GET', `/payment-requests/dashboard${query({ day })}`, undefined, (b) => b['dashboard'] as PaymentsDashboard),
     budgets: (month) => call('GET', `/payment-requests/budgets${query({ month })}`, undefined, (b) => b['budgets'] as BudgetRow[]),
     paymentRequestBudget: (id) =>
       call('GET', `/payment-requests/${encodeURIComponent(id)}/budget`, undefined, (b) => b['budget'] as PaymentRequestBudget),

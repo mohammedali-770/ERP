@@ -67,6 +67,7 @@ import { RecurringList, RecurringNew, RecurringPage } from './screens/RecurringP
 import { PayablesCalendar } from './screens/PayablesCalendar.tsx';
 import { SpendLists } from './screens/SpendLists.tsx';
 import { Budgets } from './screens/Budgets.tsx';
+import { PaymentsDashboardPage } from './screens/PaymentsDashboard.tsx';
 import { PettyCashBoxPage, PettyCashList } from './screens/PettyCash.tsx';
 import { RequestNew, RequestPage, RequestsList } from './screens/PaymentRequests.tsx';
 import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
@@ -913,6 +914,7 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'payables_calendar': return <PayablesCalendar ctx={ctx} />;
       case 'spend_lists': return <SpendLists ctx={ctx} />;
       case 'budgets': return <Budgets ctx={ctx} />;
+      case 'payments_dashboard': return <PaymentsDashboardPage ctx={ctx} />;
     }
   }
   if (navIdOf(route) === 'petty_cash') {

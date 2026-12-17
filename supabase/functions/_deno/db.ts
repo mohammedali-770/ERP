@@ -67,7 +67,7 @@ import type {
   OrderToInvoiceRow, SupplierInvoiceCopyContent, SupplierInvoiceCopyRow, SupplierInvoiceRow,
 } from '../_shared/supplier-invoices-db.ts';
 import type {
-  BudgetRow, CostCentreDepartmentRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine,
+  BudgetRow, PaymentsDashboard, CostCentreDepartmentRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine,
   PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentRequestRow, PettyCashBoxRow,
   PettyCashKeeperRow, PettyCashReceiptContent, PettyCashSpendListRow, PettyCashReceiptRow, PettyCashTopUpRow, RecurringPaymentRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
@@ -1461,6 +1461,14 @@ export function makeDb(sql: Sql): Db {
         decode(${toHex(i.content)}::text, 'hex'), ${actor}::uuid, now())`;
     }),
     // 0059 (ADR-0067). Monthly budgets by cost centre and category; amounts through withMinor.
+    paymentsDashboard: (actor, day) => run(async () => {
+      const [row] = await sql`select * from erp.payments_dashboard(${actor}::uuid, ${day}::date)`;
+      if (row === undefined) throw new UnexpectedAnswer('erp.payments_dashboard', { status: 'no row' });
+      return withMinor<PaymentsDashboard>('erp.payments_dashboard', row, ['requests_waiting', 'requests_waiting_minor',
+        'changes_waiting', 'budgets_waiting', 'overdue', 'overdue_minor', 'due_week', 'due_week_minor', 'due_month',
+        'due_month_minor', 'paid_month', 'paid_month_minor', 'boxes_waiting', 'top_ups_waiting', 'top_ups_waiting_minor',
+        'boxes_low']);
+    }),
     budgets: (actor, month) => run(async () => (await sql`
       select budget_id, month::text as month, expense_category_id, expense_category_code, expense_category_name_en,
              expense_category_name_ar, cost_centre_id, cost_centre_code, cost_centre_name_en, cost_centre_name_ar,

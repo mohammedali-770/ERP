@@ -165,6 +165,7 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     if (method === 'supplierStatements') return [];
     if (method === 'getSupplierStatement') return { supplier_statement_id: STATEMENT, lines: [] };
     if (method === 'paymentProofs') return [];
+    if (method === 'paymentsDashboard') return { requests_waiting: 0 };
     if (method === 'pettyCashBoxes' || method === 'pettyCashTopUps' || method === 'pettyCashReceipts' || method === 'pettyCashKeepers'
         || method === 'pettyCashSpendLists') return [];
     if (method === 'getPettyCashBox') return { box_id: BOX, spends: [], top_ups: [], history: [] };
@@ -258,6 +259,7 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     decidePettyCashTopUp: record('decidePettyCashTopUp') as PaymentRequestsDb['decidePettyCashTopUp'],
     pettyCashKeepers: record('pettyCashKeepers') as PaymentRequestsDb['pettyCashKeepers'],
     pettyCashSpendLists: record('pettyCashSpendLists') as PaymentRequestsDb['pettyCashSpendLists'],
+    paymentsDashboard: record('paymentsDashboard') as PaymentRequestsDb['paymentsDashboard'],
   };
 }
 
@@ -400,7 +402,7 @@ test('every payment requests read asks as the signed-in person, and never at a f
                  ['expenseCategories', '/categories?'], ['costCentres', '/cost-centres?'],
                  ['costCentreDepartments', '/cost-centres/departments?'],
                  ['paymentProofs', `/${REQUEST}/proofs?`], ['paymentProofContent', `/${REQUEST}/proofs/${PROOF_ID}?`],
-                 ['budgets', '/budgets?month=2027-01-01'], ['getBudget', `/budgets/${BUDGET}?`],
+                 ['paymentsDashboard', '/dashboard?day=2026-12-17'], ['budgets', '/budgets?month=2027-01-01'], ['getBudget', `/budgets/${BUDGET}?`],
                  ['paymentRequestBudget', `/${REQUEST}/budget?`],
                  ['pettyCashBoxes', '/petty-cash/boxes?'], ['getPettyCashBox', `/petty-cash/boxes/${BOX}?from=2026-12-01`],
                  ['pettyCashTopUps', '/petty-cash/top-ups?'], ['pettyCashSpendLists', `/petty-cash/boxes/${BOX}/spend-lists?`], ['pettyCashReceipts', `/petty-cash/spends/${SPEND}/photos?`],

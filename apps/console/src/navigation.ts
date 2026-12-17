@@ -381,6 +381,7 @@ export const NAVIGATION: readonly NavGroup[] = [
         id: 'payment_requests', labelKey: 'payment_requests', capability: 'finance.payment_requests', action: 'read',
         alsoReads: ['finance.supplier_invoices', 'procurement.suppliers'],
         subs: [
+          { hash: '#payment_requests/dashboard', labelKey: 'pdash_title' },
           { hash: '#payment_requests/changes', labelKey: 'pch_title' },
           { hash: '#payment_requests/statements', labelKey: 'stm_open' },
           { hash: '#payment_requests/recurring', labelKey: 'rec_title' },

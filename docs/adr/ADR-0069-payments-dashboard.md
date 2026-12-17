@@ -1,8 +1,8 @@
 # ADR-0069 — The payments dashboard
 
-- **Status:** Draft. What the dashboard shows first is the owner's, asked on a card on
-  2026-12-17 and not yet answered; this draft follows the recommended answer and changes if
-  another is chosen
+- **Status:** Proposed. Built on the recommended answer to the owner's card of 2026-12-17
+  ("due and waiting, plus budgets"), not yet answered; a different answer changes the page,
+  not the records, since the dashboard keeps nothing
 - **Date:** 2026-12-17
 - **Requirements:** FIN-009 · CAP-P02 · CAP-P04 · PRG-014
 - **Related:** ADR-0060 · ADR-0061 · ADR-0065 · ADR-0067 · ADR-0068 ·
@@ -18,7 +18,7 @@ stands against its budgets.
 Everything it needs is already recorded: payment requests and their states and pay-by days
 (0051), recurring payments (0055), budgets (0059) and petty cash boxes and top-ups (0220).
 
-## Decision (draft, on the recommended answer)
+## Decision
 
 1. **A read, never a record.** `erp.payments_dashboard(actor, day)` adds up what is recorded, for
    a day stated by the caller (Riyadh's today in the console, never the edge's UTC clock). It
@@ -35,6 +35,16 @@ Everything it needs is already recorded: payment requests and their states and p
    - this month's budgets: approved against spent, by cost centre, over budget first.
 4. **Every figure opens its page**, where the rows behind it are listed.
 5. **No timer.** The page is read on the person's doing, as the home is (0037).
+
+## As built (2026-12-17)
+
+- **Database:** `20261218002100_payments_dashboard.sql` (0221), `erp.payments_dashboard(actor, day)`;
+  pgTAP `2210_payments_dashboard_test.sql`. Budgets are read through 0059's own `erp.budgets()`,
+  not repeated here.
+- **Edge:** `GET /payment-requests/dashboard?day=`, the day stated, never defaulted.
+- **Console:** Payment requests › Payments dashboard (`#payment_requests/dashboard`,
+  `screens/PaymentsDashboard.tsx`, logic in `src/payments-dashboard.ts`). Riyadh's today and
+  month, read once and on "Read again"; every line opens its list; budgets most pressed first.
 
 ## Open
 

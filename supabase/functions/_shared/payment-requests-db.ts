@@ -409,6 +409,18 @@ export interface AddPaymentProof {
  * centre and expense category, or spending with none (budget_id null). Spent is what approved
  * and paid requests ask whose day to pay by falls in the month.
  */
+/** The dashboard's figures (0221): counts, and amounts in whole halalas; petty cash's null where it is not read. */
+export interface PaymentsDashboard {
+  readonly requests_waiting: number; readonly requests_waiting_minor: number;
+  readonly changes_waiting: number; readonly budgets_waiting: number;
+  readonly overdue: number; readonly overdue_minor: number;
+  readonly due_week: number; readonly due_week_minor: number;
+  readonly due_month: number; readonly due_month_minor: number;
+  readonly paid_month: number; readonly paid_month_minor: number;
+  readonly boxes_waiting: number | null; readonly top_ups_waiting: number | null;
+  readonly top_ups_waiting_minor: number | null; readonly boxes_low: number | null;
+}
+
 export interface BudgetRow {
   readonly budget_id: string | null;
   readonly month: string;
@@ -623,6 +635,8 @@ export interface PaymentRequestsDb {
   paymentProofs(actor: string, paymentRequestId: string): Promise<readonly PaymentProofRow[]>;
   paymentProofContent(actor: string, copyId: string): Promise<PaymentProofContent>;
   addPaymentProof(actor: string, input: AddPaymentProof): Promise<void>;
+  /** The dashboard's figures for a stated day (0221, ADR-0069). */
+  paymentsDashboard(actor: string, day: string): Promise<PaymentsDashboard>;
   /** A month, named by its first day. */
   budgets(actor: string, month: string): Promise<readonly BudgetRow[]>;
   getBudget(actor: string, budgetId: string): Promise<Record<string, unknown>>;

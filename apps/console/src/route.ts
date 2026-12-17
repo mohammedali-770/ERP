@@ -58,6 +58,7 @@ export type Route =
   | { readonly screen: 'payables_calendar' }
   | { readonly screen: 'spend_lists' }
   | { readonly screen: 'budgets' }
+  | { readonly screen: 'payments_dashboard' }
   | { readonly screen: 'petty_cash' }
   | { readonly screen: 'petty_cash_box'; readonly boxId: string }
   | { readonly screen: 'maintenance_jobs' }
@@ -271,6 +272,8 @@ export function parseRoute(hash: string): Route {
     if (path.length === 2 && path[1] === 'lists') return { screen: 'spend_lists' };
     // Monthly budgets (0059): by cost centre and category.
     if (path.length === 2 && path[1] === 'budgets') return { screen: 'budgets' };
+    // The payments dashboard (0221): what waits, what is due, what was paid.
+    if (path.length === 2 && path[1] === 'dashboard') return { screen: 'payments_dashboard' };
     if (path.length === 2 && path[1] === 'new') return { screen: 'payment_request_new' };
     const id = path[1];
     if (path.length === 2 && id !== undefined && UUID.test(id)) return { screen: 'payment_request', paymentRequestId: id.toLowerCase() };
@@ -544,6 +547,7 @@ export function formatRoute(route: Route): string {
     case 'payables_calendar': return '#payment_requests/calendar';
     case 'spend_lists': return '#payment_requests/lists';
     case 'budgets': return '#payment_requests/budgets';
+    case 'payments_dashboard': return '#payment_requests/dashboard';
     case 'petty_cash': return '#petty_cash';
     case 'petty_cash_box': return `#petty_cash/${route.boxId}`;
     case 'maintenance_jobs': return '#maintenance';
@@ -640,7 +644,7 @@ export function navIdOf(route: Route): string | null {
       || route.screen === 'supplier_statement' || route.screen === 'recurring_payments'
       || route.screen === 'recurring_payment_new' || route.screen === 'recurring_payment'
       || route.screen === 'payables_calendar' || route.screen === 'spend_lists'
-      || route.screen === 'budgets') return 'payment_requests';
+      || route.screen === 'budgets' || route.screen === 'payments_dashboard') return 'payment_requests';
   if (route.screen === 'maintenance_jobs' || route.screen === 'maintenance_job_new' || route.screen === 'maintenance_job'
       || route.screen === 'maintenance_schedules' || route.screen === 'maintenance_schedule_new' || route.screen === 'maintenance_schedule'
       || route.screen === 'maintenance_licenses' || route.screen === 'maintenance_license_new' || route.screen === 'maintenance_license'

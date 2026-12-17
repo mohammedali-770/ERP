@@ -40,6 +40,7 @@
  * content_type and content_base64, standard padded base64 of 1 byte to 2 MiB, in a body of up to
  * 3 MB. That the request is paid, and how many its payment holds, are 0057's. A proof is read
  * only under its own request: another request's is 404. A retry is 409 on payment_proof_pkey.
+ *   GET   /payment-requests/dashboard?day=              erp.payments_dashboard()
  *   GET   /payment-requests/budgets?month=              erp.budgets()
  *   GET   /payment-requests/budgets/{budget_id}         erp.get_budget()
  *   POST  /payment-requests/budgets                     erp.propose_budget()
@@ -395,6 +396,11 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   if (path[0] === 'statements') return readStatements(q, path.slice(1), actor, deps);
   if (path[0] === 'recurring') return readRecurring(path.slice(1), actor, deps);
   if (path[0] === 'budgets') return readBudgets(q, path.slice(1), actor, deps);
+  // The dashboard's day is stated, never the edge's UTC today (ADR-0069).
+  if (path[0] === 'dashboard') {
+    if (path.length !== 1) return noSuchRoute;
+    return ok({ dashboard: await db.paymentsDashboard(actor, day(q, 'day')) });
+  }
   if (path[0] === 'categories') {
     if (path.length !== 1) return noSuchRoute;
     return ok({ categories: await db.expenseCategories(actor) });
