@@ -1575,8 +1575,9 @@ try {
     }
   }
 
-  // OPENING STOCK (0030). An import of an item whose lot rule is being set must wait for the
-  // rule and then refuse the item by name (O1): the import reads each rule under its key,
+  // OPENING STOCK (0030, 0173). An import of an item whose lot rule is being set must wait for
+  // the rule and then refuse the line by name, since it states no expiry (answer C): the import
+  // reads each rule under its key,
   // shared, which every rule decision takes exclusively. Read without it, the import saw no
   // rule, counted the item, and began a lot of unknown expiry for an item that expires (found
   // in review). The fryer basket at WH-001, which nothing here counts or gives a rule.

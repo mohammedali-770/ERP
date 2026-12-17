@@ -155,7 +155,7 @@ function fakeDb(person: string | null, override: Partial<StockDb> = {}): Db & { 
     if (method === 'stockOnHand') return [ROW];
     if (method === 'stockHistory') return [{ decision_id: STAMP, seq: '7', kind: 'count', counted: '123.5' }];
     if (method === 'getStockDecision') return { decision_id: STAMP, kind: 'waste', entries: [], counted: null };
-    if (method === 'importOpeningStock') return { decision_id: (args[0] as { decisionId: string }).decisionId, lines: 2, items: 1 };
+    if (method === 'importOpeningStock') return { decision_id: (args[0] as { decisionId: string }).decisionId, lines: 2, items: 1, lots: 0 };
     if (method === 'openingStockImports') return [{ decision_id: STAMP, seq: '3', file_name: 'opening.csv', row_count: 2 }];
     return undefined;
   };
@@ -662,7 +662,7 @@ test('an opening import passes its fields, each in its place, and answers with t
     decisionId: D1, facilityId: WAREHOUSE, countedAt: null, fileName: 'opening WH-001.csv', fileSha256: SHA,
     rows: OPENING.rows, reason: 'Opening stock, day one.',
   }]);
-  assert.deepEqual(await response.json(), { status: 'ok', decision_id: D1, lines: 2, items: 1 });
+  assert.deepEqual(await response.json(), { status: 'ok', decision_id: D1, lines: 2, items: 1, lots: 0 });
 
   // A file name left out is none, and a stated moment carries its offset.
   const bare = fakeDb(ADMIN);
@@ -672,10 +672,10 @@ test('an opening import passes its fields, each in its place, and answers with t
   assert.deepEqual([a['fileName'], a['countedAt']], [null, '2026-12-16T07:00:00+03:00']);
 });
 
-test('CONTROL: an opening row carries on only its line, code, pack and quantity, each as text', async () => {
+test('CONTROL: an opening row carries on only its line, code, pack, quantity and expiry, each as text', async () => {
   const db = fakeDb(MANAGER);
   const row = { line: '2', item_code: 'RM-RICE', unit_key: 'kg', quantity: '1', item_unit_id: BOX, actor_id: ADMIN,
-                factor: '1000', expiry_date: '2027-01-01' };
+                factor: '1000', expires_on: '2027-01-01' };
   assert.equal((await stock(post('/openings', { ...OPENING, rows: [row, { item_code: 'RM-RICE' }] }), deps(db))).status, 200);
   assert.deepEqual((db.calls[0]!.args[0] as { rows: unknown }).rows,
     [{ line: '2', item_code: 'RM-RICE', unit_key: 'kg', quantity: '1' }, { item_code: 'RM-RICE' }]);
@@ -725,4 +725,25 @@ test('a refused opening file reaches the person with every failing line', async 
   assert.equal(response.status, 422);
   const body = await json(response);
   assert.deepEqual([body['status'], body['constraint'], body['detail']], ['invalid', 'opening_stock_import_refused', detail]);
+});
+
+test('an opening row carries on the expiry on its label as text, and refuses one sent as anything else (0173)', async () => {
+  const db = fakeDb(ADMIN);
+  const rows = [{ line: '2', item_code: 'SF-CHK-STRIPS', unit_key: 'tray', quantity: '2', expiry_date: '2027-01-10', lot_id: 'x' },
+                { line: '3', item_code: 'RM-RICE', unit_key: 'kg', quantity: '4', expiry_date: '' }];
+  const response = await stock(post('/openings', { ...OPENING, rows }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual((db.calls[0]!.args[0] as { rows: unknown }).rows, [
+    { line: '2', item_code: 'SF-CHK-STRIPS', unit_key: 'tray', quantity: '2', expiry_date: '2027-01-10' },
+    { line: '3', item_code: 'RM-RICE', unit_key: 'kg', quantity: '4', expiry_date: '' },
+  ], 'the expiry passes as typed, blank included, and nothing else on a row does');
+
+  // CONTROL: a day sent as a number or an object is refused naming its row, never guessed at.
+  for (const expiry of [20270110, { y: 2027 }]) {
+    const refused = fakeDb(ADMIN);
+    const answer = await stock(post('/openings', { ...OPENING, rows: [{ ...OPENING.rows[0], expiry_date: expiry }] }), deps(refused));
+    assert.equal(answer.status, 400);
+    assert.match(JSON.stringify(await answer.json()), /rows\[0\]\.expiry_date/);
+    assert.equal(refused.calls.length, 0);
+  }
 });
