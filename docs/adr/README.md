@@ -97,4 +97,5 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0114](./ADR-0114-maintenance-spare-parts.md) | Spare parts: ordinary stock handed over for a maintenance job |
 | [ADR-0115](./ADR-0115-maintenance-contractor-bills.md) | Contractor bills: an outside contractor's bill, recorded on the maintenance job |
 | [ADR-0116](./ADR-0116-supplier-invoice-on-a-bill.md) | A supplier invoice that stands on a contractor's bill, so the bill is paid as any invoice |
+| [ADR-0117](./ADR-0117-maintenance-costs.md) | What maintenance cost, job by job: parts at their stock cost, contractors' bills as billed |
 | [ADR-0120](./ADR-0120-lazywait-sales-pull.md) | Till sales pulled from Lazywait each night, through its MCP server |

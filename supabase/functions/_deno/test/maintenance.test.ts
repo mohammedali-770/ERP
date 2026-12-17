@@ -109,7 +109,7 @@ Deno.test('a job reported, given out, done and closed, as erp_edge, through the 
   const id = () => crypto.randomUUID();
   try {
     await edge.begin(async (tx) => {
-      for (const [person, pin] of [[SUPERVISOR, '101100'], [TECH_ONE, '101101'], [TECH_TWO, '101102'], ['01936f00-0000-7000-8000-000000000904', '100904'], ['01936f00-0000-7000-8000-000000000907', '100907']] as const) {
+      for (const [person, pin] of [[SUPERVISOR, '101100'], [TECH_ONE, '101101'], [TECH_TWO, '101102'], ['01936f00-0000-7000-8000-000000000904', '100904'], ['01936f00-0000-7000-8000-000000000907', '100907'], [ADMIN, '100900']] as const) {
         await tx`select erp.set_pin(${id()}::uuid, ${person}::uuid, ${pin}, 'Integration test.', ${ADMIN}::uuid, now())`;
       }
       const db = makeDb(tx);
@@ -350,6 +350,28 @@ Deno.test('a job reported, given out, done and closed, as erp_edge, through the 
         equal((after.body.bills as Row[]).some((b) => b.bill_id === bill), false, 'the bill waits no more');
         const refused = await through(supervisor, 'POST', `/bills/${bill}/void`, { reason: 'Entered on the wrong job.' });
         equal([refused.http, refused.body.constraint], [422, 'maintenance_bill_is_invoiced'], 'and is not voided under its invoice');
+      });
+
+      await t.step('the administrator reads what maintenance cost; the supervisor, who holds no costs, is refused (0109)', async () => {
+        const admin = await token('1000', '100900');
+        const fryer = '01936f00-0000-7000-8000-0000000ea051';
+        const contractors = await through(supervisor, 'GET', '/contractors');
+        const local = (contractors.body.contractors as Row[]).find((c) => c.code === 'SUP-LOCAL')!;
+        const bill = id();
+        const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+        const tomorrow = new Date(Date.now() + 27 * 3600_000).toISOString().slice(0, 10);
+        equal((await through(supervisor, 'POST', `/jobs/${fryer}/bills`, { bill_id: bill, supplier_id: local.supplier_id,
+          bill_number: `C-${bill.slice(-6)}`, billed_on: today, amount_minor: 23000, work_done: note, copy_type: null,
+          copy_base64: null })).http, 200, 'a bill');
+        const read = await through(admin, 'GET', `/costs?from=${today}&to=${tomorrow}&facility_id=${BRANCH_ONE}`);
+        equal(read.http, 200, 'read');
+        const row = (read.body.costs as Row[]).find((c) => c.maintenance_job_id === fryer)!;
+        equal([typeof row.job_no, row.facility_code, row.bills_minor >= 23000, typeof row.total_minor, row.parts_unpriced],
+          ['string', 'BR-001', true, 'number', false], 'the fryer job, its money as numbers and its number as text');
+        const refused = await through(supervisor, 'GET', `/costs?from=${today}&to=${tomorrow}`);
+        equal([refused.http, refused.body.status], [403, 'forbidden'], 'the supervisor holds no stock costs');
+        const long = await through(admin, 'GET', `/costs?from=2020-01-01&to=${tomorrow}`);
+        equal([long.http, long.body.constraint], [422, 'maintenance_costs_period'], 'a period past 366 days is refused by name');
       });
 
       throw new Rollback();

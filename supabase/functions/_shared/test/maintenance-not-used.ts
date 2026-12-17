@@ -16,4 +16,5 @@ export const maintenanceNotUsed = notUsed<MaintenanceDb>('maintenance', {
   maintenanceJobParts: true, issueMaintenanceParts: true,
   maintenanceJobBills: true, maintenanceBillCopy: true, maintenanceContractors: true, recordMaintenanceBill: true,
   voidMaintenanceBill: true, maintenanceBillsToInvoice: true, recordSupplierInvoiceForBill: true,
+  maintenanceCosts: true,
 });
