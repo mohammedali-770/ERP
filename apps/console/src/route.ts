@@ -124,6 +124,8 @@ export type Route =
   | { readonly screen: 'till_sales_products' }
   | { readonly screen: 'till_sales_lazywait' }
   | { readonly screen: 'lazywait' }
+  | { readonly screen: 'settings' }
+  | { readonly screen: 'help' }
   | { readonly screen: 'cash_purchases' }
   | { readonly screen: 'cash_purchase_new' }
   | { readonly screen: 'cash_purchase'; readonly decisionId: string }
@@ -413,6 +415,8 @@ export function parseRoute(hash: string): Route {
   }
   // The Lazywait connection is the organisation's, and the administrator's (ADR-0120, L4).
   if (path[0] === 'lazywait') return path.length === 1 ? { screen: 'lazywait' } : unknown;
+  if (path[0] === 'settings') return path.length === 1 ? { screen: 'settings' } : unknown;
+  if (path[0] === 'help') return path.length === 1 ? { screen: 'help' } : unknown;
   // Roles and the people holding them are the organisation's (0060, ADR-0070): a role's page
   // names its key, a person's page the person.
   // The capability switches are the organisation's (0172, ADR-0130 §6): a capability's page names its key.
@@ -608,6 +612,8 @@ export function formatRoute(route: Route): string {
     case 'till_sales_products': return '#till_sales/products';
     case 'till_sales_lazywait': return '#till_sales/lazywait';
     case 'lazywait': return '#lazywait';
+    case 'settings': return '#settings';
+    case 'help': return '#help';
     case 'cash_purchases': return '#cash_purchases';
     case 'cash_purchase_new': return '#cash_purchases/new';
     case 'cash_purchase': return `#cash_purchases/${route.decisionId}`;
@@ -653,6 +659,8 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';
   if (route.screen === 'till_sales' || route.screen.startsWith('till_sales_')) return 'till_sales';
   if (route.screen === 'lazywait') return 'lazywait';
+  if (route.screen === 'settings') return 'settings';
+  if (route.screen === 'help') return 'help';
   if (route.screen === 'purchase_limits') return 'purchase_limits';
   // Before branch orders': both begin `branch_`.
   if (route.screen === 'branch_closings') return 'branch_closings';

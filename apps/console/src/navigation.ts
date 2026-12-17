@@ -54,7 +54,7 @@ export interface NavItem<P = unknown> {
    * asked. The change log has no right of its own (the owner, 2026-12-16): each source it
    * lists is asked with its own page's rights, so it is a door exactly where one of those is.
    */
-  readonly followsAny?: readonly string[];
+  readonly followsAny?: readonly string[];  // '*' follows every entry
   /** Whatever the rendering side needs — an icon, a screen. Never inspected here. */
   readonly payload?: P;
   /**
@@ -127,7 +127,8 @@ export function itemIsVisible(item: NavItem, viewer: Viewer): boolean {
   if (item.planned === true) return false;
   if (item.followsAny !== undefined) {
     const followed = item.followsAny;
-    return NAVIGATION.some((g) => g.items.some((i) => followed.includes(i.id) && i.followsAny === undefined && itemIsVisible(i, viewer)));
+    return NAVIGATION.some((g) => g.items.some((i) => (followed.includes('*') || followed.includes(i.id))
+      && i.followsAny === undefined && itemIsVisible(i, viewer)));
   }
   return stateOf(viewer, item.capability) !== 'hidden' && holds(viewer, item.capability, item.action)
     && (item.alsoReads ?? []).every((c) => stateOf(viewer, c) !== 'hidden' && holds(viewer, c, 'read'));
@@ -309,8 +310,6 @@ export const NAVIGATION: readonly NavGroup[] = [
       { id: 'branch_transfers', labelKey: 'branch_transfers', capability: 'inventory.branch_stock', action: 'read', alsoReads: ['inventory.items'] },
       // 0075's read asks branch stock and items at the branch (ADR-0080 step 3b): a row names an item.
       { id: 'branch_usage', labelKey: 'branch_usage', capability: 'inventory.branch_stock', action: 'read', alsoReads: ['inventory.items'] },
-      // Wave 1, gap 17: barcodes on items as a new recorded decision, with scanning.
-      { id: 'item_barcodes', labelKey: 'nav_item_barcodes', capability: 'inventory.items', action: 'read', planned: true },
     ],
   },
   {
@@ -462,9 +461,18 @@ export const NAVIGATION: readonly NavGroup[] = [
       // branches and reading its pulls are till sales' own, on that page's Lazywait tab.
       { id: 'lazywait', labelKey: 'lazywait', capability: 'sales.lazywait', action: 'read' },
       // Wave 1 (gaps 9, 11, 22) and Wave 10 (gaps 49, 66).
-      { id: 'settings', labelKey: 'nav_settings', capability: 'platform.settings', action: 'read', planned: true },
+      // One page of every setting (gap 9, merge Phase E, settings.ts): a map, no right of its own,
+      // shown wherever one of the pages it links is. The list is settings.ts's SETTINGS_PAGES,
+      // written out because that module reads this one; test/settings.test.ts holds them equal.
+      {
+        id: 'settings', labelKey: 'nav_settings', capability: 'platform.capability_admin', action: 'read',
+        followsAny: ['order_cutoffs', 'par_levels', 'replenishment_sources', 'purchase_limits', 'facilities',
+          'branch_closings', 'transfer_prices', 'payment_requests', 'users', 'roles', 'teams', 'capabilities', 'lazywait'],
+      },
       { id: 'outside_reminders', labelKey: 'nav_outside_reminders', capability: 'platform.reminders', action: 'read', planned: true },
-      { id: 'help', labelKey: 'nav_help', capability: 'platform.help', action: 'read', planned: true },
+      // Every guide the person's screens have, on one page (gap 22, merge Phase D/E): shown to
+      // anyone who may open any screen at all ('*').
+      { id: 'help', labelKey: 'nav_help', capability: 'platform.capability_admin', action: 'read', followsAny: ['*'] },
     ],
   },
 ];

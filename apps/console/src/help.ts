@@ -37,3 +37,35 @@ export function runs(text: string): { readonly text: string; readonly bold: bool
 export function helpFor(topics: Readonly<Record<string, HelpTopic>>, navId: string | null): HelpTopic | null {
   return topics[navId ?? 'home'] ?? null;
 }
+
+/** One application's guides on the help page, in its menu order. */
+export interface HelpChapter {
+  readonly id: string;
+  readonly labelKey: string;
+  readonly guides: readonly { readonly id: string; readonly labelKey: string; readonly topic: HelpTopic }[];
+}
+
+/**
+ * The help page (gap 22, "a user manual per role"): the guides of the screens this person may
+ * open, by application, as the menu lists them; each screen once, and a screen with no guide
+ * left out. The groups passed are the menu already cut to the viewer (navigation.ts), so the
+ * manual is the person's role's.
+ */
+export function helpChapters(
+  groups: readonly { readonly id: string; readonly labelKey: string; readonly items: readonly { readonly id: string; readonly labelKey: string }[] }[],
+  topics: Readonly<Record<string, HelpTopic>>,
+): HelpChapter[] {
+  const seen = new Set<string>();
+  return groups
+    .map((g) => ({
+      id: g.id,
+      labelKey: g.labelKey,
+      guides: g.items.flatMap((i) => {
+        const topic = topics[i.id];
+        if (topic === undefined || seen.has(i.id)) return [];
+        seen.add(i.id);
+        return [{ id: i.id, labelKey: i.labelKey, topic }];
+      }),
+    }))
+    .filter((c) => c.guides.length > 0);
+}

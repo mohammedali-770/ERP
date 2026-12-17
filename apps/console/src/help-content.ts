@@ -26,7 +26,7 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
       ['Open a line to go to what it is about; it is marked read once it opens.', 'افتح أي سطر للذهاب إلى موضوعه؛ ويُعلَّم كمقروء عند فتحه.'],
       ['**Mark all read** marks only the lines listed, so one that arrives meanwhile stays unread.', '**تعليم الكل كمقروء** يعلّم الأسطر المعروضة فقط، فما يصل أثناء ذلك يبقى غير مقروء.'],
     ],
-    tips: [['The bell asks only when you open it; it never checks by itself.', 'الجرس لا يتحقق إلا عند فتحه؛ ولا يتحقق من تلقاء نفسه.']],
+    tips: [['The bell checks again every 20 seconds while this tab is in front and you are not typing.', 'يتحقق الجرس مجددًا كل 20 ثانية ما دامت هذه النافذة في المقدمة ولا تكتب.']],
   },
   messages: {
     what: ['Conversations with people or a team.', 'محادثات مع أشخاص أو فريق.'],
@@ -268,6 +268,26 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     steps: [
       ['Open a module to see its state and history.', 'افتح الوحدة لرؤية حالتها وسجلها.'],
       ['Change its state; a module others depend on cannot be closed while they are on.', 'غيّر حالتها؛ والوحدة التي تعتمد عليها وحدات أخرى لا تُغلق وهي تعمل.'],
+    ],
+  },
+  settings: {
+    what: ['Every setting in one place, by what it is about. Each one opens the page that keeps it, with its history.',
+      'كل الإعدادات في مكان واحد، حسب موضوعها. يفتح كل إعداد الصفحة التي تحفظه، مع سجله.'],
+    steps: [
+      ['Find the setting under its heading, such as **Ordering** or **Finance**.', 'ابحث عن الإعداد تحت عنوانه، مثل **الطلبات** أو **المالية**.'],
+      ['Open it to see its value at each place and change it there.', 'افتحه لترى قيمته في كل موقع وغيّره هناك.'],
+    ],
+    tips: [
+      ['You see only the settings your role may open.', 'ترى فقط الإعدادات التي يسمح دورك بفتحها.'],
+      ['Settings marked **Soon** are on their way.', 'الإعدادات المعلَّمة بـ**قريبًا** قيد الإعداد.'],
+    ],
+  },
+  help: {
+    what: ['The guide to every screen you may open, gathered by application: your own user manual.',
+      'دليل كل شاشة يمكنك فتحها، مجمّعة حسب التطبيق: دليل الاستخدام الخاص بك.'],
+    steps: [
+      ['Open a screen\'s name to read its guide.', 'افتح اسم أي شاشة لقراءة دليلها.'],
+      ['Use **Open this screen** to go straight to it.', 'استخدم **افتح هذه الشاشة** للانتقال إليها مباشرة.'],
     ],
   },
   lazywait: {

@@ -42,8 +42,9 @@ test('the entries are the menu as the viewer sees it, and nothing the menu hides
   const v = viewer(['inventory.items']);
   const entries = screenEntries(visibleNavigation(NAVIGATION, v), false);
   // The change log follows items (ADR-0045), so it is shown wherever items are; it is in Reports,
-  // before Administration, where items are (the applications' order, 2026-12-17).
-  assert.deepEqual(entries.map((e) => e.id), ['change_log', 'items']);
+  // before Administration, where items are (the applications' order, 2026-12-17). Help follows
+  // every screen, so it is there too, last in Administration.
+  assert.deepEqual(entries.map((e) => e.id), ['change_log', 'items', 'help']);
   assert.deepEqual(searchScreens(entries, 'stock'), [], 'stock is hidden from this viewer, so it is never found');
 });
 

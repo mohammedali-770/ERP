@@ -34,7 +34,7 @@ const ALL_ITEMS = NAVIGATION.flatMap((g) => g.items);
 const PLANNED = ALL_ITEMS.filter((i) => i.planned === true);
 
 test('a planned entry is shown to everyone signed in, even with no right at all, and never as a door', () => {
-  assert.ok(PLANNED.length >= 20, 'every feature of the plan not built yet has its entry');
+  assert.ok(PLANNED.length >= 15, 'every feature of the plan not built yet has its entry (barcodes, settings and help since built)');
   const groups = menuGroups(NAVIGATION, NOBODY);
   const shown = groups.flatMap((g) => g.entries);
   for (const item of PLANNED) {

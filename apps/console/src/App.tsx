@@ -24,8 +24,10 @@ import { Icon } from './screens/Icon.tsx';
 import { Launcher } from './screens/Launcher.tsx';
 import { PEEK_MIN_WIDTH, peekList } from './peek.ts';
 import { PeekPanel } from './screens/Peek.tsx';
-import { HelpPanel } from './screens/Help.tsx';
-import { helpFor } from './help.ts';
+import { HelpPage, HelpPanel } from './screens/Help.tsx';
+import { Settings } from './screens/Settings.tsx';
+import { settingsFor } from './settings.ts';
+import { helpChapters, helpFor } from './help.ts';
 import { HELP } from './help-content.ts';
 import { SupplierContact } from './screens/SupplierContact.tsx';
 import { SupplierDetail } from './screens/SupplierDetail.tsx';
@@ -155,6 +157,8 @@ const DELIVERY_ENTRIES = {
   mine: NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'my_deliveries')!,
 };
 const CHANGE_LOG: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'change_log')!;
+const SETTINGS_ENTRY: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'settings')!;
+const HELP_ENTRY: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'help')!;
 
 function storage(kind: 'sessionStorage' | 'localStorage'): StorageLike | null {
   try {
@@ -935,6 +939,19 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'till_sales_products': return <TillProducts ctx={ctx} />;
       case 'till_sales_lazywait': return <LazywaitBranches ctx={ctx} />;
     }
+  }
+  if (navIdOf(route) === 'settings') {
+    // A map of the pages that keep settings (settings.ts): each row only where its page opens.
+    return itemIsVisible(SETTINGS_ENTRY, ctx.viewer)
+      ? <Settings lang={lang} sections={settingsFor(ctx.viewer)} />
+      : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
+  }
+  if (navIdOf(route) === 'help') {
+    // Every guide of the screens this person may open (help.ts helpChapters).
+    return itemIsVisible(HELP_ENTRY, ctx.viewer)
+      ? <HelpPage lang={lang} home={HELP['home'] ?? null}
+          chapters={helpChapters(visibleNavigation(NAVIGATION, ctx.viewer).map((g) => ({ ...g, items: g.items.filter((i) => i.id !== 'help') })), HELP)} />
+      : <Notice tone="info" text={t(lang, 'refusal_forbidden')} />;
   }
   if (navIdOf(route) === 'lazywait') {
     // Refused without the right; with it, at a facility the page says the connection is the organisation's.
