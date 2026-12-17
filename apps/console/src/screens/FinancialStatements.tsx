@@ -5,7 +5,8 @@ import { ledgerRights } from '../chart-of-accounts.ts';
 import type { Ctx } from '../context.ts';
 import { localName, t, type Key } from '../i18n.ts';
 import {
-  balanceSheet, branchResults, cashFlowStatement, profitAndLoss, statementPeriod, supplierBalances, type BranchResult, type StatementGroup,
+  balanceSheet, branchResults, cashFlowStatement, changePercent, compareGroup, comparePeriod, profitAndLoss, statementPeriod, supplierBalances,
+  type BranchResult, type Compare, type StatementGroup,
 } from '../statements.ts';
 import { formatMinor } from '../transfer-prices.ts';
 import { FailureNotice, Loading, Notice } from './ui.tsx';
@@ -48,10 +49,28 @@ export function FinancialStatements({ ctx, view: first }: { ctx: Ctx; view: Stat
   const [picked, setPicked] = useState(month);
   const [span, setSpan] = useState<Span>('month');
   const [rows, setRows] = useState<readonly TrialBalanceRow[] | null>(null);
+  const [compare, setCompare] = useState<Compare>('none');
+  const [before, setBefore] = useState<readonly TrialBalanceRow[] | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   // The balance sheet is at the month's end; the others cover the span chosen.
   const period = statementPeriod(month, asAt(view) ? 'month' : span);
   const fromTrialBalance = view === 'pl' || view === 'bs';
+  const earlier = view === 'pl' && compare !== 'none' ? comparePeriod(period, span, compare) : null;
+
+  // The earlier period profit and loss is set beside (his compare: previous or last year).
+  useEffect(() => {
+    if (!rights.reads || earlier === null) return;
+    let live = true;
+    setBefore(null);
+    void api.glTrialBalance(earlier.from, earlier.to).then((a) => {
+      if (!live) return;
+      if (a.ok) setBefore(a.value);
+      else if (!onFailure(a)) setFailure(a);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, onFailure, rights.reads, earlier?.from, earlier?.to]);
 
   useEffect(() => {
     if (!rights.reads || !fromTrialBalance) return;
@@ -99,6 +118,11 @@ export function FinancialStatements({ ctx, view: first }: { ctx: Ctx; view: Stat
             {spans.map((s) => <option key={s} value={s}>{t(lang, `fs_span_${s}`)}</option>)}
           </select>
         ) : null}
+        {view === 'pl' ? (
+          <select aria-label={t(lang, 'fs_compare')} value={compare} onChange={(e) => setCompare(e.target.value as Compare)}>
+            {(['none', 'previous', 'last_year'] as const).map((c) => <option key={c} value={c}>{t(lang, `fs_compare_${c}`)}</option>)}
+          </select>
+        ) : null}
         <span className="muted">
           {asAt(view)
             ? t(lang, 'fs_as_at', { day: shiftDay(period.to) })
@@ -110,7 +134,10 @@ export function FinancialStatements({ ctx, view: first }: { ctx: Ctx; view: Stat
       {view === 'cf' ? <CashFlow ctx={ctx} from={period.from} to={period.to} />
         : view === 'br' ? <Branches ctx={ctx} from={period.from} to={period.to} />
         : view === 'sb' ? <Suppliers ctx={ctx} on={shiftDay(period.to)} />
-        : rows === null ? (failure ? null : <Loading lang={lang} />) : view === 'pl' ? <PL lang={lang} rows={rows} />
+        : rows === null ? (failure ? null : <Loading lang={lang} />)
+        : view === 'pl' && earlier !== null ? (before === null ? (failure ? null : <Loading lang={lang} />)
+          : <PLCompare lang={lang} rows={rows} before={before} earlier={{ from: earlier.from, to: shiftDay(earlier.to) }} />)
+        : view === 'pl' ? <PL lang={lang} rows={rows} />
         : <BS lang={lang} rows={rows} />}
     </section>
   );
@@ -307,5 +334,63 @@ function Suppliers({ ctx, on }: { ctx: Ctx; on: string }) {
       {list('sbal_we_owe', s.weOwe, s.totalWeOwe)}
       {list('sbal_they_owe', s.theyOwe, s.totalTheyOwe)}
     </>
+  );
+}
+
+const changeCell = (lang: Ctx['lang'], now: bigint, before: bigint) => {
+  const p = changePercent(now, before);
+  return <td>{p === null ? '—' : <bdi dir="ltr">{`${p > 0n ? '+' : ''}${p}%`}</bdi>}</td>;
+};
+
+function CompareGroup({ lang, now, before }: { lang: Ctx['lang']; now: StatementGroup; before: StatementGroup }) {
+  const lines = compareGroup(now, before);
+  if (lines.length === 0) return null;
+  const name = t(lang, `coa_group_${now.group}` as Key);
+  return (
+    <>
+      <tr className="group-row"><th colSpan={5}>{name}</th></tr>
+      {lines.map((l) => (
+        <tr key={l.row.gl_account_id}>
+          <td><bdi dir="ltr">{l.row.code}</bdi></td><td><bdi>{localName(lang, l.row)}</bdi></td>
+          <td>{money(lang, l.now)}</td><td>{money(lang, l.before)}</td>{changeCell(lang, l.now, l.before)}
+        </tr>
+      ))}
+      <tr><th colSpan={2}>{t(lang, 'fs_total_of', { group: name })}</th><td>{money(lang, now.total)}</td><td>{money(lang, before.total)}</td>
+        {changeCell(lang, now.total, before.total)}</tr>
+    </>
+  );
+}
+
+const CompareTotal = ({ lang, label, now, before }: { lang: Ctx['lang']; label: Key; now: bigint; before: bigint }) => (
+  <tr className="total-row"><th colSpan={2}>{t(lang, label)}</th><td><strong>{money(lang, now)}</strong></td>
+    <td><strong>{money(lang, before)}</strong></td>{changeCell(lang, now, before)}</tr>
+);
+
+/** Profit and loss beside an earlier period, as his profitLoss() compare draws it. */
+function PLCompare({ lang, rows, before, earlier }: {
+  lang: Ctx['lang']; rows: readonly TrialBalanceRow[]; before: readonly TrialBalanceRow[]; earlier: { from: string; to: string };
+}) {
+  const p = profitAndLoss(rows);
+  const q = profitAndLoss(before);
+  return (
+    <table className="table statement">
+      <thead>
+        <tr><th colSpan={2} /><th scope="col">{t(lang, 'fs_this_period')}</th>
+          <th scope="col">{t(lang, 'fs_from_to', earlier)}</th><th scope="col">{t(lang, 'fs_change')}</th></tr>
+      </thead>
+      <tbody>
+        <CompareGroup lang={lang} now={p.sales} before={q.sales} />
+        <CompareGroup lang={lang} now={p.costOfSales} before={q.costOfSales} />
+        <CompareTotal lang={lang} label="fs_gross_profit" now={p.grossProfit} before={q.grossProfit} />
+        <CompareGroup lang={lang} now={p.operating} before={q.operating} />
+        <CompareGroup lang={lang} now={p.depreciation} before={q.depreciation} />
+        <CompareGroup lang={lang} now={p.otherIncome} before={q.otherIncome} />
+        <CompareTotal lang={lang} label="fs_operating_profit" now={p.operatingProfit} before={q.operatingProfit} />
+        <CompareGroup lang={lang} now={p.finance} before={q.finance} />
+        <CompareTotal lang={lang} label="fs_profit_before_zakat" now={p.profitBeforeZakat} before={q.profitBeforeZakat} />
+        <CompareGroup lang={lang} now={p.zakat} before={q.zakat} />
+        <CompareTotal lang={lang} label="fs_net_profit" now={p.netProfit} before={q.netProfit} />
+      </tbody>
+    </table>
   );
 }

@@ -43,3 +43,11 @@ supplier and the other side of each cash entry.
 - His supplier ledger per party is not built: the general ledger's account lines already name each
   line's supplier.
 - A budget against actual (his profit plan) needs figures kept by a person, so it is its own step.
+
+## Addendum — profit and loss set beside an earlier period (2026-12-17)
+
+His `profitLoss()` sets a period beside the one before it or the same one last year. The console
+does the same from two trial balances (no new route): the month, quarter or year to date chosen,
+beside the period just before it of the same months, or twelve months back (the year to date always
+against last year's same months). Each account in either period is shown once with both amounts,
+and the change is whole percent of the earlier amount in BigInt, never divided by nothing.

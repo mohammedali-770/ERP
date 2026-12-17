@@ -238,3 +238,43 @@ export function supplierBalances(rows: readonly SupplierBalanceRow[]) {
     totalTheyOwe: theyOwe.reduce((n, l) => n + l.amount, 0n),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Profit and loss set beside an earlier period (his profitLoss() compare: previous or last year).
+// ---------------------------------------------------------------------------
+
+export type Compare = 'none' | 'previous' | 'last_year';
+
+/** The period to set beside one: the one just before it, the same length in months, or a year back. */
+export function comparePeriod(p: Period, span: 'month' | 'year' | 'quarter', compare: Exclude<Compare, 'none'>): Period {
+  const back = compare === 'last_year' || span === 'year' ? 12 : span === 'quarter' ? 3 : 1;
+  const shift = (day: string) => `${shiftMonth(day.slice(0, 7), -back)}-01`;
+  return { from: shift(p.from), to: shift(p.to) };
+}
+
+export interface CompareLine {
+  readonly row: TrialBalanceRow;
+  readonly now: bigint;
+  readonly before: bigint;
+}
+
+/** One group's accounts in either period, by code, each with both amounts. */
+export function compareGroup(now: StatementGroup, before: StatementGroup): readonly CompareLine[] {
+  const map = new Map<string, { row: TrialBalanceRow; now: bigint; before: bigint }>();
+  for (const l of now.lines) map.set(l.row.gl_account_id, { row: l.row, now: l.amount, before: 0n });
+  for (const l of before.lines) {
+    const x = map.get(l.row.gl_account_id);
+    if (x) x.before = l.amount;
+    else map.set(l.row.gl_account_id, { row: l.row, now: 0n, before: l.amount });
+  }
+  return [...map.values()].sort((a, b) => byCode(a.row, b.row));
+}
+
+/** The change as whole percent of the earlier amount, rounded half away from nothing; null when it was nothing. */
+export function changePercent(now: bigint, before: bigint): bigint | null {
+  if (before === 0n) return null;
+  const d = (now - before) * 100n;
+  const ab = before < 0n ? -before : before;
+  const q = ((d < 0n ? -d : d) * 2n + ab) / (ab * 2n);
+  return d < 0n ? -q : q;
+}

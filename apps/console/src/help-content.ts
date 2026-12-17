@@ -444,6 +444,7 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
       ['Choose **Profit and loss**, **Balance sheet**, **Cash flow**, **Results by branch** or **Supplier balances**, then the month.',
         'اختر **قائمة الدخل** أو **الميزانية** أو **التدفقات النقدية** أو **نتائج الفروع** أو **أرصدة الموردين**، ثم الشهر.'],
       ['For a period, choose the month, its quarter or the year to date.', 'للفترة، اختر الشهر أو ربعه أو منذ بداية السنة.'],
+      ['To compare profit and loss, choose the period before or the same period last year.', 'لمقارنة قائمة الدخل، اختر الفترة السابقة أو الفترة نفسها من العام الماضي.'],
       ['Results by branch show each branch\'s sales, food cost and its share of sales, and what is left.',
         'تُظهر نتائج الفروع مبيعات كل فرع وتكلفة الطعام ونسبتها من المبيعات وما يتبقى.'],
     ],

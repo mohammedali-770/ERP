@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { BranchResultRow, CashFlowRow, SupplierBalanceRow } from '../src/api.ts';
 import { t, type Key } from '../src/i18n.ts';
-import { branchResults, CASH_FLOW_SECTIONS, cashFlowStatement, supplierBalances } from '../src/statements.ts';
+import {
+  branchResults, CASH_FLOW_SECTIONS, cashFlowStatement, changePercent, compareGroup, comparePeriod, supplierBalances,
+} from '../src/statements.ts';
 
 const root = new URL('../../../', import.meta.url);
 const SCREEN = readFileSync(new URL('apps/console/src/screens/FinancialStatements.tsx', root), 'utf8');
@@ -80,4 +82,28 @@ test('the statements read on the person\'s doing, never on a timer, and the supp
   assert.match(SCREEN, /glSupplierBalances\(on\)/);
   assert.match(SCREEN, /<Suppliers ctx=\{ctx\} on=\{shiftDay\(period\.to\)\} \/>/);
   assert.match(SCREEN, /const VIEWS: readonly StatementView\[\] = \['pl', 'bs', 'cf', 'br', 'sb'\]/);
+});
+
+// Profit and loss set beside an earlier period, his profitLoss() compare.
+
+test('the period before is the same length in months, and last year is twelve months back', () => {
+  const p = { from: '2026-03-01', to: '2026-04-01' };
+  assert.deepEqual(comparePeriod(p, 'month', 'previous'), { from: '2026-02-01', to: '2026-03-01' });
+  assert.deepEqual(comparePeriod({ from: '2026-01-01', to: '2026-04-01' }, 'quarter', 'previous'), { from: '2025-10-01', to: '2026-01-01' });
+  assert.deepEqual(comparePeriod({ from: '2026-01-01', to: '2026-04-01' }, 'year', 'previous'), { from: '2025-01-01', to: '2025-04-01' },
+    'the year to date is set beside last year\'s same months');
+  assert.deepEqual(comparePeriod(p, 'month', 'last_year'), { from: '2025-03-01', to: '2025-04-01' });
+});
+
+test('an account in either period is shown once with both amounts, and a change against nothing is not divided', () => {
+  const r = (id: string, code: string) => ({ gl_account_id: id, code, account_type: 'income', statement_group: 'sales', name_en: id, name_ar: id,
+    active: true, opening_minor: 0, debit_minor: 0, credit_minor: 0, closing_minor: 0 }) as const;
+  const lines = compareGroup(
+    { group: 'sales', lines: [{ row: r('b', '4120'), amount: 50n }], total: 50n },
+    { group: 'sales', lines: [{ row: r('a', '4110'), amount: 30n }, { row: r('b', '4120'), amount: 40n }], total: 70n });
+  assert.deepEqual(lines.map((l) => [l.row.gl_account_id, l.now, l.before]), [['a', 0n, 30n], ['b', 50n, 40n]]);
+  assert.equal(changePercent(50n, 40n), 25n);
+  assert.equal(changePercent(30n, 40n), -25n);
+  assert.equal(changePercent(1n, 3n), -67n, 'rounded half away from nothing');
+  assert.equal(changePercent(10n, 0n), null);
 });
