@@ -1,4 +1,4 @@
--- 0333 · The books, two corrections found in review of the merge's books
+-- 0333 · The books, corrections found in review of the merge's books
 --
 -- Requirements: FIN-001 · FIN-004 · PRG-014
 -- ADR-0331 · ADR-0317 · the Spicy Meal merge plan, Phase F
@@ -15,6 +15,13 @@
 --    that close then shut. The check now takes the period lock shared, which the close takes
 --    for good: an entry waits for a close in flight and then reads it, and a close waits for
 --    entries in flight, so what it closes is what the month holds. A db:check race holds it.
+--
+-- 3. A customer's invoice cancelled, or credited, while money received is set against it
+--    (0326). Money received is set against invoices under the customer's lock; a cancellation
+--    and a credit note locked only the invoice, so a receipt in flight could set money against
+--    an invoice being cancelled, or past what a credit note left owed. Both now take the
+--    customer's lock first, as money received does, and so does a receipt's cancellation, which
+--    sets other money received again. A db:check race holds the cancellation.
 
 -- (1) The cash flow, an entry with no opening line counted as a flow.
 create or replace function erp.gl_cash_flow(p_actor_id uuid, p_from date, p_to date)
@@ -96,5 +103,165 @@ begin
 end;
 $$;
 
+-- (3) A credit note and a cancellation take the customer's lock first.
+create or replace function erp.record_customer_credit(
+  p_credit_id    uuid,
+  p_invoice_id   uuid,
+  p_credit_date  date,
+  p_einvoice_no  text,
+  p_reason       text,
+  p_lines        jsonb,
+  p_actor_id     uuid,
+  p_decided_at   timestamptz
+)
+returns text
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  i        erp.customer_invoice;
+  v_open   bigint;
+  v_no     text;
+  v_reason text := nullif(btrim(p_reason), '');
+  v_t      record;
+begin
+  perform erp.assert_permitted(p_actor_id, 'finance.customers', 'write', null);
+  perform pg_advisory_xact_lock(hashtextextended('erp.customer_invoice:' || p_credit_id::text, 0));
+  if exists (select 1 from erp.customer_invoice x where x.customer_invoice_id = p_credit_id) then
+    raise exception 'credit note % is already recorded', p_credit_id
+      using errcode = 'unique_violation', constraint = 'customer_invoice_pkey';
+  end if;
+  -- The customer's lock first, as money received and invoices take it, so nothing is set
+  -- against the invoice while this reads it (0333).
+  perform 1 from erp.customer c
+   where c.customer_id = (select x.customer_id from erp.customer_invoice x where x.customer_invoice_id = p_invoice_id)
+     for update;
+  select x.* into i from erp.customer_invoice x where x.customer_invoice_id = p_invoice_id for update;
+  if not found then
+    raise exception 'no invoice %', p_invoice_id using errcode = 'no_data_found', constraint = 'customer_invoice_exists';
+  end if;
+  if i.kind <> 'invoice' or i.status <> 'issued' then
+    raise exception 'a credit note is made against an issued invoice'
+      using errcode = 'restrict_violation', constraint = 'customer_credit_on_issued_invoice';
+  end if;
+  if p_credit_date is null or p_credit_date < i.invoice_date then
+    raise exception 'a credit note is not dated before its invoice'
+      using errcode = 'check_violation', constraint = 'customer_credit_day_after_invoice';
+  end if;
+  perform erp.assert_customer_month_open(p_credit_date);
+  if v_reason is null or length(v_reason) > 300 then
+    raise exception 'say why the credit note is given, at most 300 characters'
+      using errcode = 'check_violation', constraint = 'customer_invoice_notes_are_canonical';
+  end if;
+  if p_einvoice_no is not null and (btrim(p_einvoice_no) = '' or length(btrim(p_einvoice_no)) > 60) then
+    raise exception 'an e-invoice number is at most 60 characters'
+      using errcode = 'check_violation', constraint = 'customer_einvoice_no_is_canonical';
+  end if;
+  select o.open_minor into v_open from erp.customer_invoice_open(i.customer_invoice_id) o;
+  select * into v_t from erp.check_customer_lines(p_lines);
+  if v_t.subtotal + v_t.vat > v_open then
+    raise exception 'the credit note is more than is still owed on % (% halalas)', i.number, v_open
+      using errcode = 'restrict_violation', constraint = 'customer_credit_within_open';
+  end if;
+  v_no := erp.customer_next_number('CN', p_credit_date);
+  insert into erp.customer_invoice (customer_invoice_id, number, kind, credit_of, einvoice_no, customer_id, invoice_date, due_date,
+                                    branch_id, gl_account_id, subtotal_minor, vat_minor, total_minor, notes, status, created_by, created_at)
+  values (p_credit_id, v_no, 'credit', i.customer_invoice_id, nullif(btrim(p_einvoice_no), ''), i.customer_id, p_credit_date,
+          p_credit_date, i.branch_id, i.gl_account_id, v_t.subtotal, v_t.vat, v_t.subtotal + v_t.vat, v_reason, 'issued',
+          p_actor_id, p_decided_at);
+  insert into erp.customer_invoice_line (customer_invoice_id, line_no, description, quantity, unit_price_minor, vat_rate_bp,
+                                         amount_minor, vat_minor)
+  select p_credit_id, x.line_no, x.description, x.quantity, x.unit_price_minor, x.vat_rate_bp, x.amount_minor, x.vat_minor
+    from jsonb_to_recordset(v_t.lines) as x (line_no integer, description text, quantity numeric, unit_price_minor bigint,
+                                             vat_rate_bp integer, amount_minor bigint, vat_minor bigint);
+  return v_no;
+end;
+$$;
+
+create or replace function erp.cancel_customer_record(
+  p_decision_id  uuid,
+  p_invoice_id   uuid,
+  p_receipt_id   uuid,
+  p_reason       text,
+  p_actor_id     uuid,
+  p_decided_at   timestamptz
+)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  i        erp.customer_invoice;
+  r        erp.customer_receipt;
+  v_reason text := nullif(btrim(p_reason), '');
+begin
+  perform erp.assert_permitted(p_actor_id, 'finance.customers', 'approve', null);
+  perform pg_advisory_xact_lock(hashtextextended('erp.customer_cancel_log:' || p_decision_id::text, 0));
+  if exists (select 1 from erp.customer_cancel_log d where d.decision_id = p_decision_id) then
+    raise exception 'decision % is already recorded', p_decision_id
+      using errcode = 'unique_violation', constraint = 'customer_cancel_log_pkey';
+  end if;
+  if (p_invoice_id is null) = (p_receipt_id is null) then
+    raise exception 'name one invoice, credit note or receipt'
+      using errcode = 'check_violation', constraint = 'customer_cancel_names_one';
+  end if;
+  if v_reason is null or length(v_reason) > 300 then
+    raise exception 'say why it is cancelled, at most 300 characters'
+      using errcode = 'check_violation', constraint = 'customer_cancel_reason_is_canonical';
+  end if;
+  if p_invoice_id is not null then
+    -- The customer's lock first, as money received and invoices take it, so nothing is set
+    -- against the invoice while this reads it (0333).
+    perform 1 from erp.customer c
+     where c.customer_id = (select x.customer_id from erp.customer_invoice x where x.customer_invoice_id = p_invoice_id)
+       for update;
+    select x.* into i from erp.customer_invoice x where x.customer_invoice_id = p_invoice_id for update;
+    if not found then
+      raise exception 'no invoice %', p_invoice_id using errcode = 'no_data_found', constraint = 'customer_invoice_exists';
+    end if;
+    if i.status <> 'issued'
+       or exists (select 1 from erp.customer_allocation a join erp.customer_receipt rr on rr.customer_receipt_id = a.customer_receipt_id
+                   where a.customer_invoice_id = i.customer_invoice_id and rr.status = 'posted')
+       or exists (select 1 from erp.customer_invoice x where x.credit_of = i.customer_invoice_id and x.status = 'issued') then
+      raise exception 'only an issued invoice with no money set against it and no credit note on it is cancelled; give a credit note instead'
+        using errcode = 'restrict_violation', constraint = 'customer_invoice_cannot_cancel';
+    end if;
+    perform erp.assert_customer_month_open(i.invoice_date);
+    insert into erp.customer_cancel_log (decision_id, customer_invoice_id, reason, actor_id, decided_at)
+    values (p_decision_id, i.customer_invoice_id, v_reason, p_actor_id, p_decided_at);
+    update erp.customer_invoice set status = 'cancelled', cancel_decision_id = p_decision_id
+     where customer_invoice_id = i.customer_invoice_id;
+    -- money a credit note's cancellation leaves owed is set again from what is unapplied
+    perform erp.apply_customer_money(i.customer_id);
+  else
+    perform 1 from erp.customer c
+     where c.customer_id = (select x.customer_id from erp.customer_receipt x where x.customer_receipt_id = p_receipt_id)
+       for update;
+    select x.* into r from erp.customer_receipt x where x.customer_receipt_id = p_receipt_id for update;
+    if not found then
+      raise exception 'no receipt %', p_receipt_id using errcode = 'no_data_found', constraint = 'customer_receipt_exists';
+    end if;
+    if r.status <> 'posted' then
+      raise exception 'this money received is already cancelled'
+        using errcode = 'restrict_violation', constraint = 'customer_receipt_cannot_cancel';
+    end if;
+    perform erp.assert_customer_month_open(r.receipt_date);
+    insert into erp.customer_cancel_log (decision_id, customer_receipt_id, reason, actor_id, decided_at)
+    values (p_decision_id, r.customer_receipt_id, v_reason, p_actor_id, p_decided_at);
+    update erp.customer_receipt set status = 'cancelled', cancel_decision_id = p_decision_id
+     where customer_receipt_id = r.customer_receipt_id;
+    -- what it paid is owed again, and money left over from other receipts goes to it
+    perform erp.apply_customer_money(r.customer_id);
+  end if;
+end;
+$$;
+
 revoke execute on all functions in schema erp from public;
 grant execute on function erp.gl_cash_flow(uuid, date, date) to erp_app;
+
+grant execute on function
+  erp.record_customer_credit(uuid, uuid, date, text, text, jsonb, uuid, timestamptz),
+  erp.cancel_customer_record(uuid, uuid, uuid, text, uuid, timestamptz)
+to erp_app;

@@ -2079,6 +2079,36 @@ try {
       'db-check month probe', ${id('000000000907')}, now())`);
   }
 
+  {
+    // CUSTOMERS (0333). An invoice cancelled while money received is set against it: a receipt
+    // sets money against the customer's invoices under the customer's lock, which the
+    // cancellation now takes first, so the receipt waits, finds the invoice cancelled, and sets
+    // nothing against it. Without it the receipt read the invoice issued, and money stood
+    // against an invoice that was then cancelled (found in review). A customer and an invoice of
+    // the probe's own; the CFO cancels while the accountant records 10 riyals received.
+    const today = `(now() at time zone 'Asia/Riyadh')::date`;
+    cluster.sql(`select erp.set_customer(${id('0000000f3330')}, ${id('0000000f3331')}, 'DB check customer', null, null, null,
+      30, 100000, true, null, ${id('000000000907')}, now())`);
+    cluster.sql(`select erp.record_customer_invoice(${id('0000000f3332')}, ${id('0000000f3331')}, ${today} - 10, null,
+      ${id('000000000401')}, null, null, null,
+      '[{"description": "Lunch boxes", "quantity": "1", "unit_price_minor": 5000, "vat_rate_bp": 0}]'::jsonb,
+      ${id('000000000907')}, now())`);
+    const [cancelled, received] = await overlap(
+      `select erp.cancel_customer_record(${id('0000000f3333')}, ${id('0000000f3332')}, null, 'db-check customer probe',
+        ${id('000000000950')}, now())`,
+      `select erp.record_customer_receipt(${id('0000000f3334')}, ${id('0000000f3331')}, ${today}, 1000,
+        erp.gl_account_for('CASH_HQ'), null, null, '[]'::jsonb, ${id('000000000907')}, now())`,
+      'customer_cancel');
+    const against = cluster.sql(`select count(*) from erp.customer_allocation a
+      join erp.customer_receipt r on r.customer_receipt_id = a.customer_receipt_id and r.status = 'posted'
+      join erp.customer_invoice i on i.customer_invoice_id = a.customer_invoice_id and i.status = 'cancelled'`).trim();
+    report(cancelled.status === 0 && received.status === 0 && against === '0',
+      'cancel_customer_record: money received while an invoice is cancelled is set against nothing cancelled',
+      `cancel_customer_record: ${against} allocation(s) stand against a cancelled invoice` +
+        (cancelled.status === 0 ? '' : `; the cancellation failed: ${errorOf(cancelled)}`) +
+        (received.status === 0 ? '' : `; the receipt failed: ${errorOf(received)}`));
+  }
+
   // And the ledger's rules again, over everything the probes above posted through the
   // routes, races included — costed first, as a costing read would.
   cluster.sql('select erp.cost_stock()');
