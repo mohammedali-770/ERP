@@ -106,3 +106,4 @@ as hard to reverse, and were surfaced during F0 architecture work.
 | [ADR-0130](./ADR-0130-first-release-on-the-staging-project.md) | The first release runs on the staging project, started once clean and never reset |
 | [ADR-0140](./ADR-0140-lazywait-supplier-sync.md) | Suppliers kept in step with Lazywait each night, through its MCP server |
 | [ADR-0141](./ADR-0141-lazywait-raw-material-review.md) | Lazywait's raw materials, read each night and confirmed by the item keeper |
+| [ADR-0146](./ADR-0146-lazywait-menu-items.md) | Lazywait's menu items, ready for mapping before they first sell |

@@ -654,6 +654,13 @@ try {
     ['review_lazywait_raw_material', (d) => `select erp.review_lazywait_raw_material(${d}, ${id('000000000201')}, 'dc-r1',
        null, 'skipped', null, null, null, null, null, null, null, null, 'db-check retry probe', ${admin}, now())`,
      'lazywait_raw_material_decision_pkey'],
+    // 0240's one write route that takes an id, under the same connection: the night's read of
+    // Lazywait's menu lists dc-m1 and makes it a till product ready for mapping, as by the
+    // administrator who connected.
+    ['sync_lazywait_menu', (d) => `select erp.sync_lazywait_menu(${d}, ${id('000000000201')},
+       ${decisionOf('connect_lazywait')},
+       '[{"menu_item_id": "dc-m1", "name_en": "Probe burger", "name_ar": null, "category_name": "Burgers",
+          "price_minor": 2300}]'::jsonb, false, now())`, 'lazywait_menu_sync_log_pkey'],
     // 0034's two write routes, against 0070's seed: the same lock, under the stock log. The
     // administrator buys 5 kg of rice for cash at WH-001 from the seeded supplier, then reverses
     // it. Both are stock decisions, so they answer on stock_decision_pkey.
