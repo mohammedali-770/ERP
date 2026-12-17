@@ -301,3 +301,73 @@ receipt should add to branch stock, and answered at 04:33 UTC: **yes, automatica
 probes, where BR-002's seeded order is sent, received whole, reversed and received again), the
 branch-kind and reversal-target lists in `stock-ledger-matches-its-decisions`; Node tests
 (`apps/console/test/stock.test.ts`, `apps/console/test/branch-stock.test.ts`) for the kind's words.
+
+## Addendum — 2026-12-17: usage between closing counts (step 3b, migration 0075)
+
+The owner was asked on 2026-12-17 (W3-E) which counts a branch's usage is worked out between, and
+answered at 04:37 UTC: **between closing counts, day by day**; days with no closing count join the
+next counted day. Branches see quantities, never costs (gap 74).
+
+- `erp.branch_usage(actor, facility, from, to)` is a read and nothing more. It answers one row per
+  item a closing count counted, for each closing count whose business day is from `from` to `to`,
+  both counted, that has a closing count before it. The row covers the business days from the one
+  after that earlier count to the day this one closed.
+- Every figure is the ledger's, in the item's base unit, as decimal text: `opening`, the book at
+  the earlier count's moment; `received` (branch-order deliveries, transfers received, what came
+  back from a transfer); `sent` (transfers sent); `written_off` (waste, damage, expiry);
+  `adjusted` (in less out); each of them less what was reversed, since a reversal counts as the
+  kind it reverses; `closing`, what the count found; and `used` = opening + received − sent −
+  written_off + adjusted − closing. A count between the two is a correction of the book, so what it
+  found less is in `used`. More counted than the book accounts for is a negative usage, said as it
+  is. An item the closing count did not count has no row: what it holds is not known.
+- Until the till-sales deduction (step 4), `used` is what was sold and used together.
+- It asks read on branch stock (`erp.stock_right_at()`) and read on items at the branch; any other
+  facility is refused as `branch_usage_at_a_branch`, and a period that is not 1 to 92 days as
+  `branch_usage_period`.
+- The edge reads it as `GET /branch-stock/usage/{facility_id}?from=&to=`, both days calendar text,
+  never defaulted. The console's "Branch usage" page reads it at the branch worked at, opening on
+  the last seven days to Riyadh's today; it adds nothing up and shows no cost.
+
+**Verification:** pgTAP 750; Node tests (`supabase/functions/_shared/test/branch-stock.test.ts`,
+`apps/console/test/branch-stock.test.ts`); the Deno branch-stock test.
+
+## Addendum — 2026-12-17: till sales come off branch stock (step 4, migration 0076)
+
+This builds ADR-0039 §7 (S4, "designed for, kept off"). The owner was asked on 2026-12-17 (W3-F)
+what happens when till sales would take a branch below zero, and answered at 04:52 UTC: **take it
+off anyway**; the stock page shows the shortfall and the next closing count corrects it.
+
+- **A switch per branch, off by default.** `erp.till_deduction_decision` (append-only) and its
+  projection `erp.till_deduction` hold, per branch, the business day till sales start coming off
+  from, or none. `erp.set_till_deduction(decision, facility, starts_on, expected_decision_id,
+  reason, actor, decided_at)` asks write on `inventory.branch_stock` organisation-wide, takes a
+  branch with a closing time (`branch_closing_time_unset` otherwise) and never a day before the
+  branch's business day (`till_deduction_starts_ahead`), so turning it on rewrites no history.
+  `null` stops it. Refusals: `till_deduction_facility_required`, `till_deduction_is_a_branchs`,
+  `till_deduction_reason_is_stated`, `till_deduction_stale`, `till_deduction_unchanged`; a retry is
+  answered on `till_deduction_decision_pkey`. `erp.till_deductions(actor, facility)` reads them; a
+  branch reads only its own.
+- **A stock kind of its own, `till_sale`, posted only by an import.** A trigger on
+  `erp.till_sales_day`, after insert or update, works out what the standing import's lines use by
+  the mapping in force on the sale day, in each item's base unit, less what earlier imports of
+  that branch and day already took, and posts the difference through 0020's seam: out for more, in
+  for less, nothing when nothing changed. It runs only while the switch is on for that day, the
+  branch is open and has a closing time. `erp.till_sale_stock` binds each such decision to its
+  import, branch and day, under `erp.till_sale_stock_id()`; it is written once.
+- **Dated now, attributed to the sale day.** The decision is the importer's, at the import's
+  moment, dated by the branch's closing time as every branch movement is. A till file usually
+  arrives after the day's closing count, and D3 refuses a movement dated before a count, so it
+  cannot be dated on the sale day. `erp.branch_usage()` gains `sold`, the net till sales of the
+  sale days a row covers, and `unaccounted`, `used` less `sold`.
+- **Below zero is allowed (W3-F).** A till sale posts with the seam's override, whose approval it
+  does not need under its marker, and raises the usual below-zero notification. The seam refuses
+  `till_sale` from anywhere else (`till_sale_through_its_import`), and the stock route reverses
+  none: a re-import corrects by the difference.
+- A mapping set later for an earlier day does not move stock already taken; the next re-import of
+  that day, or the next closing count, corrects it.
+
+**Verification:** pgTAP 760; `db:check` (`till-deduction-guard-triggers-exist`,
+`till-deductions-match-their-decisions`, `till-sales-match-their-stock`, `till_sale` in
+`stock-ledger-matches-its-decisions`, and the retry probe on `set_till_deduction`); Node tests
+(`apps/console/test/stock.test.ts`) for the kind's words. The edge routes, the console's switch
+page and the usage page's `sold` column are step 4b.

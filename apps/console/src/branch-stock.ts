@@ -26,6 +26,8 @@ import { compareQuantity } from './purchase-orders.ts';
 import { quantityInput } from './stock.ts';
 import type { PreparedPhoto } from './delivery-photos.ts';
 import { latinDigits } from './format.ts';
+import { addDays, daysBetween, isDay } from './branch-order-reports.ts';
+import { riyadhDay } from './table.ts';
 import { NAVIGATION, itemIsVisible, itemIsWritable, type NavItem, type Viewer } from './navigation.ts';
 
 /** 0070's rule for a closing time (set_branch_closing: branch_closing_is_valid): 00:00 to 23:59. */
@@ -215,3 +217,50 @@ export function transferSent(rows: readonly BranchTransferRow[], decisionId: str
 export function transferEnded(rows: readonly BranchTransferRow[], transferId: string, decisionId: string): boolean {
   return rows.some((r) => r.transfer_id === transferId && r.outcome_decision_id === decisionId);
 }
+
+/**
+ * USAGE BETWEEN CLOSING COUNTS (0075, W3-E, the owner's answer of 2026-12-17): what the branch
+ * used, worked out from one closing count to the next, day by day; days with no closing count join
+ * the next counted day. Quantities only, as the edge answers them in each item's base unit; the
+ * page adds nothing up and never shows a cost.
+ *
+ * WHERE: only at a branch, the one worked at, which is the path. THE PERIOD is the business days
+ * whose closing counts are shown, first and last both counted and both stated, as 0075 takes
+ * them; never more than its 92 days. It opens on the last seven days to Riyadh's today.
+ */
+const USAGE_ENTRY: NavItem = NAVIGATION.flatMap((g) => g.items).find((i) => i.id === 'branch_usage')!;
+
+/** 0075's longest period, in business days, both ends counted. */
+export const USAGE_MAX_DAYS = 92;
+
+/** Whether the page is shown: as its menu entry, read on branch stock and items and the capability not hidden. */
+export function seesUsage(viewer: Viewer): boolean {
+  return itemIsVisible(USAGE_ENTRY, viewer);
+}
+
+export interface UsagePeriod {
+  /** The first and the last business day, both counted, as 0075 takes them. */
+  readonly from: string;
+  readonly to: string;
+}
+
+export type UsageProblem = 'first' | 'last' | 'order' | 'too_long';
+
+/** The days typed, both counted: a half-typed day, a last day before the first or more than 92 days is refused. */
+export function usagePeriod(rawFirst: string, rawLast: string):
+  { readonly ok: true; readonly period: UsagePeriod } | { readonly ok: false; readonly problem: UsageProblem } {
+  const first = latinDigits(rawFirst).trim();
+  const last = latinDigits(rawLast).trim();
+  if (!isDay(first)) return { ok: false, problem: 'first' };
+  if (!isDay(last)) return { ok: false, problem: 'last' };
+  if (daysBetween(first, last) < 0) return { ok: false, problem: 'order' };
+  if (daysBetween(first, last) + 1 > USAGE_MAX_DAYS) return { ok: false, problem: 'too_long' };
+  return { ok: true, period: { from: first, to: last } };
+}
+
+/** The last seven days to Riyadh's today, as the page opens: never UTC's day. */
+export function openingUsagePeriod(now: Date): UsagePeriod {
+  const today = riyadhDay(now);
+  return { from: addDays(today, -6), to: today };
+}
+

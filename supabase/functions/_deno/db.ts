@@ -46,10 +46,10 @@ import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
 import type { ChangeLogRow } from '../_shared/change-log-db.ts';
 import type {
-  BranchClosing, BranchTransfer, BranchTransferLine, ClosingCountDue, TransferBranch, WastePhotoRow,
+  BranchClosing, BranchTransfer, BranchTransferLine, BranchUsageRow, ClosingCountDue, TransferBranch, WastePhotoRow,
 } from '../_shared/branch-stock-db.ts';
 import type {
-  MaintenanceAssetRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
+  MaintenanceAssetRow, MaintenanceJobPartRow, MaintenanceJobRow, MaintenanceLicenseCopyContent, MaintenanceLicenseCopyRow, MaintenanceLicenseRow, MaintenanceScheduleRow, MaintenanceTechnician,
 } from '../_shared/maintenance-db.ts';
 import type { CashPurchaseRow, StockDayRow } from '../_shared/cash-purchases-db.ts';
 import type {
@@ -549,6 +549,11 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.cancel_branch_transfer(
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.transferId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
+    branchUsage: (actor, p) => run(async () => (await sql`
+      select to_char(from_day, 'YYYY-MM-DD') as from_day, to_char(to_day, 'YYYY-MM-DD') as to_day, closing_count_id,
+             item_id, code, name_en, name_ar, base_unit_key, opening, received, sent, written_off, adjusted, closing, used
+        from erp.branch_usage(${actor}::uuid, ${p.facilityId}::uuid, ${p.from}::date, ${p.to}::date)`
+    ) as unknown as BranchUsageRow[]),
     setOrderCutoff: (actor, i) => run(async () => {
       await sql`select erp.set_order_cutoff(
         ${i.decisionId}::uuid, ${i.facilityId}::uuid, ${i.cutoff}::text, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
@@ -1370,6 +1375,17 @@ export function makeDb(sql: Sql): Db {
       await sql`select erp.report_maintenance_job_about_asset(
         ${i.decisionId}::uuid, ${i.maintenanceJobId}::uuid, ${i.facilityId}::uuid, ${i.maintenanceAssetId}::uuid,
         ${i.title}::text, ${i.description}::text, ${i.category}::text, ${i.priority}::text, ${actor}::uuid, now())`;
+    }),
+    // 0106 (ADR-0114). A quantity as text, a moment as text with its offset.
+    maintenanceJobParts: (actor, maintenanceJobId) => run(async () => (await sql`
+      select stock_decision_id, line_no, item_id, item_code, item_name_en, item_name_ar, item_unit_id, unit_key, quantity,
+             issued_by, issued_at::text as issued_at, reversed
+        from erp.maintenance_job_parts(${actor}::uuid, ${maintenanceJobId}::uuid)`
+    ) as unknown as MaintenanceJobPartRow[]),
+    issueMaintenanceParts: (actor, i) => run(async () => {
+      await sql`select erp.issue_maintenance_parts(
+        ${i.decisionId}::uuid, ${i.maintenanceJobId}::uuid, ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.overrideReason}::text,
+        ${actor}::uuid, now())`;
     }),
   };
 }

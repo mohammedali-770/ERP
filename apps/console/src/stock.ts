@@ -42,10 +42,12 @@ export type AdjustmentKind = (typeof ADJUSTMENT_KINDS)[number];
  * posts, and which nothing reverses: a count or an adjustment corrects one (ADR-0080 step 2c).
  * 0074's delivery_in, what a branch order brought into a branch, which only its receipt posts
  * and only the receipt's reversal takes back out (ADR-0080 step 3a).
+ * 0076's till_sale, what a branch's till sales took, which only an import of its day posts,
+ * and which nothing reverses: a re-import corrects it by the difference (ADR-0080 step 4).
  */
 export const STOCK_KINDS = [
   'count', 'adjustment', 'waste', 'damage', 'expiry', 'reversal', 'receipt', 'dispatch', 'return', 'production', 'supplier_return',
-  'transfer_out', 'transfer_in', 'transfer_back', 'delivery_in',
+  'transfer_out', 'transfer_in', 'transfer_back', 'delivery_in', 'till_sale',
 ] as const;
 
 /** The kinds the stock route reverses: the write-offs and adjustments, and 0042's returns to a supplier. */

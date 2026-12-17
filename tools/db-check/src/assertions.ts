@@ -926,6 +926,26 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'maintenance-job-part-guard-triggers-exist',
+    title: 'erp.maintenance_job_part refuses any change and any delete, TRUNCATE included',
+    because:
+      'ADR-0114: which job a part was issued to is written once — only because 0106\'s triggers say so, ' +
+      'binding the owner too. The stock decision itself is 0020\'s, covered by its own guards. A ' +
+      'consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.maintenance_job_part'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.maintenance_job_part_guard()'::regprocedure),
+                  ('erp.maintenance_job_part'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.maintenance_job_part_guard()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'lazywait-guard-triggers-exist',
     title: 'erp.lazywait_connection, erp.lazywait_branch and erp.lazywait_credential carry their enabled guard triggers, TRUNCATE included',
     because:
@@ -993,6 +1013,29 @@ export const ASSERTIONS: readonly Assertion[] = [
           where not exists (
             select 1 from pg_trigger t
             where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = 'erp.branch_closing_is_fixed()'::regprocedure
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
+    id: 'till-deduction-guard-triggers-exist',
+    title: 'erp.till_deduction carries its guard triggers, and what a till sale took refuses every change',
+    because:
+      'I-8, B-11, ADR-0080 step 4: a branch\'s switch is changed by a decision, never deleted, and the ' +
+      'binding of a till sale to its import is written once, only because 0076\'s triggers say so, binding ' +
+      'the owner too. The log is covered by every-decision-log-is-append-only; these two tables are not ' +
+      'logs by name, so they are named here. A consistent seed passes with any of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.till_deduction'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.till_deduction_is_fixed()'::regprocedure),
+                  ('erp.till_deduction'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.till_deduction_is_fixed()'::regprocedure),
+                  ('erp.till_sale_stock'::regclass, 58, 0, 'BEFORE UPDATE OR DELETE OR TRUNCATE statement trigger',
+                   'erp.till_deduction_log_is_append_only()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
               and t.tgenabled in ('O', 'A') and t.tgqual is null
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
@@ -1436,6 +1479,29 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
                                                  where r.decision_id = j.reported_decision_id))`,
   },
   {
+    id: 'maintenance-job-parts-match-their-stock',
+    title: 'every part issued to a job is one stock adjustment out at the job\'s facility, never a reversal\'s',
+    because:
+      'ADR-0114 (owner, Q5): a spare part is ordinary stock, and using one on a job takes it out of the ' +
+      'facility\'s own stock. 0106 posts it through 0020\'s seam as an adjustment, every line out; a link ' +
+      'to a decision of another kind, with a line in, or at another facility than its job would count a ' +
+      'part the stock never gave. Asked of the seed and again after the probes.',
+    sql: `select 'part ' || p.stock_decision_id || ' is not an adjustment at its job''s facility' as violation
+          from erp.maintenance_job_part p
+          join erp.stock_decision d on d.decision_id = p.stock_decision_id
+          join erp.maintenance_job j on j.maintenance_job_id = p.maintenance_job_id
+          where d.kind <> 'adjustment' or d.facility_id <> j.facility_id or p.facility_id <> j.facility_id
+          union all
+          select 'part ' || l.decision_id || ' line ' || l.line_no || ' goes in'
+          from erp.maintenance_job_part p
+          join erp.stock_ledger l on l.decision_id = p.stock_decision_id
+          where l.direction <> 'out'
+          union all
+          select 'part ' || p.stock_decision_id || ' has no line'
+          from erp.maintenance_job_part p
+          where not exists (select 1 from erp.stock_ledger l where l.decision_id = p.stock_decision_id)`,
+  },
+  {
     id: 'lazywait-matches-its-decisions',
     title: 'every Lazywait connection and branch equals its latest decision, every credential is its connection\'s, and every pull is its connection\'s',
     because:
@@ -1530,6 +1596,51 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
                          order by x.effective_at desc limit 1) p on true
           where erp.branch_day_for(d.effective_at, f.tz_name, p.closing)
                 <> erp.branch_day_for(d.effective_at, f.tz_name, d.closing)`,
+  },
+  {
+    id: 'till-deductions-match-their-decisions',
+    title: 'every branch\'s till sales switch equals the latest decision about it, at a branch',
+    because:
+      'W3-F, ADR-0039 S4, ADR-0080 step 4: till sales come off a branch\'s stock only from the day its ' +
+      'switch says. A projection that drifted from its log would take stock nobody switched on, or leave ' +
+      'it where somebody did. Asked of the seed and again after the probes.',
+    sql: `select 'switch at ' || t.facility_id as violation
+          from erp.till_deduction t
+          left join erp.till_deduction_decision d on d.decision_id = t.as_of_decision_id and d.facility_id = t.facility_id
+          where d.decision_id is null
+             or t.starts_on is distinct from (case when d.kind = 'deduction_started' then d.starts_on end)
+             or exists (select 1 from erp.till_deduction_decision l
+                        where l.facility_id = t.facility_id and l.seq > d.seq)
+          union all
+          select 'decision ' || d.decision_id || ' names no switch'
+          from erp.till_deduction_decision d
+          where not exists (select 1 from erp.till_deduction t where t.facility_id = d.facility_id)
+          union all
+          select 'decision ' || d.decision_id || ' is at ' || f.code || ', a ' || f.facility_type
+          from erp.till_deduction_decision d join erp.facility f on f.facility_id = d.facility_id
+          where f.facility_type <> 'branch'`,
+  },
+  {
+    id: 'till-sales-match-their-stock',
+    title: 'every till sale is bound to the import of its branch and day, at that branch, under the id worked out from them',
+    because:
+      'W3-F, ADR-0080 step 4: a till sale is posted only by 0076\'s trigger when a branch\'s day is ' +
+      'imported, under an id worked out from the import, branch and day. A till sale with no binding was ' +
+      'posted around the import, and a binding naming anything but a till sale at its branch would let a ' +
+      're-import correct against stock it never took. What each import takes is worked out against the ' +
+      'mapping in force when it was imported; a mapping set later for an earlier day is the next closing ' +
+      'count\'s to correct, so the quantities are pgTAP 760\'s to hold, not this check\'s. Asked again ' +
+      'after the probes.',
+    sql: `select 'till sale ' || d.decision_id || ' has no binding' as violation
+          from erp.stock_decision d
+          where d.kind = 'till_sale'
+            and not exists (select 1 from erp.till_sale_stock s
+                            where s.decision_id = d.decision_id and s.branch_id = d.facility_id
+                              and s.decision_id = erp.till_sale_stock_id(s.import_decision_id, s.branch_id, s.sale_day))
+          union all
+          select 'binding ' || s.decision_id || ' names a ' || coalesce(d.kind, 'missing decision')
+          from erp.till_sale_stock s left join erp.stock_decision d on d.decision_id = s.decision_id
+          where d.kind is distinct from 'till_sale' or d.facility_id <> s.branch_id`,
   },
   {
     id: 'branch-closing-counts-match-their-stock',
@@ -1794,11 +1905,11 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           from erp.stock_decision d join erp.facility f on f.facility_id = d.facility_id
           where f.facility_type = 'branch'
             and d.kind not in ('count', 'adjustment', 'waste', 'damage', 'expiry', 'reversal',
-                               'transfer_out', 'transfer_in', 'transfer_back', 'delivery_in')
+                               'transfer_out', 'transfer_in', 'transfer_back', 'delivery_in', 'till_sale')
           union all
           select 'decision ' || d.decision_id || ' is a ' || d.kind || ' at ' || f.code || ', a ' || f.facility_type
           from erp.stock_decision d join erp.facility f on f.facility_id = d.facility_id
-          where f.facility_type <> 'branch' and d.kind in ('transfer_out', 'transfer_in', 'transfer_back', 'delivery_in')
+          where f.facility_type <> 'branch' and d.kind in ('transfer_out', 'transfer_in', 'transfer_back', 'delivery_in', 'till_sale')
           union all
           select 'decision ' || d.decision_id || ' is at ' || f.code || ', a ' || f.facility_type
           from erp.stock_decision d join erp.facility f on f.facility_id = d.facility_id

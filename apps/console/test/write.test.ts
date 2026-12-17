@@ -368,7 +368,7 @@ test('CONTROL: every detail page\'s sub-forms share one write lifecycle, and loc
     'ItemDetail.tsx': 3, 'SupplierDetail.tsx': 3, 'FacilityDetail.tsx': 2, 'ItemPrices.tsx': 2, 'StockDecision.tsx': 1,
     'StockAlerts.tsx': 2, 'ReplenishmentSources.tsx': 2, 'OrderCutoffs.tsx': 2, 'ParLevels.tsx': 2, 'BranchOrders.tsx': 9,
     'Production.tsx': 3, 'TillSales.tsx': 2, 'CashPurchases.tsx': 1, 'Costing.tsx': 1, 'SupplierInvoices.tsx': 1, 'PaymentRequests.tsx': 3, 'PaymentChanges.tsx': 1,
-    'Messages.tsx': 2, 'Teams.tsx': 5, 'Maintenance.tsx': 3, 'MaintenanceSchedules.tsx': 2, 'MaintenanceLicenses.tsx': 3, 'MaintenanceAssets.tsx': 3, 'Requests.tsx': 5, 'BranchTransfers.tsx': 3, 'Lazywait.tsx': 3,
+    'Messages.tsx': 2, 'Teams.tsx': 5, 'Maintenance.tsx': 4, 'MaintenanceSchedules.tsx': 2, 'MaintenanceLicenses.tsx': 3, 'MaintenanceAssets.tsx': 3, 'Requests.tsx': 5, 'BranchTransfers.tsx': 3, 'Lazywait.tsx': 3,
   };
   for (const name of screens.filter((f) => f !== 'useWrite.tsx')) {
     assert.doesNotMatch(source(name), /function useWrite\(/, `${name} keeps no copy of its own`);
