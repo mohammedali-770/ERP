@@ -341,6 +341,16 @@ export interface PaymentsOverview {
   readonly month_paid_minor: number;
 }
 
+/** 0350: what else waits for the CFO. Petty cash figures are null to whoever does not read it. */
+export interface PaymentsApprovalsWaiting {
+  readonly changes_waiting: number;
+  readonly budgets_waiting: number;
+  readonly boxes_waiting: number | null;
+  readonly top_ups_waiting: number | null;
+  readonly top_ups_waiting_minor: number | null;
+  readonly boxes_low: number | null;
+}
+
 export const PAYMENTS_REPORT_GROUPS = ['category', 'cost_centre', 'supplier'] as const;
 export type PaymentsReportGroup = (typeof PAYMENTS_REPORT_GROUPS)[number];
 
@@ -875,6 +885,7 @@ export interface PaymentRequestsDb {
   paymentRequestParts(actor: string, paymentRequestId: string): Promise<readonly PaymentPartRow[]>;
   /** 0306: the dashboard, a period grouped, and the expense alerts. */
   paymentsOverview(actor: string): Promise<PaymentsOverview>;
+  paymentsApprovalsWaiting(actor: string): Promise<PaymentsApprovalsWaiting>;
   paymentsBreakdown(actor: string, from: string, to: string, by: PaymentsReportGroup): Promise<readonly PaymentsBreakdownRow[]>;
   expenseAlerts(actor: string): Promise<readonly ExpenseAlertRow[]>;
   /** 0307: what is due within 7 days or overdue, and the reader's own marks. */

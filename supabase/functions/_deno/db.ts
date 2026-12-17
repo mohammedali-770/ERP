@@ -67,7 +67,7 @@ import type {
   OrderToInvoiceRow, SupplierInvoiceCopyContent, SupplierInvoiceCopyRow, SupplierInvoiceRow,
 } from '../_shared/supplier-invoices-db.ts';
 import type {
-  BudgetRow, CostCentreDepartmentRow, CostCentreImportLogRow, PaymentPartResult, PaymentPartRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine, PaymentsOverview, PaymentsBreakdownRow, ExpenseAlertRow, PaymentReminderRow, PurchaseBudgetRow, SecondApprovalLimitRow, SecondApprovalRow,
+  BudgetRow, CostCentreDepartmentRow, CostCentreImportLogRow, PaymentPartResult, PaymentPartRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine, PaymentsOverview, PaymentsApprovalsWaiting, PaymentsBreakdownRow, ExpenseAlertRow, PaymentReminderRow, PurchaseBudgetRow, SecondApprovalLimitRow, SecondApprovalRow,
   PaymentChangeRow, PaymentProofContent, PaymentProofRow, PaymentRequestBudget, PaymentSplitRow, PaymentRequestRow, PettyCashBoxRow,
   PettyCashKeeperRow, PettyCashReceiptContent, PettyCashSpendListRow, PettyCashReceiptRow, PettyCashTopUpRow, RecurringPaymentRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
@@ -1462,6 +1462,13 @@ export function makeDb(sql: Sql): Db {
           from erp.payments_overview(${actor}::uuid)`;
       return withMinor<PaymentsOverview>('erp.payments_overview', r!, ['overdue_minor', 'waiting_minor', 'due_7_minor',
         'due_15_minor', 'due_30_minor', 'to_request_minor', 'month_due_minor', 'month_paid_minor']);
+    }),
+    // 0350 (ADR-0306's approvals waiting addendum). What else waits for the CFO.
+    paymentsApprovalsWaiting: (actor) => run(async () => {
+      const [r] = await sql`
+        select changes_waiting, budgets_waiting, boxes_waiting, top_ups_waiting, top_ups_waiting_minor, boxes_low
+          from erp.payments_approvals_waiting(${actor}::uuid)`;
+      return withMinor<PaymentsApprovalsWaiting>('erp.payments_approvals_waiting', r!, ['top_ups_waiting_minor']);
     }),
     paymentsBreakdown: (actor, from, to, by) => run(async () => (await sql`
       select group_id, code, name_en, name_ar, requests, due_minor, paid_minor

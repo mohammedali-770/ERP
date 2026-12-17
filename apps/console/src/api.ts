@@ -4592,6 +4592,19 @@ export type DecidePettyCashTopUpInput =
   };
 
 /** One line of the payables calendar. */
+/**
+ * What else waits for the CFO beside the payments dashboard (0350, ADR-0306's approvals waiting
+ * addendum). The petty cash figures are null to whoever does not read petty cash.
+ */
+export interface PaymentsApprovalsWaiting {
+  readonly changes_waiting: number;
+  readonly budgets_waiting: number;
+  readonly boxes_waiting: number | null;
+  readonly top_ups_waiting: number | null;
+  readonly top_ups_waiting_minor: number | null;
+  readonly boxes_low: number | null;
+}
+
 /** The payments dashboard's figures (0306, ADR-0306), on Riyadh's today. */
 export interface PaymentsOverview {
   readonly today: string;
@@ -6520,6 +6533,7 @@ export interface Api {
   /** From one day up to, not including, another. */
   payablesCalendar(from: string, to: string): Promise<Answer<readonly PayablesCalendarLine[]>>;
   paymentsOverview(): Promise<Answer<PaymentsOverview>>;
+  paymentsApprovalsWaiting(): Promise<Answer<PaymentsApprovalsWaiting>>;
   /** From one day up to, not including, another, grouped. */
   paymentsReport(from: string, to: string, by: PaymentsReportGroup): Promise<Answer<readonly PaymentsBreakdownRow[]>>;
   expenseAlerts(): Promise<Answer<readonly ExpenseAlertRow[]>>;
@@ -7356,6 +7370,8 @@ export function createApi(config: ApiConfig): Api {
     payablesCalendar: (from, to) =>
       call('GET', `/payment-requests/calendar${query({ from, to })}`, undefined, (b) => b['lines'] as PayablesCalendarLine[]),
     paymentsOverview: () => call('GET', '/payment-requests/dashboard', undefined, (b) => b['overview'] as PaymentsOverview),
+    paymentsApprovalsWaiting: () =>
+      call('GET', '/payment-requests/dashboard/waiting', undefined, (b) => b['waiting'] as PaymentsApprovalsWaiting),
     paymentsReport: (from, to, by) =>
       call('GET', `/payment-requests/report${query({ from, to, by })}`, undefined, (b) => b['rows'] as PaymentsBreakdownRow[]),
     expenseAlerts: () => call('GET', '/payment-requests/alerts', undefined, (b) => b['alerts'] as ExpenseAlertRow[]),
