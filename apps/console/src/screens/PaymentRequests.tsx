@@ -15,6 +15,7 @@ import { changeHoldsDecision, mayTakeBack, takeBackBody } from '../payment-chang
 import { formatMinor, formatRiyadh } from '../transfer-prices.ts';
 import type { Done } from '../write.ts';
 import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
+import { statementRights } from '../supplier-statements.ts';
 import { useWrite } from './useWrite.tsx';
 
 type Banner = { tone: 'ok' | 'info'; text: string } | null;
@@ -94,6 +95,8 @@ export function RequestsList({ ctx }: { ctx: Ctx }) {
         <h1>{t(lang, 'payment_requests')}</h1>
         <span className="actions">
           <a className="button" href="#payment_requests/changes">{t(lang, 'pch_title')}</a>
+          {statementRights(ctx.supplierInvoices, ctx.paymentRequests).reads
+            ? <a className="button" href="#payment_requests/statements">{t(lang, 'stm_open')}</a> : null}
           {ctx.paymentRequests.raises ? <a className="button primary" href="#payment_requests/new">{t(lang, 'pay_raise')}</a> : null}
         </span>
       </header>

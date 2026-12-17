@@ -38,6 +38,7 @@ const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   paymentRequests: true, getPaymentRequest: true, supplierInvoicesToPay: true, raisePaymentRequest: true,
   decidePaymentRequest: true, markPaymentRequestPaid: true, paymentChanges: true, getPaymentChange: true,
   requestPaymentChange: true, decidePaymentChange: true,
+  supplierStatements: true, getSupplierStatement: true, recordSupplierStatement: true,
 });
 import type { FacilitiesDb } from '../facilities-db.ts';
 import type { TillSalesDb } from '../till-sales-db.ts';

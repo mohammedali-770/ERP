@@ -3857,6 +3857,83 @@ export interface DecidePaymentChangeInput {
   readonly reason: string;
 }
 
+/** One statement as erp.supplier_statements() lists it, newest first (0054, ADR-0064). */
+export interface SupplierStatementRow {
+  readonly supplier_statement_id: string;
+  readonly seq: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly statement_date: string;
+  readonly period_from: string;
+  readonly period_to: string;
+  readonly currency: string;
+  readonly closing_balance_minor: number | null;
+  readonly line_count: number;
+  readonly statement_total_minor: number;
+  readonly recorded_by: string;
+  readonly recorded_at: string;
+}
+
+export interface SupplierStatementQuery {
+  readonly supplierId: string | null;
+  readonly before: string | null;
+  readonly limit: number;
+}
+
+/** One line of the check: a line the statement lists, or an invoice here it leaves out. */
+export interface SupplierStatementCheck {
+  readonly result: 'agrees' | 'amount_differs' | 'not_recorded' | 'rejected_here' | 'not_on_statement';
+  /** The statement's line, or null for an invoice it leaves out. */
+  readonly line_no: number | null;
+  readonly stated_number: string | null;
+  readonly stated_date: string | null;
+  readonly stated_amount_minor: number | null;
+  /** The invoice here, or null where none was recorded. */
+  readonly supplier_invoice_id: string | null;
+  readonly invoice_number: string | null;
+  readonly invoice_date: string | null;
+  readonly invoice_state: string | null;
+  readonly invoice_total_minor: number | null;
+  readonly payable_minor: number | null;
+  readonly paid_minor: number | null;
+}
+
+/** One statement whole (erp.get_supplier_statement()), checked against the ERP as it stands. */
+export interface SupplierStatement {
+  readonly supplier_statement_id: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly statement_date: string;
+  readonly period_from: string;
+  readonly period_to: string;
+  readonly currency: string;
+  readonly closing_balance_minor: number | null;
+  readonly statement_total_minor: number;
+  readonly erp_balance_minor: number;
+  readonly reason: string;
+  readonly recorded_by: string;
+  readonly recorded_at: string;
+  readonly decision_id: string;
+  readonly lines: readonly SupplierStatementCheck[];
+}
+
+/** A statement typed in: its lines as read from the text, nothing about the check. */
+export interface RecordSupplierStatementInput {
+  readonly decision_id: string;
+  readonly supplier_statement_id: string;
+  readonly supplier_id: string;
+  readonly statement_date: string;
+  readonly period_from: string;
+  readonly period_to: string;
+  readonly closing_balance_minor: number | null;
+  readonly lines: readonly { readonly number: string; readonly amount_minor: number; readonly invoice_date: string | null }[];
+  readonly reason: string;
+}
+
 /** One change as erp.payment_changes() lists it, newest first. */
 export interface PaymentChangeRow {
   readonly payment_change_id: string;
@@ -4189,6 +4266,9 @@ export interface Api {
   approvePaymentChange(paymentChangeId: string, input: DecidePaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
   rejectPaymentChange(paymentChangeId: string, input: DecidePaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
   cancelPaymentChange(paymentChangeId: string, input: DecidePaymentChangeInput): Promise<Answer<{ decision_id: string }>>;
+  supplierStatements(query: SupplierStatementQuery): Promise<Answer<{ statements: readonly SupplierStatementRow[]; next_before: string | null }>>;
+  getSupplierStatement(supplierStatementId: string): Promise<Answer<SupplierStatement>>;
+  recordSupplierStatement(input: RecordSupplierStatementInput): Promise<Answer<{ decision_id: string }>>;
   maintenanceJobs(query: MaintenanceJobQuery): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   myMaintenanceJobs(query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<Answer<{ jobs: readonly MaintenanceJobRow[]; next_before: string | null }>>;
   getMaintenanceJob(maintenanceJobId: string): Promise<Answer<MaintenanceJob>>;
@@ -4757,6 +4837,12 @@ export function createApi(config: ApiConfig): Api {
     approvePaymentChange: (id, input) => call('POST', `/payment-requests/changes/${encodeURIComponent(id)}/approve`, input, decision),
     rejectPaymentChange: (id, input) => call('POST', `/payment-requests/changes/${encodeURIComponent(id)}/reject`, input, decision),
     cancelPaymentChange: (id, input) => call('POST', `/payment-requests/changes/${encodeURIComponent(id)}/cancel`, input, decision),
+    supplierStatements: (q) =>
+      call('GET', `/payment-requests/statements${query({ supplier: q.supplierId, before: q.before, limit: q.limit })}`,
+        undefined, (b) => ({ statements: b['statements'] as SupplierStatementRow[], next_before: text(b['next_before']) })),
+    getSupplierStatement: (id) =>
+      call('GET', `/payment-requests/statements/${encodeURIComponent(id)}`, undefined, (b) => b['statement'] as SupplierStatement),
+    recordSupplierStatement: (input) => call('POST', '/payment-requests/statements', input, decision),
     maintenanceJobs: (q) =>
       call('GET', `/maintenance/jobs${query({ facility_id: q.facilityId, state: q.state, before: q.before, limit: q.limit })}`,
         undefined, (b) => ({ jobs: b['jobs'] as MaintenanceJobRow[], next_before: text(b['next_before']) })),
