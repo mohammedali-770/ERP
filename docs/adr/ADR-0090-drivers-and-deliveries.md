@@ -184,3 +184,11 @@ that replaces the bell's page (0096's calendar, 0150's recurring payments) and k
   `deliveries-match-their-decisions` holds every delivery line to a load, at its branch, not its
   actor's, holding the order's id alone. pgTAP: `1900_delivery_loaded_on_the_bell_test.sql`. The
   console's words, in both languages: `apps/console/test/notifications.test.ts`.
+
+## Staff testing pack (2026-12-17)
+
+`docs/lab/uat/drivers.md`, with its Arabic copy, is Wave 4's last step. It evidences a proposed
+requirement, `INV-P12` (who carries a branch order), and asks the owner two questions before
+switch-on: where and for which roles deliveries are switched on (A), and whether a driver serves
+the whole organisation or one warehouse or factory (B). The capabilities stay hidden until the
+pack is signed.
