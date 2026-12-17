@@ -210,6 +210,9 @@ function fakeDb(person: string | null, fail: Error | null = null, rows: Maintena
     maintenanceContractors: async (actor) => { calls.push({ method: 'maintenanceContractors', actor, args: [] }); return []; },
     recordMaintenanceBill: record('recordMaintenanceBill'),
     voidMaintenanceBill: record('voidMaintenanceBill'),
+    // 0108's are finance's routes (supplier-invoices.test.ts): the maintenance function reaches neither.
+    maintenanceBillsToInvoice: async () => { throw new Error('maintenanceBillsToInvoice is not used'); },
+    recordSupplierInvoiceForBill: async () => { throw new Error('recordSupplierInvoiceForBill is not used'); },
   };
   return {
     calls,

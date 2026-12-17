@@ -400,6 +400,11 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   maintenance_bill_number_is_stated: 'mnt_bill_bad_number',
   maintenance_bill_work_is_stated: 'mnt_bill_bad_work',
   maintenance_bill_void_reason_is_stated: 'rule_mnt_bill_void_reason',
+  // 0108's, for a supplier invoice that stands on a contractor's bill (ADR-0116).
+  supplier_invoice_bill_once: 'rule_si_bill_once',
+  supplier_invoice_bill_is_voided: 'rule_si_bill_voided',
+  supplier_invoice_vat_rate_is_known: 'rule_si_vat_rate',
+  maintenance_bill_is_invoiced: 'rule_mnt_bill_invoiced',
   maintenance_license_copy_is_small: 'rule_mnt_copy_small',
   maintenance_license_copy_exists: 'rule_mnt_copy_exists',
   // 0104's, for vehicles and equipment. Not maintenance_asset_decision_pkey; the guards are the owner's.

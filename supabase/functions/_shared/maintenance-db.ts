@@ -371,6 +371,47 @@ export interface VoidMaintenanceBill {
   readonly reason: string;
 }
 
+/**
+ * A bill waiting for a supplier invoice (erp.maintenance_bills_to_invoice(), 0108, ADR-0116): not
+ * voided, with no invoice standing on it. Read by finance, organisation-wide.
+ */
+export interface MaintenanceBillToInvoiceRow {
+  readonly bill_id: string;
+  readonly maintenance_job_id: string;
+  readonly job_title: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly bill_number: string;
+  /** 'YYYY-MM-DD'. */
+  readonly billed_on: string;
+  /** Whole halalas, with VAT. */
+  readonly amount_minor: number;
+  readonly currency: string;
+  readonly work_done: string;
+  readonly copy_type: string | null;
+  readonly recorded_at: string;
+}
+
+/** A supplier invoice that stands on a contractor's bill, recorded by finance (ADR-0116). */
+export interface RecordSupplierInvoiceForBill {
+  /** A supplier invoice decision's id: a retry is answered on supplier_invoice_decision_pkey. */
+  readonly decisionId: string;
+  readonly supplierInvoiceId: string;
+  /** Named in the path. */
+  readonly billId: string;
+  /** 'YYYY-MM-DD', or null for the contractor's payment terms after the day billed. */
+  readonly dueDate: string | null;
+  /** Basis points: 1500 is 15%. */
+  readonly vatRateBp: number;
+  readonly vatMinor: number;
+  readonly totalMinor: number;
+  readonly reason: string;
+}
+
 export interface MaintenanceDb {
   maintenanceJobs(actor: string, query: MaintenanceJobQuery): Promise<readonly MaintenanceJobRow[]>;
   myMaintenanceJobs(actor: string, query: Omit<MaintenanceJobQuery, 'facilityId'>): Promise<readonly MaintenanceJobRow[]>;
@@ -403,4 +444,6 @@ export interface MaintenanceDb {
   maintenanceContractors(actor: string): Promise<readonly MaintenanceContractor[]>;
   recordMaintenanceBill(actor: string, input: RecordMaintenanceBill): Promise<void>;
   voidMaintenanceBill(actor: string, input: VoidMaintenanceBill): Promise<void>;
+  maintenanceBillsToInvoice(actor: string): Promise<readonly MaintenanceBillToInvoiceRow[]>;
+  recordSupplierInvoiceForBill(actor: string, input: RecordSupplierInvoiceForBill): Promise<void>;
 }

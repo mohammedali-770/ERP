@@ -64,6 +64,9 @@ maintenance bill instead of an order. Payment requests, adjustments (0052), the 
 (0053) and later checks then apply unchanged. That widening is a separate migration in this wave's
 range, reviewed by the payables thread. This one leaves payment requests untouched.
 
+**Addendum (0108, 2026-12-17):** built as ADR-0116. A bill that a supplier invoice stands on is
+no longer voided: finance voids the invoice first (`maintenance_bill_is_invoiced`).
+
 ## Consequences
 
 - Gap 36's costs report can total a job's contractor bills, voided ones left out.

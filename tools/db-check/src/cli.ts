@@ -767,6 +767,16 @@ try {
     ['void_maintenance_bill', () => `select erp.void_maintenance_bill(${decisionOf('record_maintenance_bill')},
        'db-check retry probe', ${id('0000000ea001')}, now())`,
      'maintenance_contractor_bill_void_pkey'],
+    // 0108's route: a second bill, DBCHECK-2 for 10.00 riyals, which the accountant records as a
+    // supplier invoice (…da006) at 0% VAT, matched against its amount.
+    ['record_maintenance_bill (to invoice)', (d) => `select erp.record_maintenance_bill(${d}, ${id('0000000da005')},
+       ${id('000000005103')}, 'DBCHECK-2', erp.maintenance_today(), 1000, 'db-check retry probe', null, null,
+       ${id('0000000ea001')}, now())`,
+     'maintenance_contractor_bill_pkey'],
+    ['record_supplier_invoice_for_bill', (d) => `select erp.record_supplier_invoice_for_bill(${d}, ${id('0000000da006')},
+       ${decisionOf('record_maintenance_bill (to invoice)')}, null, 0, 0, 1000, 'db-check retry probe',
+       ${id('000000000907')}, now())`,
+     'supplier_invoice_decision_pkey'],
   ];
   // The decision a route above was given, for a later route that states it as its stamp.
   function decisionOf(route: string): string {
@@ -1586,6 +1596,44 @@ try {
       cluster.sql(`select erp.decide_supplier_invoice(${id(`0000000d50${n}6`)}, ${id(`0000000d50${n}4`)}, 'invoice_voided',
                      'db-check invoice probe', ${id('000000000907')}, now())`);
     }
+  }
+
+  // A SUPPLIER INVOICE ON A BILL (0108). An invoice recorded on a contractor's bill while the
+  // supervisor voids the bill: both take the bill's own lock, so the voiding waits, finds the
+  // invoice standing, and is refused. Without the lock the voiding read no invoice, and a bill
+  // was voided under an invoice that would be paid (ADR-0116 S4). A bill of its own, DBCHECK-3
+  // (…da007), on the probe job …da005; the invoice …da008.
+  {
+    cluster.sql(`select erp.record_maintenance_bill(${id('0000000da007')}, ${id('0000000da005')}, ${id('000000005103')},
+                   'DBCHECK-3', erp.maintenance_today(), 1000, 'db-check bill probe', null, null, ${id('0000000ea001')}, now())`);
+    const first = cluster.sqlConcurrently(`begin;
+      select erp.record_supplier_invoice_for_bill(${id('0000000da009')}, ${id('0000000da008')}, ${id('0000000da007')},
+        null, 0, 0, 1000, 'db-check bill probe', ${id('000000000907')}, now());
+      do $wait$ begin
+        for i in 1..400 loop
+          perform pg_stat_clear_snapshot();
+          exit when exists (select 1 from pg_stat_activity
+                            where application_name = 'erp_bill_void' and wait_event_type = 'Lock');
+          perform pg_sleep(0.025);
+        end loop;
+      end $wait$;
+      commit;`, 'erp_bill_invoice');
+    for (let i = 0; i < 400; i++) {
+      const written = cluster.sql(`select exists (select 1 from pg_stat_activity a join pg_locks l on l.pid = a.pid
+                                    where a.application_name = 'erp_bill_invoice'
+                                      and l.locktype = 'transactionid' and l.granted)`).trim() === 't';
+      if (written) break;
+      await pause(25);
+    }
+    const next = cluster.sqlConcurrently(`select erp.void_maintenance_bill(${id('0000000da007')}, 'db-check bill probe',
+      ${id('0000000ea001')}, now())`, 'erp_bill_void');
+    const [one, two] = await Promise.all([first, next]);
+    const refused = two.status !== 0 && /ERROR:\s+23001:/.test(two.stderr)
+      && /CONSTRAINT NAME:\s+maintenance_bill_is_invoiced(\s|$)/m.test(two.stderr);
+    report(one.status === 0 && refused,
+      'void_maintenance_bill: a bill voided while an invoice is recorded on it waits, and is refused',
+      `void_maintenance_bill: a bill voided during its invoice was answered "${two.status === 0 ? 'voided' : errorOf(two)}"` +
+        (one.status === 0 ? '' : `; the invoice failed too: ${errorOf(one)}`));
   }
 
   {
