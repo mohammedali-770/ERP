@@ -388,3 +388,38 @@ page and the usage page's `sold` column are step 4b.
 
 **Verification:** Node tests (`supabase/functions/_shared/test/branch-stock.test.ts`,
 `apps/console/test/branch-stock.test.ts`); the Deno branch-stock test.
+
+## Addendum — 2026-12-17: the branch scorecard (step 5)
+
+The owner answered three questions on 2026-12-17, one card each:
+
+- **W3-G: stock figures side by side, no combined score.** Each branch gets one row: business days
+  closed in the period, closing counts done, what was written off (waste, damage and expiry), usage
+  the records do not explain (0076's `unaccounted`) and what branch-order deliveries brought short
+  or damaged. Nothing is weighted or added into one mark.
+- **W3-H: losses across items are added in riyals at the transfer price**, held as whole halalas.
+  An item's price per base unit is the price in force at the movement's moment of its smallest
+  pack that has one, divided by that pack's factor (`erp.transfer_price_per_base()`). A quantity's
+  value is rounded half away from zero entry by entry, as 0026 rounds a line. An item with no
+  price counts at nothing and is counted apart (`unpriced_items`), never guessed at. A delivery
+  shortfall is valued at its order line's own price, as 0027 values what arrived.
+- **W3-I: management only, all branches side by side**, on 0027's right: read on
+  `ordering.branch_order_reports`, organisation-wide. No branch reads it. The period is 0027's:
+  `[from, to)` in calendar days, 1 to 366.
+
+Migration 0077 builds it as `erp.branch_scorecard(actor, from, to)`. Days are the branch's
+business days (Q-06):
+
+- A write-off counts on the business day of its moment. A reversal counts against the kind it
+  reverses, on its own day.
+- Unexplained usage counts on the day of the closing count that ends its window (W3-E).
+- A shortfall counts on the business day its standing receipt was made. Where the branch had no
+  closing time then, it counts on the calendar day.
+- A day is closed once its closing moment has passed under a closing time in force.
+
+0076's usage window query moved into `erp.branch_usage_figures()`, granted to nobody.
+`erp.branch_usage()` was recreated over it with the same columns and refusals, so the scorecard's
+unexplained figure is the usage page's, line for line. A read only: no table, log or decision.
+
+**Verification:** pgTAP 770, and 750 and 760 unchanged. The edge route and the console page are
+the next step.
