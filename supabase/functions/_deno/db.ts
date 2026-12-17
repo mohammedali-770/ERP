@@ -1530,7 +1530,7 @@ export function makeDb(sql: Sql): Db {
     glAccountLines: (actor, glAccountId, q) => run(async () => (await sql`
       select entry_id, seq::text as seq, entry_date::text as entry_date, source_kind, source_id, about, reverses_kind, line_no,
              amount_minor, facility_id, facility_code, facility_en, facility_ar, branch_id, branch_code, branch_en, branch_ar,
-             supplier_id, supplier_code, supplier_en, supplier_ar
+             supplier_id, supplier_code, supplier_en, supplier_ar, cost_centre_id, cost_centre_code, cost_centre_en, cost_centre_ar
         from erp.gl_account_lines(${actor}::uuid, ${glAccountId}::uuid, ${q.from}::date, ${q.to}::date)`
     ).map((row) => withMinor<Record<string, unknown>>('erp.gl_account_lines', row, ['amount_minor']))),
     glAccountHistory: (actor, glAccountId) => run(async () => (await sql`

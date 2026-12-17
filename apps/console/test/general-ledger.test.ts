@@ -21,6 +21,7 @@ const line = (over: Partial<GlLineRow> = {}): GlLineRow => ({
   entry_id: 'e', seq: '1', entry_date: '2026-12-17', source_kind: 'stock', source_id: 's', about: 'receipt', reverses_kind: null,
   line_no: 1, amount_minor: 100, facility_id: null, facility_code: null, facility_en: null, facility_ar: null, branch_id: null,
   branch_code: null, branch_en: null, branch_ar: null, supplier_id: null, supplier_code: null, supplier_en: null, supplier_ar: null,
+  cost_centre_id: null, cost_centre_code: null, cost_centre_en: null, cost_centre_ar: null,
   ...over,
 });
 
@@ -63,9 +64,25 @@ test('every kind 0314 books is worded in both languages, and a reversal names wh
   assert.deepEqual(aboutKeys({ about: 'waste', reverses_kind: null }), { key: 'gl_about_waste', reverses: null });
   assert.deepEqual(aboutKeys({ about: 'reversal', reverses_kind: 'dispatch' }), { key: 'gl_about_reversal', reverses: 'gl_about_dispatch' });
   assert.deepEqual(aboutKeys({ about: 'mystery', reverses_kind: null }), { key: null, reverses: null });
-  for (const k of BOOKED_KINDS) if (k !== 'cost_set') assert.match(MIGRATION + read('supabase/migrations/20261219501100_stock_below_zero_with_a_warning.sql'), new RegExp(`'${k}'`), k);
+  for (const k of BOOKED_KINDS) if (k !== 'cost_set') assert.match(MIGRATION + read('supabase/migrations/20261219501100_stock_below_zero_with_a_warning.sql') + PAYABLES, new RegExp(`'${k}'`), k);
 });
 
 test('the page writes nothing, holds no timer and names no actor', () => {
   assert.doesNotMatch(SCREEN, /setInterval|setTimeout|useWrite|actor/);
+});
+
+const PAYABLES = read('supabase/migrations/20261219501500_books_keep_payables.sql');
+
+test('every entry 0315 books is worded: what erp.gl_book() and erp.gl_book_mirror() are told it is about', () => {
+  const abouts = new Set<string>();
+  for (const m of PAYABLES.matchAll(/perform erp\.gl_book(?:_mirror)?\('[a-z_]+', [a-z_.]+, '([a-z_]+)', (?:'([a-z_]+)'|null|[a-z_.]+)/g)) {
+    abouts.add(m[1]!);
+    if (m[2] !== undefined) abouts.add(m[2]);
+  }
+  assert.ok(abouts.size >= 9, [...abouts].join(' '));
+  for (const k of abouts) assert.ok((BOOKED_KINDS as readonly string[]).includes(k), k);
+});
+
+test('a line names its cost centre where it has one', () => {
+  assert.match(read('apps/console/src/screens/GeneralLedger.tsx'), /l\.cost_centre_code !== null/);
 });
