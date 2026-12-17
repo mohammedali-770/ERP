@@ -6,7 +6,7 @@
 -- Fixture ids are …f332NN.
 
 begin;
-select plan(12);
+select plan(14);
 
 create function pg_temp.u(p text) returns uuid language sql immutable as $f$
   select ('01936f00-0000-7000-8000-' || lpad(p, 12, '0'))::uuid
@@ -191,6 +191,38 @@ select is(pg_temp.after($$select 'recorded'$$,
                 '[{"description": "Lunch boxes", "quantity": "1", "unit_price_minor": 10000, "vat_rate_bp": 1500}]'::jsonb,
                 pg_temp.u('907'), now())$s$, (now() at time zone 'Asia/Riyadh')::date)),
   'refused 23505 customer_einvoice_no_is_unique', 'CONTROL: a credit note never takes an e-invoice number already recorded');
+
+-- A branch's waste reversed mirrors what was booked ----------------------------------------------
+
+-- BR-001 takes 5 kg of the warehouse's item in, at 4 riyals, and 2 kg expire; booked; the warehouse's
+-- cost then moves to 5 riyals, and the expiry is reversed.
+create function pg_temp.waste_then_reversed(p_cost_moves boolean) returns text[] language sql immutable as $f$
+  select array[
+    $s$select erp.set_stock_cost(pg_temp.u('f33280'), pg_temp.u('403'), pg_temp.u('4225'), 400, null, 'Testing.', pg_temp.u('900'), now())$s$,
+    $s$select erp.record_stock_adjustment(pg_temp.u('f33281'), pg_temp.u('401'), 'adjustment', null,
+         jsonb_build_array(jsonb_build_object('item_unit_id', pg_temp.u('4225'), 'quantity', '5', 'direction', 'in')),
+         'testing', null, pg_temp.u('901'), now())$s$,
+    $s$select erp.record_stock_adjustment(pg_temp.u('f33282'), pg_temp.u('401'), 'expiry', null,
+         jsonb_build_array(jsonb_build_object('item_unit_id', pg_temp.u('4225'), 'quantity', '2')), 'testing', null, pg_temp.u('901'), now())$s$,
+    'select erp.book_books()',
+    case when p_cost_moves then
+      $s$select erp.set_stock_cost(pg_temp.u('f33283'), pg_temp.u('403'), pg_temp.u('4225'), 500, pg_temp.u('f33280'), 'Testing.', pg_temp.u('900'), now())$s$
+    else 'select 1' end,
+    $s$select erp.reverse_stock_decision(pg_temp.u('f33284'), pg_temp.u('401'), pg_temp.u('f33282'), 'Counted wrong.', null,
+         pg_temp.u('901'), now())$s$,
+    'select erp.book_books()']
+$f$;
+
+create function pg_temp.waste_net() returns text language sql volatile as $f$
+  select coalesce(sum(l.amount_minor) filter (where a.sys_key = 'WASTE'), 0) || ' in ' || count(distinct e.entry_id) || ' entries'
+    from erp.gl_entry_ledger e join erp.gl_line_ledger l on l.entry_id = e.entry_id join erp.gl_account a on a.gl_account_id = l.gl_account_id
+   where e.source_kind = 'branch_stock' and e.source_id in (pg_temp.u('f33282'), pg_temp.u('f33284'))
+$f$;
+
+select is(pg_temp.after($$select pg_temp.waste_net()$$, variadic pg_temp.waste_then_reversed(true)),
+  '0 in 2 entries', 'CONTROL: waste reversed after the cost moved takes back exactly what was booked');
+select is(pg_temp.after($$select pg_temp.waste_net()$$, variadic pg_temp.waste_then_reversed(false)),
+  '0 in 2 entries', 'and so it does when the cost stood still');
 
 select * from finish();
 rollback;

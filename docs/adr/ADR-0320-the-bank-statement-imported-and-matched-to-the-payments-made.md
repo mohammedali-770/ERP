@@ -57,3 +57,11 @@ Our payables (ADR-0315) book every payment marked paid, or part paid, by transfe
 - Fees, interest and transfers between accounts set aside are not booked from here: they are
   booked by a journal (ADR-0317). Money in is not matched to till takings or deposits yet.
 - His per-account month closing is replaced by the books' month lock.
+
+## Addendum, 2026-12-17: corrections found in review
+
+- A statement written newest first is sent oldest first, since 0319 records lines in the order
+  sent and a day's closing balance is read from the last line recorded on it.
+- A file whose every row is already held saves nothing and is refused as
+  `bank_import_has_something_new`; the console then offers its repeats to whoever may keep them,
+  as after a file that brought something new.

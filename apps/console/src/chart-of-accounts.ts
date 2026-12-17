@@ -111,8 +111,12 @@ export function chartByType(rows: readonly GlAccountRow[], filter: string, showO
   })).filter((g) => g.rows.length > 0);
 }
 
-/** Whether what was read holds the lost decision: the account now stands on it. */
-export function accountHolds(seen: unknown, decisionId: string): boolean {
+/**
+ * Whether what was read holds the lost decision: the account now stands on it, or, for a new
+ * account, an account of the id it was added under exists, even one someone changed since.
+ */
+export function accountHolds(seen: unknown, decisionId: string, newAccountId: string | null = null): boolean {
   const rows = seen as readonly GlAccountRow[] | null;
-  return rows !== null && rows.some((r) => r.as_of_decision_id === decisionId);
+  return rows !== null && rows.some((r) => r.as_of_decision_id === decisionId
+    || (newAccountId !== null && r.gl_account_id === newAccountId));
 }

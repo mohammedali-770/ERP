@@ -43,6 +43,12 @@
 -- 6. Numbers past 9999 (0317, 0326). lpad(…, 4, '0') cuts a longer number to four characters, so
 --    the year's 10,000th journal, customer invoice, credit note or receipt would have been
 --    numbered as its 1,000th, and refused. A number now keeps every digit past the fourth.
+--
+-- 7. A branch's waste (0316). A reversal of waste already booked was priced again at the cost of
+--    the day of the sweep that found it, so a cost changed in between left WASTE holding the
+--    difference; it now mirrors the entry it reverses. And a cost worked out from a movement holds
+--    from the moment the stock moved, not from when the sweep costed it, so shelves and waste are
+--    valued at the cost of their own day.
 
 -- (1) The cash flow, an entry with no opening line counted as a flow.
 create or replace function erp.gl_cash_flow(p_actor_id uuid, p_from date, p_to date)
@@ -536,6 +542,142 @@ begin
     select coalesce(max(split_part(x.number, '-', 3)::integer), 0) + 1 into v_next from erp.customer_invoice x where x.number like v_like;
   end if;
   return p_prefix || '-' || v_y || '-' || lpad(v_next::text, greatest(4, length(v_next::text)), '0');
+end;
+$$;
+
+-- (7) A branch's waste reversed mirrors what was booked; costs by the moment stock moved.
+create or replace function erp.gl_cost_at(p_item_id uuid, p_day date)
+returns numeric
+language sql
+stable
+set search_path = pg_catalog, pg_temp
+as $$
+  -- A cost worked out from a movement holds from the moment the stock moved, however late the
+  -- sweep costed it; a person's cost from when it was set (0333).
+  select coalesce(
+    (select l.unit_cost_after
+       from erp.stock_cost_ledger l
+       join erp.facility f on f.facility_id = l.facility_id and f.facility_type in ('warehouse', 'factory')
+       left join erp.stock_ledger s on s.entry_id = l.entry_id
+      where l.item_id = p_item_id and l.unit_cost_after is not null
+        and (coalesce(s.occurred_at, l.costed_at) at time zone 'Asia/Riyadh')::date <= p_day
+      order by coalesce(s.occurred_at, l.costed_at) desc, l.cost_entry_id desc
+      limit 1),
+    (select l.unit_cost_after
+       from erp.stock_cost_ledger l
+       join erp.facility f on f.facility_id = l.facility_id and f.facility_type in ('warehouse', 'factory')
+      where l.item_id = p_item_id and l.unit_cost_after is not null
+      order by l.costed_at, l.cost_entry_id
+      limit 1),
+    0)
+$$;
+
+create or replace function erp.book_branches()
+returns integer
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  r       record;
+  v_n     integer := 0;
+  v_value bigint;
+  v_prev  bigint;
+  v_inv   uuid;
+  v_today date := (now() at time zone 'Asia/Riyadh')::date;
+begin
+  if not pg_try_advisory_xact_lock(hashtextextended('erp.gl_book_sweep', 0)) then
+    return 0;
+  end if;
+
+  -- 1. Waste, damage and expiry at a branch, and their reversals.
+  for r in
+    select s.decision_id, s.kind, s.facility_id, s.business_date, t.kind as target_kind,
+           round(sum(case l.direction when 'out' then l.base_quantity else -l.base_quantity end
+                     * erp.gl_cost_at(l.item_id, s.business_date)))::bigint as v
+      from erp.stock_decision s
+      join erp.facility f on f.facility_id = s.facility_id and f.facility_type = 'branch'
+      left join erp.stock_decision t on t.decision_id = s.reverses_decision_id
+      join erp.stock_ledger l on l.decision_id = s.decision_id
+     where (s.kind in ('waste', 'damage', 'expiry') or (s.kind = 'reversal' and t.kind in ('waste', 'damage', 'expiry')))
+       and not exists (select 1 from erp.gl_entry_ledger e where e.source_kind = 'branch_stock' and e.source_id = s.decision_id)
+       -- a reversal of waste already booked mirrors that entry below, never priced again (0333)
+       and not (s.kind = 'reversal' and exists (select 1 from erp.gl_entry_ledger e
+                                                where e.source_kind = 'branch_stock' and e.source_id = t.decision_id))
+     group by s.decision_id, s.kind, s.facility_id, s.business_date, t.kind, s.seq
+     order by s.seq
+  loop
+    perform erp.gl_book('branch_stock', r.decision_id, r.kind, r.target_kind, r.facility_id, r.business_date, jsonb_build_array(
+      jsonb_build_object('key', 'WASTE', 'amount', r.v, 'branch_id', r.facility_id),
+      jsonb_build_object('key', 'COGS_FOOD', 'amount', -r.v, 'branch_id', r.facility_id)));
+    v_n := v_n + 1;
+  end loop;
+
+  -- 1b. A reversal of waste already booked mirrors what was booked, whatever the cost is now.
+  for r in
+    select s.decision_id, s.facility_id, s.business_date, t.kind as target_kind, t.decision_id as target_id
+      from erp.stock_decision s
+      join erp.facility f on f.facility_id = s.facility_id and f.facility_type = 'branch'
+      join erp.stock_decision t on t.decision_id = s.reverses_decision_id and t.kind in ('waste', 'damage', 'expiry')
+     where s.kind = 'reversal'
+       and exists (select 1 from erp.gl_entry_ledger e where e.source_kind = 'branch_stock' and e.source_id = t.decision_id)
+       and not exists (select 1 from erp.gl_entry_ledger e where e.source_kind = 'branch_stock' and e.source_id = s.decision_id)
+     order by s.seq
+  loop
+    perform erp.gl_book_mirror('branch_stock', r.decision_id, 'reversal', r.target_kind, r.facility_id, r.business_date,
+                               array['branch_stock'], array[r.target_id]);
+    v_n := v_n + 1;
+  end loop;
+
+  -- 2. The shelves at the end of each month over for two days: its last closing count, at cost.
+  v_inv := erp.gl_account_for('INV_BRANCHES');
+  for r in
+    select distinct on (c.facility_id, date_trunc('month', c.business_day))
+           c.facility_id, c.decision_id, c.business_day, c.closes_at,
+           (date_trunc('month', c.business_day) + interval '1 month - 1 day')::date as month_end,
+           md5('branch_month:' || c.facility_id::text || ':' || to_char(c.business_day, 'YYYY-MM'))::uuid as source_id
+      from erp.branch_closing_count_log c
+     where (date_trunc('month', c.business_day) + interval '1 month + 1 day')::date <= v_today
+     order by c.facility_id, date_trunc('month', c.business_day), c.business_day desc, c.recorded_at desc
+  loop
+    continue when exists (select 1 from erp.gl_entry_ledger e where e.source_kind = 'branch_month' and e.source_id = r.source_id);
+    select coalesce(round(sum(h.on_hand * erp.gl_cost_at(h.item_id, r.business_day))), 0)::bigint into v_value
+      from (select l.item_id, sum(case l.direction when 'in' then l.base_quantity else -l.base_quantity end) as on_hand
+              from erp.stock_ledger l
+             where l.facility_id = r.facility_id
+               and l.occurred_at <= r.closes_at
+             group by l.item_id) h;
+    select coalesce(sum(l.amount_minor), 0)::bigint into v_prev
+      from erp.gl_line_ledger l where l.gl_account_id = v_inv and l.branch_id = r.facility_id;
+    perform erp.gl_book('branch_month', r.source_id, 'branch_shelf', null, r.facility_id, r.month_end, jsonb_build_array(
+      jsonb_build_object('key', 'INV_BRANCHES', 'amount', v_value - v_prev, 'branch_id', r.facility_id),
+      jsonb_build_object('key', 'BRANCH_STOCK_CHANGE', 'amount', v_prev - v_value, 'branch_id', r.facility_id)));
+    v_n := v_n + 1;
+  end loop;
+
+  -- 3. Till sales: each branch's standing import of a day; a day imported again, mirrored first.
+  for r in
+    select d.branch_id, d.sale_day, d.as_of_decision_id,
+           md5('till_day:' || d.as_of_decision_id::text || ':' || d.branch_id::text || ':' || d.sale_day::text)::uuid as source_id,
+           coalesce(sum(t.stated_amount_minor), 0)::bigint as stated, coalesce(sum(t.amount_minor), 0)::bigint as net
+      from erp.till_sales_day d
+      left join erp.till_sale_line t on t.decision_id = d.as_of_decision_id and t.branch_id = d.branch_id and t.sale_day = d.sale_day
+     group by d.branch_id, d.sale_day, d.as_of_decision_id
+  loop
+    continue when exists (select 1 from erp.gl_entry_ledger e where e.source_kind = 'till_day' and e.source_id = r.source_id);
+    perform erp.gl_book_mirror('till_day_replaced', e.source_id, 'reversal', 'till_day', r.branch_id, r.sale_day,
+                               array['till_day'], array[e.source_id])
+       from erp.gl_entry_ledger e
+      where e.source_kind = 'till_day' and e.facility_id = r.branch_id and e.entry_date = r.sale_day
+        and not exists (select 1 from erp.gl_entry_ledger x where x.source_kind = 'till_day_replaced' and x.source_id = e.source_id);
+    perform erp.gl_book('till_day', r.source_id, 'till_day', null, r.branch_id, r.sale_day, jsonb_build_array(
+      jsonb_build_object('key', 'CLEARING', 'amount', r.stated, 'branch_id', r.branch_id),
+      jsonb_build_object('key', 'SALES_FOOD', 'amount', -r.net, 'branch_id', r.branch_id),
+      jsonb_build_object('key', 'VAT_OUTPUT', 'amount', r.net - r.stated, 'branch_id', r.branch_id)));
+    v_n := v_n + 1;
+  end loop;
+
+  return v_n;
 end;
 $$;
 

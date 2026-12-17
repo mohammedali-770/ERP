@@ -107,6 +107,16 @@ test('the import states every row whole, keep only on the lines chosen, and a re
   });
   const kept = bankImportBody('dec.csv', 'ab', 'acc', rows, new Set([2]), ' twice ');
   assert.deepEqual([kept.kept_reason, kept.rows[0]!.keep], ['twice', true]);
+  const day = (line: number, date: string) => ({ ...rows[0]!, line, date, balance_minor: line });
+  assert.deepEqual(bankImportBody('d.csv', 'ab', 'acc', [day(2, '2026-12-05'), day(3, '2026-12-05'), day(4, '2026-12-01')], new Set(), '')
+    .rows.map((r) => r.line), [4, 3, 2], 'a statement written newest first is sent oldest first, so a day closes on its last line');
+  assert.deepEqual(bankImportBody('d.csv', 'ab', 'acc', [day(2, '2026-12-01'), day(3, '2026-12-05')], new Set(), '')
+    .rows.map((r) => r.line), [2, 3], 'oldest first is sent as it is');
+});
+
+test('a file whose every row is already held offers its repeats to whoever may keep them', () => {
+  const screen = readFileSync(new URL('../src/screens/BankReconciliation.tsx', import.meta.url), 'utf8');
+  assert.match(screen, /answer\.constraint === 'bank_import_has_something_new' && mayKeep/);
 });
 
 test('0319\'s failing rows are read back in the reader\'s language, every reason it raises worded', () => {

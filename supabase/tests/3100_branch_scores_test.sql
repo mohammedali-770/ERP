@@ -110,12 +110,13 @@ end
 $f$;
 
 -- ---------------------------------------------------------------------------
--- BR-002's score row for the last 31 days, as the accountant reads it.
+-- BR-002's score row for the last 31 days and the business day after today, as the accountant reads
+-- it: after 23:00 in Riyadh, what BR-002 does now falls on tomorrow's business day.
 create function pg_temp.score() returns text language sql stable as $f$
   select concat_ws(' ', s.received_minor, s.written_off_minor, coalesce(s.waste_permille::text, '-'), s.deliveries,
                    s.deliveries_with_difference, s.closing_counts, s.counts_needed,
                    s.lost_waste, s.lost_differences, s.lost_no_count, s.lost_rejected, coalesce(s.score::text, '-'))
-    from erp.branch_scores(pg_temp.u('907'), pg_temp.ago(30), pg_temp.ago(-1)) s
+    from erp.branch_scores(pg_temp.u('907'), pg_temp.ago(30), pg_temp.ago(-2)) s
    where s.branch_id = pg_temp.u('402')
 $f$;
 
