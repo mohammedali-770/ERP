@@ -5,14 +5,14 @@
 -- ADR-0065 (proposed) · ADR-0103 · invariants I-6, I-7
 --
 -- 0055 lets a payment request stand on an occurrence of a recurring payment instead of an
--- invoice, and a payment taken back (0052) name such a request. 0094 (approvals on the bell)
--- names a payment request's and a payment change's approval line by joining its invoice, an
--- inner join, so a recurring payment's request was told with no approval at all and the console
+-- invoice, and a payment taken back (0052) name such a request. 0094 (approvals on the bell),
+-- kept by 0096 (calendar on the bell), names a payment request's and a payment change's
+-- approval line by joining its invoice, an inner join, so a recurring payment's request was told with no approval at all and the console
 -- could neither name nor open it (found in review of 0055).
 --
--- This migration sorts after 0094 on purpose: 0055 sorts before it, so a widening there was
--- overwritten on every build. It recreates 0094's page, the same in all but those two lines,
--- which now join the invoice and the recurring payment outside and name the line by
+-- This migration sorts after 0094 and 0096 on purpose: 0055 sorts before them, so a widening there
+-- was overwritten on every build. It recreates 0096's page (0094's with the
+-- calendar column), the same in all but those two lines, which now join the invoice and the recurring payment outside and name the line by
 -- coalesce(invoice number, recurring payment title).
 --
 -- A LATER MIGRATION REPLACING erp.list_notifications() KEEPS THESE OUTER JOINS.
@@ -28,7 +28,7 @@ create function erp.list_notifications(
 returns table (
   notification_id uuid, seq bigint, kind text, facility_id uuid, facility_code text, stock_decision_id uuid,
   created_at timestamptz, read_at timestamptz, items jsonb, branch_order jsonb, conversation jsonb, request jsonb,
-  approval jsonb
+  approval jsonb, calendar jsonb
 )
 language plpgsql
 volatile
@@ -99,7 +99,12 @@ begin
               left join erp.payment_request r on r.payment_request_id = c.payment_request_id
               left join erp.supplier_invoice i on i.supplier_invoice_id = coalesce(c.supplier_invoice_id, r.supplier_invoice_id)
               left join erp.recurring_payment rp on rp.recurring_payment_id = r.recurring_payment_id
-             where d.decision_id = n.payment_change_decision_id))
+             where d.decision_id = n.payment_change_decision_id)),
+         (select jsonb_build_object('entry_id', e.entry_id, 'title', e.title, 'all_day', e.all_day,
+                                    'starts_at', e.starts_at, 'first_day', e.first_day, 'answer', d.answer)
+            from erp.calendar_decision d
+            join erp.calendar_entry e on e.entry_id = d.entry_id
+           where d.decision_id = n.calendar_decision_id)
     from erp.notification n
     left join erp.facility f on f.facility_id = n.facility_id
    where n.recipient_id = p_actor_id
@@ -110,5 +115,6 @@ begin
    limit p_limit;
 end;
 $$;
+
 revoke execute on function erp.list_notifications(uuid, uuid, bigint, integer) from public;
 grant execute on function erp.list_notifications(uuid, uuid, bigint, integer) to erp_app;

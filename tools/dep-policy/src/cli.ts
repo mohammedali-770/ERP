@@ -16,7 +16,7 @@ import {
   type Finding, type Manifest, type Lockfile,
 } from './rules.ts';
 import {
-  ruleEdgeDependencyMap, ruleEdgeLockfile, ruleEdgeImports, ruleEdgeHasOneConfig,
+  ruleEdgeDependencyMap, ruleEdgeLockfile, ruleEdgeImports, ruleEdgeHasOneConfig, ruleEdgeFunctionsAreConfigured,
   EDGE_CONFIG, EDGE_DIR, EDGE_LOCK, EDGE_DEPENDENCIES,
   type DenoConfig, type DenoLock,
 } from './deno.ts';
@@ -97,6 +97,13 @@ const findings: Finding[] = [
   ...ruleEdgeLockfile(denoConfig, denoLock),
   ...ruleEdgeImports(edgeSources),
   ...ruleEdgeHasOneConfig(tracked),
+  ...ruleEdgeFunctionsAreConfigured(
+    [...new Set(tracked
+      .filter((f) => f.startsWith(`${EDGE_DIR}/`) && f.endsWith('/index.ts'))
+      .map((f) => f.slice(EDGE_DIR.length + 1).split('/')[0]!)
+      .filter((d) => !d.startsWith('_')))].sort(),
+    readFileSync('supabase/config.toml', 'utf8'),
+  ),
 ];
 
 const registry = Object.keys(lock.packages ?? {}).filter(

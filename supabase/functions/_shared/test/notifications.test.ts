@@ -62,7 +62,7 @@ const ROW: Notification = {
     item_id: '01936f00-0000-7000-8000-000000004102', code: 'SF-CHK-STRIPS', name_en: 'Chicken strips',
     name_ar: 'شرائح دجاج', base_unit_key: 'piece', on_hand: '-28',
   }],
-  branch_order: null, conversation: null, request: null, approval: null,
+  branch_order: null, conversation: null, request: null, approval: null, calendar: null,
 };
 
 type Call = { method: string; actor: string; args: unknown[] };

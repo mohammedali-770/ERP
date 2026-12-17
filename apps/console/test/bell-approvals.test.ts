@@ -25,7 +25,7 @@ const WH: ViewerFacility = { facility_id: WAREHOUSE, code: 'WH-001', facility_ty
 const note = (over: Partial<Notification>): Notification => ({
   notification_id: N, seq: '1', kind: 'payment_request_waiting', facility_id: null, facility_code: null, stock_decision_id: null,
   created_at: '2026-12-17T06:00:00.000Z', read_at: null, items: [], branch_order: null, conversation: null, request: null,
-  approval: null, ...over,
+  approval: null, calendar: null, ...over,
 });
 
 test('every approval kind 0094 adds has words in both languages, and rings under approvals', () => {
@@ -37,7 +37,8 @@ test('every approval kind 0094 adds has words in both languages, and rings under
     assert.ok(key !== null, kind);
     assert.ok(STRINGS.en[key!].includes('{number}') && STRINGS.ar[key!].includes('{number}'), `${kind} names its number`);
   }
-  assert.match(MIGRATION, new RegExp(`topic in \\(${NOTIFICATION_TOPICS.map((t) => `'${t}'`).join(', ')}\\)`),
+  // 0094's six come first, in its order; 0096 adds the calendar after them (calendar.test.ts).
+  assert.match(MIGRATION, new RegExp(`topic in \\(${NOTIFICATION_TOPICS.slice(0, 6).map((t) => `'${t}'`).join(', ')}\\)`),
     'the topics are 0094\'s, in its order');
   assert.ok('notif_topic_approvals' in STRINGS.ar);
 });

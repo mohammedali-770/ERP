@@ -446,4 +446,30 @@ export interface MaintenanceDb {
   voidMaintenanceBill(actor: string, input: VoidMaintenanceBill): Promise<void>;
   maintenanceBillsToInvoice(actor: string): Promise<readonly MaintenanceBillToInvoiceRow[]>;
   recordSupplierInvoiceForBill(actor: string, input: RecordSupplierInvoiceForBill): Promise<void>;
+  maintenanceCosts(actor: string, period: MaintenanceCostsPeriod): Promise<readonly MaintenanceCostRow[]>;
+}
+
+/** GET /maintenance/costs (0109, ADR-0117): a stated period, at a facility or organisation-wide. */
+export interface MaintenanceCostsPeriod {
+  readonly facilityId: string | null;
+  readonly from: string;
+  readonly to: string;
+}
+
+/** A job's cost in the period: parts at their stock cost, bills as billed with VAT, in whole halalas. */
+export interface MaintenanceCostRow {
+  readonly maintenance_job_id: string;
+  readonly job_no: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly title: string;
+  readonly state: string;
+  readonly maintenance_asset_id: string | null;
+  readonly asset_code: string | null;
+  readonly asset_name: string | null;
+  readonly parts_minor: number;
+  readonly parts_unpriced: boolean;
+  readonly bills_minor: number;
+  readonly bill_count: number;
+  readonly total_minor: number;
 }

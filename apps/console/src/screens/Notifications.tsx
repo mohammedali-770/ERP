@@ -123,7 +123,7 @@ export function Notifications({ ctx }: { ctx: Ctx }) {
             return (
               <li key={n.notification_id} className={n.read_at === null ? 'unread' : undefined}>
                 <div className="notification-head">
-                  <strong>{kind === null ? n.kind : t(lang, kind, kindVars(n))}</strong>
+                  <strong>{kind === null ? n.kind : t(lang, kind, kindVars(n, lang))}</strong>
                   {n.read_at === null ? <span className="pill">{t(lang, 'notif_unread')}</span> : null}
                   <span className="muted">{formatRiyadh(lang, n.created_at)}</span>
                 </div>

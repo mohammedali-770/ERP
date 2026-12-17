@@ -109,7 +109,7 @@ test('the calendar groups by day and adds in BigInt, and each line opens its req
   ]);
   for (const k of CALENDAR_KINDS) {
     assert.match(MIGRATION, new RegExp(`select [a-z._ ]+, '${k}'(::text as line_kind)?,`), `${k} is a line 0055 answers`);
-    assert.equal([...I18N.matchAll(new RegExp(`^  cal_line_${k}: `, 'gm'))].length, 2, `${k} in both languages`);
+    assert.equal([...I18N.matchAll(new RegExp(`^  paycal_line_${k}: `, 'gm'))].length, 2, `${k} in both languages`);
   }
   for (const k of RECURRING_KINDS) {
     assert.match(MIGRATION, new RegExp(`'${k}'`), `${k} is a kind 0055 records`);

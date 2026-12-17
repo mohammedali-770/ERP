@@ -298,3 +298,48 @@ export function ruleEdgeHasOneConfig(tracked: readonly string[]): Finding[] {
     .map((f) => finding('edge-has-one-config', `${f} is a second dependency manifest under supabase/`,
       `every function resolves through ${EDGE_CONFIG} and ${EDGE_LOCK}; a per-function file escapes both`));
 }
+
+/**
+ * Every function is deployed through its own section of supabase/config.toml, and the CLI
+ * bundles it with the import map that section names. A function whose section lost its
+ * keys was bundled without the map and could not resolve `postgres` (staging deploy,
+ * 2026-12-17): every function directory has a section with `verify_jwt = false` and
+ * `import_map = "./functions/deno.json"`, and every section a directory.
+ */
+export function ruleEdgeFunctionsAreConfigured(functionDirs: readonly string[], configToml: string): Finding[] {
+  const sections = new Map<string, string[]>();
+  let current: string[] | null = null;
+  for (const raw of configToml.split('\n')) {
+    const line = raw.trim();
+    const header = /^\[(.+)\]$/.exec(line);
+    if (header !== null) {
+      const fn = /^functions\.([A-Za-z0-9_-]+)$/.exec(header[1]!);
+      current = fn === null ? null : [];
+      if (fn !== null) sections.set(fn[1]!, current!);
+      continue;
+    }
+    if (current !== null && line.length > 0 && !line.startsWith('#')) current.push(line.replace(/\s+/g, ' '));
+  }
+  const findings: Finding[] = [];
+  for (const dir of functionDirs) {
+    const keys = sections.get(dir);
+    if (keys === undefined) {
+      findings.push(finding('edge-function-is-configured', `supabase/config.toml has no [functions.${dir}]`,
+        'every function is deployed through its own section, with verify_jwt off and the one import map'));
+      continue;
+    }
+    for (const want of ['verify_jwt = false', `import_map = "./functions/deno.json"`]) {
+      if (!keys.includes(want)) {
+        findings.push(finding('edge-function-is-configured', `[functions.${dir}] in supabase/config.toml lacks ${want}`,
+          'without the import map the CLI bundles the function unable to resolve its dependency'));
+      }
+    }
+  }
+  for (const name of sections.keys()) {
+    if (!functionDirs.includes(name)) {
+      findings.push(finding('edge-function-is-configured', `[functions.${name}] names no directory under ${EDGE_DIR}`,
+        'a section without its function fails the deploy'));
+    }
+  }
+  return findings;
+}

@@ -56,33 +56,33 @@ export function PayablesCalendar({ ctx }: { ctx: Ctx }) {
   return (
     <section>
       <a href="#payment_requests">{t(lang, 'back')}</a>
-      <header className="page-header"><h1>{t(lang, 'cal_title')}</h1></header>
-      <p className="muted">{t(lang, 'cal_hint')}</p>
+      <header className="page-header"><h1>{t(lang, 'paycal_title')}</h1></header>
+      <p className="muted">{t(lang, 'paycal_hint')}</p>
 
       <form className="filters" onSubmit={show}>
-        <input type="date" aria-label={t(lang, 'cal_first_day')} title={t(lang, 'cal_first_day')} value={first}
+        <input type="date" aria-label={t(lang, 'paycal_first_day')} title={t(lang, 'paycal_first_day')} value={first}
           onChange={(e) => setFirst(e.target.value)} dir="ltr" />
-        <input type="date" aria-label={t(lang, 'cal_last_day')} title={t(lang, 'cal_last_day')} value={last}
+        <input type="date" aria-label={t(lang, 'paycal_last_day')} title={t(lang, 'paycal_last_day')} value={last}
           onChange={(e) => setLast(e.target.value)} dir="ltr" />
-        <button type="submit" className="primary">{t(lang, 'cal_show')}</button>
+        <button type="submit" className="primary">{t(lang, 'paycal_show')}</button>
       </form>
-      {problem ? <Notice tone="error" text={t(lang, 'rule_cal_period')} /> : null}
+      {problem ? <Notice tone="error" text={t(lang, 'rule_paycal_period')} /> : null}
 
       {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
       {lines === null && failure === null ? <Loading lang={lang} /> : null}
-      {lines !== null && lines.length === 0 ? <p className="muted">{t(lang, 'cal_none')}</p> : null}
+      {lines !== null && lines.length === 0 ? <p className="muted">{t(lang, 'paycal_none')}</p> : null}
 
       {lines !== null && lines.length > 0 && totals !== null ? (
         <>
           <p>
-            {t(lang, 'cal_total')}: <strong><bdi dir="ltr">{formatMinor(lang, totals.total)}</bdi></strong>
-            {totals.overdue > 0 ? <> · {t(lang, 'cal_overdue')}: <strong><bdi dir="ltr">{formatMinor(lang, totals.overdue)}</bdi></strong></> : null}
+            {t(lang, 'paycal_total')}: <strong><bdi dir="ltr">{formatMinor(lang, totals.total)}</bdi></strong>
+            {totals.overdue > 0 ? <> · {t(lang, 'paycal_overdue')}: <strong><bdi dir="ltr">{formatMinor(lang, totals.overdue)}</bdi></strong></> : null}
           </p>
           <table className="table">
             <thead>
               <tr>
-                <th>{t(lang, 'rec_due_on')}</th><th>{t(lang, 'cal_kind')}</th><th>{t(lang, 'supplier')}</th>
-                <th>{t(lang, 'cal_what')}</th><th>{t(lang, 'pay_amount')}</th>
+                <th>{t(lang, 'rec_due_on')}</th><th>{t(lang, 'paycal_kind')}</th><th>{t(lang, 'supplier')}</th>
+                <th>{t(lang, 'paycal_what')}</th><th>{t(lang, 'pay_amount')}</th>
               </tr>
             </thead>
             {calendarDays(lines).map((d) => (
@@ -91,9 +91,9 @@ export function PayablesCalendar({ ctx }: { ctx: Ctx }) {
                   <tr key={`${l.line_kind}:${l.payment_request_id ?? l.supplier_invoice_id ?? l.recurring_payment_id}:${l.due_on}:${i}`}>
                     <td>{i === 0 ? <bdi dir="ltr">{d.day}</bdi> : null}</td>
                     <td>
-                      {label(lang, `cal_line_${l.line_kind}`)}
+                      {label(lang, `paycal_line_${l.line_kind}`)}
                       {l.request_state !== null ? <> · {label(lang, `pay_state_${l.request_state}`)}</> : null}
-                      {l.overdue ? <> · <strong>{t(lang, 'cal_overdue')}</strong></> : null}
+                      {l.overdue ? <> · <strong>{t(lang, 'paycal_overdue')}</strong></> : null}
                     </td>
                     <td><bdi dir="ltr">{l.supplier_code}</bdi> — {localName(lang, { name_en: l.supplier_name_en, name_ar: l.supplier_name_ar })}</td>
                     <td><a href={calendarHref(l)}><bdi>{l.invoice_number ?? l.recurring_title ?? ''}</bdi></a></td>
@@ -101,7 +101,7 @@ export function PayablesCalendar({ ctx }: { ctx: Ctx }) {
                   </tr>
                 ))}
                 <tr className="subtotal">
-                  <td colSpan={4} className="muted">{t(lang, 'cal_day_total')}</td>
+                  <td colSpan={4} className="muted">{t(lang, 'paycal_day_total')}</td>
                   <td><bdi dir="ltr">{formatMinor(lang, d.total)}</bdi></td>
                 </tr>
               </tbody>

@@ -8,5 +8,7 @@ export const messagesNotUsed = notUsed<MessagesDb>('messages', {
   sendMessage: true, markConversationRead: true,
   myRequests: true, getRequest: true, requestOwners: true, raiseRequest: true, reassignRequest: true,
   changeRequestDue: true, finishRequest: true, closeOrReopenRequest: true,
+  myCalendar: true, getCalendarEntry: true, calendarPeople: true, makeCalendarEntry: true, changeCalendarEntry: true,
+  inviteToCalendarEntry: true, answerCalendarInvitation: true, cancelCalendarEntry: true,
   notificationChoices: true, setNotificationChoice: true,
 });
