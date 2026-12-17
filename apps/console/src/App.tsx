@@ -63,6 +63,7 @@ import { StatementNew, StatementPage, StatementsList } from './screens/SupplierS
 import { RecurringList, RecurringNew, RecurringPage } from './screens/RecurringPayments.tsx';
 import { PayablesCalendar } from './screens/PayablesCalendar.tsx';
 import { SpendLists } from './screens/SpendLists.tsx';
+import { Budgets } from './screens/Budgets.tsx';
 import { RequestNew, RequestPage, RequestsList } from './screens/PaymentRequests.tsx';
 import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
 import { LazywaitBranches, LazywaitConnection } from './screens/Lazywait.tsx';
@@ -880,6 +881,7 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'recurring_payment': return <RecurringPage ctx={ctx} recurringPaymentId={route.recurringPaymentId} />;
       case 'payables_calendar': return <PayablesCalendar ctx={ctx} />;
       case 'spend_lists': return <SpendLists ctx={ctx} />;
+      case 'budgets': return <Budgets ctx={ctx} />;
     }
   }
   if (navIdOf(route) === 'maintenance') {
