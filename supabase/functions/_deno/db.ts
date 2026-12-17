@@ -100,8 +100,8 @@ function fromHex(hex: string): Uint8Array {
 
 export function makeDb(sql: Sql): Db {
   return {
-    async signIn(employeeNumber, pin) {
-      const [row] = await sql`select erp.sign_in(${employeeNumber}::text, ${pin}::text) as answer`;
+    async signIn(employeeNumber, pin, source) {
+      const [row] = await sql`select erp.sign_in(${employeeNumber}::text, ${pin}::text, ${source}::text) as answer`;
       return asSignInAnswer(row?.['answer']);
     },
     async resolveSession(token) {

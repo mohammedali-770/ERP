@@ -42,7 +42,8 @@ export type SignInAnswer =
   | { readonly status: 'ok'; readonly person_id: string; readonly token: string; readonly expires_at: string }
   | { readonly status: 'wrong'; readonly attempts_left?: number }
   | { readonly status: 'locked'; readonly locked_until: string }
-  | { readonly status: 'disabled' };
+  | { readonly status: 'disabled' }
+  | { readonly status: 'throttled' };
 
 /** `erp.resolve_session()`: who a token names now, or why it names nobody. */
 export type SessionAnswer =
@@ -71,7 +72,8 @@ export interface ViewerAnswer {
 }
 
 export interface SessionDb {
-  signIn(employeeNumber: string, pin: string): Promise<SignInAnswer>;
+  /** `source`: the keyed hash of the caller's address, 64 hex characters (0171). */
+  signIn(employeeNumber: string, pin: string, source: string): Promise<SignInAnswer>;
   resolveSession(token: string): Promise<SessionAnswer>;
   signOut(token: string): Promise<SignOutAnswer>;
   viewer(personId: string, facilityId: string | null): Promise<ViewerAnswer>;
@@ -112,6 +114,7 @@ export function asSignInAnswer(value: unknown): SignInAnswer {
     }
     if (status === 'locked' && isText(value['locked_until'])) return { status, locked_until: value['locked_until'] };
     if (status === 'disabled') return { status };
+    if (status === 'throttled') return { status };
   }
   throw new UnexpectedAnswer('erp.sign_in', value);
 }

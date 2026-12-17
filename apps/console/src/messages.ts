@@ -785,6 +785,7 @@ export function signInMessage(lang: Lang, r: SignInResult, formatTime: (iso: str
         : `${t(lang, 'signin_wrong_pin')} ${t(lang, 'signin_attempts_left', { n: r.attempts_left })}`;
     case 'locked': return t(lang, 'signin_locked', { time: formatTime(r.locked_until) });
     case 'disabled': return t(lang, 'signin_account_disabled');
+    case 'throttled': return t(lang, 'signin_throttled');
     case 'malformed': return t(lang, 'signin_malformed');
   }
 }

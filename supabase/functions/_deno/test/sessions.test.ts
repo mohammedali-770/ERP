@@ -19,12 +19,12 @@
  * supabase/seeds/0015_identity.sql seeds. The one that fails is a random number nobody
  * holds, so repeated local runs neither lock a seeded person nor move the counters
  * pgTAP 070 and 090 count from; 090 also counts only its own attempts. What the run
- * commits — a signed-out session and two log rows — stays until the next `db reset`.
+ * commits — two signed-out sessions and this run's log rows — stays until the next `db reset`.
  */
 import postgres from 'postgres';
 import { connect, type Connection } from '../db.ts';
 import { session, signIn, signOut } from '../../_shared/handlers.ts';
-import type { Deps } from '../../_shared/http.ts';
+import { signInSourceHasher, type Deps } from '../../_shared/http.ts';
 
 const CASHIER = '01936f00-0000-7000-8000-000000000901';
 const BRANCH = '01936f00-0000-7000-8000-000000000401';
@@ -55,7 +55,9 @@ Deno.test('the edge signs in, resolves and signs out through erp_edge', async (t
   edgeUrl.password = password;
   const edge = postgres(edgeUrl.toString(), { max: 1, prepare: false, onnotice: () => {} });
   const db: Connection = connect(edgeUrl.toString());
-  const deps: Deps = { db, allowedOrigins: new Set() };
+  // A fresh key each run, so this run's addresses hash apart from any earlier run's (0171).
+  const signInSource = await signInSourceHasher(crypto.randomUUID() + crypto.randomUUID());
+  const deps: Deps = { db, allowedOrigins: new Set(), signInSource };
   const [started] = await owner`select clock_timestamp() as at`;
   const nobody = `7${String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(9, '0').slice(0, 9)}`;
 
@@ -129,6 +131,36 @@ Deno.test('the edge signs in, resolves and signs out through erp_edge', async (t
                                where attempted_at >= ${started?.['at']} order by attempted_at`;
       equal(rows.map((r) => [r['outcome'], r['person_id']]),
         [['ok', CASHIER], ['wrong', null]], 'this run\'s attempts, in order');
+    });
+
+    await t.step('each attempt keeps the keyed hash of its address, never the address (0171)', async () => {
+      const expected = await signInSource!(new Request('http://edge.test/sign-in'));
+      const rows = await owner`select encode(source_hash, 'hex') as source from erp.sign_in_log
+                               where attempted_at >= ${started?.['at']} order by attempted_at`;
+      equal(rows.map((r) => r['source']), [expected, expected], 'both attempts, from no stated address');
+    });
+
+    await t.step('the twentieth failure from one address throttles it, and only it (0171, Q-24)', async () => {
+      const from = (address: string, number: string, pin: string) => signIn(new Request('http://edge.test/sign-in', {
+        method: 'POST', headers: { 'x-forwarded-for': address },
+        body: JSON.stringify({ employee_number: number, pin }),
+      }), deps);
+      const address = `198.51.100.${1 + (crypto.getRandomValues(new Uint8Array(1))[0] ?? 0) % 250}`;
+      for (let i = 0; i < 20; i++) {
+        const stranger = `8${String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(9, '0').slice(0, 9)}`;
+        const response = await from(address, stranger, '000000');
+        equal(response.status, 401, `failure ${i + 1} is answered as a wrong PIN`);
+        await response.body?.cancel();
+      }
+      const throttled = await from(address, '1001', '100001');
+      equal(throttled.status, 429, 'the right PIN from a throttled address is not even checked');
+      equal(await throttled.json(), { status: 'throttled' }, 'answer');
+      const elsewhere = await from('192.0.2.10', '1001', '100001');
+      equal(elsewhere.status, 200, 'another address signs the same person in');
+      const body = await elsewhere.json();
+      await signOut(new Request('http://edge.test/sign-out', {
+        method: 'POST', headers: { authorization: `Bearer ${body.token}` },
+      }), deps).then((r) => r.body?.cancel());
     });
 
     await t.step('signing out ends the session', async () => {

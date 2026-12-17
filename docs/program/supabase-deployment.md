@@ -286,6 +286,12 @@ What the owner sets, and never in a file:
    address, a preview's say, comma-separated after it. Each entry must be an exact
    origin, and no wildcard is accepted, so a preview's own address is refused unless it
    is named. Until it is set, the functions answer no browser.
+10. **`SIGN_IN_SOURCE_KEY`**, the third edge function secret, set **before the first
+   `update` run that carries 0171** (ADR-0130 §5): at least 32 random characters, for
+   example `openssl rand -base64 48`, kept in the password manager. The sign-in function
+   keys a hash of the caller's address with it, so the log never holds the address itself.
+   Until it is set, sign-in answers 503 and nobody can sign in; the other functions are
+   unaffected. Changing it later restarts every address's count of failures.
 
 The CLI bundles the functions in its own edge-runtime image, from `deno.json`'s import
 map; `deno.lock` binds CI's `deno check --frozen`, not that bundle. The pgTAP suites (§4)

@@ -103,3 +103,25 @@ the owner runs it, from `psql`, as `erp.bootstrap_administrator()` is run; the n
 number are typed there, never written in this public repository. `db:check` now builds a
 database from the migrations alone and sets it up exactly as the runbook says, so the clean
 start is proved on every change, not first tried on the real project.
+
+## 5. The sign-in limit (0171, Q-24)
+
+The owner's answer to Q-24 (2026-12-17): limit sign-in attempts per source address at the edge,
+and record a keyed hash of the address in the sign-in log. Built as 0171:
+
+- The sign-in function takes the first `X-Forwarded-For` entry (the address Supabase's gateway
+  saw) and sends `erp.sign_in()` its HMAC-SHA-256 under `SIGN_IN_SOURCE_KEY`, as 64 hex
+  characters. With the key unset or shorter than 32 characters, sign-in answers 503 and calls
+  nothing: a limit that silently fell back to none would be worse than an outage the owner sees.
+- `erp.sign_in_log` gains `source_hash` (32 bytes) on every new attempt. The address itself is
+  never stored, and the key lives only in the edge's environment.
+- `erp.sign_in()` now takes the source. Under an advisory lock on it, 20 attempts that were not
+  `ok` from one source in the last 15 minutes make the next one `throttled`: recorded with no
+  person, answered 429, and no PIN is checked, so a throttled guess neither proves a PIN nor adds
+  to that person's five-miss lockout. The per-person lockout (0014) is unchanged.
+- The console says "Too many failed sign-ins from this network. Wait 15 minutes, then try again."
+  in both languages.
+
+A shared office address counts all its staff's failures together; 20 in 15 minutes is well above
+what people mistyping make. Device recording and log retention, Q-24's other options, stay open.
+

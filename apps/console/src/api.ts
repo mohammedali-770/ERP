@@ -61,6 +61,7 @@ export type SignInResult =
   | { readonly status: 'wrong'; readonly attempts_left?: number }
   | { readonly status: 'locked'; readonly locked_until: string }
   | { readonly status: 'disabled' }
+  | { readonly status: 'throttled' }
   | { readonly status: 'malformed' };
 
 export interface ViewerFacility {
@@ -4814,7 +4815,7 @@ export function createApi(config: ApiConfig): Api {
     return failure(response.status, parsed);
   }
 
-  const SIGN_IN: Readonly<Record<string, number>> = { ok: 200, wrong: 401, disabled: 403, locked: 423, malformed: 400 };
+  const SIGN_IN: Readonly<Record<string, number>> = { ok: 200, wrong: 401, disabled: 403, locked: 423, throttled: 429, malformed: 400 };
   const asIs = <T>(b: Record<string, unknown>) => b as unknown as T;
   const decision = (b: Record<string, unknown>) => ({ decision_id: String(b['decision_id']) });
   const summary = (b: Record<string, unknown>): ImportSummary => ({
