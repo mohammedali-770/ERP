@@ -5,7 +5,7 @@ import { dir, label, localName, t, type Lang } from './i18n.ts';
 import { leaveGuard } from './leave.ts';
 import { failureMessage } from './messages.ts';
 import { connectivity } from './offline.ts';
-import { NAVIGATION, itemIsVisible, itemIsWritable, visibleNavigation, type NavItem } from './navigation.ts';
+import { NAVIGATION, itemIsVisible, itemIsWritable, menuGroups, visibleNavigation, type NavItem } from './navigation.ts';
 import { formatRoute, navIdOf, parseRoute, type Route } from './route.ts';
 import { storeLang, storedLang, tokenStore, type StorageLike } from './session.ts';
 import { defaultFacility, facilitiesWritable, itemsWritable, suppliersWritable, toViewer, transferPricesWritable } from './viewer.ts';
@@ -18,6 +18,7 @@ import { ItemImport } from './screens/ItemImport.tsx';
 import { ItemPrices } from './screens/ItemPrices.tsx';
 import { ItemsList } from './screens/ItemsList.tsx';
 import { SignIn } from './screens/SignIn.tsx';
+import { Sidebar } from './screens/Sidebar.tsx';
 import { SupplierContact } from './screens/SupplierContact.tsx';
 import { SupplierDetail } from './screens/SupplierDetail.tsx';
 import { SupplierCreate, SupplierEdit } from './screens/SupplierForm.tsx';
@@ -59,6 +60,9 @@ import { MaintenanceCosts } from './screens/MaintenanceCosts.tsx';
 import { DeliveryBoard, DriverPerformance, DriverRoutes, MyDeliveries, PickingSheet } from './screens/Deliveries.tsx';
 import { ChangeNew, ChangePage, ChangesList } from './screens/PaymentChanges.tsx';
 import { StatementNew, StatementPage, StatementsList } from './screens/SupplierStatements.tsx';
+import { RecurringList, RecurringNew, RecurringPage } from './screens/RecurringPayments.tsx';
+import { PayablesCalendar } from './screens/PayablesCalendar.tsx';
+import { SpendLists } from './screens/SpendLists.tsx';
 import { RequestNew, RequestPage, RequestsList } from './screens/PaymentRequests.tsx';
 import { TillProducts, TillSalesImport, TillSalesReport } from './screens/TillSales.tsx';
 import { LazywaitBranches, LazywaitConnection } from './screens/Lazywait.tsx';
@@ -181,6 +185,9 @@ export function App() {
   const [bellPage, setBellPage] = useState(0);
   /** The screen search (Ctrl K) and the person's recent screens in this browser (screen-search.ts). */
   const [searchOpen, setSearchOpen] = useState(false);
+  /** Whether the sidebar's drawer is open, on a narrow screen (screens/Sidebar.tsx). */
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const [recent, setRecent] = useState<readonly string[]>([]);
   /** The person's favourite screens, kept on them (preferences.ts); and a counter that reads them again. */
   const [favourites, setFavourites] = useState<readonly string[]>([]);
@@ -540,6 +547,11 @@ export function App() {
   return (
     <div className="shell">
       <header className="topbar">
+        <button type="button" className="menu-toggle" aria-controls="console-menu" aria-expanded={drawerOpen}
+                onClick={() => setDrawerOpen((o) => !o)}>
+          <span aria-hidden="true">☰</span>
+          <span className="visually-hidden">{t(lang, 'menu_label')}</span>
+        </button>
         <strong className="brand">
           <picture>
             <source srcSet={markDark} media="(prefers-color-scheme: dark)" />
@@ -585,37 +597,10 @@ export function App() {
         <button type="button" onClick={() => signOut()}>{t(lang, 'sign_out')}</button>
       </header>
       <div className="body">
-        <nav className="menu" aria-label="menu">
-          <ul>
-            <li>
-              <a href="#" aria-current={route.screen === 'home' ? 'page' : undefined}>{t(lang, 'home')}</a>
-            </li>
-          </ul>
-          {starredScreens.length > 0 ? (
-            <section className="favourites">
-              <h2>{t(lang, 'nav_favourites')}</h2>
-              <ul>
-                {starredScreens.map((e) => (
-                  <li key={e.id}>
-                    <a href={`#${e.id}`} aria-current={current === e.id ? 'page' : undefined}>{label(lang, e.labelKey)}</a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-          {groups.map((group) => (
-            <section key={group.labelKey}>
-              <h2>{label(lang, group.labelKey)}</h2>
-              <ul>
-                {group.items.map((item) => (
-                  <li key={item.id}>
-                    <a href={`#${item.id}`} aria-current={current === item.id ? 'page' : undefined}>{label(lang, item.labelKey)}</a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </nav>
+        <Sidebar lang={lang} groups={menuGroups(NAVIGATION, viewer)} favourites={starredScreens}
+                 navId={current ?? (route.screen === 'unknown' ? route.id : null)}
+                 hash={formatRoute(route)} isHome={route.screen === 'home'} personId={data.person.person_id}
+                 storage={prefs} drawerOpen={drawerOpen} onCloseDrawer={closeDrawer} />
         <main className="content">
           {offlineNotice}
           {viewer.preview ? <p role="status">{t(lang, 'preview_read_only')}</p> : null}
@@ -673,9 +658,18 @@ function changeLogHere(ctx: Ctx, itemsVisible: boolean): ChangeLogSource[] {
 
 function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Route; itemsVisible: boolean; anyVisible: boolean }) {
   const { lang } = ctx;
-  if (route.screen === 'unknown' && NAVIGATION.some((g) => g.items.some((i) => i.id === route.id))) {
-    // A menu entry whose module has not reached its screens yet (navigation.ts).
-    return <Notice tone="info" text={t(lang, 'not_built_yet')} />;
+  const unbuilt = route.screen === 'unknown' ? NAVIGATION.flatMap((g) => g.items).find((i) => i.id === route.id) : undefined;
+  if (unbuilt !== undefined) {
+    // A menu entry whose module has not reached its screens yet (navigation.ts): a planned
+    // feature, shown to everyone signed in, says so and offers nothing else.
+    return (
+      <section>
+        <header className="page-header">
+          <h1>{label(lang, unbuilt.labelKey)} {unbuilt.planned === true ? <span className="soon">{t(lang, 'menu_soon')}</span> : null}</h1>
+        </header>
+        <Notice tone="info" text={t(lang, unbuilt.planned === true ? 'planned_feature' : 'not_built_yet')} />
+      </section>
+    );
   }
   if (route.screen === 'home' || route.screen === 'unknown') {
     // The home asks erp.home_cards(), which shows each card only where its page would open (ADR-0040).
@@ -891,6 +885,11 @@ function Screen({ ctx, route, itemsVisible, anyVisible }: { ctx: Ctx; route: Rou
       case 'supplier_statements': return <StatementsList ctx={ctx} />;
       case 'supplier_statement_new': return <StatementNew ctx={ctx} />;
       case 'supplier_statement': return <StatementPage ctx={ctx} supplierStatementId={route.supplierStatementId} />;
+      case 'recurring_payments': return <RecurringList ctx={ctx} />;
+      case 'recurring_payment_new': return <RecurringNew ctx={ctx} />;
+      case 'recurring_payment': return <RecurringPage ctx={ctx} recurringPaymentId={route.recurringPaymentId} />;
+      case 'payables_calendar': return <PayablesCalendar ctx={ctx} />;
+      case 'spend_lists': return <SpendLists ctx={ctx} />;
     }
   }
   if (navIdOf(route) === 'maintenance') {

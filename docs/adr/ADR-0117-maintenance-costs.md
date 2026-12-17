@@ -40,9 +40,8 @@ as waste, is never a maintenance cost.
 A contractor's bill counts at its amount as billed, VAT included, on the day it was billed. A
 voided bill counts for nothing.
 
-The owner was asked (Q8, 2026-12-17) whether bills should count with VAT, before VAT once
-invoiced, or both. The recommended answer, with VAT, is built. If the owner chooses otherwise,
-the change is to K2 alone.
+The owner answered Q8 on 2026-12-17 (decision card): bills count as billed, with VAT, as
+built. Before VAT once invoiced, and both side by side, were not chosen.
 
 ### K3. A line is a job
 
@@ -79,5 +78,5 @@ refused by name (`maintenance_costs_period`). The console asks for Riyadh's mont
 
 ## Open questions
 
-- Q8 (asked 2026-12-17): how contractor bills should count. Built on the recommended answer.
-- Who else should read the report, such as the maintenance supervisor, waits on Q8.
+- Q8 answered 2026-12-17: contractor bills count as billed, with VAT (K2, as built).
+- Q9 answered 2026-12-17: management only, as built (both maintenance jobs read and stock costs read); the supervisor and the accountant do not read it.

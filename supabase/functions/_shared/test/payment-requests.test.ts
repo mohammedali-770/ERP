@@ -47,12 +47,17 @@ const D1 = '01936f00-0000-7000-8000-0000000f5101';
 const D2 = '01936f00-0000-7000-8000-0000000f5102';
 const CHANGE = '01936f00-0000-7000-8000-0000000f5251';
 const STATEMENT = '01936f00-0000-7000-8000-0000000f5481';
+const RECURRING = '01936f00-0000-7000-8000-0000000f5591';
+const CATEGORY = '01936f00-0000-7000-8000-0000000f5621';
+const CENTRE = '01936f00-0000-7000-8000-0000000f5641';
+const DEPARTMENT = '01936f00-0000-7000-8000-000000000501';
 
 const ROW: PaymentRequestRow = {
   payment_request_id: REQUEST, seq: '42', supplier_invoice_id: INVOICE, invoice_number: 'INV-001', supplier_id: SUPPLIER,
   supplier_code: 'SUP-PACK', supplier_name_en: 'Gulf Packaging', supplier_name_ar: 'الخليج للتغليف', currency: 'SAR',
   amount_minor: 460000, pay_by: '2027-02-14', state: 'requested', requested_by: ACCOUNTANT,
-  requested_at: '2026-12-16T08:00:00+00:00', paid_on: null,
+  requested_at: '2026-12-16T08:00:00+00:00', paid_on: null, recurring_payment_id: null, recurring_title: null, due_on: null,
+  expense_category_id: CATEGORY, expense_category_code: 'RENT', cost_centre_id: CENTRE, cost_centre_code: 'CC-HQ',
 };
 
 type Call = { method: string; actor: string; args: unknown[] };
@@ -202,6 +207,18 @@ function fakeDb(person: string | null, override: Partial<PaymentRequestsDb> = {}
     supplierStatements: record('supplierStatements') as PaymentRequestsDb['supplierStatements'],
     getSupplierStatement: record('getSupplierStatement') as PaymentRequestsDb['getSupplierStatement'],
     recordSupplierStatement: record('recordSupplierStatement') as PaymentRequestsDb['recordSupplierStatement'],
+    recurringPayments: record('recurringPayments') as PaymentRequestsDb['recurringPayments'],
+    getRecurringPayment: record('getRecurringPayment') as PaymentRequestsDb['getRecurringPayment'],
+    setRecurringPayment: record('setRecurringPayment') as PaymentRequestsDb['setRecurringPayment'],
+    retireRecurringPayment: record('retireRecurringPayment') as PaymentRequestsDb['retireRecurringPayment'],
+    payablesCalendar: record('payablesCalendar') as PaymentRequestsDb['payablesCalendar'],
+    expenseCategories: record('expenseCategories') as PaymentRequestsDb['expenseCategories'],
+    setExpenseCategory: record('setExpenseCategory') as PaymentRequestsDb['setExpenseCategory'],
+    retireExpenseCategory: record('retireExpenseCategory') as PaymentRequestsDb['retireExpenseCategory'],
+    costCentres: record('costCentres') as PaymentRequestsDb['costCentres'],
+    costCentreDepartments: record('costCentreDepartments') as PaymentRequestsDb['costCentreDepartments'],
+    setCostCentre: record('setCostCentre') as PaymentRequestsDb['setCostCentre'],
+    retireCostCentre: record('retireCostCentre') as PaymentRequestsDb['retireCostCentre'],
   };
 }
 
@@ -221,7 +238,7 @@ const post = (path: string, body: unknown, headers: Record<string, string> = aut
 
 const RAISE = {
   decision_id: D1, payment_request_id: REQUEST, supplier_invoice_id: INVOICE, amount_minor: 460000, pay_by: null,
-  reason: 'Due at the end of the month.',
+  reason: 'Due at the end of the month.', expense_category_id: CATEGORY, cost_centre_id: CENTRE,
 };
 const DECIDE = { decision_id: D2, repeat_checked: true, reason: 'Within the month\'s budget.' };
 const PAID = {
@@ -244,6 +261,21 @@ const STATEMENT_TYPED = {
   reason: 'Emailed by the supplier.',
 };
 
+const RENT = {
+  decision_id: D1, recurring_payment_id: RECURRING, supplier_id: SUPPLIER, title: 'Shop rent', amount_minor: 500000,
+  every_months: 1, next_due: '2027-01-01', ends_on: null, expected_decision_id: null, reason: null,
+  expense_category_id: CATEGORY, cost_centre_id: CENTRE,
+};
+const RETIRE = { decision_id: D2, expected_decision_id: D1, reason: 'The lease ended.' };
+const CATEGORY_SET = {
+  decision_id: D1, expense_category_id: CATEGORY, code: 'RENT', name_en: 'Rent', name_ar: 'إيجار',
+  expected_decision_id: null, reason: null,
+};
+const CENTRE_SET = {
+  decision_id: D1, cost_centre_id: CENTRE, cost_centre_facility_id: WAREHOUSE, department_id: null, code: 'CC-WH',
+  name_en: 'Warehouse', name_ar: 'المستودع', expected_decision_id: null, reason: null,
+};
+
 const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ['raisePaymentRequest', '', RAISE],
   ['decidePaymentRequest', `/${REQUEST}/approve`, DECIDE],
@@ -256,6 +288,12 @@ const WRITES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> 
   ['decidePaymentChange', `/changes/${CHANGE}/reject`, DECIDE],
   ['decidePaymentChange', `/changes/${CHANGE}/cancel`, DECIDE],
   ['recordSupplierStatement', '/statements', STATEMENT_TYPED],
+  ['setRecurringPayment', '/recurring', RENT],
+  ['retireRecurringPayment', `/recurring/${RECURRING}/retire`, RETIRE],
+  ['setExpenseCategory', '/categories', CATEGORY_SET],
+  ['retireExpenseCategory', `/categories/${CATEGORY}/retire`, RETIRE],
+  ['setCostCentre', '/cost-centres', CENTRE_SET],
+  ['retireCostCentre', `/cost-centres/${CENTRE}/retire`, RETIRE],
 ];
 
 const without = (body: Record<string, unknown>, field: string) =>
@@ -279,7 +317,11 @@ test('CONTROL: every payment requests write acts as the signed-in person, whatev
 test('every payment requests read asks as the signed-in person, and never at a facility (ADR-0060 F4)', async () => {
   const reads = [['paymentRequests', '?'], ['supplierInvoicesToPay', '/invoices?'], ['getPaymentRequest', `/${REQUEST}?`],
                  ['paymentChanges', '/changes?'], ['getPaymentChange', `/changes/${CHANGE}?`],
-                 ['supplierStatements', '/statements?'], ['getSupplierStatement', `/statements/${STATEMENT}?`]] as const;
+                 ['supplierStatements', '/statements?'], ['getSupplierStatement', `/statements/${STATEMENT}?`],
+                 ['recurringPayments', '/recurring?'], ['getRecurringPayment', `/recurring/${RECURRING}?`],
+                 ['payablesCalendar', '/calendar?from=2026-12-01&to=2027-01-01'],
+                 ['expenseCategories', '/categories?'], ['costCentres', '/cost-centres?'],
+                 ['costCentreDepartments', '/cost-centres/departments?']] as const;
   for (const [method, path] of reads) {
     const db = fakeDb(CFO);
     const response = await paymentRequests(get(`${path}&facility_id=${WAREHOUSE}&actor_id=${ADMIN}`), deps(db));
@@ -310,7 +352,7 @@ test('raising passes every field in its place, and nothing else', async () => {
   assert.deepEqual(await json(response), { status: 'ok', decision_id: D1, payment_request_id: REQUEST });
   assert.deepEqual(db.calls[0]!.args, [{
     decisionId: D1, paymentRequestId: REQUEST, supplierInvoiceId: INVOICE, amountMinor: 460000, payBy: '2027-01-31',
-    reason: 'Due at the end of the month.',
+    reason: 'Due at the end of the month.', expenseCategoryId: CATEGORY, costCentreId: CENTRE,
   }]);
   const due = fakeDb(ACCOUNTANT);
   assert.equal((await paymentRequests(post('', RAISE), deps(due))).status, 200);
@@ -432,6 +474,52 @@ test('a statement passes its lines as typed, each with only its number, amount a
   assert.deepEqual(one.calls[0]!.args, [STATEMENT]);
 });
 
+test('a recurring payment passes every field in its place, and nothing else; none raises a request (0055)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const response = await paymentRequests(post('/recurring', { ...RENT, ends_on: '2027-12-31', reason: 'New lease.',
+    facility_id: WAREHOUSE, status: 'retired', set_by: CFO, starts_on: '2020-01-01', payment_request_id: REQUEST }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1, recurring_payment_id: RECURRING });
+  assert.deepEqual(db.calls[0]!.args, [{
+    decisionId: D1, recurringPaymentId: RECURRING, supplierId: SUPPLIER, title: 'Shop rent', amountMinor: 500000,
+    everyMonths: 1, nextDue: '2027-01-01', endsOn: '2027-12-31', expectedDecisionId: null, reason: 'New lease.',
+    expenseCategoryId: CATEGORY, costCentreId: CENTRE,
+  }]);
+  const retired = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(post(`/recurring/${RECURRING}/retire`, { ...RETIRE, recurring_payment_id: REQUEST }), deps(retired))).status, 200);
+  assert.deepEqual(retired.calls[0]!.args, [{
+    decisionId: D2, recurringPaymentId: RECURRING, expectedDecisionId: D1, reason: 'The lease ended.',
+  }], 'the recurring payment retired is the one the path names');
+  const calendar = fakeDb(CFO);
+  assert.equal((await paymentRequests(get('/calendar?from=2026-12-01&to=2027-03-01'), deps(calendar))).status, 200);
+  assert.deepEqual(calendar.calls[0]!.args, ['2026-12-01', '2027-03-01']);
+});
+
+test('the two lists pass every field in their place, and a cost centre\'s place is never read from facility_id (0056)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const response = await paymentRequests(post('/categories', { ...CATEGORY_SET, status: 'retired', facility_id: WAREHOUSE }), deps(db));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1, expense_category_id: CATEGORY });
+  assert.deepEqual(db.calls[0]!.args, [{
+    decisionId: D1, expenseCategoryId: CATEGORY, code: 'RENT', nameEn: 'Rent', nameAr: 'إيجار', expectedDecisionId: null,
+    reason: null,
+  }]);
+  const centre = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(post('/cost-centres', { ...CENTRE_SET, cost_centre_facility_id: null,
+    facility_id: WAREHOUSE, department_id: DEPARTMENT, expected_decision_id: D2, reason: 'Renamed.' }), deps(centre))).status, 200);
+  assert.deepEqual(centre.calls[0]!.args, [{
+    decisionId: D1, costCentreId: CENTRE, facilityId: null, departmentId: DEPARTMENT, code: 'CC-WH', nameEn: 'Warehouse',
+    nameAr: 'المستودع', expectedDecisionId: D2, reason: 'Renamed.',
+  }], 'null says the organisation\'s, whatever facility_id says');
+  const retired = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(post(`/cost-centres/${CENTRE}/retire`, { ...RETIRE, cost_centre_id: CATEGORY }), deps(retired))).status, 200);
+  assert.deepEqual(retired.calls[0]!.args, [{ decisionId: D2, id: CENTRE, expectedDecisionId: D1, reason: 'The lease ended.' }],
+    'the cost centre retired is the one the path names');
+  const category = fakeDb(ACCOUNTANT);
+  assert.equal((await paymentRequests(post(`/categories/${CATEGORY}/retire`, RETIRE), deps(category))).status, 200);
+  assert.deepEqual(category.calls[0]!.args, [{ decisionId: D2, id: CATEGORY, expectedDecisionId: D1, reason: 'The lease ended.' }]);
+});
+
 test('a path that is no route is 404 before any field is read', async () => {
   for (const request of [
     post(`/${REQUEST}/send`, DECIDE), post(`/${REQUEST}/refund`, DECIDE), post(`/${REQUEST}`, DECIDE), post('/invoices', RAISE),
@@ -439,6 +527,10 @@ test('a path that is no route is 404 before any field is read', async () => {
     post(`/changes/${CHANGE}/paid`, DECIDE), post(`/changes/${CHANGE}`, DECIDE), get(`/changes/${CHANGE}/history`),
     post(`/statements/${STATEMENT}`, STATEMENT_TYPED), post(`/statements/${STATEMENT}/approve`, DECIDE),
     get(`/statements/${STATEMENT}/lines`),
+    post(`/categories/${CATEGORY}`, CATEGORY_SET), post(`/categories/${CATEGORY}/approve`, DECIDE), get(`/categories/${CATEGORY}`),
+    post(`/cost-centres/${CENTRE}`, CENTRE_SET), post('/cost-centres/departments', CENTRE_SET), get(`/cost-centres/${CENTRE}`),
+    post(`/recurring/${RECURRING}`, RENT), post(`/recurring/${RECURRING}/raise`, DECIDE), post(`/recurring/${RECURRING}/approve`, DECIDE),
+    get(`/recurring/${RECURRING}/requests`), post('/calendar', {}), get('/calendar/x?from=2026-12-01&to=2027-01-01'),
     new Request(`${base}/${REQUEST}`, { method: 'DELETE', headers: auth }),
   ]) {
     const db = fakeDb(ADMIN);
@@ -515,6 +607,53 @@ test('a malformed payment requests field is a 400 naming it, and nothing reaches
     [post('/statements', without(STATEMENT_TYPED, 'reason')), 'reason'],
     [get('/statements?supplier=x'), 'supplier'],
     [get('/statements/not-a-uuid'), 'supplier_statement_id'],
+    // A recurring payment (0055): set whole, its amount and months JSON numbers, its days calendar text,
+    // and its last day, stamp and reason stated, null for none.
+    [post('/recurring', without(RENT, 'recurring_payment_id')), 'recurring_payment_id'],
+    [post('/recurring', without(RENT, 'expense_category_id')), 'expense_category_id'],
+    [post('/recurring', { ...RENT, cost_centre_id: null }), 'cost_centre_id'],
+    // Every payment names what it is spent on (0056), and the lists are set whole.
+    [post('', without(RAISE, 'expense_category_id')), 'expense_category_id'],
+    [post('', { ...RAISE, expense_category_id: 'RENT' }), 'expense_category_id'],
+    [post('', without(RAISE, 'cost_centre_id')), 'cost_centre_id'],
+    [post('/categories', without(CATEGORY_SET, 'code')), 'code'],
+    [post('/categories', { ...CATEGORY_SET, code: 'X'.repeat(21) }), 'code'],
+    [post('/categories', without(CATEGORY_SET, 'name_ar')), 'name_ar'],
+    [post('/categories', without(CATEGORY_SET, 'expected_decision_id')), 'expected_decision_id'],
+    [post('/categories', without(CATEGORY_SET, 'reason')), 'reason'],
+    [post('/cost-centres', without(CENTRE_SET, 'cost_centre_facility_id')), 'cost_centre_facility_id'],
+    [post('/cost-centres', { ...without(CENTRE_SET, 'cost_centre_facility_id'), facility_id: WAREHOUSE }), 'cost_centre_facility_id'],
+    [post('/cost-centres', without(CENTRE_SET, 'department_id')), 'department_id'],
+    [post('/cost-centres', { ...CENTRE_SET, department_id: '' }), 'department_id'],
+    [post('/cost-centres', without(CENTRE_SET, 'expected_decision_id')), 'expected_decision_id'],
+    [post(`/categories/${CATEGORY}/retire`, without(RETIRE, 'reason')), 'reason'],
+    [post('/categories/not-a-uuid/retire', RETIRE), 'expense_category_id'],
+    [post(`/cost-centres/${CENTRE}/retire`, { ...RETIRE, expected_decision_id: null }), 'expected_decision_id'],
+    [post('/cost-centres/not-a-uuid/retire', RETIRE), 'cost_centre_id'],
+    [post('/recurring', without(RENT, 'supplier_id')), 'supplier_id'],
+    [post('/recurring', without(RENT, 'title')), 'title'],
+    [post('/recurring', { ...RENT, title: 'x'.repeat(121) }), 'title'],
+    [post('/recurring', { ...RENT, amount_minor: '500000' }), 'amount_minor'],
+    [post('/recurring', { ...RENT, amount_minor: 5000.5 }), 'amount_minor'],
+    [post('/recurring', { ...RENT, every_months: '1' }), 'every_months'],
+    [post('/recurring', { ...RENT, every_months: 1.5 }), 'every_months'],
+    [post('/recurring', { ...RENT, every_months: 0 }), 'every_months'],
+    [post('/recurring', without(RENT, 'next_due')), 'next_due'],
+    [post('/recurring', { ...RENT, next_due: '2027-02-30' }), 'next_due'],
+    [post('/recurring', without(RENT, 'ends_on')), 'ends_on'],
+    [post('/recurring', { ...RENT, ends_on: '31/12/2027' }), 'ends_on'],
+    [post('/recurring', without(RENT, 'expected_decision_id')), 'expected_decision_id'],
+    [post('/recurring', { ...RENT, expected_decision_id: '' }), 'expected_decision_id'],
+    [post('/recurring', without(RENT, 'reason')), 'reason'],
+    [post(`/recurring/${RECURRING}/retire`, without(RETIRE, 'expected_decision_id')), 'expected_decision_id'],
+    [post(`/recurring/${RECURRING}/retire`, { ...RETIRE, expected_decision_id: null }), 'expected_decision_id'],
+    [post(`/recurring/${RECURRING}/retire`, without(RETIRE, 'reason')), 'reason'],
+    [post('/recurring/not-a-uuid/retire', RETIRE), 'recurring_payment_id'],
+    [get('/recurring/not-a-uuid'), 'recurring_payment_id'],
+    // The calendar's period is two calendar days, never defaulted.
+    [get('/calendar'), 'from'],
+    [get('/calendar?from=2026-12-01'), 'to'],
+    [get('/calendar?from=2026-12-01T00:00:00Z&to=2027-01-01'), 'from'],
   ];
   for (const [request, field] of cases) {
     const db = fakeDb(ADMIN);
@@ -549,6 +688,11 @@ test('each kind of payment requests refusal is answered as the person can act on
     ['recordSupplierStatement', new Refusal('23505', 'decision is already recorded', 'supplier_statement_decision_pkey', null, null), 409, 'already_recorded'],
     ['recordSupplierStatement', new Refusal('23514', 'line 2: invoice INV-001 is listed twice', 'supplier_statement_line_repeated', '2', null), 422, 'invalid'],
     ['recordSupplierStatement', new Refusal('P0002', `no supplier ${SUPPLIER}`, 'supplier_statement_supplier_exists', null, null), 404, 'not_found'],
+    ['setRecurringPayment', new Refusal('23505', 'decision is already recorded', 'recurring_payment_decision_pkey', null, null), 409, 'already_recorded'],
+    ['setRecurringPayment', new Refusal('23001', 'this recurring payment has changed since it was read: read it again', 'recurring_payment_stale', null, null), 422, 'refused'],
+    ['setRecurringPayment', new Refusal('23514', 'a recurring payment falls due every 1 to 12 months', 'recurring_payment_every_months_in_range', null, null), 422, 'invalid'],
+    ['retireRecurringPayment', new Refusal('23505', 'decision is already recorded', 'recurring_payment_decision_pkey', null, null), 409, 'already_recorded'],
+    ['retireRecurringPayment', new Refusal('P0002', `no recurring payment ${RECURRING}`, 'recurring_payment_exists', null, null), 404, 'not_found'],
   ];
   for (const [method, refusal, http, status] of cases) {
     const db = fakeDb(ADMIN, { [method]: async () => { throw refusal; } });

@@ -51,6 +51,14 @@ export const MAX_REASON = 500;
 /** The list's page (0051 answers 1 to 500). */
 export const REQUEST_PAGE = 100;
 
+/**
+ * What a request or change is known by: its invoice's number, or, for a recurring payment's
+ * request (0055), the recurring payment's title.
+ */
+export function requestSubject(r: { invoice_number: string | null; recurring_title?: string | null }): string {
+  return r.invoice_number ?? r.recurring_title ?? '';
+}
+
 // --- rights --------------------------------------------------------------------
 
 export interface PaymentRequestRights {
@@ -112,7 +120,7 @@ export function riyalsOf(minor: number): string {
 
 /** A request: its ids minted when the form opened. A day left empty asks for the invoice's due day. */
 export function raiseRequestBody(ids: { decision_id: string; payment_request_id: string }, f: {
-  supplierInvoiceId: string; amountMinor: number; payBy: string; reason: string;
+  supplierInvoiceId: string; amountMinor: number; payBy: string; reason: string; expenseCategoryId: string; costCentreId: string;
 }): RaisePaymentRequestInput {
   return {
     decision_id: ids.decision_id,
@@ -122,6 +130,8 @@ export function raiseRequestBody(ids: { decision_id: string; payment_request_id:
     // Stated, null included: the edge refuses a request that leaves it out (ADR-0061's step 2 addendum).
     pay_by: f.payBy.trim() === '' ? null : f.payBy.trim(),
     reason: f.reason.trim(),
+    expense_category_id: f.expenseCategoryId,
+    cost_centre_id: f.costCentreId,
   };
 }
 

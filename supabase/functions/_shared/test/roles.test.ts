@@ -51,6 +51,10 @@ const paymentRequestsNotUsed = notUsed<PaymentRequestsDb>('payment requests', {
   decidePaymentRequest: true, markPaymentRequestPaid: true,
   paymentChanges: true, getPaymentChange: true, requestPaymentChange: true, decidePaymentChange: true,
   supplierStatements: true, getSupplierStatement: true, recordSupplierStatement: true,
+  recurringPayments: true, getRecurringPayment: true, setRecurringPayment: true, retireRecurringPayment: true,
+  payablesCalendar: true,
+  expenseCategories: true, setExpenseCategory: true, retireExpenseCategory: true, costCentres: true,
+  costCentreDepartments: true, setCostCentre: true, retireCostCentre: true,
 });
 const supplierInvoicesNotUsed = notUsed<SupplierInvoicesDb>('supplier invoices', {
   supplierInvoices: true, getSupplierInvoice: true, purchaseOrdersToInvoice: true, purchaseOrderForInvoice: true,

@@ -62,9 +62,22 @@ insert into erp.department (department_id, facility_id, code, name_en, name_ar) 
   ('01936f00-0000-7000-8000-000000000502', '01936f00-0000-7000-8000-000000000401',
    'BOH', 'Kitchen', 'المطبخ');
 
-insert into erp.cost_centre (cost_centre_id, department_id, code, name_en, name_ar) values
+-- Recorded in 0056's log first, by nobody (cost_centre_recorded, as the facilities above), at
+-- the facility of its department, and stamped with that record.
+insert into erp.cost_centre_decision (
+  decision_id, kind, cost_centre_id, facility_id, department_id, code, name_en, name_ar, status, reason, actor_id,
+  decided_at, recorded_at
+) values
+  ('01936f00-0000-7000-8000-0000000c5601', 'cost_centre_recorded', '01936f00-0000-7000-8000-000000000601',
+   '01936f00-0000-7000-8000-000000000401', '01936f00-0000-7000-8000-000000000501',
+   'CC-FOH-01', 'Front of House Costs', 'تكاليف الصالة', 'active', null, null,
+   timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00');
+
+insert into erp.cost_centre (cost_centre_id, department_id, facility_id, code, name_en, name_ar, status,
+                             as_of_decision_id) values
   ('01936f00-0000-7000-8000-000000000601', '01936f00-0000-7000-8000-000000000501',
-   'CC-FOH-01', 'Front of House Costs', 'تكاليف الصالة');
+   '01936f00-0000-7000-8000-000000000401', 'CC-FOH-01', 'Front of House Costs', 'تكاليف الصالة', 'active',
+   '01936f00-0000-7000-8000-0000000c5601');
 
 -- Every channel PRG-002 names, so channel-specific logic has something to fail on.
 insert into erp.sales_channel (sales_channel_id, code, name_en, name_ar) values

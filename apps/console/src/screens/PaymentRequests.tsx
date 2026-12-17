@@ -9,13 +9,15 @@ import { label, localName, t, type Lang } from '../i18n.ts';
 import { isUnanswered, writeOutcome } from '../items.ts';
 import {
   decideRequestBody, MAX_REASON, needsRepeatCheck, MAX_REFERENCE, paidBody, PAYMENT_METHODS, raiseRequestBody, REQUEST_PAGE, REQUEST_STATES,
-  requestActions, requestAmount, requestHoldsDecision, riyalsOf, type RequestDecision,
+  requestActions, requestAmount, requestHoldsDecision, requestSubject, riyalsOf, type RequestDecision,
 } from '../payment-requests.ts';
 import { changeHoldsDecision, mayTakeBack, takeBackBody } from '../payment-changes.ts';
 import { formatMinor, formatRiyadh } from '../transfer-prices.ts';
 import type { Done } from '../write.ts';
 import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
 import { statementRights } from '../supplier-statements.ts';
+import { spendChosen } from '../spend-lists.ts';
+import { SpendPicker } from './SpendLists.tsx';
 import { useWrite } from './useWrite.tsx';
 
 type Banner = { tone: 'ok' | 'info'; text: string } | null;
@@ -94,6 +96,9 @@ export function RequestsList({ ctx }: { ctx: Ctx }) {
       <header className="page-header">
         <h1>{t(lang, 'payment_requests')}</h1>
         <span className="actions">
+          <a className="button" href="#payment_requests/calendar">{t(lang, 'paycal_title')}</a>
+          <a className="button" href="#payment_requests/recurring">{t(lang, 'rec_title')}</a>
+          <a className="button" href="#payment_requests/lists">{t(lang, 'spend_title')}</a>
           <a className="button" href="#payment_requests/changes">{t(lang, 'pch_title')}</a>
           {statementRights(ctx.supplierInvoices, ctx.paymentRequests).reads
             ? <a className="button" href="#payment_requests/statements">{t(lang, 'stm_open')}</a> : null}
@@ -122,7 +127,10 @@ export function RequestsList({ ctx }: { ctx: Ctx }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.payment_request_id} className={r.state === 'rejected' || r.state === 'cancelled' ? 'retired' : undefined}>
-                <td><a href={`#payment_requests/${r.payment_request_id}`} dir="ltr">{r.invoice_number}</a></td>
+                <td>
+                  <a href={`#payment_requests/${r.payment_request_id}`} dir={r.invoice_number === null ? undefined : 'ltr'}>{requestSubject(r)}</a>
+                  {r.recurring_payment_id !== null ? <> · <span className="muted">{t(lang, 'rec_recurring')}</span></> : null}
+                </td>
                 <td><bdi dir="ltr">{r.supplier_code}</bdi> — {supplierName(lang, r)}</td>
                 <td><bdi dir="ltr">{formatMinor(lang, r.amount_minor, r.currency)}</bdi></td>
                 <td><bdi dir="ltr">{r.pay_by}</bdi></td>
@@ -156,6 +164,9 @@ export function RequestNew({ ctx }: { ctx: Ctx }) {
   const [amount, setAmount] = useState('');
   const [payBy, setPayBy] = useState('');
   const [reason, setReason] = useState('');
+  // 0056: every request names its expense category and cost centre (the owner, 2026-12-17).
+  const [categoryId, setCategoryId] = useState('');
+  const [costCentreId, setCostCentreId] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [inDoubt, setInDoubt] = useState(false);
@@ -238,8 +249,12 @@ export function RequestNew({ ctx }: { ctx: Ctx }) {
         : t(lang, 'pay_more_than_left', { amount: formatMinor(lang, invoice.left_minor, invoice.currency) }));
     }
     if (payBy.trim() !== '' && !isDay(payBy.trim())) return setProblem(t(lang, 'pay_bad_pay_by'));
+    if (!spendChosen(categoryId, costCentreId)) return setProblem(t(lang, 'spend_bad_choice'));
     setProblem(null);
-    const body = raiseRequestBody(ids, { supplierInvoiceId: invoice.supplier_invoice_id, amountMinor: a.value, payBy, reason });
+    const body = raiseRequestBody(ids, {
+      supplierInvoiceId: invoice.supplier_invoice_id, amountMinor: a.value, payBy, reason, expenseCategoryId: categoryId,
+      costCentreId,
+    });
     void send(body);
   }
 
@@ -305,6 +320,8 @@ export function RequestNew({ ctx }: { ctx: Ctx }) {
           <Field label={t(lang, 'pay_pay_by')} hint={t(lang, 'pay_pay_by_hint', { day: invoice.due_date })}>
             <input type="date" dir="ltr" value={payBy} onChange={(e) => setPayBy(e.target.value)} />
           </Field>
+          <SpendPicker ctx={ctx} expenseCategoryId={categoryId} costCentreId={costCentreId}
+            onCategory={setCategoryId} onCostCentre={setCostCentreId} />
           <Field label={t(lang, 'reason')} hint={t(lang, 'pay_reason_hint')}>
             <input type="text" required maxLength={MAX_REASON} value={reason} onChange={(e) => setReason(e.target.value)} />
           </Field>
@@ -369,7 +386,7 @@ export function RequestPage({ ctx, paymentRequestId }: { ctx: Ctx; paymentReques
     <section>
       <a href="#payment_requests">{t(lang, 'back')}</a>
       <header className="page-header">
-        <h1><bdi dir="ltr">{request.invoice_number}</bdi> · <StateText lang={lang} state={request.state} /></h1>
+        <h1><bdi dir={request.invoice_number === null ? undefined : 'ltr'}>{requestSubject(request)}</bdi> · <StateText lang={lang} state={request.state} /></h1>
       </header>
       {banner ? <Notice tone={banner.tone} text={banner.text} /> : null}
       {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
@@ -380,14 +397,28 @@ export function RequestPage({ ctx, paymentRequestId }: { ctx: Ctx; paymentReques
         ? <RepeatNotice lang={lang} repeats={request.possible_repeats} /> : null}
       <dl className="facts">
         <dt>{t(lang, 'supplier')}</dt><dd><bdi dir="ltr">{request.supplier_code}</bdi> — {supplierName(lang, request)}</dd>
-        <dt>{t(lang, 'pay_invoice')}</dt>
-        <dd>
-          <a href={`#supplier_invoices/${request.supplier_invoice_id}`} dir="ltr">{request.invoice_number}</a>
-          {' · '}<bdi dir="ltr">{formatMinor(lang, request.invoice_total_minor, request.currency)}</bdi>
-          {' · '}{t(lang, 'si_due_date')} <bdi dir="ltr">{request.invoice_due_date}</bdi>
-        </dd>
+        {request.supplier_invoice_id !== null ? (
+          <>
+            <dt>{t(lang, 'pay_invoice')}</dt>
+            <dd>
+              <a href={`#supplier_invoices/${request.supplier_invoice_id}`} dir="ltr">{request.invoice_number}</a>
+              {' · '}<bdi dir="ltr">{formatMinor(lang, request.invoice_total_minor ?? 0, request.currency)}</bdi>
+              {' · '}{t(lang, 'si_due_date')} <bdi dir="ltr">{request.invoice_due_date}</bdi>
+            </dd>
+          </>
+        ) : (
+          <>
+            <dt>{t(lang, 'rec_recurring')}</dt>
+            <dd>
+              <a href={`#payment_requests/recurring/${request.recurring_payment_id}`}><bdi>{request.recurring_title}</bdi></a>
+              {' · '}{t(lang, 'rec_due_on')} <bdi dir="ltr">{request.due_on}</bdi>
+            </dd>
+          </>
+        )}
         <dt>{t(lang, 'pay_amount')}</dt><dd><strong><bdi dir="ltr">{formatMinor(lang, request.amount_minor, request.currency)}</bdi></strong></dd>
         <dt>{t(lang, 'pay_pay_by')}</dt><dd><bdi dir="ltr">{request.pay_by}</bdi></dd>
+        <dt>{t(lang, 'spend_category')}</dt><dd><bdi dir="ltr">{request.expense_category_code}</bdi></dd>
+        <dt>{t(lang, 'spend_cost_centre')}</dt><dd><bdi dir="ltr">{request.cost_centre_code}</bdi></dd>
         <dt>{t(lang, 'pay_raised')}</dt>
         <dd>{formatRiyadh(lang, request.requested_at)} · <span dir="ltr" title={request.requested_by}>{personLabel(ctx, request.requested_by)}</span></dd>
       </dl>

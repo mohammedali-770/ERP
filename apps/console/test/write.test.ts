@@ -398,7 +398,7 @@ test('CONTROL: every detail page\'s sub-forms share one write lifecycle, and loc
 
 test('CONTROL: every full-page form keeps the request it sent, locks while it is out, and Start over unlocks nothing it has not seen', () => {
   const pages: Array<[string, number]> = [['ItemForm.tsx', 2], ['SupplierForm.tsx', 2], ['FacilityForm.tsx', 2], ['StockEntry.tsx', 2],
-    ['Production.tsx', 1], ['StockOpening.tsx', 1], ['CashPurchases.tsx', 1], ['SupplierInvoices.tsx', 1], ['InvoiceOnBill.tsx', 1], ['PaymentRequests.tsx', 1], ['PaymentChanges.tsx', 1], ['SupplierStatements.tsx', 1], ['Maintenance.tsx', 1], ['MaintenanceSchedules.tsx', 1], ['MaintenanceLicenses.tsx', 1], ['MaintenanceAssets.tsx', 1]];
+    ['Production.tsx', 1], ['StockOpening.tsx', 1], ['CashPurchases.tsx', 1], ['SupplierInvoices.tsx', 1], ['InvoiceOnBill.tsx', 1], ['PaymentRequests.tsx', 1], ['PaymentChanges.tsx', 1], ['SupplierStatements.tsx', 1], ['RecurringPayments.tsx', 2], ['SpendLists.tsx', 3], ['Maintenance.tsx', 1], ['MaintenanceSchedules.tsx', 1], ['MaintenanceLicenses.tsx', 1], ['MaintenanceAssets.tsx', 1]];
   for (const [page, n] of pages) {
     const src = source(page);
     assert.equal([...src.matchAll(/disabled=\{inDoubt \|\| busy\}/g)].length, n, `${page}: both forms lock while a request is out`);

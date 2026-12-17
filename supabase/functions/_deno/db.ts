@@ -65,7 +65,8 @@ import type { CapabilitiesAnswer } from '../_shared/capabilities-db.ts';
 import type { CostEntryRow, LossRow, RecipeCostRow, UsageCostRow, ValuationRow, ValueOnRow } from '../_shared/costing-db.ts';
 import type { OrderToInvoiceRow, SupplierInvoiceRow } from '../_shared/supplier-invoices-db.ts';
 import type {
-  InvoiceToPayRow, PaymentChangeRow, PaymentRequestRow, SupplierStatementRow,
+  CostCentreDepartmentRow, CostCentreRow, ExpenseCategoryRow, InvoiceToPayRow, PayablesCalendarLine, PaymentChangeRow,
+  PaymentRequestRow, RecurringPaymentRow, SupplierStatementRow,
 } from '../_shared/payment-requests-db.ts';
 import { asRefusal } from '../_shared/refusal.ts';
 import type { LazywaitDb, PullOutcome } from '../_shared/lazywait-db.ts';
@@ -1248,17 +1249,21 @@ export function makeDb(sql: Sql): Db {
     // 0051. Organisation-wide, as 0050: no route takes a facility (ADR-0060 F4). Amounts are
     // bigints, answered as numbers through withMinor; days go out as text; the seq as text.
     paymentRequests: (actor, q) => run(async () => (await sql`
-      select payment_request_id, seq::text as seq, supplier_invoice_id, invoice_number, supplier_id, supplier_code,
+      select payment_request_id, seq::text as seq, supplier_invoice_id, invoice_number, recurring_payment_id,
+             recurring_title, due_on::text as due_on, supplier_id, supplier_code,
              supplier_name_en, supplier_name_ar, currency, amount_minor, pay_by::text as pay_by, state, requested_by,
-             requested_at, paid_on::text as paid_on
+             requested_at, paid_on::text as paid_on, expense_category_id, expense_category_code, cost_centre_id,
+             cost_centre_code
         from erp.payment_requests(${actor}::uuid, ${q.state}::text, ${q.beforeSeq}::bigint, ${q.limit}::integer)`
     ).map((r) => withMinor<PaymentRequestRow>('erp.payment_requests', r, ['amount_minor']))),
     getPaymentRequest: (actor, paymentRequestId) => run(async () => {
       const [row] = await sql`
         select payment_request_id, supplier_invoice_id, invoice_number, invoice_total_minor,
-               invoice_due_date::text as invoice_due_date, supplier_id, supplier_code, supplier_name_en,
+               invoice_due_date::text as invoice_due_date, recurring_payment_id, recurring_title,
+               due_on::text as due_on, supplier_id, supplier_code, supplier_name_en,
                supplier_name_ar, currency, amount_minor, pay_by::text as pay_by, state, requested_by, requested_at,
-               as_of_decision_id, possible_repeats, history
+               as_of_decision_id, possible_repeats, history, expense_category_id, expense_category_code,
+               cost_centre_id, cost_centre_code
           from erp.get_payment_request(${actor}::uuid, ${paymentRequestId}::uuid)`;
       return withMinor<Record<string, unknown>>('erp.get_payment_request', row ?? {},
         ['invoice_total_minor', 'amount_minor']);
@@ -1273,7 +1278,8 @@ export function makeDb(sql: Sql): Db {
     raisePaymentRequest: (actor, i) => run(async () => {
       await sql`select erp.raise_payment_request(
         ${i.decisionId}::uuid, ${i.paymentRequestId}::uuid, ${i.supplierInvoiceId}::uuid, ${i.amountMinor}::bigint,
-        ${i.payBy}::date, ${i.reason}::text, ${actor}::uuid, now())`;
+        ${i.payBy}::date, ${i.reason}::text, ${i.expenseCategoryId}::uuid, ${i.costCentreId}::uuid, ${actor}::uuid,
+        now())`;
     }),
     decidePaymentRequest: (actor, i) => run(async () => {
       await sql`select erp.decide_payment_request(
@@ -1341,6 +1347,75 @@ export function makeDb(sql: Sql): Db {
         ${i.decisionId}::uuid, ${i.supplierStatementId}::uuid, ${i.supplierId}::uuid, ${i.statementDate}::date,
         ${i.periodFrom}::date, ${i.periodTo}::date, ${i.closingBalanceMinor}::bigint,
         ${sql.json(i.lines as unknown as postgres.JSONValue)}::jsonb, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    // 0055 (ADR-0065). Recurring payments and the payables calendar; each read sweeps what fell
+    // due first, in the database. Days go out as text, amounts through withMinor.
+    recurringPayments: (actor) => run(async () => (await sql`
+      select recurring_payment_id, supplier_id, supplier_code, supplier_name_en, supplier_name_ar, title, currency,
+             amount_minor, every_months, starts_on::text as starts_on, next_due::text as next_due,
+             ends_on::text as ends_on, status, ended, set_by, as_of_decision_id, last_request_id,
+             last_due_on::text as last_due_on, last_request_state, expense_category_id, expense_category_code,
+             cost_centre_id, cost_centre_code
+        from erp.recurring_payments(${actor}::uuid)`
+    ).map((r) => withMinor<RecurringPaymentRow>('erp.recurring_payments', r, ['amount_minor']))),
+    getRecurringPayment: (actor, recurringPaymentId) => run(async () => {
+      const [row] = await sql`
+        select recurring_payment_id, supplier_id, supplier_code, supplier_name_en, supplier_name_ar, title, currency,
+               amount_minor, every_months, starts_on::text as starts_on, next_due::text as next_due,
+               ends_on::text as ends_on, status, ended, set_by, as_of_decision_id, requests, history,
+               expense_category_id, expense_category_code, cost_centre_id, cost_centre_code
+          from erp.get_recurring_payment(${actor}::uuid, ${recurringPaymentId}::uuid)`;
+      return withMinor<Record<string, unknown>>('erp.get_recurring_payment', row ?? {}, ['amount_minor']);
+    }),
+    setRecurringPayment: (actor, i) => run(async () => {
+      await sql`select erp.set_recurring_payment(
+        ${i.decisionId}::uuid, ${i.recurringPaymentId}::uuid, ${i.supplierId}::uuid, ${i.title}::text,
+        ${i.amountMinor}::bigint, ${i.everyMonths}::integer, ${i.nextDue}::date, ${i.endsOn}::date,
+        ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${i.expenseCategoryId}::uuid, ${i.costCentreId}::uuid,
+        ${actor}::uuid, now())`;
+    }),
+    retireRecurringPayment: (actor, i) => run(async () => {
+      await sql`select erp.retire_recurring_payment(
+        ${i.decisionId}::uuid, ${i.recurringPaymentId}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
+    payablesCalendar: (actor, from, to) => run(async () => (await sql`
+      select due_on::text as due_on, line_kind, supplier_id, supplier_code, supplier_name_en, supplier_name_ar, currency,
+             amount_minor, supplier_invoice_id, invoice_number, payment_request_id, request_state, recurring_payment_id,
+             recurring_title, overdue
+        from erp.payables_calendar(${actor}::uuid, ${from}::date, ${to}::date)`
+    ).map((r) => withMinor<PayablesCalendarLine>('erp.payables_calendar', r, ['amount_minor']))),
+    // 0056 (ADR-0066). The two lists every payment names, kept by the accountant.
+    expenseCategories: (actor) => run(async () => (await sql`
+      select expense_category_id, code, name_en, name_ar, status, as_of_decision_id
+        from erp.expense_categories(${actor}::uuid)`
+    ) as unknown as ExpenseCategoryRow[]),
+    setExpenseCategory: (actor, i) => run(async () => {
+      await sql`select erp.set_expense_category(
+        ${i.decisionId}::uuid, ${i.expenseCategoryId}::uuid, ${i.code}::text, ${i.nameEn}::text, ${i.nameAr}::text,
+        ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    retireExpenseCategory: (actor, i) => run(async () => {
+      await sql`select erp.retire_expense_category(
+        ${i.decisionId}::uuid, ${i.id}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    costCentres: (actor) => run(async () => (await sql`
+      select cost_centre_id, code, name_en, name_ar, facility_id, facility_code, department_id, department_code,
+             status, as_of_decision_id
+        from erp.cost_centres(${actor}::uuid)`
+    ) as unknown as CostCentreRow[]),
+    costCentreDepartments: (actor) => run(async () => (await sql`
+      select department_id, facility_id, code, name_en, name_ar
+        from erp.cost_centre_departments(${actor}::uuid)`
+    ) as unknown as CostCentreDepartmentRow[]),
+    setCostCentre: (actor, i) => run(async () => {
+      await sql`select erp.set_cost_centre(
+        ${i.decisionId}::uuid, ${i.costCentreId}::uuid, ${i.facilityId}::uuid, ${i.departmentId}::uuid, ${i.code}::text,
+        ${i.nameEn}::text, ${i.nameAr}::text, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
+    }),
+    retireCostCentre: (actor, i) => run(async () => {
+      await sql`select erp.retire_cost_centre(
+        ${i.decisionId}::uuid, ${i.id}::uuid, ${i.expectedDecisionId}::uuid, ${i.reason}::text, ${actor}::uuid, now())`;
     }),
     // 0100 (ADR-0110). The job number and a technician's open jobs go out as text, as every
     // seq; days as text, as every date this edge answers.

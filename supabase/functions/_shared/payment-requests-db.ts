@@ -1,7 +1,8 @@
 /**
  * What the payment-requests function asks the database: 0051's three write routes and three
  * reads, and 0052's two write routes and two reads over payment changes, one method each
- * (module 21, ADR-0061, ADR-0062).
+ * (module 21, ADR-0061, ADR-0062); 0054's statements; and 0055's recurring payments and payables
+ * calendar (ADR-0065); and 0056's expense categories and cost centres (ADR-0066).
  *
  * As ./supplier-invoices-db.ts: every method takes the actor FIRST and as its own argument,
  * never inside an input object. The only caller is ./payment-requests.ts, which passes
@@ -22,8 +23,13 @@ export interface PaymentRequestRow {
   readonly payment_request_id: string;
   /** Decimal text: the page cursor. */
   readonly seq: string;
-  readonly supplier_invoice_id: string;
-  readonly invoice_number: string;
+  /** The invoice it pays, or null for a recurring payment's request (0055). */
+  readonly supplier_invoice_id: string | null;
+  readonly invoice_number: string | null;
+  /** 0055: the recurring payment it was raised for, its title and the day due; null for an invoice's. */
+  readonly recurring_payment_id: string | null;
+  readonly recurring_title: string | null;
+  readonly due_on: string | null;
   readonly supplier_id: string;
   readonly supplier_code: string;
   readonly supplier_name_en: string;
@@ -37,6 +43,11 @@ export interface PaymentRequestRow {
   readonly requested_at: string;
   /** 'YYYY-MM-DD', once marked paid. */
   readonly paid_on: string | null;
+  /** 0056: the expense category and cost centre it is spent on. */
+  readonly expense_category_id: string;
+  readonly expense_category_code: string;
+  readonly cost_centre_id: string;
+  readonly cost_centre_code: string;
 }
 
 /** An invoice a request may be raised for: matched or approved, with something left to request. */
@@ -83,6 +94,9 @@ export interface RaisePaymentRequest {
   /** 'YYYY-MM-DD', or null for the invoice's due date. */
   readonly payBy: string | null;
   readonly reason: string;
+  /** 0056: every request names what it is spent on (the owner, 2026-12-17). */
+  readonly expenseCategoryId: string;
+  readonly costCentreId: string;
 }
 
 export interface DecidePaymentRequest {
@@ -115,8 +129,9 @@ export interface PaymentChangeRow {
   /** Decimal text: the page cursor. */
   readonly seq: string;
   readonly change_kind: 'invoice_adjustment' | 'payment_reversal';
-  readonly supplier_invoice_id: string;
-  readonly invoice_number: string;
+  /** Null on a payment taken back from a recurring payment's request (0055). */
+  readonly supplier_invoice_id: string | null;
+  readonly invoice_number: string | null;
   readonly supplier_id: string;
   readonly supplier_code: string;
   readonly supplier_name_en: string;
@@ -208,6 +223,150 @@ export interface RecordSupplierStatement {
   readonly reason: string;
 }
 
+/** One recurring payment as erp.recurring_payments() lists it (0055, ADR-0065). */
+export interface RecurringPaymentRow {
+  readonly recurring_payment_id: string;
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly title: string;
+  readonly currency: string;
+  readonly amount_minor: number;
+  readonly every_months: number;
+  /** 'YYYY-MM-DD'. */
+  readonly starts_on: string;
+  readonly next_due: string;
+  readonly ends_on: string | null;
+  readonly status: 'active' | 'retired';
+  /** Past its last day: it raises nothing more. */
+  readonly ended: boolean;
+  readonly set_by: string;
+  readonly as_of_decision_id: string;
+  readonly last_request_id: string | null;
+  readonly last_due_on: string | null;
+  readonly last_request_state: PaymentRequestState | null;
+  /** 0056: the expense category and cost centre it is spent on. */
+  readonly expense_category_id: string;
+  readonly expense_category_code: string;
+  readonly cost_centre_id: string;
+  readonly cost_centre_code: string;
+}
+
+export interface SetRecurringPayment {
+  readonly decisionId: string;
+  readonly recurringPaymentId: string;
+  readonly supplierId: string;
+  readonly title: string;
+  readonly amountMinor: number;
+  readonly everyMonths: number;
+  /** 'YYYY-MM-DD'. */
+  readonly nextDue: string;
+  /** 'YYYY-MM-DD', or null for no last day. */
+  readonly endsOn: string | null;
+  /** The decision read, or null for a recurring payment not yet set. */
+  readonly expectedDecisionId: string | null;
+  readonly reason: string | null;
+  /** 0056: what each request it raises is spent on. */
+  readonly expenseCategoryId: string;
+  readonly costCentreId: string;
+}
+
+export interface RetireRecurringPayment {
+  readonly decisionId: string;
+  readonly recurringPaymentId: string;
+  readonly expectedDecisionId: string;
+  readonly reason: string;
+}
+
+/** One line of the payables calendar (0055 §3). */
+export interface PayablesCalendarLine {
+  /** 'YYYY-MM-DD'. */
+  readonly due_on: string;
+  readonly line_kind: 'invoice' | 'request' | 'recurring';
+  readonly supplier_id: string;
+  readonly supplier_code: string;
+  readonly supplier_name_en: string;
+  readonly supplier_name_ar: string;
+  readonly currency: string;
+  readonly amount_minor: number;
+  readonly supplier_invoice_id: string | null;
+  readonly invoice_number: string | null;
+  readonly payment_request_id: string | null;
+  readonly request_state: PaymentRequestState | null;
+  readonly recurring_payment_id: string | null;
+  readonly recurring_title: string | null;
+  readonly overdue: boolean;
+}
+
+/** One expense category as erp.expense_categories() lists it (0056, ADR-0066). */
+export interface ExpenseCategoryRow {
+  readonly expense_category_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly status: 'active' | 'retired';
+  readonly as_of_decision_id: string;
+}
+
+/** One cost centre as erp.cost_centres() lists it: at a facility, or the organisation's (0056). */
+export interface CostCentreRow {
+  readonly cost_centre_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  /** Null for the organisation's. */
+  readonly facility_id: string | null;
+  readonly facility_code: string | null;
+  /** Null where it names no department. */
+  readonly department_id: string | null;
+  readonly department_code: string | null;
+  readonly status: 'active' | 'retired';
+  readonly as_of_decision_id: string;
+}
+
+/** A department a cost centre may name, with the facility it is of (0056). */
+export interface CostCentreDepartmentRow {
+  readonly department_id: string;
+  readonly facility_id: string;
+  readonly code: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+}
+
+export interface SetExpenseCategory {
+  readonly decisionId: string;
+  readonly expenseCategoryId: string;
+  readonly code: string;
+  readonly nameEn: string;
+  readonly nameAr: string;
+  /** The decision read, or null for a category not yet set. */
+  readonly expectedDecisionId: string | null;
+  readonly reason: string | null;
+}
+
+export interface SetCostCentre {
+  readonly decisionId: string;
+  readonly costCentreId: string;
+  /** Where it sits: a facility, or null for the organisation. Not the actor's scope (F4). */
+  readonly facilityId: string | null;
+  readonly departmentId: string | null;
+  readonly code: string;
+  readonly nameEn: string;
+  readonly nameAr: string;
+  readonly expectedDecisionId: string | null;
+  readonly reason: string | null;
+}
+
+/** A category or cost centre retired, against the stamp read, saying why. */
+export interface RetireListEntry {
+  readonly decisionId: string;
+  /** Named in the path. */
+  readonly id: string;
+  readonly expectedDecisionId: string;
+  readonly reason: string;
+}
+
 export interface PaymentRequestsDb {
   paymentRequests(actor: string, query: PaymentRequestQuery): Promise<readonly PaymentRequestRow[]>;
   getPaymentRequest(actor: string, paymentRequestId: string): Promise<Record<string, unknown>>;
@@ -222,4 +381,17 @@ export interface PaymentRequestsDb {
   supplierStatements(actor: string, query: SupplierStatementQuery): Promise<readonly SupplierStatementRow[]>;
   getSupplierStatement(actor: string, supplierStatementId: string): Promise<Record<string, unknown>>;
   recordSupplierStatement(actor: string, input: RecordSupplierStatement): Promise<void>;
+  recurringPayments(actor: string): Promise<readonly RecurringPaymentRow[]>;
+  getRecurringPayment(actor: string, recurringPaymentId: string): Promise<Record<string, unknown>>;
+  setRecurringPayment(actor: string, input: SetRecurringPayment): Promise<void>;
+  retireRecurringPayment(actor: string, input: RetireRecurringPayment): Promise<void>;
+  /** From one day up to, not including, another. */
+  payablesCalendar(actor: string, from: string, to: string): Promise<readonly PayablesCalendarLine[]>;
+  expenseCategories(actor: string): Promise<readonly ExpenseCategoryRow[]>;
+  setExpenseCategory(actor: string, input: SetExpenseCategory): Promise<void>;
+  retireExpenseCategory(actor: string, input: RetireListEntry): Promise<void>;
+  costCentres(actor: string): Promise<readonly CostCentreRow[]>;
+  costCentreDepartments(actor: string): Promise<readonly CostCentreDepartmentRow[]>;
+  setCostCentre(actor: string, input: SetCostCentre): Promise<void>;
+  retireCostCentre(actor: string, input: RetireListEntry): Promise<void>;
 }

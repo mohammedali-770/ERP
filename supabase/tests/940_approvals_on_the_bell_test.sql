@@ -81,7 +81,7 @@ $f$;
 
 create function pg_temp.request() returns text language sql immutable as $f$
   select $s$select erp.raise_payment_request(pg_temp.u('e9431'), pg_temp.u('e9461'), pg_temp.u('e9491'), 100000, null,
-                                             'testing', pg_temp.u('907'), now())$s$
+                                             'testing', pg_temp.u('c5621'), pg_temp.u('c5641'), pg_temp.u('907'), now())$s$
 $f$;
 create function pg_temp.request_decided(p_kind text) returns text language sql immutable as $f$
   select format($s$select erp.decide_payment_request(pg_temp.u('e9432'), pg_temp.u('e9461'), %L, true, 'testing',
