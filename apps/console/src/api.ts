@@ -5188,6 +5188,23 @@ export interface SupplierBalanceRow {
   readonly net_minor: number;
 }
 
+/** 0331 (ADR-0332): an income, cost or expense account's year, its budget beside the books' actual. */
+export interface GlBudgetRow {
+  readonly gl_account_id: string;
+  readonly code: string;
+  readonly account_type: 'income' | 'cost' | 'expense';
+  readonly statement_group: string;
+  readonly name_en: string;
+  readonly name_ar: string;
+  readonly active: boolean;
+  /** The stamp to set against: null where none was ever set. */
+  readonly decision_id: string | null;
+  /** January to December, halalas or null for no figure. */
+  readonly budget: readonly (number | null)[];
+  /** January to December, the books' movement, income turned round. */
+  readonly actual: readonly number[];
+}
+
 export interface BooksCheckRow {
   readonly check_key: string;
   readonly ok: boolean;
@@ -6540,6 +6557,10 @@ export interface Api {
   vatReturns(): Promise<Answer<readonly VatReturnRow[]>>;
   booksCheck(month: string): Promise<Answer<readonly BooksCheckRow[]>>;
   glBranchResults(from: string, to: string): Promise<Answer<readonly BranchResultRow[]>>;
+  glBudgets(year: number, branchId: string | null): Promise<Answer<readonly GlBudgetRow[]>>;
+  setGlBudget(year: number, glAccountId: string, body: {
+    decision_id: string; branch_id: string | null; months: readonly (number | null)[]; expected_decision_id: string | null; reason: string | null;
+  }): Promise<Answer<{ decision_id: string }>>;
   glCashFlow(from: string, to: string): Promise<Answer<readonly CashFlowRow[]>>;
   glSupplierBalances(on: string): Promise<Answer<readonly SupplierBalanceRow[]>>;
   fileVatReturn(vatReturnId: string, body: { decision_id: string; from: string; to: string; filed_on: string; reference: string | null }):
@@ -7387,6 +7408,11 @@ export function createApi(config: ApiConfig): Api {
     booksCheck: (month) => call('GET', `/books/check?month=${encodeURIComponent(month)}`, undefined, (b) => b['checks'] as BooksCheckRow[]),
     glBranchResults: (from, to) =>
       call('GET', `/books/branch-results${query({ from, to })}`, undefined, (b) => b['branches'] as BranchResultRow[]),
+    glBudgets: (year, branchId) => call('GET',
+      `/books/budgets/${year}${branchId === null ? '' : `/branches/${encodeURIComponent(branchId)}`}`, undefined,
+      (b) => b['accounts'] as GlBudgetRow[]),
+    setGlBudget: (year, glAccountId, body) =>
+      call('POST', `/books/budgets/${year}/accounts/${encodeURIComponent(glAccountId)}`, body, decision),
     glCashFlow: (from, to) => call('GET', `/books/cash-flow${query({ from, to })}`, undefined, (b) => b['flows'] as CashFlowRow[]),
     glSupplierBalances: (on) =>
       call('GET', `/books/supplier-balances${query({ on })}`, undefined, (b) => b['suppliers'] as SupplierBalanceRow[]),

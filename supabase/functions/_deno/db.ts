@@ -1741,6 +1741,16 @@ export function makeDb(sql: Sql): Db {
       select supplier_id, supplier_code, supplier_en, supplier_ar, net_minor
         from erp.gl_supplier_balances(${actor}::uuid, ${on}::date)`
     ).map((row) => withMinor<Record<string, unknown>>('erp.gl_supplier_balances', row, ['net_minor']))),
+    glBudgets: (actor, year, branchId) => run(async () => (await sql`
+      select gl_account_id, code, account_type, statement_group, name_en, name_ar, active, decision_id, budget, actual
+        from erp.gl_budgets(${actor}::uuid, ${year}::integer, ${branchId}::uuid)`
+    ) as Record<string, unknown>[]),
+    setGlBudget: (actor, i) => run(async () => {
+      await sql`select erp.set_gl_budget(
+        ${i.decisionId}::uuid, ${i.year}::integer, ${i.branchId}::uuid, ${i.glAccountId}::uuid,
+        ${sql.json(i.months as unknown as postgres.JSONValue)}::jsonb, ${i.expectedDecisionId}::uuid, ${i.reason}::text,
+        ${actor}::uuid, now())`;
+    }),
     booksCheck: (actor, month) => run(async () => (await sql`
       select check_key, ok, info, item_count, amount_minor, due_on::text as due_on
         from erp.books_check(${actor}::uuid, ${month}::date)`

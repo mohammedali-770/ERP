@@ -329,6 +329,23 @@ Deno.test('every books route, as erp_edge, through the router and the driver, ro
         equal((await a('GET', `/cash-flow?from=${next}&to=${from}`)).body['constraint'], 'gl_period_is_bounded', 'a period in order');
       });
 
+      await t.step('the profit plan is set by the CFO alone, against the decision read, beside the books (0331)', async () => {
+        const c = (method: string, path: string, body?: unknown) => through(cfo.token, method, path, body);
+        const chart = (await a('GET', '/accounts')).body['accounts'] as Row[];
+        const waste = chart.find((r) => r['sys_key'] === 'WASTE')?.['gl_account_id'] as string;
+        const year = Number(new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 4)) + 2;
+        const months = [5000, null, null, null, null, null, null, null, null, null, null, 0];
+        const body = { decision_id: id(), branch_id: null, months, expected_decision_id: null, reason: null };
+        equal((await a('POST', `/budgets/${year}/accounts/${waste}`, body)).http, 403, 'the accountant sets none');
+        equal((await c('POST', `/budgets/${year}/accounts/${waste}`, body)).http, 200, 'the CFO sets it');
+        equal((await c('POST', `/budgets/${year}/accounts/${waste}`, body)).body['constraint'], 'gl_budget_decision_pkey', 'a retry');
+        equal((await c('POST', `/budgets/${year}/accounts/${waste}`, { ...body, decision_id: id() })).body['constraint'],
+          'gl_budget_stale', 'against the decision read');
+        const rows = (await a('GET', `/budgets/${year}`)).body['accounts'] as Row[];
+        const row = rows.find((r) => r['gl_account_id'] === waste)!;
+        equal([row['decision_id'], row['budget'], (row['actual'] as unknown[]).length], [body.decision_id, months, 12], 'read back beside twelve actuals');
+      });
+
       await t.step('every line of a period is read for the auditor, and balances (0320)', async () => {
         const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
         const from = new Date(Date.parse(today) - 300 * 86400_000).toISOString().slice(0, 10);

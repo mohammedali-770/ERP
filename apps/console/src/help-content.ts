@@ -450,6 +450,16 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     tips: [['The balance sheet shows this year\'s profit on its own line until it is carried to retained earnings by a journal.',
       'تُظهر الميزانية ربح السنة في سطر مستقل حتى يُرحَّل إلى الأرباح المبقاة بقيد يومية.']],
   },
+  profit_plan: {
+    what: ['Each income, cost and expense account\'s budget for the year, beside what the books hold, for the whole company or one branch.',
+      'موازنة كل حساب إيرادات وتكاليف ومصروفات للسنة، بجانب ما في الدفاتر، للشركة كلها أو لفرع واحد.'],
+    steps: [
+      ['Choose the year, how far into it to read, and the company or a branch.', 'اختر السنة، وإلى أي شهر تُقرأ، والشركة أو فرعاً.'],
+      ['The CFO uses **Change budget** on an account and types each month in riyals.', 'يستخدم المدير المالي **تعديل الموازنة** على حساب ويكتب كل شهر بالريال.'],
+    ],
+    tips: [['A difference in red goes against the plan: income below it, or a cost above it.',
+      'الفرق بالأحمر يخالف الخطة: إيرادات أقل منها، أو تكلفة أعلى منها.']],
+  },
   vat_return: {
     what: ['The VAT a month or quarter owes ZATCA, from the books\' own VAT accounts.', 'ضريبة القيمة المضافة المستحقة لشهر أو ربع، من حسابات الضريبة في الدفاتر.'],
     steps: [

@@ -249,6 +249,17 @@ export interface SetBankRuleInput {
   readonly expectedDecisionId: string | null;
 }
 
+/** An account's twelve months for a year, for the company (null) or a branch, against the decision read (0331; ADR-0332). */
+export interface SetGlBudgetInput {
+  readonly decisionId: string;
+  readonly year: number;
+  readonly branchId: string | null;
+  readonly glAccountId: string;
+  readonly months: readonly (number | null)[];
+  readonly expectedDecisionId: string | null;
+  readonly reason: string | null;
+}
+
 /** A whole month or quarter recorded as filed on ZATCA's portal (0328; ADR-0329). */
 export interface FileVatReturnInput {
   readonly decisionId: string;
@@ -382,6 +393,9 @@ export interface BooksDb {
   glCashFlow(actor: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
   /** 0330: every supplier's balance in the books on a stated day, debit positive. */
   glSupplierBalances(actor: string, on: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  /** 0331 (ADR-0332): a year's plan, each income, cost and expense account's budget beside the books' actual. */
+  glBudgets(actor: string, year: number, branchId: string | null): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  setGlBudget(actor: string, input: SetGlBudgetInput): Promise<void>;
   /** 0329 (ADR-0330): what is still open before a month, stated by its first day, is closed. */
   booksCheck(actor: string, month: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   fileVatReturn(actor: string, input: FileVatReturnInput): Promise<void>;

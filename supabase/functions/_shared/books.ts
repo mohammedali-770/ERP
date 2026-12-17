@@ -27,6 +27,9 @@
  *   GET   /books/branch-results?from&to        erp.gl_branch_results()     (ADR-0331)
  *   GET   /books/cash-flow?from&to             erp.gl_cash_flow()
  *   GET   /books/supplier-balances?on          erp.gl_supplier_balances()
+ *   GET   /books/budgets/{year}                erp.gl_budgets(company)     (ADR-0332)
+ *   GET   /books/budgets/{year}/branches/{id}  erp.gl_budgets(branch)
+ *   POST  /books/budgets/{year}/accounts/{id}  erp.set_gl_budget()
  *   GET   /books/bank/lines?account&from&to    erp.bank_lines()            (ADR-0320)
  *   GET   /books/bank/lines/{id}/matches       erp.bank_line_matches()
  *   GET   /books/bank/lines/{id}/suggestions   erp.bank_line_suggestions()
@@ -465,6 +468,43 @@ async function vat(request: Request, path: string[], actor: string, deps: Deps):
   return ok({ decision_id: decisionId });
 }
 
+/** A year in the path: four digits, bounded by 0331. */
+function yearOf(segment: string | undefined): number {
+  if (segment === undefined || !/^[0-9]{4}$/.test(segment)) throw new Malformed('year');
+  return Number(segment);
+}
+
+/** Twelve months, each whole halalas in a JSON number, nothing or more, or null: never text or a fraction. */
+function planMonths(source: Source): (number | null)[] {
+  const v = source['months'];
+  if (!Array.isArray(v) || v.length !== 12) throw new Malformed('months');
+  return v.map((m: unknown) => (m === null ? null : minor({ m } as Source, 'm', 'months')));
+}
+
+/** The profit plan (0331; ADR-0332): a year's twelve months per account, for the company or a branch. */
+async function budgets(request: Request, path: string[], actor: string, deps: Deps): Promise<Reply> {
+  const year = yearOf(path[1]);
+  if (request.method === 'GET') {
+    if (path.length === 2) return ok({ accounts: await deps.db.glBudgets(actor, year, null) });
+    if (path.length === 4 && path[2] === 'branches') {
+      return ok({ accounts: await deps.db.glBudgets(actor, year, uuid({ branch_id: path[3] }, 'branch_id')) });
+    }
+    return noSuchRoute;
+  }
+  if (path.length !== 4 || path[2] !== 'accounts') return noSuchRoute;
+  const glAccountId = uuid({ gl_account_id: path[3] }, 'gl_account_id');
+  const b = await form(request);
+  const decisionId = uuid(b, 'decision_id');
+  await deps.db.setGlBudget(actor, {
+    decisionId, year, glAccountId,
+    branchId: statedUuid(b, 'branch_id'),
+    months: planMonths(b),
+    expectedDecisionId: statedUuid(b, 'expected_decision_id'),
+    reason: statedText(b, 'reason', 500),
+  });
+  return ok({ decision_id: decisionId });
+}
+
 async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply> {
   const path = routeOf(request, 'books');
   const actor = s.personId;
@@ -489,6 +529,7 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     const on = day(Object.fromEntries(new URL(request.url).searchParams), 'on');
     return ok({ suppliers: await deps.db.glSupplierBalances(actor, on) });
   }
+  if (path[0] === 'budgets') return budgets(request, path, actor, deps);
   if (path[0] === 'journals') return journals(request, path, actor, deps);
   if (path[0] === 'periods') return periods(request, path, actor, deps);
   if (path[0] === 'fixed-assets') return fixedAssets(request, path, actor, deps);

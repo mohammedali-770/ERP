@@ -1099,3 +1099,6 @@ a.settings-row:hover, a.settings-row:focus-visible { box-shadow: var(--sh-md), 0
 .ss-grid { overflow-x: auto; }
 .ss-grid table { inline-size: max-content; }
 .ss-grid td, .ss-grid th { padding-inline: 0.35rem; white-space: nowrap; font-size: 12px; }
+
+/* The profit plan's twelve months (0331): as many to a row as fit. */
+.grid-12 { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: 0.5rem; }
