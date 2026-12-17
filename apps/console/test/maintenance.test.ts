@@ -9,7 +9,7 @@ import {
   assignBody, decideJobBody, JOB_CATEGORIES, JOB_PRIORITIES, JOB_STATES, jobActions, jobHoldsDecision, MAINTENANCE_JOBS,
   MAINTENANCE_WORK, MAX_DESCRIPTION, MAX_REASON, MAX_RESOLUTION, MAX_TITLE, maintenanceRights, NO_MAINTENANCE_RIGHTS, reportBody,
   MAX_EVERY_DAYS, MAX_LEAD_DAYS, retireScheduleBody, scheduleBody, scheduleHoldsDecision, scheduleProblem, setsNewSchedule,
-  statedReason, workBody, LICENSE_KINDS, licenseBody, licenseHoldsDecision, licenseProblem, MAX_RENEW_LEAD_DAYS, retireLicenseBody,
+  statedReason, workBody, ASSET_CODE, ASSET_KINDS, assetBody, assetHoldsDecision, assetProblem, retireAssetBody, LICENSE_KINDS, licenseBody, licenseHoldsDecision, licenseProblem, MAX_RENEW_LEAD_DAYS, retireLicenseBody,
 } from '../src/maintenance.ts';
 import { isDay } from '../src/branch-order-reports.ts';
 
@@ -23,6 +23,8 @@ const SCHEDULES = read('supabase/migrations/20261216010200_maintenance_schedules
 const SCHEDULE_SCREEN = read('apps/console/src/screens/MaintenanceSchedules.tsx');
 const LICENSES = read('supabase/migrations/20261216010300_maintenance_licenses.sql');
 const LICENSE_SCREEN = read('apps/console/src/screens/MaintenanceLicenses.tsx');
+const ASSETS = read('supabase/migrations/20261216010400_maintenance_assets.sql');
+const ASSET_SCREEN = read('apps/console/src/screens/MaintenanceAssets.tsx');
 
 const JOB = '01936f00-0000-7000-8000-0000000fa051';
 const D = '01936f00-0000-7000-8000-0000000fa001';
@@ -81,7 +83,7 @@ test('CONTROL: no maintenance call names an actor, a kind or a state; the job an
   assert.deepEqual(f.sent.filter((s) => keys(s.body).includes('maintenance_job_id')).length, 1);
   assert.deepEqual(f.sent[0]!.body, {
     decision_id: D, maintenance_job_id: JOB, facility_id: FACILITY, title: 'Fryer cold', description: 'Does not heat.',
-    category: 'equipment', priority: 'high',
+    category: 'equipment', priority: 'high', maintenance_asset_id: null,
   });
   assert.deepEqual(f.sent[1]!.body, { decision_id: D, technician_id: ME, priority: 'high', due_on: '2026-12-20', reason: null });
   assert.deepEqual(f.sent[2]!.body, { decision_id: D });
@@ -438,6 +440,119 @@ test('every word the license screens use, and every 0103 refusal, is in both lan
     'facility_exists']);
   const raised = [...new Set([...LICENSES.matchAll(/constraint = '(\w+)'/g)].map((m) => m[1]!))].filter((c) => !owners.has(c));
   assert.ok(raised.length >= 12, raised.join(', '));
+  for (const lang of ['en', 'ar'] as const) {
+    const generic = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: null, detail: null, field: null }).text;
+    for (const c of raised) {
+      const m = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: c, detail: null, field: null });
+      assert.notEqual(m.text, generic, `${lang}: ${c}`);
+    }
+  }
+});
+
+// --- vehicles and equipment (0104, ADR-0113) -------------------------------------------------
+
+const ASSET = '01936f00-0000-7000-8000-0000000fa074';
+const AFIELDS = {
+  assetKind: 'vehicle', code: ' van-01 ', name: ' Delivery van one ', plateNumber: ' abc 1234 ', makeModel: ' ', serialNumber: '',
+  inServiceOn: '', reason: ' ',
+};
+
+test('CONTROL: an asset is the path; what there is none of goes as null, and no actor, kind of decision or state', async () => {
+  const f = fake();
+  const a = api(f);
+  await a.setMaintenanceAsset(ASSET, assetBody({ decision_id: D }, FACILITY, null, AFIELDS));
+  await a.setMaintenanceAsset(ASSET, assetBody({ decision_id: D }, FACILITY, STAMP, { ...AFIELDS, assetKind: 'equipment' }));
+  await a.retireMaintenanceAsset(ASSET, retireAssetBody({ decision_id: D }, STAMP, ' Sold. '));
+  await a.maintenanceAssets(null);
+  await a.maintenanceAssets(FACILITY);
+  await a.getMaintenanceAsset(ASSET);
+  assert.deepEqual(f.sent.map((s) => `${s.method} ${path(s.url)}`), [
+    `POST /maintenance/assets/${ASSET}`, `POST /maintenance/assets/${ASSET}`, `POST /maintenance/assets/${ASSET}/retire`,
+    'GET /maintenance/assets', `GET /maintenance/assets?facility_id=${FACILITY}`, `GET /maintenance/assets/${ASSET}`,
+  ]);
+  assert.deepEqual(f.sent[0]!.body, {
+    decision_id: D, facility_id: FACILITY, asset_kind: 'vehicle', code: 'VAN-01', name: 'Delivery van one',
+    plate_number: 'abc 1234', make_model: null, serial_number: null, in_service_on: null, expected_decision_id: null, reason: null,
+  });
+  const second = f.sent[1]!.body as Record<string, unknown>;
+  assert.equal(second['expected_decision_id'], STAMP);
+  assert.equal(second['plate_number'], null, 'a plate typed before the kind changed is not sent: only a vehicle has one');
+  assert.deepEqual(f.sent[2]!.body, { decision_id: D, expected_decision_id: STAMP, reason: 'Sold.' });
+  for (const s of f.sent) {
+    assert.ok(!keys(s.body).some((k) => ['actor_id', 'person_id', 'kind', 'status', 'maintenance_asset_id'].includes(k)),
+      `${s.url} names nothing the path or the token says`);
+  }
+});
+
+test('a report names its asset only where one was chosen; otherwise it states none', async () => {
+  const ids = { decision_id: D, maintenance_job_id: JOB };
+  const f = { title: 'x', description: 'y', category: 'vehicle', priority: 'high' };
+  assert.equal(reportBody(ids, FACILITY, { ...f, assetId: ASSET }).maintenance_asset_id, ASSET);
+  assert.equal(reportBody(ids, FACILITY, { ...f, assetId: '' }).maintenance_asset_id, null);
+  assert.equal(reportBody(ids, FACILITY, f).maintenance_asset_id, null);
+  // The asset is chosen from those kept where the report is made, never typed.
+  assert.match(SCREEN, /api\.maintenanceAssets\(facilityId\)/);
+  assert.match(SCREEN, /const body = reportBody\(ids, facilityId, \{ title, description, category, priority, assetId \}\);/);
+});
+
+test('an asset\'s code and day are checked as 0104 checks them, before sending', () => {
+  const today = '2026-12-17';
+  const p = (code: string, inServiceOn = '') => assetProblem({ code, inServiceOn }, today, isDay);
+  assert.equal(p('VAN-01'), null);
+  assert.equal(p(' van-01 '), null, 'upper-cased and trimmed, as 0104 does');
+  assert.equal(p('A'.repeat(32)), null);
+  for (const code of ['', '-VAN', 'VAN 01', 'A'.repeat(33), 'VAN_01']) assert.equal(p(code), 'mnt_asset_bad_code', code);
+  assert.equal(p('VAN-01', today), null);
+  for (const d of ['2026-12-18', '2026-02-30', '17/12/2026']) assert.equal(p('VAN-01', d), 'mnt_asset_bad_in_service', d);
+  // 0104's own words.
+  assert.ok(ASSETS.includes(`code ~ '${ASSET_CODE.source}'`), 'the console\'s pattern is 0104\'s');
+  const kinds = ASSETS.match(/asset_kind in \(([^)]*)\)/)![1]!.split(',').map((x) => x.trim().replace(/^'|'$/g, ''));
+  assert.deepEqual(kinds, [...ASSET_KINDS]);
+});
+
+test('a new asset is offered only to the supervisor, at a facility; a change, a move here or a retirement against the stamp read', () => {
+  assert.match(ASSET_SCREEN, /if \(!setsNewSchedule\(ctx\.maintenance, facilityId\) \|\| facilityId === null\) return/);
+  assert.match(ASSET_SCREEN, /const body = assetBody\(ids, facilityId, null, f\);/, 'a new one states no stamp');
+  assert.match(ASSET_SCREEN, /const body = assetBody\(ids, asset\.facility_id, asset\.as_of_decision_id, f\);/,
+    'a change keeps its facility and states the stamp read');
+  assert.match(ASSET_SCREEN, /const body = assetBody\(ids, here, asset\.as_of_decision_id, \{ \.\.\.fieldsOf\(asset\), reason \}\);/,
+    'a move is to the facility worked at, as the asset stands');
+  assert.match(ASSET_SCREEN, /const movesHere = changes && ctx\.facilityId !== null && ctx\.facilityId !== asset\.facility_id;/);
+  assert.match(ASSET_SCREEN, /const body = retireAssetBody\(ids, asset\.as_of_decision_id, reason\);/);
+  assert.match(ASSET_SCREEN, /const changes = ctx\.maintenance\.supervises && asset\.status === 'active';/);
+  assert.doesNotMatch(ASSET_SCREEN, /actor_id:|person_id:|kind:/);
+  assert.equal([...ASSET_SCREEN.matchAll(/assetHoldsDecision\(seen, ids\.decision_id\), undefined, page\);/g)].length, 3,
+    'every form reports to the page, so one in doubt holds the others');
+});
+
+test('an asset read after a lost answer is known by its own decision', () => {
+  assert.equal(assetHoldsDecision({ history: [{ decision_id: STAMP }, { decision_id: D }] }, D), true);
+  assert.equal(assetHoldsDecision({ history: [{ decision_id: STAMP }] }, D), false);
+  assert.equal(assetHoldsDecision(null, D), false);
+});
+
+test('the asset routes round-trip and belong to the jobs\' door', () => {
+  for (const r of [{ screen: 'maintenance_assets' }, { screen: 'maintenance_asset_new' },
+    { screen: 'maintenance_asset', maintenanceAssetId: ASSET }] as Route[]) {
+    assert.deepEqual(parseRoute(formatRoute(r)), r);
+    assert.equal(navIdOf(r), 'maintenance');
+  }
+  assert.equal(parseRoute('#maintenance/assets/VAN-01').screen, 'unknown');
+  assert.equal(parseRoute(`#maintenance/assets/${ASSET}/retire`).screen, 'unknown');
+});
+
+test('every word the asset screens use, and every 0104 refusal, is in both languages', () => {
+  const i18n = read('apps/console/src/i18n.ts');
+  const kinds = ASSETS.match(/check \(kind in \(([^)]*)\)\)/)![1]!.split(',').map((x) => x.trim().replace(/^'|'$/g, ''));
+  for (const k of [...kinds.map((x) => `mnt_kind_${x}`), ...ASSET_KINDS.map((x) => `mnt_asset_kind_${x}`),
+    'mnt_asset_bad_code', 'mnt_asset_bad_in_service', 'mnt_asset_about', 'mnt_asset_about_none',
+    ...[...ASSET_SCREEN.matchAll(/t\(lang, '(\w+)'/g)].map((m) => m[1]!)]) {
+    assert.equal([...i18n.matchAll(new RegExp(`^  ${k}: `, 'gm'))].length, 2, k);
+  }
+  const owners = new Set(['maintenance_asset_never_deleted', 'maintenance_asset_pkey', 'maintenance_asset_decision_pkey',
+    'facility_exists', 'maintenance_job_asset_is_fixed', 'maintenance_job_facility_is_named']);
+  const raised = [...new Set([...ASSETS.matchAll(/constraint = '(\w+)'/g)].map((m) => m[1]!))].filter((c) => !owners.has(c));
+  assert.ok(raised.length >= 14, raised.join(', '));
   for (const lang of ['en', 'ar'] as const) {
     const generic = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: null, detail: null, field: null }).text;
     for (const c of raised) {

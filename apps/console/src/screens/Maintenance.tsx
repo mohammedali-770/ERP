@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Failure, MaintenanceJob, MaintenanceJobRow, MaintenanceTechnician, ReportMaintenanceJobInput } from '../api.ts';
+import type { Failure, MaintenanceAssetRow, MaintenanceJob, MaintenanceJobRow, MaintenanceTechnician, ReportMaintenanceJobInput } from '../api.ts';
 import { isDay } from '../branch-order-reports.ts';
 import { dayIn } from '../cash-purchases.ts';
 import type { Ctx } from '../context.ts';
@@ -153,6 +153,7 @@ export function JobsList({ ctx }: { ctx: Ctx }) {
         <span className="actions">
           <a className="button" href="#maintenance/schedules">{t(lang, 'mnt_schedules')}</a>
           <a className="button" href="#maintenance/licenses">{t(lang, 'mnt_licenses')}</a>
+          <a className="button" href="#maintenance/assets">{t(lang, 'mnt_assets')}</a>
           {ctx.maintenance.reports ? <a className="button primary" href="#maintenance/new">{t(lang, 'mnt_report')}</a> : null}
         </span>
       </header>
@@ -189,6 +190,9 @@ export function JobNew({ ctx }: { ctx: Ctx }) {
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<string>(JOB_CATEGORIES[0]);
   const [priority, setPriority] = useState<string>('normal');
+  // The vehicle or equipment it is about, chosen from those kept here (0104); '' for none.
+  const [assetId, setAssetId] = useState('');
+  const [assets, setAssets] = useState<readonly MaintenanceAssetRow[]>([]);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
   const [inDoubt, setInDoubt] = useState(false);
@@ -204,6 +208,17 @@ export function JobNew({ ctx }: { ctx: Ctx }) {
   }, [setLeaveGuard, title, description]);
 
   const facilityId = ctx.facilityId;
+  // The assets kept here, active ones only. A refusal leaves the list empty: a report needs none.
+  useEffect(() => {
+    if (facilityId === null || !ctx.maintenance.reports) return;
+    let live = true;
+    void api.maintenanceAssets(facilityId).then((answer) => {
+      if (live && answer.ok) setAssets(answer.value.filter((a) => a.status === 'active'));
+    });
+    return () => {
+      live = false;
+    };
+  }, [api, facilityId, ctx.maintenance.reports]);
   if (!ctx.maintenance.reports || facilityId === null) return <Notice tone="info" text={t(lang, 'mnt_report_at_facility')} />;
 
   async function send(body: ReportMaintenanceJobInput) {
@@ -247,7 +262,7 @@ export function JobNew({ ctx }: { ctx: Ctx }) {
   function submit(e: FormEvent) {
     e.preventDefault();
     if (facilityId === null) return;
-    const body = reportBody(ids, facilityId, { title, description, category, priority });
+    const body = reportBody(ids, facilityId, { title, description, category, priority, assetId });
     void send(body);
   }
 
@@ -268,6 +283,14 @@ export function JobNew({ ctx }: { ctx: Ctx }) {
           <Field label={t(lang, 'mnt_description')} hint={t(lang, 'mnt_description_hint')}>
             <textarea required maxLength={MAX_DESCRIPTION} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
           </Field>
+          {assets.length > 0 ? (
+            <Field label={t(lang, 'mnt_asset_about')} hint={t(lang, 'mnt_reason_optional')}>
+              <select value={assetId} onChange={(e) => setAssetId(e.target.value)}>
+                <option value="">{t(lang, 'mnt_asset_about_none')}</option>
+                {assets.map((a) => <option key={a.maintenance_asset_id} value={a.maintenance_asset_id}>{`${a.code} — ${a.name}`}</option>)}
+              </select>
+            </Field>
+          ) : null}
           <Field label={t(lang, 'mnt_category')}>
             <select value={category} onChange={(e) => setCategory(e.target.value)}>
               {JOB_CATEGORIES.map((c) => <option key={c} value={c}>{label(lang, `mnt_category_${c}`)}</option>)}

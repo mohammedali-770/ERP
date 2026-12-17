@@ -79,3 +79,18 @@ the facility reported at is 404.
 
 Verified by `supabase/functions/_shared/test/maintenance.test.ts` and
 `supabase/functions/_deno/test/maintenance.test.ts`.
+
+## Addendum, 2026-12-17: assets in the console
+
+`#maintenance/assets` lists the assets where the person works (organisation-wide, every facility's);
+`#maintenance/assets/new` registers one and `#maintenance/assets/{id}` shows it, with its jobs and
+its history (`apps/console/src/screens/MaintenanceAssets.tsx`). As schedules and licenses, an
+asset is registered only by the supervisor AT the facility worked at, and changed, moved and
+retired against the stamp its page read. A move takes the asset to the facility worked at, so it
+is offered only there and never organisation-wide. A code is upper-cased and checked by 0104's
+pattern before sending; a plate is sent only for a vehicle; what is not known is sent as `null`;
+a day in service is not after Riyadh's today. Reporting a problem offers the facility's active
+assets, none by default, and sends `maintenance_asset_id`, `null` for none. Every 0104 refusal is
+worded in both languages.
+
+Verified by `apps/console/test/maintenance.test.ts` and `apps/console/test/write.test.ts`.
