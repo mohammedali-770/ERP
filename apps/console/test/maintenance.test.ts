@@ -11,7 +11,9 @@ import {
   MAX_EVERY_DAYS, MAX_LEAD_DAYS, retireScheduleBody, scheduleBody, scheduleHoldsDecision, scheduleProblem, setsNewSchedule,
   statedReason, workBody, ASSET_CODE, ASSET_KINDS, assetBody, assetHoldsDecision, assetProblem, retireAssetBody, LICENSE_KINDS, licenseBody, licenseHoldsDecision, licenseProblem, MAX_RENEW_LEAD_DAYS, retireLicenseBody,
   COPIES_PER_VERSION, COPY_MAX_BYTES, COPY_TYPES, copyAdmitted, copyBody, copyUrl, holdsCopy, prepareCopy, sniffCopyType,
+  holdsPart, partsBody, partsOffered,
 } from '../src/maintenance.ts';
+import { stockLines } from '../src/stock.ts';
 import { isDay } from '../src/branch-order-reports.ts';
 
 const root = new URL('../../../', import.meta.url);
@@ -205,7 +207,8 @@ test('every constraint 0100 raises for a person to act on is worded in both lang
   }
   const messages = read('apps/console/src/messages.ts');
   assert.doesNotMatch(messages, /maintenance_job_decision_pkey:|maintenance_job_pkey:/, 'a native collision is no "already saved"');
-  for (const c of [...messages.matchAll(/^\s+(maintenance_job_\w+): '/gm)].map((m) => m[1]!)) {
+  // 0106's parts refusal is its own migration's (maintenance_job_part_…), checked with it below.
+  for (const c of [...messages.matchAll(/^\s+(maintenance_job_(?!part_)\w+): '/gm)].map((m) => m[1]!)) {
     assert.ok(MIGRATION.includes(`constraint = '${c}'`), `${c} is one 0100 raises`);
   }
 });
@@ -238,7 +241,8 @@ test('CONTROL: a job page holds its other forms while one has a request out or i
   // reloads the job and unmounts the other, so one in doubt must hold the rest (found in review).
   assert.match(SCREEN, /const page: PageHooks = \{ started: \(\) => setBanner\(null\), doubt: \(on\) => setHeld\(\(n\) => n \+ \(on \? 1 : -1\)\), held: held > 0 \};/);
   assert.equal([...SCREEN.matchAll(/jobHoldsDecision\(seen, ids\.decision_id\), undefined, page\);/g)].length, 3, 'every decision form reports to the page');
-  assert.equal([...SCREEN.matchAll(/page=\{page\}/g)].length, 3);
+  assert.match(SCREEN, /holdsPart\(seen, ids\.decision_id\), undefined, page\);/, 'and so does handing over parts');
+  assert.equal([...SCREEN.matchAll(/page=\{page\}/g)].length, 5);
 });
 
 // --- preventive schedules (0102, ADR-0111) ---------------------------------------------
@@ -635,4 +639,54 @@ test('CONTROL: a copy is sent under its license\'s path, and read only when aske
   assert.match(LICENSE_SCREEN, /\}, \[api, onFailure, id, reads\]\);/, 'the copies are read again on their counter');
   assert.match(LICENSE_SCREEN, /onDone=\{\(outcome\) => \{ setReads\(\(n\) => n \+ 1\); onDone\(outcome\); \}\}/,
     'CONTROL: every outcome of an add, a lost one confirmed included, reads the copies again');
+});
+
+// --- spare parts (0106, ADR-0114; owner answers Q5 and Q6) -------------------------------
+
+const PARTS = read('supabase/migrations/20261216010600_maintenance_job_parts.sql');
+const PACK = '01936f00-0000-7000-8000-000000004225';
+
+test('CONTROL: parts are offered only to the storekeeper AT the job\'s facility, while the job is open', () => {
+  for (const state of JOB_STATES) {
+    const job = { state, facility_id: FACILITY };
+    assert.equal(partsOffered(job, FACILITY, true), state !== 'closed' && state !== 'cancelled', state);
+    assert.equal(partsOffered(job, FACILITY, false), false, `${state}: not without stock changes here`);
+  }
+  assert.equal(partsOffered({ state: 'assigned', facility_id: FACILITY }, null, true), false, 'not organisation-wide');
+  assert.equal(partsOffered({ state: 'assigned', facility_id: FACILITY }, '01936f00-0000-7000-8000-000000000403', true), false,
+    'not from another facility: 0106 asks the stock right at the job\'s');
+  assert.match(PARTS, /'closed', 'cancelled'/, 'the states 0106 refuses are the ones not offered');
+  assert.match(SCREEN, /partsOffered\(job, ctx\.facilityId, ctx\.stockWritable\)/, 'the screen asks the stock screens\' own rule');
+});
+
+test('CONTROL: parts go as a pack and a quantity per line, every line out, named only by the job\'s path', async () => {
+  const built = stockLines('waste', [{ itemUnitId: PACK, quantity: ' 2.5 ', direction: 'in' }]);
+  assert.ok(built.ok);
+  const body = partsBody({ decision_id: D }, built.value, '  ');
+  assert.deepEqual(body, { decision_id: D, lines: [{ item_unit_id: PACK, quantity: '2.5' }], override_reason: null });
+  assert.equal(partsBody({ decision_id: D }, built.value, ' Shelf count wrong. ').override_reason, 'Shelf count wrong.');
+  const f = fake();
+  const a = api(f);
+  await a.issueMaintenanceParts(JOB, body);
+  await a.maintenanceJobParts(JOB);
+  assert.deepEqual(f.sent.map((s) => `${s.method} ${path(s.url)}`), [`POST /maintenance/jobs/${JOB}/parts`, `GET /maintenance/jobs/${JOB}/parts`]);
+  assert.deepEqual(keys(f.sent[0]!.body).sort(), ['decision_id', 'item_unit_id', 'lines', 'override_reason', 'quantity']);
+  assert.match(SCREEN, /const body = partsBody\(ids, built\.value, ctx\.stockOverride \? override : ''\);\n\s+void w\.run\(\(\) => api\.issueMaintenanceParts\(id, body\)\);/);
+});
+
+test('a lost issue is known by its own stock decision among the job\'s parts', () => {
+  const part = { stock_decision_id: D, line_no: 1 };
+  assert.equal(holdsPart([part], D), true);
+  assert.equal(holdsPart([part], JOB), false);
+  assert.equal(holdsPart(null, D), false);
+});
+
+test('0106\'s refusal is worded in both languages', () => {
+  const raised = [...new Set([...PARTS.matchAll(/constraint = '(maintenance_job_part_\w+)'/g)].map((m) => m[1]!))];
+  assert.deepEqual(raised, ['maintenance_job_part_is_fixed', 'maintenance_job_part_job_is_open']);
+  for (const lang of ['en', 'ar'] as const) {
+    const generic = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: null, detail: null, field: null }).text;
+    const m = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: 'maintenance_job_part_job_is_open', detail: null, field: null });
+    assert.notEqual(m.text, generic, lang);
+  }
 });

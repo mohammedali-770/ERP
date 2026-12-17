@@ -386,6 +386,7 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   // 0105's, for a license's scanned copy. Not maintenance_license_copy_pkey; the guards are the owner's.
   maintenance_license_copy_at_most_three: 'rule_mnt_copy_three',
   maintenance_license_copy_is_a_scan: 'rule_mnt_copy_scan',
+  maintenance_job_part_job_is_open: 'rule_mnt_parts_job_open',
   maintenance_license_copy_is_small: 'rule_mnt_copy_small',
   maintenance_license_copy_exists: 'rule_mnt_copy_exists',
   // 0104's, for vehicles and equipment. Not maintenance_asset_decision_pkey; the guards are the owner's.
