@@ -176,7 +176,7 @@ function SendTransfer({ ctx, branchId, onCancel }: { ctx: Ctx; branchId: string;
         <Lines ctx={ctx} lines={lines} setLines={setLines} withDirection={false} />
         <ReasonField lang={lang} value={reason} onChange={setReason} />
         <button type="submit" className="primary" disabled={w.busy}>{w.busy ? t(lang, 'saving') : t(lang, 'send_transfer_button')}</button>
-        <button type="button" onClick={onCancel}>{t(lang, 'cancel')}</button>
+        <button type="button" onClick={() => { if (ctx.mayLeave()) onCancel(); }}>{t(lang, 'cancel')}</button>
       </fieldset>
     </form>
   );

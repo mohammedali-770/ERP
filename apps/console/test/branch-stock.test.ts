@@ -414,3 +414,9 @@ test('every refusal 0073 raises is worded in both languages, and every word the 
     for (const lang of ['en', 'ar'] as const) assert.ok((STRINGS[lang] as Record<string, string>)[`stock_kind_${k}`], `${k} (${lang})`);
   }
 });
+
+test('cancelling a transfer being written asks the leave guard first, since closing the form unmounts it and its guard', () => {
+  const cancels = TRANSFER_SCREEN.split('\n').filter((l) => l.includes("{t(lang, 'cancel')}</button>"));
+  assert.ok(cancels.length > 0);
+  for (const c of cancels) assert.match(c, /if \(ctx\.mayLeave\(\)\) onCancel\(\)/, c);
+});
