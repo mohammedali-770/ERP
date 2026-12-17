@@ -170,6 +170,11 @@ insert into erp.capability_decision (
   ('01936f00-0000-7000-8000-00000000c322', 'hr.scheduling', null, 'pilot',
    'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
    '01936f00-0000-7000-8000-000000000900', 'administrator',
+   timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00'),
+  -- finance.customers (0326): the same, and as hidden in a real database (ADR-0327).
+  ('01936f00-0000-7000-8000-00000000c326', 'finance.customers', null, 'pilot',
+   'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
+   '01936f00-0000-7000-8000-000000000900', 'administrator',
    timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00');
 
 -- The projection, stamped with the decision each row was computed through (I-8).
@@ -228,4 +233,6 @@ insert into erp.capability_state (capability_key, facility_id, state, as_of_deci
   ('hr.staff',                  erp.capability_org_scope(), 'pilot',
    '01936f00-0000-7000-8000-00000000c321', timestamptz '2026-09-20 00:00:00+00'),
   ('hr.scheduling',             erp.capability_org_scope(), 'pilot',
-   '01936f00-0000-7000-8000-00000000c322', timestamptz '2026-09-20 00:00:00+00');
+   '01936f00-0000-7000-8000-00000000c322', timestamptz '2026-09-20 00:00:00+00'),
+  ('finance.customers',         erp.capability_org_scope(), 'pilot',
+   '01936f00-0000-7000-8000-00000000c326', timestamptz '2026-09-20 00:00:00+00');

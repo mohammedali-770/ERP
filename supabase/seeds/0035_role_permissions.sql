@@ -203,7 +203,11 @@ insert into erp.role_permission (role_key, capability_key, action) values
   -- finance.ledger (0313). The accountant keeps the chart of accounts and, later, writes the
   -- journals; 0313 grants the CFO and the administrator, as a real database needs them.
   ('accountant',        'finance.ledger', 'read'),
-  ('accountant',        'finance.ledger', 'write');
+  ('accountant',        'finance.ledger', 'write'),
+  -- finance.customers (0326). The accountant keeps customers, records invoices, credit notes and
+  -- money received; 0326 grants the CFO (who cancels) and the administrator.
+  ('accountant',        'finance.customers', 'read'),
+  ('accountant',        'finance.customers', 'write');
 
 -- ---------------------------------------------------------------------------
 -- The CFO (0051), organisation-wide. Seeded here rather than in 0015 because 0051 makes the

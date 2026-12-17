@@ -39,6 +39,11 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     if (method === 'bankReconciliation') return null;
     if (method === 'glExportLines') return [];
     if (method === 'importBankStatement') return { imported: 1, left_out: 0, rows: [{ line: 1, outcome: 'imported' }] };
+    if (method === 'recordCustomerInvoice') return 'CI-2026-0001';
+    if (method === 'recordCustomerCredit') return 'CN-2026-0001';
+    if (method === 'recordCustomerReceipt') return 'RV-2026-0001';
+    if (method === 'customers' || method === 'customerHistory' || method === 'customerInvoices' || method === 'customerInvoiceLines'
+        || method === 'customerReceipts' || method === 'customerAllocations') return [];
     return undefined;
   };
   const session: SessionAnswer = person === null
@@ -77,6 +82,17 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     undoBankMatch: record('undoBankMatch'),
     setBankLineAside: record('setBankLineAside'),
     voidBankLine: record('voidBankLine'),
+    customers: record('customers'),
+    customerHistory: record('customerHistory'),
+    setCustomer: record('setCustomer'),
+    customerInvoices: record('customerInvoices'),
+    customerInvoiceLines: record('customerInvoiceLines'),
+    customerReceipts: record('customerReceipts'),
+    customerAllocations: record('customerAllocations'),
+    recordCustomerInvoice: record('recordCustomerInvoice'),
+    recordCustomerCredit: record('recordCustomerCredit'),
+    recordCustomerReceipt: record('recordCustomerReceipt'),
+    cancelCustomerRecord: record('cancelCustomerRecord'),
   } as unknown as Db & { calls: Call[] };
 }
 
@@ -529,4 +545,119 @@ test('a statement of 3000 full rows, and a journal of 200 full lines, fit their 
     memo: 'م'.repeat(100) }));
   const journal = fakeDb(ACCOUNTANT);
   assert.equal((await books(post(`/journals/${JOURNAL}`, { ...WRITE, lines }), deps(journal))).status, 200);
+});
+
+// Customers who buy on credit (0326, ADR-0327).
+
+const CUSTOMER = '01936f00-0000-7000-8000-0000000fe140';
+const INVOICE = '01936f00-0000-7000-8000-0000000fe141';
+const CREDIT = '01936f00-0000-7000-8000-0000000fe142';
+const RECEIPT = '01936f00-0000-7000-8000-0000000fe143';
+const BRANCH = '01936f00-0000-7000-8000-000000000401';
+const CUSTOMER_SET = {
+  decision_id: D1, name: 'Gulf Catering Co', vat_number: '300000000000003', cr_number: null, address: null, credit_days: 30,
+  credit_limit_minor: 5000000, active: true, expected_decision_id: null,
+};
+const CLINE = { description: 'Lunch boxes', quantity: '2', unit_price_minor: 10000, vat_rate_bp: 1500 };
+const INVOICE_BODY = {
+  customer_id: CUSTOMER, invoice_date: '2026-12-10', due_date: null, branch_id: BRANCH, gl_account_id: null, einvoice_no: 'EI-1',
+  notes: null, lines: [CLINE],
+};
+const RECEIPT_BODY = {
+  customer_id: CUSTOMER, receipt_date: '2026-12-15', amount_minor: 20000, gl_account_id: ACCOUNT, reference: 'TRF-1', notes: null,
+  allocations: [{ invoice_id: INVOICE, amount_minor: 20000 }],
+};
+
+test('CONTROL: a customer is set by the signed-in person, stated whole, and no contact crosses', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const r = await books(post(`/customers/${CUSTOMER}`,
+    { ...CUSTOMER_SET, actor_id: CASHIER, phone: '0500000000', email: 'a@b.test', contact_name: 'Sara' }), deps(db));
+  assert.equal(r.status, 200);
+  assert.deepEqual(db.calls, [{ method: 'setCustomer', person: ACCOUNTANT, args: [{
+    decisionId: D1, customerId: CUSTOMER, name: 'Gulf Catering Co', vatNumber: '300000000000003', crNumber: null, address: null,
+    creditDays: 30, creditLimitMinor: 5000000, active: true, expectedDecisionId: null,
+  }] }]);
+  for (const change of [{ credit_days: '30' }, { credit_limit_minor: 50.5 }, { active: 'true' }, { vat_number: undefined },
+                        { expected_decision_id: undefined }, { credit_days: undefined }]) {
+    const bad = fakeDb(ACCOUNTANT);
+    assert.equal((await books(post(`/customers/${CUSTOMER}`, JSON.stringify({ ...CUSTOMER_SET, ...change })), deps(bad))).status,
+      400, JSON.stringify(change));
+    assert.deepEqual(bad.calls, []);
+  }
+});
+
+test('the customer list states its day, never the edge\'s today', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  assert.equal((await books(get('/customers'), deps(db))).status, 400);
+  assert.equal((await books(get('/customers?day=2026-12-17'), deps(db))).status, 200);
+  assert.equal((await books(get(`/customers/${CUSTOMER}/history`), deps(db))).status, 200);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [['customers', ['2026-12-17']], ['customerHistory', [CUSTOMER]]]);
+});
+
+test('an invoice\'s lines carry on only their four fields, quantities as text; every none is stated', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const r = await books(post(`/customer-invoices/${INVOICE}`,
+    { ...INVOICE_BODY, lines: [{ ...CLINE, amount_minor: 1, vat_minor: 999 }], total_minor: 1 }), deps(db));
+  assert.equal(r.status, 200);
+  assert.equal((await json(r))['number'], 'CI-2026-0001');
+  assert.deepEqual(db.calls[0]!.args, [{
+    invoiceId: INVOICE, customerId: CUSTOMER, invoiceDate: '2026-12-10', dueDate: null, branchId: BRANCH, glAccountId: null,
+    einvoiceNo: 'EI-1', notes: null, lines: [CLINE],
+  }]);
+  for (const change of [{ lines: [{ ...CLINE, quantity: 2 }] }, { lines: [{ ...CLINE, unit_price_minor: '10000' }] }, { lines: [] },
+                        { due_date: undefined }, { branch_id: undefined }, { einvoice_no: undefined }, { invoice_date: '2026-02-30' }]) {
+    const bad = fakeDb(ACCOUNTANT);
+    assert.equal((await books(post(`/customer-invoices/${INVOICE}`, JSON.stringify({ ...INVOICE_BODY, ...change })), deps(bad))).status,
+      400, JSON.stringify(change));
+    assert.deepEqual(bad.calls, []);
+  }
+});
+
+test('a credit note, money received and cancelling are paths, each saying what it states', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const status = async (path: string, body: unknown) => (await books(post(path, body), deps(db))).status;
+  assert.equal(await status(`/customer-invoices/${INVOICE}/credits/${CREDIT}`,
+    { credit_date: '2026-12-16', einvoice_no: null, reason: 'Short delivered', lines: [CLINE] }), 200);
+  assert.equal(await status(`/customer-receipts/${RECEIPT}`, { ...RECEIPT_BODY, allocations: [{ invoice_id: INVOICE, amount_minor: 20000, x: 1 }] }), 200);
+  assert.equal(await status(`/customer-invoices/${INVOICE}/cancel`, { decision_id: D1, reason: 'Entered twice' }), 200);
+  assert.equal(await status(`/customer-receipts/${RECEIPT}/cancel`, { decision_id: D1, reason: 'Bounced' }), 200);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [
+    ['recordCustomerCredit', [{ creditId: CREDIT, invoiceId: INVOICE, creditDate: '2026-12-16', einvoiceNo: null,
+                                reason: 'Short delivered', lines: [CLINE] }]],
+    ['recordCustomerReceipt', [{ receiptId: RECEIPT, customerId: CUSTOMER, receiptDate: '2026-12-15', amountMinor: 20000,
+                                 glAccountId: ACCOUNT, reference: 'TRF-1', notes: null,
+                                 allocations: [{ invoice_id: INVOICE, amount_minor: 20000 }] }]],
+    ['cancelCustomerRecord', [{ decisionId: D1, invoiceId: INVOICE, receiptId: null, reason: 'Entered twice' }]],
+    ['cancelCustomerRecord', [{ decisionId: D1, invoiceId: null, receiptId: RECEIPT, reason: 'Bounced' }]],
+  ]);
+  for (const change of [{ allocations: undefined }, { amount_minor: '20000' }, { reference: undefined },
+                        { allocations: [{ invoice_id: 'x', amount_minor: 1 }] }]) {
+    const bad = fakeDb(ACCOUNTANT);
+    assert.equal((await books(post(`/customer-receipts/${RECEIPT}`, JSON.stringify({ ...RECEIPT_BODY, ...change })), deps(bad))).status,
+      400, JSON.stringify(change));
+    assert.deepEqual(bad.calls, []);
+  }
+});
+
+test('invoices and receipts are read of one customer or all; a retry and a refusal answer in 0326\'s words', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  for (const path of ['/customer-invoices', `/customer-invoices?customer=${CUSTOMER}`, `/customer-invoices/${INVOICE}/lines`,
+                      `/customer-invoices/${INVOICE}/allocations`, `/customer-receipts`, `/customer-receipts/${RECEIPT}/allocations`]) {
+    assert.equal((await books(get(path), deps(db))).status, 200, path);
+  }
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [
+    ['customerInvoices', [null]], ['customerInvoices', [CUSTOMER]], ['customerInvoiceLines', [INVOICE]],
+    ['customerAllocations', [{ invoiceId: INVOICE, receiptId: null }]], ['customerReceipts', [null]],
+    ['customerAllocations', [{ invoiceId: null, receiptId: RECEIPT }]],
+  ]);
+  const retry = fakeDb(ACCOUNTANT, { recordCustomerInvoice: async () => {
+    throw new Refusal('23505', 'invoice is already recorded', 'customer_invoice_pkey', null, null); } });
+  const r = await books(post(`/customer-invoices/${INVOICE}`, INVOICE_BODY), deps(retry));
+  assert.equal(r.status, 409);
+  assert.equal((await json(r))['status'], 'already_recorded');
+  const over = fakeDb(ACCOUNTANT, { recordCustomerCredit: async () => {
+    throw new Refusal('23001', 'the credit note is more than is still owed', 'customer_credit_within_open', null, null); } });
+  const o = await books(post(`/customer-invoices/${INVOICE}/credits/${CREDIT}`,
+    { credit_date: '2026-12-16', einvoice_no: null, reason: 'x', lines: [CLINE] }), deps(over));
+  assert.equal((await json(o))['constraint'], 'customer_credit_within_open');
 });

@@ -223,7 +223,88 @@ export interface VoidBankLineInput {
   readonly reason: string;
 }
 
+/** A customer stated whole against the decision read; null for a new one (0326; ADR-0327). */
+export interface SetCustomerInput {
+  readonly decisionId: string;
+  readonly customerId: string;
+  readonly name: string;
+  readonly vatNumber: string | null;
+  readonly crNumber: string | null;
+  readonly address: string | null;
+  readonly creditDays: number | null;
+  readonly creditLimitMinor: number | null;
+  readonly active: boolean;
+  readonly expectedDecisionId: string | null;
+}
+
+/** One line of a customer's invoice or credit note, as it crosses. */
+export interface CustomerLineInput {
+  readonly description: string;
+  readonly quantity: string;
+  readonly unit_price_minor: number;
+  readonly vat_rate_bp: number;
+}
+
+export interface RecordCustomerInvoiceInput {
+  readonly invoiceId: string;
+  readonly customerId: string;
+  readonly invoiceDate: string;
+  readonly dueDate: string | null;
+  readonly branchId: string | null;
+  readonly glAccountId: string | null;
+  readonly einvoiceNo: string | null;
+  readonly notes: string | null;
+  readonly lines: readonly CustomerLineInput[];
+}
+
+export interface RecordCustomerCreditInput {
+  readonly creditId: string;
+  readonly invoiceId: string;
+  readonly creditDate: string;
+  readonly einvoiceNo: string | null;
+  readonly reason: string;
+  readonly lines: readonly CustomerLineInput[];
+}
+
+/** Money set against one invoice. */
+export interface CustomerAllocationInput {
+  readonly invoice_id: string;
+  readonly amount_minor: number;
+}
+
+export interface RecordCustomerReceiptInput {
+  readonly receiptId: string;
+  readonly customerId: string;
+  readonly receiptDate: string;
+  readonly amountMinor: number;
+  readonly glAccountId: string;
+  readonly reference: string | null;
+  readonly notes: string | null;
+  readonly allocations: readonly CustomerAllocationInput[];
+}
+
+/** An invoice, credit note or receipt cancelled by the CFO: one of the two ids. */
+export interface CancelCustomerRecordInput {
+  readonly decisionId: string;
+  readonly invoiceId: string | null;
+  readonly receiptId: string | null;
+  readonly reason: string;
+}
+
 export interface BooksDb {
+  customers(actor: string, day: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  customerHistory(actor: string, customerId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  setCustomer(actor: string, input: SetCustomerInput): Promise<void>;
+  customerInvoices(actor: string, customerId: string | null): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  customerInvoiceLines(actor: string, invoiceId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  customerReceipts(actor: string, customerId: string | null): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  customerAllocations(
+    actor: string, of: { readonly invoiceId: string | null; readonly receiptId: string | null },
+  ): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  recordCustomerInvoice(actor: string, input: RecordCustomerInvoiceInput): Promise<string>;
+  recordCustomerCredit(actor: string, input: RecordCustomerCreditInput): Promise<string>;
+  recordCustomerReceipt(actor: string, input: RecordCustomerReceiptInput): Promise<string>;
+  cancelCustomerRecord(actor: string, input: CancelCustomerRecordInput): Promise<void>;
   glExportLines(actor: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
   bankLines(actor: string, glAccountId: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
   bankLineMatches(actor: string, lineId: string): Promise<readonly Readonly<Record<string, unknown>>[]>;

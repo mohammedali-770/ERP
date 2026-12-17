@@ -262,6 +262,44 @@ Deno.test('every books route, as erp_edge, through the router and the driver, ro
         equal(lines.reduce((s, l) => s + (l['amount_minor'] as number), 0), 0, 'they balance');
       });
 
+      await t.step('a customer is invoiced, credited, paid and a receipt cancelled by the CFO (0326)', async () => {
+        const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+        const chart = (await a('GET', '/accounts')).body['accounts'] as Row[];
+        const cash = chart.find((r) => r['sys_key'] === 'CASH_HQ')?.['gl_account_id'] as string;
+        const customer = id();
+        const set = { decision_id: id(), name: 'Deno Catering Co', vat_number: '300000000000003', cr_number: null, address: null,
+          credit_days: 30, credit_limit_minor: null, active: true, expected_decision_id: null };
+        equal((await a('POST', `/customers/${customer}`, set)).http, 200, 'a customer added');
+        equal((await a('POST', `/customers/${customer}`, set)).body['status'], 'already_recorded', 'a retry');
+        const stale = await a('POST', `/customers/${customer}`, { ...set, decision_id: id() });
+        equal([stale.http, stale.body['status']], [409, 'stale'], 'a change states the decision it read');
+        const invoice = id();
+        const recorded = await a('POST', `/customer-invoices/${invoice}`, { customer_id: customer, invoice_date: today,
+          due_date: null, branch_id: null, gl_account_id: null, einvoice_no: null, notes: null,
+          lines: [{ description: 'Lunch boxes', quantity: '2', unit_price_minor: 10000, vat_rate_bp: 1500 }] });
+        equal([recorded.http, String(recorded.body['number']).startsWith('CI-')], [200, true], 'an invoice numbered');
+        const credit = await a('POST', `/customer-invoices/${invoice}/credits/${id()}`, { credit_date: today, einvoice_no: null,
+          reason: 'Short', lines: [{ description: 'Short', quantity: '1', unit_price_minor: 3000, vat_rate_bp: 0 }] });
+        equal(credit.http, 200, 'a credit note');
+        const receipt = id();
+        const paid = await a('POST', `/customer-receipts/${receipt}`, { customer_id: customer, receipt_date: today, amount_minor: 10000,
+          gl_account_id: cash, reference: null, notes: null, allocations: [] });
+        equal(paid.http, 200, 'money received');
+        const row = () => a('GET', `/customer-invoices?customer=${customer}`).then((r) =>
+          (r.body['invoices'] as Row[]).find((i) => i['customer_invoice_id'] === invoice)!);
+        equal([(await row())['total_minor'], (await row())['open_minor']], [23000, 10000], 'owed what is left, in halalas');
+        const list = (await a('GET', `/customers?day=${today}`)).body['customers'] as Row[];
+        equal(list.find((c) => c['customer_id'] === customer)?.['owed_minor'], 10000, 'the customer owes it');
+        equal((await a('POST', `/customer-receipts/${receipt}/cancel`, { decision_id: id(), reason: 'Bounced' })).http, 403,
+          'the accountant cancels nothing');
+        equal((await through(cfo.token, 'POST', `/customer-receipts/${receipt}/cancel`, { decision_id: id(), reason: 'Bounced' })).http,
+          200, 'the CFO cancels the receipt');
+        equal((await row())['open_minor'], 20000, 'owed again');
+        const lines = await a('GET', `/customer-invoices/${invoice}/lines`);
+        equal((lines.body['lines'] as Row[]).map((l) => [l['quantity'], l['amount_minor'], l['vat_minor']]), [['2', 20000, 3000]],
+          'its lines as recorded');
+      });
+
       await t.step('the cashier is refused every route', async () => {
         for (const answer of [
           await through(cashier.token, 'GET', '/accounts'),
@@ -269,6 +307,7 @@ Deno.test('every books route, as erp_edge, through the router and the driver, ro
           await through(cashier.token, 'GET', '/fixed-assets'),
           await through(cashier.token, 'GET', '/bank/imports'),
           await through(cashier.token, 'GET', '/export?from=2026-12-01&to=2027-01-01'),
+          await through(cashier.token, 'GET', '/customers?day=2026-12-17'),
           await through(cashier.token, 'POST', `/accounts/${id()}`, { decision_id: id(), code: '6996', account_type: 'expense',
             statement_group: 'operating', name_en: 'x', name_ar: 'x', expected_decision_id: null, reason: null }),
         ]) {

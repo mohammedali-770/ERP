@@ -334,6 +334,21 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     tips: [['A closed month takes no journal. Anything the books book into it on their own moves to the first open day after it.',
       'الشهر المقفل لا يقبل قيدًا. وما تقيّده الدفاتر فيه تلقائيًا يُنقل إلى أول يوم مفتوح بعده.']],
   },
+  customers: {
+    what: ['Customers who buy on credit, such as catering and companies: their invoices, credit notes and the money received.',
+      'العملاء الذين يشترون بالآجل مثل التموين والشركات: فواتيرهم وإشعارات الدائن والمبالغ المحصلة.'],
+    steps: [
+      ['Use **Add a customer** with their name, VAT number and credit days.', 'استخدم **إضافة عميل** باسمه ورقمه الضريبي وأيام الائتمان.'],
+      ['Use **Record an invoice** with the e-invoice number the e-invoicing system gave it, and its lines.',
+        'استخدم **تسجيل فاتورة** برقم الفاتورة الإلكترونية الذي أعطاه نظام الفوترة، وبنودها.'],
+      ['When money comes in, use **Record money received** and choose the invoices it pays, or leave it for the oldest first.',
+        'عند التحصيل، استخدم **تسجيل مبلغ محصل** واختر الفواتير التي يسددها، أو اتركه لأقدمها أولًا.'],
+      ['**Aging** shows what each customer owes by how late it is; **Statement** shows one customer\'s account to print.',
+        'تعرض **أعمار الديون** ما على كل عميل حسب تأخره؛ ويعرض **كشف الحساب** حساب عميل واحد للطباعة.'],
+    ],
+    tips: [['Nothing is deleted. A wrong invoice is corrected with a credit note; the CFO cancels one only while nothing was received against it.',
+      'لا يُحذف شيء. تُصحح الفاتورة الخاطئة بإشعار دائن؛ ولا يلغيها المدير المالي إلا إذا لم يُحصّل عليها شيء.']],
+  },
   fixed_assets: {
     what: ['The company\'s vehicles, equipment, furniture and fit-out, with what each cost and is worth now.',
       'مركبات الشركة ومعداتها وأثاثها وتجهيزاتها، مع تكلفة كل منها وقيمتها الحالية.'],
