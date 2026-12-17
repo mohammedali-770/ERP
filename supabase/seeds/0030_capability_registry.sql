@@ -120,6 +120,11 @@ insert into erp.capability_decision (
    'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
    '01936f00-0000-7000-8000-000000000900', 'administrator',
    timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00'),
+  -- sales.lazywait (0120): the same, for the Lazywait pull.
+  ('01936f00-0000-7000-8000-00000000c120', 'sales.lazywait', null, 'pilot',
+   'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
+   '01936f00-0000-7000-8000-000000000900', 'administrator',
+   timestamptz '2026-09-20 00:00:00+00', timestamptz '2026-09-20 00:00:00+00'),
   -- procurement.cash_purchases (0034): the same, for module 15.
   ('01936f00-0000-7000-8000-00000000c021', 'procurement.cash_purchases', null, 'pilot',
    'Synthetic: open to the suites. A real database records no decision, so the module is hidden until UAT.',
@@ -179,6 +184,8 @@ insert into erp.capability_state (capability_key, facility_id, state, as_of_deci
    '01936f00-0000-7000-8000-00000000c016', timestamptz '2026-09-20 00:00:00+00'),
   ('sales.till_sales',          erp.capability_org_scope(), 'pilot',
    '01936f00-0000-7000-8000-00000000c018', timestamptz '2026-09-20 00:00:00+00'),
+  ('sales.lazywait',            erp.capability_org_scope(), 'pilot',
+   '01936f00-0000-7000-8000-00000000c120', timestamptz '2026-09-20 00:00:00+00'),
   ('inventory.costing',         erp.capability_org_scope(), 'pilot',
    '01936f00-0000-7000-8000-00000000c020', timestamptz '2026-09-20 00:00:00+00'),
   ('procurement.cash_purchases', erp.capability_org_scope(), 'pilot',
