@@ -40,7 +40,7 @@ import type { OrderCutoff, ParLevel, ReplenishmentSource } from '../_shared/orde
 import type {
   BranchOrderRow, CatalogueRow, DeliveryPhotoContent, DeliveryPhotoRow, QuickFillRow,
 } from '../_shared/branch-orders-db.ts';
-import type { BranchTotalRow, ItemSummaryRow } from '../_shared/branch-order-reports-db.ts';
+import type { BranchTotalRow, ItemSummaryRow, ScorecardRow } from '../_shared/branch-order-reports-db.ts';
 import type { BatchRow, PlanIngredientRow, PlanRow, RecipeRow, RecipeVersion, RequirementRow, YieldRow } from '../_shared/production-db.ts';
 import type { LotRow, LotRuleRow, LotTraceRow } from '../_shared/lots-db.ts';
 import type { PreferencesRow } from '../_shared/preferences-db.ts';
@@ -703,6 +703,13 @@ export function makeDb(sql: Sql): Db {
              value_minor, currency
         from erp.branch_order_branch_totals(${actor}::uuid, ${q.facilityId}::uuid, ${q.from}::date, ${q.to}::date)`
     ).map((row) => withMinor<BranchTotalRow>('erp.branch_order_branch_totals', row, ['value_minor']))),
+    // 0077. Counts come as integers; money as bigint halalas through withMinor().
+    branchScorecard: (actor, q) => run(async () => (await sql`
+      select branch_id, code, name_en, name_ar, status, days_closed, closing_counts, written_off_minor,
+             unexplained_minor, shortfall_minor, unpriced_items, currency
+        from erp.branch_scorecard(${actor}::uuid, ${q.from}::date, ${q.to}::date)`
+    ).map((row) => withMinor<ScorecardRow>('erp.branch_scorecard', row,
+      ['written_off_minor', 'unexplained_minor', 'shortfall_minor']))),
 
     // 0028. Quantities and factors come as text already; days are cast to text, so none is
     // read as a JavaScript Date, UTC midnight, a day early in Riyadh. A moment goes as text

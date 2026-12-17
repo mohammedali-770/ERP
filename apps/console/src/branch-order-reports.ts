@@ -24,7 +24,7 @@
  *
  * Requirements: RPT-001 · RPT-003 · INV-016 · IAM-003 · PRG-014
  */
-import type { BranchOrderSummaryRow, BranchOrderTotalRow, ViewerFacility, ViewerUnit } from './api.ts';
+import type { BranchOrderSummaryRow, BranchOrderTotalRow, BranchScorecardRow, ViewerFacility, ViewerUnit } from './api.ts';
 import { latinDigits } from './format.ts';
 import { localName, t, type Lang } from './i18n.ts';
 import { unitName } from './items.ts';
@@ -248,8 +248,42 @@ export function totalsCsv(lang: Lang, rows: readonly BranchOrderTotalRow[]): str
   return toCsv([header.map((k) => textField(t(lang, k, { currency: currencyOf(rows) }))), ...body, total]);
 }
 
+// --- the scorecard (0077) -------------------------------------------------------
+
+/** The scorecard's money columns, each its own figure: never added into one score (W3-G). */
+export const SCORE_MONEY = ['written_off_minor', 'unexplained_minor', 'shortfall_minor'] as const;
+export type ScoreMoney = typeof SCORE_MONEY[number];
+
+/** One money column summed over every branch, in BigInt. */
+export function scoreTotal(rows: readonly BranchScorecardRow[], key: ScoreMoney): bigint {
+  return rows.reduce((sum, r) => sum + BigInt(r[key]), 0n);
+}
+
+/** Items counted at nothing on any branch's row: a figure then says less than it seems to. */
+export function unpricedItems(rows: readonly BranchScorecardRow[]): number {
+  return rows.reduce((n, r) => n + r.unpriced_items, 0);
+}
+
+const scoreName = (lang: Lang, r: BranchScorecardRow) => localName(lang, r);
+
+/** The scorecard as shown: one row per branch, then the totals of each column. */
+export function scorecardCsv(lang: Lang, rows: readonly BranchScorecardRow[]): string {
+  const header = [
+    'bor_branch_code', 'bor_branch', 'score_days_closed', 'score_closing_counts', 'score_written_off', 'score_unexplained',
+    'score_shortfall', 'score_unpriced_items',
+  ] as const;
+  const body = rows.map((r) => [
+    textField(r.code), textField(scoreName(lang, r)), String(r.days_closed), String(r.closing_counts),
+    riyals(r.written_off_minor), riyals(r.unexplained_minor), riyals(r.shortfall_minor), String(r.unpriced_items),
+  ]);
+  const sum = (k: 'days_closed' | 'closing_counts' | 'unpriced_items') => String(rows.reduce((n, r) => n + r[k], 0));
+  const total = ['', textField(t(lang, 'bor_total')), sum('days_closed'), sum('closing_counts'),
+    ...SCORE_MONEY.map((k) => riyals(scoreTotal(rows, k))), sum('unpriced_items')];
+  return toCsv([header.map((k) => textField(t(lang, k, { currency: currencyOf(rows) }))), ...body, total]);
+}
+
 /** The file's name: what it is, where it was read from, and the days it counts, both included. */
-export function reportFileName(kind: 'items' | 'branches', place: ReportPlace, period: Period, branchCode: string | null = null): string {
+export function reportFileName(kind: 'items' | 'branches' | 'scorecard', place: ReportPlace, period: Period, branchCode: string | null = null): string {
   const where = place.kind === 'supplier' ? place.facility.code : 'all';
   const safe = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '_');
   const branch = branchCode === null ? '' : `_${safe(branchCode)}`;
