@@ -3370,6 +3370,75 @@ export interface DecideMaintenanceJobInput {
   readonly reason: string | null;
 }
 
+/** One schedule as erp.maintenance_schedules() lists it, soonest due first (0102, ADR-0111). */
+export interface MaintenanceScheduleRow {
+  readonly maintenance_schedule_id: string;
+  readonly facility_id: string;
+  readonly facility_code: string;
+  readonly facility_name_en: string;
+  readonly facility_name_ar: string;
+  readonly title: string;
+  readonly category: string;
+  readonly priority: string;
+  readonly every_days: number;
+  readonly lead_days: number;
+  /** 'YYYY-MM-DD'. */
+  readonly next_due: string;
+  readonly status: 'active' | 'retired';
+  readonly last_job_id: string | null;
+  readonly last_job_state: string | null;
+  readonly last_raised_for: string | null;
+  readonly as_of_decision_id: string;
+}
+
+/** One decision about a schedule: set, a job raised for it, or retired. */
+export interface MaintenanceScheduleDecision {
+  readonly decision_id: string;
+  readonly kind: 'schedule_set' | 'schedule_raised' | 'schedule_retired';
+  /** The work as it stood after this decision. */
+  readonly title: string;
+  readonly description: string;
+  readonly category: string;
+  readonly priority: string;
+  readonly next_due: string;
+  readonly every_days: number;
+  readonly lead_days: number;
+  readonly maintenance_job_id: string | null;
+  readonly raised_for: string | null;
+  readonly reason: string | null;
+  readonly actor_id: string;
+  readonly decided_at: string;
+}
+
+/** One schedule whole (erp.get_maintenance_schedule()). */
+export interface MaintenanceSchedule extends Omit<MaintenanceScheduleRow, 'last_job_id' | 'last_job_state' | 'last_raised_for'> {
+  readonly description: string;
+  readonly set_by: string;
+  readonly history: readonly MaintenanceScheduleDecision[];
+}
+
+/** A schedule made or changed: the schedule is the path; its days are JSON integers. */
+export interface SetMaintenanceScheduleInput {
+  readonly decision_id: string;
+  readonly facility_id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly category: string;
+  readonly priority: string;
+  readonly every_days: number;
+  readonly lead_days: number;
+  readonly next_due: string;
+  readonly expected_decision_id: string | null;
+  readonly reason: string | null;
+}
+
+/** A schedule retired, against the stamp read, saying why. */
+export interface RetireMaintenanceScheduleInput {
+  readonly decision_id: string;
+  readonly expected_decision_id: string;
+  readonly reason: string;
+}
+
 /** A payment change asked (0052): an adjustment names its invoice, kind and halalas; a payment taken back, its request. */
 export type RequestPaymentChangeInput = {
   readonly decision_id: string;
@@ -3719,6 +3788,10 @@ export interface Api {
   closeMaintenanceJob(maintenanceJobId: string, input: DecideMaintenanceJobInput): Promise<Answer<{ decision_id: string }>>;
   reopenMaintenanceJob(maintenanceJobId: string, input: DecideMaintenanceJobInput): Promise<Answer<{ decision_id: string }>>;
   cancelMaintenanceJob(maintenanceJobId: string, input: DecideMaintenanceJobInput): Promise<Answer<{ decision_id: string }>>;
+  maintenanceSchedules(facilityId: string | null): Promise<Answer<readonly MaintenanceScheduleRow[]>>;
+  getMaintenanceSchedule(maintenanceScheduleId: string): Promise<Answer<MaintenanceSchedule>>;
+  setMaintenanceSchedule(maintenanceScheduleId: string, input: SetMaintenanceScheduleInput): Promise<Answer<{ decision_id: string }>>;
+  retireMaintenanceSchedule(maintenanceScheduleId: string, input: RetireMaintenanceScheduleInput): Promise<Answer<{ decision_id: string }>>;
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
@@ -4256,5 +4329,13 @@ export function createApi(config: ApiConfig): Api {
     closeMaintenanceJob: (id, input) => call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/close`, input, decision),
     reopenMaintenanceJob: (id, input) => call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/reopen`, input, decision),
     cancelMaintenanceJob: (id, input) => call('POST', `/maintenance/jobs/${encodeURIComponent(id)}/cancel`, input, decision),
+    maintenanceSchedules: (facilityId) =>
+      call('GET', `/maintenance/schedules${query({ facility_id: facilityId })}`, undefined,
+        (b) => b['schedules'] as MaintenanceScheduleRow[]),
+    getMaintenanceSchedule: (id) =>
+      call('GET', `/maintenance/schedules/${encodeURIComponent(id)}`, undefined, (b) => b['schedule'] as MaintenanceSchedule),
+    setMaintenanceSchedule: (id, input) => call('POST', `/maintenance/schedules/${encodeURIComponent(id)}`, input, decision),
+    retireMaintenanceSchedule: (id, input) =>
+      call('POST', `/maintenance/schedules/${encodeURIComponent(id)}/retire`, input, decision),
   };
 }

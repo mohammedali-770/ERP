@@ -50,6 +50,9 @@ export type Route =
   | { readonly screen: 'maintenance_jobs' }
   | { readonly screen: 'maintenance_job_new' }
   | { readonly screen: 'maintenance_job'; readonly maintenanceJobId: string }
+  | { readonly screen: 'maintenance_schedules' }
+  | { readonly screen: 'maintenance_schedule_new' }
+  | { readonly screen: 'maintenance_schedule'; readonly maintenanceScheduleId: string }
   | { readonly screen: 'my_jobs' }
   | { readonly screen: 'my_job'; readonly maintenanceJobId: string }
   | { readonly screen: 'costing_item'; readonly itemId: string }
@@ -206,6 +209,14 @@ export function parseRoute(hash: string): Route {
   if (path[0] === 'maintenance') {
     if (path.length === 1) return { screen: 'maintenance_jobs' };
     if (path.length === 2 && path[1] === 'new') return { screen: 'maintenance_job_new' };
+    // A schedule is made at the facility worked at, and named by its id after (ADR-0111).
+    if (path[1] === 'schedules') {
+      if (path.length === 2) return { screen: 'maintenance_schedules' };
+      if (path.length === 3 && path[2] === 'new') return { screen: 'maintenance_schedule_new' };
+      const sid = path[2];
+      if (path.length === 3 && sid !== undefined && UUID.test(sid)) return { screen: 'maintenance_schedule', maintenanceScheduleId: sid.toLowerCase() };
+      return unknown;
+    }
     const id = path[1];
     if (path.length === 2 && id !== undefined && UUID.test(id)) return { screen: 'maintenance_job', maintenanceJobId: id.toLowerCase() };
     return unknown;
@@ -406,6 +417,9 @@ export function formatRoute(route: Route): string {
     case 'maintenance_jobs': return '#maintenance';
     case 'maintenance_job_new': return '#maintenance/new';
     case 'maintenance_job': return `#maintenance/${route.maintenanceJobId}`;
+    case 'maintenance_schedules': return '#maintenance/schedules';
+    case 'maintenance_schedule_new': return '#maintenance/schedules/new';
+    case 'maintenance_schedule': return `#maintenance/schedules/${route.maintenanceScheduleId}`;
     case 'my_jobs': return '#my_jobs';
     case 'my_job': return `#my_jobs/${route.maintenanceJobId}`;
     case 'purchase_orders': return '#purchase_orders';
@@ -467,7 +481,8 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'invoices' || route.screen === 'invoice_new' || route.screen === 'invoice') return 'supplier_invoices';
   if (route.screen === 'payment_requests' || route.screen === 'payment_request_new' || route.screen === 'payment_request'
       || route.screen === 'payment_changes' || route.screen === 'payment_change_new' || route.screen === 'payment_change') return 'payment_requests';
-  if (route.screen === 'maintenance_jobs' || route.screen === 'maintenance_job_new' || route.screen === 'maintenance_job') return 'maintenance';
+  if (route.screen === 'maintenance_jobs' || route.screen === 'maintenance_job_new' || route.screen === 'maintenance_job'
+      || route.screen === 'maintenance_schedules' || route.screen === 'maintenance_schedule_new' || route.screen === 'maintenance_schedule') return 'maintenance';
   if (route.screen === 'my_jobs' || route.screen === 'my_job') return 'my_jobs';
   if (route.screen === 'change_log') return 'change_log';
   if (route.screen === 'production' || route.screen.startsWith('production_')) return 'production';

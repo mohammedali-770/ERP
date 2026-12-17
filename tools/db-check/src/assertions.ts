@@ -841,6 +841,27 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'maintenance-schedule-guard-triggers-exist',
+    title: 'erp.maintenance_schedule refuses a delete, a move of facility and any change once retired, TRUNCATE included',
+    because:
+      'ADR-0111: a schedule stays at its facility and is retired, never deleted, and a retired one stays ' +
+      'retired — only because 0102\'s triggers say so, binding the owner too. The log is covered by ' +
+      'every-decision-log-is-append-only; the projection is not a log by name, so it is named here. A ' +
+      'consistent seed passes with either gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.maintenance_schedule'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.maintenance_schedule_is_kept()'::regprocedure),
+                  ('erp.maintenance_schedule'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.maintenance_schedule_is_kept()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'ordering-setup-guard-triggers-exist',
     title: 'erp.replenishment_source, erp.order_cutoff and erp.par_level carry their enabled guard triggers, TRUNCATE included',
     because:
@@ -1209,6 +1230,40 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
             and c.actor_id = (select o.actor_id from erp.maintenance_job_decision o
                                where o.maintenance_job_id = c.maintenance_job_id and o.kind = 'job_done' and o.seq < c.seq
                                order by o.seq desc limit 1)`,
+  },
+  {
+    id: 'maintenance-schedules-match-their-decisions',
+    title: 'every maintenance schedule equals its latest decision, and every job a schedule raised is the schedule\'s work',
+    because:
+      'I-8 and ADR-0111: the sweep reads the projection to raise jobs, so a schedule that drifted from its ' +
+      'decisions would raise work nobody set, or at a day nobody chose. Keys bind the stamps; these are the ' +
+      'rules no key states: the schedule is its latest decision whole, a raise moved it past the day it was ' +
+      'raised for, and the job a raise names was reported at the schedule\'s facility, as its title, by ' +
+      'whoever set it and in the same moment. Asked of the seed and again after the probes.',
+    sql: `select 'maintenance schedule ' || s.maintenance_schedule_id || ' is not its latest decision' as violation
+          from erp.maintenance_schedule s
+          join erp.maintenance_schedule_decision d on d.decision_id = s.as_of_decision_id
+          where (d.facility_id, d.title, d.description, d.category, d.priority, d.every_days, d.lead_days,
+                 d.next_due, d.status, d.set_by)
+                is distinct from (s.facility_id, s.title, s.description, s.category, s.priority, s.every_days,
+                                  s.lead_days, s.next_due, s.status, s.set_by)
+             or exists (select 1 from erp.maintenance_schedule_decision l
+                         where l.maintenance_schedule_id = s.maintenance_schedule_id and l.seq > d.seq)
+          union all
+          select 'maintenance schedule ' || d.maintenance_schedule_id || ' has no projection'
+          from erp.maintenance_schedule_decision d
+          where not exists (select 1 from erp.maintenance_schedule s
+                             where s.maintenance_schedule_id = d.maintenance_schedule_id)
+          union all
+          select 'maintenance schedule ' || d.maintenance_schedule_id || ' raised job ' || d.maintenance_job_id ||
+                 ' that is not its work'
+          from erp.maintenance_schedule_decision d
+          join erp.maintenance_job j on j.maintenance_job_id = d.maintenance_job_id
+          join erp.maintenance_job_decision r on r.decision_id = j.reported_decision_id
+          where d.kind = 'schedule_raised'
+            and ((r.facility_id, r.title, r.description, r.category, r.priority, r.actor_id)
+                 is distinct from (d.facility_id, d.title, d.description, d.category, d.priority, d.set_by)
+                 or r.decided_at <> d.decided_at)`,
   },
   {
     id: 'branch-closings-match-their-decisions',

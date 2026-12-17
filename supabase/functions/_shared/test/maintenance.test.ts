@@ -29,7 +29,7 @@ import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
-import type { MaintenanceDb, MaintenanceJobRow } from '../maintenance-db.ts';
+import type { MaintenanceDb, MaintenanceJobRow, MaintenanceScheduleRow } from '../maintenance-db.ts';
 const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', {
   branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true, branchTransfers: true, transferBranches: true, branchTransferLines: true,
   sendBranchTransfer: true, receiveBranchTransfer: true, cancelBranchTransfer: true,
@@ -134,6 +134,15 @@ const ROW: MaintenanceJobRow = {
   overdue: false, reported_by: WORKER, reported_at: '2026-12-16T08:00:00.000Z',
 };
 
+const SCHEDULE = '01936f00-0000-7000-8000-0000000fa071';
+const STAMP = '01936f00-0000-7000-8000-0000000fa081';
+const SCHEDULE_ROW: MaintenanceScheduleRow = {
+  maintenance_schedule_id: SCHEDULE, facility_id: BRANCH, facility_code: 'BR-001', facility_name_en: 'Branch one',
+  facility_name_ar: 'الفرع الأول', title: 'Clean the fryers', category: 'equipment', priority: 'normal', every_days: 30,
+  lead_days: 3, next_due: '2026-12-30', status: 'active', last_job_id: null, last_job_state: null, last_raised_for: null,
+  as_of_decision_id: STAMP,
+};
+
 /** A maintenance database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, fail: Error | null = null, rows: MaintenanceJobRow[] = [ROW]): Db & { calls: Call[] } {
   const calls: Call[] = [];
@@ -153,6 +162,10 @@ function fakeDb(person: string | null, fail: Error | null = null, rows: Maintena
     assignMaintenanceJob: record('assignMaintenanceJob'),
     workMaintenanceJob: record('workMaintenanceJob'),
     decideMaintenanceJob: record('decideMaintenanceJob'),
+    maintenanceSchedules: async (actor, f) => { calls.push({ method: 'maintenanceSchedules', actor, args: [f] }); return [SCHEDULE_ROW]; },
+    getMaintenanceSchedule: async (actor, id) => { calls.push({ method: 'getMaintenanceSchedule', actor, args: [id] }); return { ...SCHEDULE_ROW }; },
+    setMaintenanceSchedule: record('setMaintenanceSchedule'),
+    retireMaintenanceSchedule: record('retireMaintenanceSchedule'),
   };
   return {
     calls,
@@ -213,6 +226,17 @@ const WRITES: Array<[string, string, Record<string, unknown>]> = [
   ['decideMaintenanceJob', `/jobs/${JOB}/reopen`, { decision_id: D1, due_on: '2026-12-19', reason: 'Still cold.' }],
   ['decideMaintenanceJob', `/jobs/${JOB}/cancel`, { decision_id: D1, reason: 'Reported twice.' }],
 ];
+const SET = {
+  decision_id: D1, facility_id: BRANCH, title: 'Clean the fryers', description: 'Drain, scrub and refill.',
+  category: 'equipment', priority: 'normal', every_days: 30, lead_days: 3, next_due: '2026-12-30',
+  expected_decision_id: null, reason: null,
+};
+const RETIRE = { decision_id: D1, expected_decision_id: STAMP, reason: 'Fryers replaced.' };
+const SCHEDULE_WRITES: Array<[string, string, Record<string, unknown>]> = [
+  ['setMaintenanceSchedule', `/schedules/${SCHEDULE}`, SET],
+  ['retireMaintenanceSchedule', `/schedules/${SCHEDULE}/retire`, RETIRE],
+];
+WRITES.push(...SCHEDULE_WRITES);
 
 // --- the actor ---------------------------------------------------------------
 
@@ -375,5 +399,85 @@ test('CONTROL: only a route\'s own retry check is answered as a retry', async ()
     const response = await maintenance(post(path, body), deps(fakeDb(SUPERVISOR, native)));
     assert.equal(response.status, 409, path);
     assert.equal((await json(response))['status'], 'conflict', `${path}: a native collision is a conflict, not a retry`);
+  }
+});
+
+// --- schedules (0102, ADR-0111) ------------------------------------------------------
+
+test('schedules are read at the facility asked, or organisation-wide, and one by its id', async () => {
+  const db = fakeDb(SUPERVISOR);
+  assert.deepEqual(await json(await maintenance(get('/schedules', `facility_id=${BRANCH}`), deps(db))),
+    { status: 'ok', schedules: [SCHEDULE_ROW] });
+  await maintenance(get('/schedules'), deps(db));
+  assert.equal((await json(await maintenance(get(`/schedules/${SCHEDULE}`), deps(db))))['schedule']['title'], 'Clean the fryers');
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]), [
+    ['maintenanceSchedules', BRANCH], ['maintenanceSchedules', null], ['getMaintenanceSchedule', SCHEDULE],
+  ]);
+  for (const [path, query] of [['/schedules', 'facility_id=BR-001'], ['/schedules/not-one', ''], [`/schedules/${SCHEDULE}/retire`, '']]) {
+    const d = fakeDb(SUPERVISOR);
+    assert.notEqual((await maintenance(get(path!, query), deps(d))).status, 200, `${path} ${query}`);
+    assert.deepEqual(d.calls, []);
+  }
+});
+
+test('the schedule is the path, and a set carries on only what a schedule is', async () => {
+  const other = '01936f00-0000-7000-8000-0000000fa072';
+  const db = fakeDb(SUPERVISOR);
+  const response = await maintenance(post(`/schedules/${SCHEDULE}`,
+    { ...SET, maintenance_schedule_id: other, status: 'retired', set_by: TECH, maintenance_job_id: JOB }), deps(db));
+  assert.deepEqual(await json(response), { status: 'ok', decision_id: D1, maintenance_schedule_id: SCHEDULE });
+  await maintenance(post(`/schedules/${SCHEDULE}/retire`, { ...RETIRE, maintenance_schedule_id: other }), deps(db));
+  assert.deepEqual(db.calls.map((c) => c.args[0]), [
+    { decisionId: D1, maintenanceScheduleId: SCHEDULE, facilityId: BRANCH, title: 'Clean the fryers',
+      description: 'Drain, scrub and refill.', category: 'equipment', priority: 'normal', everyDays: 30, leadDays: 3,
+      nextDue: '2026-12-30', expectedDecisionId: null, reason: null },
+    { decisionId: D1, maintenanceScheduleId: SCHEDULE, expectedDecisionId: STAMP, reason: 'Fryers replaced.' },
+  ]);
+  for (const path of ['/schedules', `/schedules/${SCHEDULE}/raise`, `/schedules/${SCHEDULE}/retire/x`, '/schedules/nope']) {
+    const d = fakeDb(SUPERVISOR);
+    assert.notEqual((await maintenance(post(path, SET), deps(d))).status, 200, path);
+    assert.deepEqual(d.calls, []);
+  }
+});
+
+test('a set names its facility, and its days, due day, stamp and reason are stated in their shapes', async () => {
+  const bad: Array<[string, unknown]> = [
+    ['facility_id', undefined], ['facility_id', null], ['facility_id', ''],
+    ['every_days', '30'], ['every_days', 30.5], ['every_days', undefined], ['lead_days', '3'], ['lead_days', null],
+    ['next_due', '2026-02-30'], ['next_due', '2026-12-30T00:00:00+03:00'], ['next_due', 20261230],
+    ['expected_decision_id', undefined], ['expected_decision_id', ''], ['reason', undefined],
+  ];
+  for (const [field, value] of bad) {
+    const body: Record<string, unknown> = { ...SET, [field]: value };
+    if (value === undefined) delete body[field];
+    const db = fakeDb(SUPERVISOR);
+    const response = await maintenance(post(`/schedules/${SCHEDULE}`, body), deps(db));
+    assert.equal(response.status, 400, `${field} ${String(value)}`);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, []);
+  }
+  for (const [field, value] of [['expected_decision_id', null], ['expected_decision_id', undefined], ['reason', null]] as const) {
+    const body: Record<string, unknown> = { ...RETIRE, [field]: value };
+    if (value === undefined) delete body[field];
+    const db = fakeDb(SUPERVISOR);
+    const response = await maintenance(post(`/schedules/${SCHEDULE}/retire`, body), deps(db));
+    assert.equal(response.status, 400, `retire ${field}`);
+    assert.equal((await json(response))['field'], field);
+  }
+});
+
+test('a schedule retry, a stale stamp and a schedule that is not there are answered as such', async () => {
+  const cases: Array<[number, Refusal, number, string]> = [
+    [0, new Refusal('23505', 'decision is already recorded', 'maintenance_schedule_decision_pkey', null, null), 409, 'already_recorded'],
+    [1, new Refusal('23505', 'decision is already recorded', 'maintenance_schedule_decision_pkey', null, null), 409, 'already_recorded'],
+    [0, new Refusal('23001', 'this schedule has changed since it was read: read it again', 'maintenance_schedule_stale', null, null), 409, 'stale'],
+    [1, new Refusal('P0002', `no maintenance schedule ${SCHEDULE}`, 'maintenance_schedule_exists', null, null), 404, 'not_found'],
+    [0, new Refusal('23514', 'a schedule next falls due on a day, not before today', 'maintenance_schedule_next_due_is_stated', null, null), 422, 'invalid'],
+  ];
+  for (const [index, refusal, http, status] of cases) {
+    const [, path, body] = SCHEDULE_WRITES[index]!;
+    const response = await maintenance(post(path, body), deps(fakeDb(SUPERVISOR, refusal)));
+    assert.equal(response.status, http, refusal.message);
+    assert.equal((await json(response))['status'], status, refusal.message);
   }
 });
