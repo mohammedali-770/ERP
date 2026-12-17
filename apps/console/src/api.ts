@@ -1303,6 +1303,8 @@ export interface ReceiptLineInput {
   readonly quantity: string;
   /** 'YYYY-MM-DD', the expiry on the label, sent only when typed: 0029 asks it of an item with a lot rule, and refuses it of any other. */
   readonly expiry_date?: string;
+  /** The supplier's batch number on the label, sent only when typed (0110): optional on any line. */
+  readonly supplier_lot?: string;
 }
 
 export interface ReceiveInput {
@@ -2168,6 +2170,8 @@ export interface LotRow {
   readonly begun_kind: string;
   readonly begun_decision_id: string | null;
   readonly as_of_decision_id: string;
+  /** The supplier's batch number the receipt that began it stated, or null (0110). */
+  readonly supplier_lot: string | null;
 }
 
 /** One line of a lot's story, as erp.lot_trace() answers it, oldest first (the lots function, GET /lots/{lot_id}/trace). */

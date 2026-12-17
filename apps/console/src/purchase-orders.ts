@@ -170,11 +170,15 @@ export function orderLines(drafts: readonly DraftOrderLine[]):
   return { ok: true, value: lines };
 }
 
+/** 0110's purchase_receipt_line_supplier_lot_is_canonical: 1 to 64 characters, on one line. */
+export const MAX_SUPPLIER_LOT = 64;
+
 export type ReceiptProblem =
   | { readonly kind: 'no_lines' }
   | { readonly kind: 'quantity'; readonly line: number }
   | { readonly kind: 'exceeds'; readonly line: number }
-  | { readonly kind: 'expiry'; readonly line: number };
+  | { readonly kind: 'expiry'; readonly line: number }
+  | { readonly kind: 'supplier_lot'; readonly line: number };
 
 /**
  * A receipt's lines: for each order line given a quantity, its number and that quantity
@@ -187,9 +191,13 @@ export type ReceiptProblem =
  * purchase's does: whether its item must have one, or may not, is 0029's
  * lot_expiry_stated_iff_rule, which the console does not guess at. A typed one off the
  * calendar is refused here, naming its line.
+ *
+ * The supplier's batch number on the label (0110, ADR-0037 answer C) goes on a line only where
+ * one was typed, less its outer spaces, on any line. Past MAX_SUPPLIER_LOT characters, counted
+ * as PostgreSQL counts them, by code point, it is refused here, naming its line.
  */
 export function receiptLines(order: Pick<PurchaseOrder, 'lines'>, typed: Readonly<Record<number, string>>,
-  expiries: Readonly<Record<number, string>> = {}):
+  expiries: Readonly<Record<number, string>> = {}, supplierLots: Readonly<Record<number, string>> = {}):
   { ok: true; value: ReceiptLineInput[] } | { ok: false; problem: ReceiptProblem } {
   const lines: ReceiptLineInput[] = [];
   for (const l of order.lines) {
@@ -200,7 +208,13 @@ export function receiptLines(order: Pick<PurchaseOrder, 'lines'>, typed: Readonl
     if (compareQuantity(q.value, l.remaining) > 0) return { ok: false, problem: { kind: 'exceeds', line: l.line_no } };
     const expiry = (expiries[l.line_no] ?? '').trim();
     if (expiry !== '' && !isDay(expiry)) return { ok: false, problem: { kind: 'expiry', line: l.line_no } };
-    lines.push(expiry === '' ? { line_no: l.line_no, quantity: q.value } : { line_no: l.line_no, quantity: q.value, expiry_date: expiry });
+    const lot = (supplierLots[l.line_no] ?? '').trim();
+    if ([...lot].length > MAX_SUPPLIER_LOT) return { ok: false, problem: { kind: 'supplier_lot', line: l.line_no } };
+    lines.push({
+      line_no: l.line_no, quantity: q.value,
+      ...(expiry === '' ? {} : { expiry_date: expiry }),
+      ...(lot === '' ? {} : { supplier_lot: lot }),
+    });
   }
   if (lines.length === 0) return { ok: false, problem: { kind: 'no_lines' } };
   return { ok: true, value: lines };

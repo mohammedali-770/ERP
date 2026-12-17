@@ -10,7 +10,7 @@ import { label, localName, t, type Lang } from '../i18n.ts';
 import { isUnanswered, unitName, writeOutcome } from '../items.ts';
 import {
   clearLimitBody, currentLimit, decideBody, DEFAULT_VAT, formatVat, limitInput, limitStamp, MAX_DELIVERY_NOTE,
-  MAX_ORDER_LINES, ORDER_STATES, orderActions, orderLines, orderTotals, raiseBody, receiptBody, receiptLines,
+  MAX_ORDER_LINES, MAX_SUPPLIER_LOT, ORDER_STATES, orderActions, orderLines, orderTotals, raiseBody, receiptBody, receiptLines,
   receiptReversalBody, receiptReversible, RECEIPT_WOULD_GO_NEGATIVE, returnBody, returnCredit, returnLines, returnsOwed,
   setLimitBody, vatInput,
   type DraftOrderLine, type OrderDecision, type OrderLineProblem, type ReceiptProblem, type ReturnProblem,
@@ -906,6 +906,7 @@ function receiptProblemText(lang: Lang, p: ReceiptProblem): string {
     case 'quantity': return t(lang, 'receipt_line_quantity', { line: p.line });
     case 'exceeds': return t(lang, 'receipt_line_exceeds', { line: p.line });
     case 'expiry': return t(lang, 'cp_line_expiry', { line: p.line });
+    case 'supplier_lot': return t(lang, 'po_line_supplier_lot', { line: p.line, max: MAX_SUPPLIER_LOT });
   }
 }
 
@@ -919,6 +920,7 @@ function ReceiveForm({ ctx, order, facilityId, onDone }: { ctx: Ctx; order: Purc
   const [ids, setIds] = useState(() => formIds(['decision_id'] as const));
   const [typed, setTyped] = useState<Readonly<Record<number, string>>>({});
   const [expiries, setExpiries] = useState<Readonly<Record<number, string>>>({});
+  const [supplierLots, setSupplierLots] = useState<Readonly<Record<number, string>>>({});
   const [when, setWhen] = useState<'now' | 'stated'>('now');
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
@@ -932,11 +934,12 @@ function ReceiveForm({ ctx, order, facilityId, onDone }: { ctx: Ctx; order: Purc
     setIds(formIds(['decision_id'] as const));
     setTyped({});
     setExpiries({});
+    setSupplierLots({});
     setNote('');
   }, (seen) => (seen as PurchaseOrder).receipts.some((r) => r.decision_id === ids.decision_id));
-  // Quantities and expiries typed are work: every way out of the page asks first (leave.ts).
+  // Quantities, expiries and batch numbers typed are work: every way out of the page asks first (leave.ts).
   const { setLeaveGuard } = ctx;
-  const dirty = [...Object.values(typed), ...Object.values(expiries)].some((v) => v.trim() !== '');
+  const dirty = [...Object.values(typed), ...Object.values(expiries), ...Object.values(supplierLots)].some((v) => v.trim() !== '');
   useEffect(() => {
     setLeaveGuard(() => dirty);
     return () => setLeaveGuard(null);
@@ -947,7 +950,7 @@ function ReceiveForm({ ctx, order, facilityId, onDone }: { ctx: Ctx; order: Purc
     const bad = (dateRef.current?.validity.badInput ?? false) || (timeRef.current?.validity.badInput ?? false);
     const moment = stockMoment(when, date, time, bad);
     if (!moment.ok) return setProblem(t(lang, 'stock_bad_moment'));
-    const built = receiptLines(order, typed, expiries);
+    const built = receiptLines(order, typed, expiries, supplierLots);
     if (!built.ok) return setProblem(receiptProblemText(lang, built.problem));
     setProblem(null);
     const id = order.purchase_order_id;
@@ -959,14 +962,14 @@ function ReceiveForm({ ctx, order, facilityId, onDone }: { ctx: Ctx; order: Purc
   return (
     <form className="inline-form" onSubmit={submit}>
       <h2>{t(lang, 'receive_goods')}</h2>
-      <p className="muted">{t(lang, 'receive_goods_hint')}</p>
+      <p className="muted">{t(lang, 'receive_goods_hint')} {t(lang, 'po_supplier_lot_hint')}</p>
       {problem ? <Notice tone="error" text={problem} /> : null}
       {w.failure ? <FailureNotice lang={lang} failure={w.failure} /> : null}
       {w.inDoubt ? <InDoubt lang={lang} busy={w.busy} onRetry={w.retry} onStartOver={() => void w.startOver()} /> : null}
       <fieldset className="plain" disabled={w.locked}>
         <table className="table">
           <thead>
-            <tr><th>#</th><th>{t(lang, 'item_code')}</th><th>{t(lang, 'po_remaining')}</th><th>{t(lang, 'po_arrived')}</th><th>{t(lang, 'cp_expiry')}</th></tr>
+            <tr><th>#</th><th>{t(lang, 'item_code')}</th><th>{t(lang, 'po_remaining')}</th><th>{t(lang, 'po_arrived')}</th><th>{t(lang, 'cp_expiry')}</th><th>{t(lang, 'po_supplier_lot')}</th></tr>
           </thead>
           <tbody>
             {open.map((l) => (
@@ -981,6 +984,10 @@ function ReceiveForm({ ctx, order, facilityId, onDone }: { ctx: Ctx; order: Purc
                 <td>
                   <input aria-label={t(lang, 'cp_expiry')} type="date" dir="ltr"
                     value={expiries[l.line_no] ?? ''} onChange={(e) => setExpiries((m) => ({ ...m, [l.line_no]: e.target.value }))} />
+                </td>
+                <td>
+                  <input aria-label={t(lang, 'po_supplier_lot')} type="text" dir="ltr" maxLength={MAX_SUPPLIER_LOT}
+                    value={supplierLots[l.line_no] ?? ''} onChange={(e) => setSupplierLots((m) => ({ ...m, [l.line_no]: e.target.value }))} />
                 </td>
               </tr>
             ))}

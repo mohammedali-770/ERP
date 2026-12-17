@@ -22,6 +22,7 @@ import postgres from 'postgres';
 import { connect, makeDb } from '../db.ts';
 import { purchaseOrders } from '../../_shared/purchase-orders.ts';
 import { stock } from '../../_shared/stock.ts';
+import { lots } from '../../_shared/lots.ts';
 
 const ADMIN = '01936f00-0000-7000-8000-000000000900';
 const MANAGER = '01936f00-0000-7000-8000-000000000904';
@@ -123,7 +124,7 @@ Deno.test('every purchase-orders route, as erp_edge, through the router and the 
       class Refused extends Error {
         constructor(readonly answer: { http: number; body: Row }) { super('refused'); }
       }
-      const routers = { 'purchase-orders': purchaseOrders, stock } as const;
+      const routers = { 'purchase-orders': purchaseOrders, stock, lots } as const;
       const through = async (fn: keyof typeof routers, method: string, path: string, body: unknown, token: string) => {
         try {
           return await tx.savepoint(async (sp) => {
@@ -235,9 +236,14 @@ Deno.test('every purchase-orders route, as erp_edge, through the router and the 
         const before = await riceOnHand();
         receipt = id();
         const received = await send('POST', `/${RICE_AND_COLA}/receipts`, {
-          decision_id: receipt, facility_id: WAREHOUSE, lines: [{ line_no: 1, quantity: '5' }], delivery_note: 'DN-7',
+          decision_id: receipt, facility_id: WAREHOUSE, lines: [{ line_no: 1, quantity: '5', supplier_lot: ' RB-2611-A7 ' }],
+          delivery_note: 'DN-7',
         });
         equal(received, { http: 200, body: { status: 'ok', decision_id: receipt } }, 'received 5 bags');
+        // 0110: the supplier's batch number is kept, less its outer spaces, on the lot the receipt began.
+        const riceLots = await through('lots', 'GET', `?facility_id=${WAREHOUSE}&item_id=${RICE}`, undefined, manager.token);
+        equal((riceLots.body.lots as Row[]).map((l) => [l.begun_kind, l.supplier_lot]),
+          [['opening', null], ['receipt', 'RB-2611-A7']], 'the lot shows the batch number on its label');
         equal([before, await riceOnHand()], ['100', '125'], '5 bags of 5 kg in');
         const o = await order(RICE_AND_COLA);
         equal([o.progress, (o.lines as Row[])[0]?.received, (o.lines as Row[])[0]?.remaining], ['partial', '5', '15'], 'part arrived');
@@ -259,6 +265,11 @@ Deno.test('every purchase-orders route, as erp_edge, through the router and the 
         });
         equal([longNote.http, longNote.body.status, longNote.body.constraint], [422, 'invalid', 'purchase_receipt_delivery_note_is_canonical'],
           'a delivery note past 64 characters is 0023\'s refusal, worded');
+        const longLot = await send('POST', `/${RICE_AND_COLA}/receipts`, {
+          decision_id: id(), facility_id: WAREHOUSE, lines: [{ line_no: 1, quantity: '1', supplier_lot: 'L'.repeat(65) }],
+        });
+        equal([longLot.http, longLot.body.status, longLot.body.constraint],
+          [422, 'invalid', 'purchase_receipt_line_supplier_lot_is_canonical'], 'a batch number past 64 characters is 0110\'s refusal, worded');
         const numeric = await send('POST', `/${RICE_AND_COLA}/receipts`, {
           decision_id: id(), facility_id: WAREHOUSE, lines: [{ line_no: 1, quantity: 1 }],
         });

@@ -54,7 +54,7 @@ const D1 = '01936f00-0000-7000-8000-0000000f1401';
 const LOT_ROW: LotRow = {
   lot_id: LOT, code: 'RM-RICE-260925-1', item_id: ITEM, item_code: 'RM-RICE', name_en: 'Rice', name_ar: 'أرز',
   base_unit_key: 'kg', begun_on: '2026-09-25', expires_on: '2026-12-18', on_hand: '97.5', expiry_state: 'due',
-  days_left: 2, warning_days: 2, begun_kind: 'receipt', begun_decision_id: STAMP, as_of_decision_id: STAMP,
+  days_left: 2, warning_days: 2, begun_kind: 'receipt', begun_decision_id: STAMP, as_of_decision_id: STAMP, supplier_lot: 'RB-2611-A7',
 };
 
 type Call = { method: string; actor: string; args: unknown[] };
