@@ -31,6 +31,15 @@
  *   GET   /payment-requests/cost-centres/departments    erp.cost_centre_departments()
  *   POST  /payment-requests/cost-centres                erp.set_cost_centre()
  *   POST  /payment-requests/cost-centres/{id}/retire    erp.retire_cost_centre()
+ *   GET   /payment-requests/{id}/proofs                 erp.payment_proofs() (0057), no bytes
+ *   GET   /payment-requests/{id}/proofs/{copy_id}       erp.payment_proof_content(), whole as base64
+ *   POST  /payment-requests/{id}/proofs                 erp.add_payment_proof() (0057)
+ *
+ * A PAYMENT'S PROOF (0057, ADR-0066's documents addendum) is added one at a time, its copy_id
+ * minted by the console, stating expected_decision_id — the paid decision the page read —
+ * content_type and content_base64, standard padded base64 of 1 byte to 2 MiB, in a body of up to
+ * 3 MB. That the request is paid, and how many its payment holds, are 0057's. A proof is read
+ * only under its own request: another request's is 404. A retry is 409 on payment_proof_pkey.
  *
  * The changes are 0052's (ADR-0062): an adjustment to what an invoice costs, or a payment
  * taken back, asked by the accountant and decided by the CFO, under the same capability.
@@ -97,6 +106,8 @@ import {
   form, listLimit, Malformed, noSuchRoute, ok, optionalText, routeOf, shaped, text, uuid, type Source,
 } from './fields.ts';
 import { day } from './branch-order-reports.ts';
+import { base64Of } from './branch-orders.ts';
+import { COPY_BODY_LIMIT, copyBytes } from './maintenance.ts';
 import type {
   DecidePaymentChange, DecidePaymentRequest, RecordSupplierStatement, RequestPaymentChange, RetireListEntry,
   SetCostCentre, SetExpenseCategory, SetRecurringPayment, SupplierStatementLine,
@@ -362,6 +373,15 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
     const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
     return ok({ request: await db.getPaymentRequest(actor, paymentRequestId) });
   }
+  if ((path.length === 2 || path.length === 3) && path[1] === 'proofs' && path[0] !== 'invoices') {
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    if (path.length === 2) return ok({ proofs: await db.paymentProofs(actor, paymentRequestId) });
+    const proof = await db.paymentProofContent(actor, uuid({ copy_id: path[2] }, 'copy_id'));
+    if (proof.payment_request_id !== paymentRequestId) return noSuchRoute;
+    return ok({
+      proof: { copy_id: proof.copy_id, content_type: proof.content_type, sha256: proof.sha256, content_base64: base64Of(proof.content) },
+    });
+  }
   return noSuchRoute;
 }
 
@@ -442,6 +462,16 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
     return ok({ decision_id: decisionId, payment_request_id: paymentRequestId });
   }
   if (path.length !== 2 || ['invoices', 'statements', 'categories', 'cost-centres'].includes(path[0]!)) return noSuchRoute;
+  if (path[1] === 'proofs') {
+    const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');
+    const b = await form(request, COPY_BODY_LIMIT);
+    const copyId = uuid(b, 'copy_id');
+    await db.addPaymentProof(actor, {
+      copyId, paymentRequestId, expectedDecisionId: uuid(b, 'expected_decision_id'),
+      contentType: text(b, 'content_type', 32), content: copyBytes(b, 'content_base64'),
+    });
+    return ok({ copy_id: copyId, payment_request_id: paymentRequestId });
+  }
   const kind = DECISIONS[path[1]!];
   if (kind === undefined && path[1] !== 'paid') return noSuchRoute;
   const paymentRequestId = uuid({ payment_request_id: path[0] }, 'payment_request_id');

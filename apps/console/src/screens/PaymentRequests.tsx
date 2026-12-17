@@ -18,6 +18,7 @@ import { FailureNotice, Field, InDoubt, Loading, Notice } from './ui.tsx';
 import { statementRights } from '../supplier-statements.ts';
 import { spendChosen } from '../spend-lists.ts';
 import { SpendPicker } from './SpendLists.tsx';
+import { PaymentProofs } from './PayablesDocuments.tsx';
 import { useWrite } from './useWrite.tsx';
 
 type Banner = { tone: 'ok' | 'info'; text: string } | null;
@@ -427,6 +428,9 @@ export function RequestPage({ ctx, paymentRequestId }: { ctx: Ctx; paymentReques
         ? <MarkPaid key={a} ctx={ctx} request={request} onDone={onDone} />
         : <DecideRequest key={a} ctx={ctx} request={request} decision={a} onDone={onDone} />)}
       {mayTakeBack(request, ctx.paymentRequests) ? <TakeBack ctx={ctx} request={request} /> : null}
+
+      {request.state === 'paid' || request.history.some((h) => h.kind === 'request_paid')
+        ? <PaymentProofs ctx={ctx} request={request} onDone={onDone} /> : null}
 
       <h2>{t(lang, 'history')}</h2>
       <table className="table">

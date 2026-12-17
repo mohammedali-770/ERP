@@ -1002,6 +1002,30 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'payables-document-guard-triggers-exist',
+    title: 'erp.supplier_invoice_copy and erp.payment_proof refuse any change and any delete, TRUNCATE included',
+    because:
+      'ADR-0066\'s documents addendum: an invoice\'s scanned copy and a payment\'s proof are kept for good, ' +
+      'never changed — only because 0057\'s triggers say so, binding the owner too. A consistent seed ' +
+      'passes with any of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.supplier_invoice_copy'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.payables_document_guard()'::regprocedure),
+                  ('erp.supplier_invoice_copy'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.payables_document_guard()'::regprocedure),
+                  ('erp.payment_proof'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.payables_document_guard()'::regprocedure),
+                  ('erp.payment_proof'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.payables_document_guard()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'maintenance-asset-guard-triggers-exist',
     title: 'erp.maintenance_asset refuses a delete, a change of code or kind and any change once retired, and erp.maintenance_job_asset any change, TRUNCATE included',
     because:
