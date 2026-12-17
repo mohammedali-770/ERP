@@ -10,6 +10,7 @@ import {
   MAINTENANCE_WORK, MAX_DESCRIPTION, MAX_REASON, MAX_RESOLUTION, MAX_TITLE, maintenanceRights, NO_MAINTENANCE_RIGHTS, reportBody,
   MAX_EVERY_DAYS, MAX_LEAD_DAYS, retireScheduleBody, scheduleBody, scheduleHoldsDecision, scheduleProblem, setsNewSchedule,
   statedReason, workBody, ASSET_CODE, ASSET_KINDS, assetBody, assetHoldsDecision, assetProblem, retireAssetBody, LICENSE_KINDS, licenseBody, licenseHoldsDecision, licenseProblem, MAX_RENEW_LEAD_DAYS, retireLicenseBody,
+  COPIES_PER_VERSION, COPY_MAX_BYTES, COPY_TYPES, copyAdmitted, copyBody, copyUrl, holdsCopy, prepareCopy, sniffCopyType,
 } from '../src/maintenance.ts';
 import { isDay } from '../src/branch-order-reports.ts';
 
@@ -24,6 +25,7 @@ const SCHEDULE_SCREEN = read('apps/console/src/screens/MaintenanceSchedules.tsx'
 const LICENSES = read('supabase/migrations/20261216010300_maintenance_licenses.sql');
 const LICENSE_SCREEN = read('apps/console/src/screens/MaintenanceLicenses.tsx');
 const ASSETS = read('supabase/migrations/20261216010400_maintenance_assets.sql');
+const COPIES = read('supabase/migrations/20261216010500_maintenance_license_copies.sql');
 const ASSET_SCREEN = read('apps/console/src/screens/MaintenanceAssets.tsx');
 
 const JOB = '01936f00-0000-7000-8000-0000000fa051';
@@ -560,4 +562,72 @@ test('every word the asset screens use, and every 0104 refusal, is in both langu
       assert.notEqual(m.text, generic, `${lang}: ${c}`);
     }
   }
+});
+
+// --- a license's scanned copy (0105, owner answer Q4) ---------------------------------------
+
+test('a copy\'s types, size and count are 0105\'s, read from the migration', () => {
+  const types = COPIES.match(/content_type in \(([^)]*)\)\)/)![1]!.split(',').map((x) => x.trim().replace(/^'|'$/g, ''));
+  assert.deepEqual([...COPY_TYPES], types);
+  assert.ok(COPIES.includes(`octet_length(content) between 1 and ${COPY_MAX_BYTES}`));
+  assert.ok(COPIES.includes(`check (seq between 1 and ${COPIES_PER_VERSION})`));
+});
+
+test('a copy is what its first bytes say, as 0105 checks them, and is refused before sending otherwise', () => {
+  const bytes = (...b: number[]) => new Uint8Array(b);
+  assert.equal(sniffCopyType(bytes(0xff, 0xd8, 0xff, 0xe0)), 'image/jpeg');
+  assert.equal(sniffCopyType(new TextEncoder().encode('%PDF-1.7')), 'application/pdf');
+  assert.equal(sniffCopyType(new TextEncoder().encode('%PDF')), null, 'CONTROL: a cut-off signature is nothing');
+  assert.equal(sniffCopyType(new TextEncoder().encode('GIF89a')), null);
+  assert.deepEqual(prepareCopy(new Uint8Array(0)), { ok: false, problem: 'empty' });
+  assert.deepEqual(prepareCopy(new Uint8Array(COPY_MAX_BYTES + 1)), { ok: false, problem: 'too_large' });
+  assert.deepEqual(prepareCopy(new TextEncoder().encode('hello')), { ok: false, problem: 'not_a_scan' });
+  const pdf = prepareCopy(new TextEncoder().encode('%PDF-1.7 scan'));
+  assert.ok(pdf.ok);
+  assert.deepEqual(copyBody({ copy_id: 'c1' }, 'd1', pdf), {
+    copy_id: 'c1', expected_decision_id: 'd1', content_type: 'application/pdf', content_base64: btoa('%PDF-1.7 scan'),
+  }, 'the stamp read, the type the bytes say; no license, actor or seq');
+  assert.equal(copyUrl({ content_type: 'application/pdf', content_base64: 'QQ==' }), 'data:application/pdf;base64,QQ==');
+});
+
+test('a copy is offered only to the supervisor, on an active license, while its version holds fewer than three', () => {
+  const current = { current: true };
+  const earlier = { current: false };
+  assert.equal(copyAdmitted(true, 'active', []), true, 'none is needed (Q4)');
+  assert.equal(copyAdmitted(true, 'active', [current, current, earlier, earlier, earlier]), true, 'earlier versions do not count');
+  assert.equal(copyAdmitted(true, 'active', [current, current, current]), false, 'CONTROL: three is all');
+  assert.equal(copyAdmitted(false, 'active', []), false, 'whoever only reads adds nothing');
+  assert.equal(copyAdmitted(true, 'retired', []), false, 'a retired license takes none');
+  assert.equal(holdsCopy([{ copy_id: 'c1' }], 'c1'), true);
+  assert.equal(holdsCopy([{ copy_id: 'c2' }], 'c1'), false, 'a copy is known by its own id');
+});
+
+test('every word the copy screen uses, and every 0105 refusal, is in both languages', () => {
+  const i18n = read('apps/console/src/i18n.ts');
+  for (const k of ['mnt_copy_not_a_scan', 'mnt_copy_too_large', 'mnt_copy_empty',
+    ...[...LICENSE_SCREEN.matchAll(/t\(lang, '(mnt_copy_\w+)'/g)].map((m) => m[1]!)]) {
+    assert.equal([...i18n.matchAll(new RegExp(`^  ${k}: `, 'gm'))].length, 2, k);
+  }
+  const owners = new Set(['maintenance_license_copy_pkey', 'maintenance_license_copy_is_kept', 'maintenance_license_copy_is_fixed',
+    'maintenance_license_exists', 'maintenance_license_retired_is_final', 'maintenance_license_stale']);
+  const raised = [...new Set([...COPIES.matchAll(/constraint = '(\w+)'/g)].map((m) => m[1]!))].filter((c) => !owners.has(c));
+  assert.ok(raised.length >= 4, raised.join(', '));
+  for (const lang of ['en', 'ar'] as const) {
+    const generic = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: null, detail: null, field: null }).text;
+    for (const c of raised) {
+      const m = failureMessage(lang, { ok: false, http: 422, status: 'refused', message: 'm', constraint: c, detail: null, field: null });
+      assert.notEqual(m.text, generic, `${lang}: ${c}`);
+    }
+  }
+});
+
+test('CONTROL: a copy is sent under its license\'s path, and read only when asked for', async () => {
+  const f = fake();
+  await api(f).addMaintenanceLicenseCopy('l1', { copy_id: 'c1', expected_decision_id: 'd1', content_type: 'application/pdf', content_base64: 'QQ==' });
+  await api(f).maintenanceLicenseCopies('l1');
+  assert.deepEqual(f.sent.map((x) => [x.method, path(x.url)]), [
+    ['POST', '/maintenance/licenses/l1/copies'], ['GET', '/maintenance/licenses/l1/copies'],
+  ]);
+  assert.deepEqual(keys(f.sent[0]!.body).sort(), ['content_base64', 'content_type', 'copy_id', 'expected_decision_id']);
+  assert.doesNotMatch(LICENSE_SCREEN, /setInterval|setTimeout/, 'no copy is read on a timer');
 });

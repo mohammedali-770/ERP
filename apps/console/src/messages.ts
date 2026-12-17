@@ -383,6 +383,11 @@ const RULE_KEY: Readonly<Record<string, Key>> = {
   maintenance_license_retired_is_final: 'rule_mnt_lic_retired',
   maintenance_license_stale: 'rule_mnt_lic_stale',
   maintenance_license_title_is_canonical: 'rule_mnt_lic_title',
+  // 0105's, for a license's scanned copy. Not maintenance_license_copy_pkey; the guards are the owner's.
+  maintenance_license_copy_at_most_three: 'rule_mnt_copy_three',
+  maintenance_license_copy_is_a_scan: 'rule_mnt_copy_scan',
+  maintenance_license_copy_is_small: 'rule_mnt_copy_small',
+  maintenance_license_copy_exists: 'rule_mnt_copy_exists',
   // 0104's, for vehicles and equipment. Not maintenance_asset_decision_pkey; the guards are the owner's.
   maintenance_asset_code_is_canonical: 'rule_mnt_asset_code',
   maintenance_asset_code_is_unique: 'rule_mnt_asset_code_taken',

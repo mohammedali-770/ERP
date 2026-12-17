@@ -126,3 +126,11 @@ paper, a photo or a PDF, up to three; none is required. Migration 0105 adds
 Verified by `supabase/tests/1050_maintenance_license_copies_test.sql`, `db:check`
 (`maintenance-license-copy-guard-triggers-exist`, and a retry probe),
 `supabase/functions/_shared/test/maintenance.test.ts` and the Deno maintenance test.
+
+The console (`apps/console/src/screens/MaintenanceLicenses.tsx`) lists a license's copies on its
+page, every version's, the earlier ones marked, and opens one only when asked for: a photo shown,
+a PDF offered as a download. The supervisor adds one at a time to an active license while its
+version holds fewer than three, against the stamp the page read; a photo is drawn again at most
+1600 pixels on its longest side as JPEG, which leaves behind what the camera wrote into it, and a
+PDF is sent as scanned. The bytes are checked by 0105's signatures and 2 MiB before sending, and
+every 0105 refusal is worded in both languages (`apps/console/test/maintenance.test.ts`).
