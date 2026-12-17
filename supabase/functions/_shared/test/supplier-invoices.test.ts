@@ -57,7 +57,7 @@ const CONTRACTOR_BILL = '01936f00-0000-7000-8000-0000000fa101';
 type Call = { method: string; actor: string; args: unknown[] };
 
 const costingNotUsed = notUsed<CostingDb>('costing', {
-  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true,
+  stockValuation: true, stockCostHistory: true, setStockCost: true, stockLosses: true, stockValueOn: true, recipeCosts: true, productionUsageCost: true,
 });
 const itemsNotUsed = notUsed<ItemsDb>('items', {
   listItems: true, getItem: true, itemHistory: true, createItem: true, amendItem: true,

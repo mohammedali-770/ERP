@@ -1011,6 +1011,29 @@ export const ASSERTIONS: readonly Assertion[] = [
               and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
   },
   {
+    id: 'till-deduction-guard-triggers-exist',
+    title: 'erp.till_deduction carries its guard triggers, and what a till sale took refuses every change',
+    because:
+      'I-8, B-11, ADR-0080 step 4: a branch\'s switch is changed by a decision, never deleted, and the ' +
+      'binding of a till sale to its import is written once, only because 0076\'s triggers say so, binding ' +
+      'the owner too. The log is covered by every-decision-log-is-append-only; these two tables are not ' +
+      'logs by name, so they are named here. A consistent seed passes with any of them gone.',
+    sql: `select x.rel::text || ': no enabled ' || x.what as violation
+          from (values
+                  ('erp.till_deduction'::regclass, 27, 1, 'BEFORE UPDATE OR DELETE row trigger',
+                   'erp.till_deduction_is_fixed()'::regprocedure),
+                  ('erp.till_deduction'::regclass, 34, 0, 'BEFORE TRUNCATE statement trigger',
+                   'erp.till_deduction_is_fixed()'::regprocedure),
+                  ('erp.till_sale_stock'::regclass, 58, 0, 'BEFORE UPDATE OR DELETE OR TRUNCATE statement trigger',
+                   'erp.till_deduction_log_is_append_only()'::regprocedure)
+               ) as x(rel, mask, row_bit, what, fn)
+          where not exists (
+            select 1 from pg_trigger t
+            where t.tgrelid = x.rel and not t.tgisinternal and t.tgfoid = x.fn
+              and t.tgenabled in ('O', 'A') and t.tgqual is null
+              and (t.tgtype & x.mask) = x.mask and (t.tgtype & 1) = x.row_bit)`,
+  },
+  {
     id: 'branch-order-guard-triggers-exist',
     title: 'erp.branch_order carries its guards, and an order\'s lines and receipt lines refuse every change',
     because:
@@ -1528,6 +1551,51 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
                 <> erp.branch_day_for(d.effective_at, f.tz_name, d.closing)`,
   },
   {
+    id: 'till-deductions-match-their-decisions',
+    title: 'every branch\'s till sales switch equals the latest decision about it, at a branch',
+    because:
+      'W3-F, ADR-0039 S4, ADR-0080 step 4: till sales come off a branch\'s stock only from the day its ' +
+      'switch says. A projection that drifted from its log would take stock nobody switched on, or leave ' +
+      'it where somebody did. Asked of the seed and again after the probes.',
+    sql: `select 'switch at ' || t.facility_id as violation
+          from erp.till_deduction t
+          left join erp.till_deduction_decision d on d.decision_id = t.as_of_decision_id and d.facility_id = t.facility_id
+          where d.decision_id is null
+             or t.starts_on is distinct from (case when d.kind = 'deduction_started' then d.starts_on end)
+             or exists (select 1 from erp.till_deduction_decision l
+                        where l.facility_id = t.facility_id and l.seq > d.seq)
+          union all
+          select 'decision ' || d.decision_id || ' names no switch'
+          from erp.till_deduction_decision d
+          where not exists (select 1 from erp.till_deduction t where t.facility_id = d.facility_id)
+          union all
+          select 'decision ' || d.decision_id || ' is at ' || f.code || ', a ' || f.facility_type
+          from erp.till_deduction_decision d join erp.facility f on f.facility_id = d.facility_id
+          where f.facility_type <> 'branch'`,
+  },
+  {
+    id: 'till-sales-match-their-stock',
+    title: 'every till sale is bound to the import of its branch and day, at that branch, under the id worked out from them',
+    because:
+      'W3-F, ADR-0080 step 4: a till sale is posted only by 0076\'s trigger when a branch\'s day is ' +
+      'imported, under an id worked out from the import, branch and day. A till sale with no binding was ' +
+      'posted around the import, and a binding naming anything but a till sale at its branch would let a ' +
+      're-import correct against stock it never took. What each import takes is worked out against the ' +
+      'mapping in force when it was imported; a mapping set later for an earlier day is the next closing ' +
+      'count\'s to correct, so the quantities are pgTAP 760\'s to hold, not this check\'s. Asked again ' +
+      'after the probes.',
+    sql: `select 'till sale ' || d.decision_id || ' has no binding' as violation
+          from erp.stock_decision d
+          where d.kind = 'till_sale'
+            and not exists (select 1 from erp.till_sale_stock s
+                            where s.decision_id = d.decision_id and s.branch_id = d.facility_id
+                              and s.decision_id = erp.till_sale_stock_id(s.import_decision_id, s.branch_id, s.sale_day))
+          union all
+          select 'binding ' || s.decision_id || ' names a ' || coalesce(d.kind, 'missing decision')
+          from erp.till_sale_stock s left join erp.stock_decision d on d.decision_id = s.decision_id
+          where d.kind is distinct from 'till_sale' or d.facility_id <> s.branch_id`,
+  },
+  {
     id: 'branch-closing-counts-match-their-stock',
     title: 'every closing count is a count at a branch, dated at the moment its day closed by the closing time then, one per day',
     because:
@@ -1790,11 +1858,11 @@ export const STOCK_ASSERTIONS: readonly Assertion[] = [
           from erp.stock_decision d join erp.facility f on f.facility_id = d.facility_id
           where f.facility_type = 'branch'
             and d.kind not in ('count', 'adjustment', 'waste', 'damage', 'expiry', 'reversal',
-                               'transfer_out', 'transfer_in', 'transfer_back', 'delivery_in')
+                               'transfer_out', 'transfer_in', 'transfer_back', 'delivery_in', 'till_sale')
           union all
           select 'decision ' || d.decision_id || ' is a ' || d.kind || ' at ' || f.code || ', a ' || f.facility_type
           from erp.stock_decision d join erp.facility f on f.facility_id = d.facility_id
-          where f.facility_type <> 'branch' and d.kind in ('transfer_out', 'transfer_in', 'transfer_back', 'delivery_in')
+          where f.facility_type <> 'branch' and d.kind in ('transfer_out', 'transfer_in', 'transfer_back', 'delivery_in', 'till_sale')
           union all
           select 'decision ' || d.decision_id || ' is at ' || f.code || ', a ' || f.facility_type
           from erp.stock_decision d join erp.facility f on f.facility_id = d.facility_id

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Answer, CostEntry, Failure, Item, LossRow, ValuationRow, ValueOnRow } from '../api.ts';
+import type { Answer, CostEntry, Failure, Item, LossRow, RecipeCostRow, UsageCostRow, ValuationRow, ValueOnRow } from '../api.ts';
 import type { Ctx } from '../context.ts';
 import { monthOf, monthPeriod } from '../branch-order-reports.ts';
 import {
-  COST_PAGE, LOSS_REASONS, lossTotals, riyadhToday, valueDay, costInput, costPacks, costStamp, formatBigMinor, formatUnitCost, setCostBody, totalValue, unitCostRiyals, valuationRows,
+  COST_PAGE, LOSS_REASONS, costingViews, foodCostBand, lossTotals, uncostedRecipes, usageTotals, riyadhToday, valueDay, costInput, costPacks, costStamp, formatBigMinor, formatUnitCost, setCostBody, totalValue, unitCostRiyals, valuationRows,
 } from '../costing.ts';
 import { formatFactor, shortId } from '../format.ts';
 import { formIds } from '../ids.ts';
@@ -35,7 +35,7 @@ export function CostingList({ ctx }: { ctx: Ctx }) {
   const place = ctx.reportPlace;
   const facilityId = place.kind === 'supplier' ? place.facilityId : null;
   const [noCostOnly, setNoCostOnly] = useState(false);
-  const [view, setView] = useState<'now' | 'day' | 'losses'>('now');
+  const [view, setView] = useState<'now' | 'day' | 'losses' | 'recipes' | 'usage'>('now');
   const [rows, setRows] = useState<readonly ValuationRow[] | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   // Only the newest load may draw, as on the other lists.
@@ -76,7 +76,7 @@ export function CostingList({ ctx }: { ctx: Ctx }) {
           : <>{t(lang, 'costing_at', { code: place.facility.code })} — {localName(lang, place.facility)}</>}</h1>
       </header>
       <p className="views">
-        {(['now', 'day', 'losses'] as const).map((v) => (
+        {costingViews(place.kind === 'supplier' ? place.facility.facility_type : null).map((v) => (
           <span key={v}>
             {view === v ? <strong>{t(lang, `costing_view_${v}`)}</strong>
               : <button type="button" className="small" onClick={() => setView(v)}>{t(lang, `costing_view_${v}`)}</button>}{' '}
@@ -85,6 +85,8 @@ export function CostingList({ ctx }: { ctx: Ctx }) {
       </p>
       {view === 'day' ? <ValueOnDay ctx={ctx} facilityId={facilityId} org={org} />
         : view === 'losses' ? <Losses ctx={ctx} facilityId={facilityId} org={org} />
+        : view === 'recipes' && facilityId !== null ? <RecipeCosts ctx={ctx} facilityId={facilityId} />
+        : view === 'usage' && facilityId !== null ? <UsageCost ctx={ctx} facilityId={facilityId} />
         : <>
       <p className="muted">{t(lang, 'costing_hint')}</p>
       {org ? <Notice tone="info" text={t(lang, 'costing_card_org_hint')} />
@@ -296,6 +298,137 @@ function Losses({ ctx, facilityId, org }: { ctx: Ctx; facilityId: string | null;
             </tfoot>
           </table>
         </>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * What each item with a recipe in force costs to make at the factory worked at, at today's
+ * averages, and its food cost against each pack a branch is charged for (erp.recipe_costs(),
+ * 0130). A recipe with an ingredient that has no cost has no cost either (C3), and says so.
+ */
+function RecipeCosts({ ctx, facilityId }: { ctx: Ctx; facilityId: string }) {
+  const { api, lang, data } = ctx;
+  const { rows, failure } = useRead<RecipeCostRow>(ctx, () => api.recipeCosts(facilityId), [api, facilityId]);
+  const uncosted = rows === null ? 0 : uncostedRecipes(rows);
+  return (
+    <>
+      <p className="muted">{t(lang, 'recipe_costs_hint')}</p>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {rows === null && failure === null ? <Loading lang={lang} /> : null}
+      {uncosted > 0 ? <Notice tone="info" text={t(lang, 'recipe_costs_uncosted', { n: uncosted })} /> : null}
+      {rows !== null && rows.length === 0 ? <p className="muted">{t(lang, 'recipe_costs_empty')}</p> : null}
+      {rows !== null && rows.length > 0 ? (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t(lang, 'item_code')}</th>
+              <th>{lang === 'ar' ? t(lang, 'name_ar') : t(lang, 'name_en')}</th>
+              <th>{t(lang, 'recipe_batch')}</th>
+              <th>{t(lang, 'recipe_batch_cost')}</th>
+              <th>{t(lang, 'unit_cost')}</th>
+              <th>{t(lang, 'recipe_price_pack')}</th>
+              <th>{t(lang, 'recipe_pack_cost')}</th>
+              <th>{t(lang, 'food_cost')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const unit = unitName(lang, data.units, r.base_unit_key);
+              const band = r.food_cost_percent === null ? null : foodCostBand(r.food_cost_percent);
+              return (
+                <tr key={`${r.item_id}:${r.price_unit_id ?? ''}`}>
+                  <td className="code"><bdi dir="ltr">{r.code}</bdi></td>
+                  <td>{localName(lang, r)}</td>
+                  <td><bdi dir="ltr">{formatQuantity(r.yield_quantity)}</bdi> {unitName(lang, data.units, r.yield_unit_key)}</td>
+                  <td>{r.batch_cost_minor === null
+                    ? <em>{t(lang, 'recipe_lines_uncosted', { n: r.lines_without_cost, of: r.line_count })}</em>
+                    : formatMinor(lang, r.batch_cost_minor)}</td>
+                  <td><UnitCost lang={lang} cost={r.unit_cost} unit={unit} /></td>
+                  <td>{r.price_unit_key === null || r.price_minor === null ? <em>{t(lang, 'recipe_no_price')}</em>
+                    : <>{formatMinor(lang, r.price_minor)} / {unitName(lang, data.units, r.price_unit_key)}</>}</td>
+                  <td>{r.pack_cost_minor === null ? '—' : formatMinor(lang, r.pack_cost_minor)}</td>
+                  <td>{r.food_cost_percent === null ? '—' : (
+                    <span className={band === 'high' ? 'negative' : undefined}>
+                      <bdi dir="ltr">{r.food_cost_percent}%</bdi>
+                      {band === null ? null : <> · <em>{t(lang, `food_cost_${band}`)}</em></>}
+                    </span>
+                  )}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * What the factory worked at used of each ingredient in a month, beside what its recipes
+ * expected, and what the difference costs at today's average (erp.production_usage_cost(),
+ * 0130). A reversed batch made nothing, and is not counted. The month is Riyadh's, as losses'.
+ */
+function UsageCost({ ctx, facilityId }: { ctx: Ctx; facilityId: string }) {
+  const { api, lang, data } = ctx;
+  const [month, setMonth] = useState(() => monthOf(new Date()));
+  const period = monthPeriod(month);
+  const p = period.ok ? period.period : null;
+  const { rows, failure } = useRead<UsageCostRow>(ctx,
+    p === null ? null : () => api.productionUsageCost(facilityId, p.from, p.to), [api, facilityId, p?.from, p?.to]);
+  const totals = rows === null ? null : usageTotals(rows);
+  return (
+    <>
+      <p className="muted">{t(lang, 'usage_cost_hint')}</p>
+      <div className="filters">
+        <label>{t(lang, 'bor_month')}{' '}
+          <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} dir="ltr" />
+        </label>
+      </div>
+      {failure ? <FailureNotice lang={lang} failure={failure} /> : null}
+      {p !== null && rows === null && failure === null ? <Loading lang={lang} /> : null}
+      {totals !== null && totals.uncosted > 0
+        ? <Notice tone="info" text={t(lang, 'usage_cost_uncosted', { n: totals.uncosted })} /> : null}
+      {rows !== null && rows.length === 0 ? <p className="muted">{t(lang, 'usage_cost_empty')}</p> : null}
+      {rows !== null && totals !== null && rows.length > 0 ? (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t(lang, 'item_code')}</th>
+              <th>{lang === 'ar' ? t(lang, 'name_ar') : t(lang, 'name_en')}</th>
+              <th>{t(lang, 'usage_batches')}</th>
+              <th>{t(lang, 'usage_expected')}</th>
+              <th>{t(lang, 'usage_used')}</th>
+              <th>{t(lang, 'usage_difference')}</th>
+              <th>{t(lang, 'usage_difference_value')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const unit = unitName(lang, data.units, r.base_unit_key);
+              return (
+                <tr key={r.item_id}>
+                  <td className="code"><bdi dir="ltr">{r.code}</bdi></td>
+                  <td>{localName(lang, r)}</td>
+                  <td>{r.batch_count}</td>
+                  <td><bdi dir="ltr">{formatQuantity(r.expected)}</bdi> {unit}</td>
+                  <td><bdi dir="ltr">{formatQuantity(r.used)}</bdi> {unit}</td>
+                  <td className={isNegative(r.difference) ? undefined : 'negative'}>
+                    <bdi dir="ltr">{formatQuantity(r.difference)}</bdi> {unit}
+                  </td>
+                  <td>{r.difference_value_minor === null ? <em>{t(lang, 'no_cost')}</em> : formatMinor(lang, r.difference_value_minor)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th colSpan={6}>{t(lang, 'usage_total')}</th>
+              <th>{formatBigMinor(lang, totals.difference)}</th>
+            </tr>
+          </tfoot>
+        </table>
       ) : null}
     </>
   );
