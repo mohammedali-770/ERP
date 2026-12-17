@@ -452,6 +452,8 @@ function LicenseCopies({ ctx, license, onDone, page }: { ctx: Ctx; license: Main
   const [copies, setCopies] = useState<readonly MaintenanceLicenseCopyRow[] | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [shown, setShown] = useState<Record<string, string>>({});
+  // A copy added moves no stamp on the license, so the list is read again on its own word.
+  const [reads, setReads] = useState(0);
   const id = license.maintenance_license_id;
 
   useEffect(() => {
@@ -462,7 +464,7 @@ function LicenseCopies({ ctx, license, onDone, page }: { ctx: Ctx; license: Main
       else if (!onFailure(answer)) setFailure(answer);
     });
     return () => { live = false; };
-  }, [api, onFailure, id]);
+  }, [api, onFailure, id, reads]);
 
   async function show(copyId: string) {
     if (shown[copyId] !== undefined) {
@@ -507,7 +509,8 @@ function LicenseCopies({ ctx, license, onDone, page }: { ctx: Ctx; license: Main
           </tbody>
         </table>
       )}
-      {adds ? <AddCopy ctx={ctx} license={license} onDone={onDone} page={page} /> : null}
+      {adds ? <AddCopy ctx={ctx} license={license} page={page}
+        onDone={(outcome) => { setReads((n) => n + 1); onDone(outcome); }} /> : null}
     </>
   );
 }

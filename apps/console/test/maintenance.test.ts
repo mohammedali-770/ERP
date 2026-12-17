@@ -630,4 +630,9 @@ test('CONTROL: a copy is sent under its license\'s path, and read only when aske
   ]);
   assert.deepEqual(keys(f.sent[0]!.body).sort(), ['content_base64', 'content_type', 'copy_id', 'expected_decision_id']);
   assert.doesNotMatch(LICENSE_SCREEN, /setInterval|setTimeout/, 'no copy is read on a timer');
+  // A copy moves no stamp on the license, so a reload of the license alone left the new copy unseen
+  // and the form offered after three (found in review): its own done reads the list again.
+  assert.match(LICENSE_SCREEN, /\}, \[api, onFailure, id, reads\]\);/, 'the copies are read again on their counter');
+  assert.match(LICENSE_SCREEN, /onDone=\{\(outcome\) => \{ setReads\(\(n\) => n \+ 1\); onDone\(outcome\); \}\}/,
+    'CONTROL: every outcome of an add, a lost one confirmed included, reads the copies again');
 });
