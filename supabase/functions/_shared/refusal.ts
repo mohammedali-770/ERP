@@ -196,6 +196,8 @@ const DECISION_LOGS: ReadonlySet<string> = new Set([
   'lazywait_connection_decision_pkey', 'lazywait_branch_decision_pkey', 'lazywait_pull_log_pkey',
   'lazywait_staff_sync_log_pkey',
   'lazywait_supplier_sync_log_pkey',
+  // 0210: Lazywait's raw materials, read each night and reviewed (ADR-0141).
+  'lazywait_raw_material_sync_log_pkey', 'lazywait_raw_material_decision_pkey',
   // 0172: a capability decision taken from the console (ADR-0130 §6).
   'capability_decision_pkey',
 ]);
@@ -208,6 +210,7 @@ const STALE: ReadonlySet<string> = new Set([
   'maintenance_license_stale',
   'maintenance_asset_stale',
   'calendar_entry_stale',
+  'lazywait_raw_material_review_stale',
   'driver_route_stale',
   'lazywait_branch_stale', 'lazywait_connection_stale',
   'capability_stale',

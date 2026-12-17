@@ -28,7 +28,7 @@ function problemText(lang: Lang, p: ImportProblem): string {
  * Opening stock from a CSV file at the warehouse or factory worked at (0030, ADR-0038): one
  * count, by item code and pack, saved whole or not at all. The file is read and its shape
  * checked here, and its SHA-256 taken from its bytes; every rule about a line is the
- * database's, which names each failing line. An item that expires is refused there (O1).
+ * database's, which names each failing line. An item that expires states its expiry per lot, checked there too (0173, answer C).
  *
  * As the count form: the request is built once, at Upload, and Retry sends exactly it. A new
  * file is a new request with a new id, so choosing one is locked while a request is out or

@@ -554,7 +554,7 @@ const TIMED = {
   title: 'Supplier visit', notes: null, place: 'Office', all_day: false,
   starts_at: '2026-12-20T09:00:00+03:00', ends_at: '2026-12-20T10:00:00+03:00',
 };
-const MAKE = { facility_id: BRANCH, decision_id: D1, entry_id: ENTRY, ...TIMED, team_id: null, people: [OTHER] };
+const MAKE = { facility_id: BRANCH, decision_id: D1, entry_id: ENTRY, ...TIMED, team_id: null, company: false, people: [OTHER] };
 
 test('CONTROL: an entry is made as the signed-in person, whatever the request names', async () => {
   const db = fakeDb(WORKER);
@@ -565,8 +565,21 @@ test('CONTROL: an entry is made as the signed-in person, whatever the request na
   assert.deepEqual(db.calls[0]!.args[0], {
     facilityId: BRANCH, decisionId: D1, entryId: ENTRY, title: 'Supplier visit', notes: null, place: 'Office',
     allDay: false, startsAt: '2026-12-20T09:00:00+03:00', endsAt: '2026-12-20T10:00:00+03:00', firstDay: null, lastDay: null,
-    teamId: null, invitees: [OTHER],
+    teamId: null, company: false, invitees: [OTHER],
   });
+});
+
+test('a new entry states whether it is company-wide as a JSON boolean, never read from its absence (0231, C1)', async () => {
+  const db = fakeDb(WORKER);
+  assert.equal((await calendar(post('calendar', '', { ...MAKE, company: true }), deps(db))).status, 200);
+  assert.equal((db.calls[0]!.args[0] as { company: boolean }).company, true);
+  for (const company of [undefined, null, 'true', 1]) {
+    const d = fakeDb(WORKER);
+    const response = await calendar(post('calendar', '', { ...MAKE, company }), deps(d));
+    assert.equal(response.status, 400, String(company));
+    assert.match(JSON.stringify(await json(response)), /company/);
+    assert.equal(d.calls.length, 0);
+  }
 });
 
 test('an all-day entry states its two days and no moment; a timed one its two moments with their offsets', async () => {

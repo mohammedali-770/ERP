@@ -99,6 +99,11 @@ export interface OpeningStockRow {
   readonly unit_key?: string;
   /** Decimal text. Its pattern, exactness and range are 0030's to judge, line by line. */
   readonly quantity?: string;
+  /**
+   * The expiry on the label, `YYYY-MM-DD` (0173): stated on every row of an item that expires,
+   * one row per lot, and on no other. Blank is none.
+   */
+  readonly expiry_date?: string;
 }
 
 export interface ImportOpeningStock {
@@ -116,10 +121,12 @@ export interface ImportOpeningStock {
 /** What 0030 answers an import: the count it was posted as. */
 export interface OpeningStockSummary {
   readonly decision_id: string;
-  /** How many lines the count holds; each is a row of the file. */
+  /** How many lines the count holds: a row of the file, or one pack's lots added up (0173). */
   readonly lines: number;
   /** How many items, an item counted in two packs once. */
   readonly items: number;
+  /** How many lots the file stated for items that expire, each a row (0173). */
+  readonly lots: number;
 }
 
 export interface StockDb {

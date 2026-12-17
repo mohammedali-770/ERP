@@ -66,7 +66,8 @@ Each was asked on a card with a recommended option.
 
 **Order of the release:**
 
-1. The packs in scope are run and signed on staging as it stands, with the synthetic seed.
+1. The packs in scope are run and signed on staging with the synthetic seed, after a
+   `test-reset` brings it to `main` (§7).
 2. The switch-on migrations, the organisation set-up and the Q-24 limit reach `main`.
 3. The owner runs `clean-start` once. The pull request removing it merges.
 4. The owner sets up the organisation and bootstraps the first administrator in `psql`, from
@@ -151,3 +152,18 @@ set-up, par levels, branch orders, branch order reports, production (after stock
 sales and Lazywait. Payables, branch stock, deliveries and driver routes, messages, requests,
 teams, calendar, maintenance and payroll stay hidden. Each only after its pack is signed (answer 5).
 
+
+## 7. A test reset for the packs (2026-12-17)
+
+Answer 6 has the packs run on staging with the synthetic seed, before the clean start. Staging
+was last reset at 7e98d4b. Since then `main` gained migrations that sort before ones staging
+already holds (payables 005500-005900, calendar 009500-009600, maintenance 010900, and this
+release's 006000-006200), so `update` refuses them, as §2 means it to: applied out of order they
+would build a database no other was built as. Repair stays forbidden (CLAUDE.md §5).
+
+So the workflow gains a third mode, `test-reset`: `supabase db reset --linked` with the seed, as
+every run before 2026-12-17 was, behind its own phrase, `reset first-taste-erp-staging with test
+data`. It is run before the packs, and again whenever a later fix must reach staging before the
+packs are signed. It is never run after the clean start, and the pull request that follows the
+clean start removes it together with `clean-start`. The order in §2 becomes: `test-reset`, the
+packs signed, `clean-start`, the pull request removing both.

@@ -420,11 +420,13 @@ test('CONTROL: leaving with lines typed asks first, by every way out; a save\'s 
 // --- the opening stock import (0030, module 17 step 3) --------------------------------
 
 const OPENING_MIGRATION = read('supabase/migrations/20261216001700_opening_stock_import.sql');
+// 0173 replaced the route, with an expiry per lot (answer C): its lines and columns are read there.
+const OPENING_ROUTE = read('supabase/migrations/20261217006300_opening_stock_lots.sql');
 
-test('an opening file becomes rows of text with their lines, its columns and limit 0030\'s', () => {
-  assert.deepEqual([...OPENING_COLUMNS], ['item_code', 'unit_key', 'quantity']);
-  for (const c of OPENING_COLUMNS) assert.match(OPENING_MIGRATION, new RegExp(`r\\.row ->> '${c}'`), `0030 reads ${c}`);
-  assert.match(OPENING_MIGRATION, /jsonb_array_length\(p_rows\) not between 1 and 500/);
+test('an opening file becomes rows of text with their lines, its columns and limit 0030\'s and 0173\'s', () => {
+  assert.deepEqual([...OPENING_COLUMNS], ['item_code', 'unit_key', 'quantity', 'expiry_date']);
+  for (const c of OPENING_COLUMNS) assert.match(OPENING_ROUTE, new RegExp(`r\\.row ->> '${c}'`), `0173 reads ${c}`);
+  assert.match(OPENING_ROUTE, /jsonb_array_length\(p_rows\) not between 1 and 500/);
   assert.equal(MAX_OPENING_ROWS, 500);
   // A quantity stays the text typed, a decimal comma included: 0030 names that line.
   const csv = 'Item_Code;unit_key;quantity\nRM-RICE;bag;4\n\nrm-rice;kg;"2,5"\nRM-CHK-BREAST;carton;0\n';
@@ -434,6 +436,13 @@ test('an opening file becomes rows of text with their lines, its columns and lim
     { line: '4', item_code: 'rm-rice', unit_key: 'kg', quantity: '2,5' },
     { line: '5', item_code: 'RM-CHK-BREAST', unit_key: 'carton', quantity: '0' },
   ] });
+  // Answer C (0173): an expiry per lot, as the text typed, only where filled.
+  const lots = 'item_code,unit_key,quantity,expiry_date\nSF-CHK-STRIPS,tray,2,2027-01-10\nSF-CHK-STRIPS,tray,1,10/02/2027\nRM-RICE,kg,4,\n';
+  assert.deepEqual(prepareOpening(parseCsv(lots)), { ok: true, rows: [
+    { line: '2', item_code: 'SF-CHK-STRIPS', unit_key: 'tray', quantity: '2', expiry_date: '2027-01-10' },
+    { line: '3', item_code: 'SF-CHK-STRIPS', unit_key: 'tray', quantity: '1', expiry_date: '10/02/2027' },
+    { line: '4', item_code: 'RM-RICE', unit_key: 'kg', quantity: '4' },
+  ] }, 'a day in another format reaches 0173, which names its line, never guessed into a date here');
 });
 
 test('CONTROL: an opening file missing a column, with one it does not know, or past 500 rows is refused before sending', () => {
@@ -441,7 +450,7 @@ test('CONTROL: an opening file missing a column, with one it does not know, or p
     { ok: false, problems: [{ kind: 'missing_column', column: 'unit_key' }] });
   assert.deepEqual(prepareOpening(parseCsv('item_code,unit_key,quantity,expiry\nRM-RICE,kg,4,2027-01-01\n')),
     { ok: false, problems: [{ kind: 'unknown_column', column: 'expiry' }] },
-    'an expiry column is refused: an opening cannot state one yet (O1)');
+    'an expiry column has one name, expiry_date, never guessed at');
   const big = ['item_code,unit_key,quantity', ...Array.from({ length: 501 }, (_, i) => `IT-${i},kg,1`)].join('\n');
   assert.deepEqual(prepareOpening(parseCsv(big)), { ok: false, problems: [{ kind: 'too_many', rows: 501 }] });
   const fits = ['item_code,unit_key,quantity', ...Array.from({ length: 500 }, (_, i) => `IT-${i},kg,1`)].join('\n');
@@ -500,8 +509,24 @@ const OPENING_SAMPLES: ReadonlyArray<readonly [string, string, string]> = [
   ['line 4: the item code is missing', 'Line 4: the item code is missing.', 'السطر 4: رمز الصنف مفقود.'],
   ["line 5: no item RM-NOPE in WH-001's brand", 'Line 5: there is no item RM-NOPE in the brand of WH-001.', 'السطر 5: لا يوجد صنف RM-NOPE في علامة WH-001.'],
   ['line 6: item RM-OLD is retired and admits no new work', 'Line 6: item RM-OLD is retired and takes no new stock.', 'السطر 6: الصنف RM-OLD موقوف ولا يقبل رصيداً جديداً.'],
-  ['line 9: RM-MILK expires, and opening stock cannot yet state its expiry (ADR-0038, O1)',
-    'Line 9: RM-MILK expires, and opening stock cannot state its expiry yet.', 'السطر 9: للصنف RM-MILK تاريخ انتهاء، ولا يمكن للرصيد الافتتاحي ذكره بعد.'],
+  ['line 9: RM-MILK expires: state the expiry on its label, as YYYY-MM-DD',
+    'Line 9: RM-MILK expires. Write the expiry on its label, as YYYY-MM-DD.', 'السطر 9: للصنف RM-MILK تاريخ انتهاء. اكتب التاريخ المطبوع على ملصقه بالصيغة YYYY-MM-DD.'],
+  ['line 14: RM-RICE has no lot rule, and states no expiry',
+    'Line 14: RM-RICE has no expiry rule, so leave its expiry blank.', 'السطر 14: ليس للصنف RM-RICE قاعدة انتهاء، فاترك تاريخ انتهائه فارغاً.'],
+  ['line 15: an expiry is a calendar day written YYYY-MM-DD',
+    'Line 15: an expiry is a calendar day written YYYY-MM-DD.', 'السطر 15: تاريخ الانتهاء يوم في التقويم يُكتب بالصيغة YYYY-MM-DD.'],
+  ['line 16: RM-MILK in carton expiring 2027-01-10 is already on line 9: add the quantities together',
+    'Line 16: RM-MILK in carton expiring 2027-01-10 is already on line 9. Add the quantities together.',
+    'السطر 16: الصنف RM-MILK بالعبوة carton المنتهي في 2027-01-10 مذكور في السطر 9. اجمع الكميتين معاً.'],
+  ['line 17: RM-MILK expires, so each line is a lot found, more than nothing',
+    'Line 17: RM-MILK expires, so each line is a lot found. Enter more than nothing, or leave the line out.',
+    'السطر 17: للصنف RM-MILK تاريخ انتهاء، فكل سطر دفعة موجودة. أدخل كمية أكبر من الصفر أو احذف السطر.'],
+  ['line 18: RM-MILK expired on 2026-12-01: expired stock is thrown away, not loaded',
+    'Line 18: RM-MILK expired on 2026-12-01. Expired stock is thrown away, not loaded.',
+    'السطر 18: انتهت صلاحية الصنف RM-MILK في 2026-12-01. المخزون المنتهي يُتلف ولا يُحمَّل.'],
+  ['line 19: RM-MILK is already held at WH-001: count it on the count form instead',
+    'Line 19: RM-MILK is already held at WH-001. Count it on the count form instead.',
+    'السطر 19: الصنف RM-MILK موجود أصلاً في WH-001. اجرده من نموذج الجرد بدلاً من ذلك.'],
   ['line 8: the pack is missing: write kg for the base unit', 'Line 8: the pack is missing. Write kg for the base unit.', 'السطر 8: العبوة مفقودة. اكتب kg للوحدة الأساسية.'],
   ['line 7: CL-SANITISER has no pack crate in use. In use: ml (0.001 l), l, bottle (5 l)',
     'Line 7: CL-SANITISER has no pack crate in use. In use: ml (0.001 l), l, bottle (5 l)',
@@ -518,9 +543,9 @@ const OPENING_SAMPLES: ReadonlyArray<readonly [string, string, string]> = [
     'السطر 13: الكمية 999999999999 crate أكبر مما يحمله أي مخزن.'],
 ];
 
-test('an opening file\'s failing lines read in the reader\'s language, one sentence per reason 0030 writes', () => {
-  const sites = OPENING_MIGRATION.match(/v_errors := v_errors \|\| \(/g) ?? [];
-  assert.equal(sites.length, OPENING_LINE_REASONS.length, 'a reason 0030 writes has no sentence here, or one here is no longer written');
+test('an opening file\'s failing lines read in the reader\'s language, one sentence per reason 0173 writes', () => {
+  const sites = OPENING_ROUTE.match(/v_errors := v_errors \|\| \(/g) ?? [];
+  assert.equal(sites.length, OPENING_LINE_REASONS.length, 'a reason 0173 writes has no sentence here, or one here is no longer written');
   assert.equal(OPENING_SAMPLES.length, OPENING_LINE_REASONS.length, 'a sample for every reason');
   const keys = new Set<string>();
   for (const [raw, en, ar] of OPENING_SAMPLES) {

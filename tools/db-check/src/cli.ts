@@ -644,6 +644,16 @@ try {
        ${decisionOf('connect_lazywait')},
        '[{"lazywait_supplier_id": "dc-s1", "name_en": "Probe Farms", "name_ar": null,
           "payment_terms_days": 14}]'::jsonb, now())`, 'lazywait_supplier_sync_log_pkey'],
+    // 0210's two write routes that take an id, under the same connection: the night's read of
+    // Lazywait's raw materials puts dc-r1 on the review list, as by the administrator who
+    // connected; and the administrator, who may change items, skips it.
+    ['sync_lazywait_raw_materials', (d) => `select erp.sync_lazywait_raw_materials(${d}, ${id('000000000201')},
+       ${decisionOf('connect_lazywait')},
+       '[{"lazywait_raw_material_id": "dc-r1", "name_en": "Probe flour", "name_ar": null, "unit_name": "kg"}]'::jsonb,
+       now())`, 'lazywait_raw_material_sync_log_pkey'],
+    ['review_lazywait_raw_material', (d) => `select erp.review_lazywait_raw_material(${d}, ${id('000000000201')}, 'dc-r1',
+       null, 'skipped', null, null, null, null, null, null, null, null, 'db-check retry probe', ${admin}, now())`,
+     'lazywait_raw_material_decision_pkey'],
     // 0034's two write routes, against 0070's seed: the same lock, under the stock log. The
     // administrator buys 5 kg of rice for cash at WH-001 from the seeded supplier, then reverses
     // it. Both are stock decisions, so they answer on stock_decision_pkey.
@@ -870,7 +880,7 @@ try {
     // invited, moves its place, invites Cashier Two; Cashier One accepts; Cashier Two is taken off;
     // the manager cancels it.
     ['make_calendar_entry', (d) => `select erp.make_calendar_entry(${d}, ${id('0000000d9501')}, 'Retry probe (synthetic)',
-       null, 'Office', false, now() + interval '1 day', now() + interval '25 hours', null, null, null,
+       null, 'Office', false, now() + interval '1 day', now() + interval '25 hours', null, null, null, false,
        array[${id('000000000901')}]::uuid[], ${id('000000000904')}, null, now())`, 'calendar_decision_pkey'],
     ['change_calendar_entry', (d) => `select erp.change_calendar_entry(${d}, ${id('0000000d9501')},
        ${decisionOf('make_calendar_entry')}, 'Retry probe (synthetic)', null, 'Warehouse', false,
@@ -1598,8 +1608,9 @@ try {
     }
   }
 
-  // OPENING STOCK (0030). An import of an item whose lot rule is being set must wait for the
-  // rule and then refuse the item by name (O1): the import reads each rule under its key,
+  // OPENING STOCK (0030, 0173). An import of an item whose lot rule is being set must wait for
+  // the rule and then refuse the line by name, since it states no expiry (answer C): the import
+  // reads each rule under its key,
   // shared, which every rule decision takes exclusively. Read without it, the import saw no
   // rule, counted the item, and began a lot of unknown expiry for an item that expires (found
   // in review). The fryer basket at WH-001, which nothing here counts or gives a rule.
