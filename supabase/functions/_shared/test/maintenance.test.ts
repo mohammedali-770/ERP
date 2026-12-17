@@ -29,7 +29,9 @@ import type { PaymentRequestsDb } from '../payment-requests-db.ts';
 import { notUsed } from './not-used.ts';
 import { messagesNotUsed } from './messages-not-used.ts';
 import type { BranchStockDb } from '../branch-stock-db.ts';
-import type { MaintenanceDb, MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow } from '../maintenance-db.ts';
+import type {
+  MaintenanceAssetRow, MaintenanceDb, MaintenanceJobRow, MaintenanceLicenseRow, MaintenanceScheduleRow,
+} from '../maintenance-db.ts';
 const branchStockNotUsed = notUsed<BranchStockDb>('branch stock', {
   branchClosings: true, setBranchClosing: true, closingCountDue: true, recordClosingCount: true, recordBranchWaste: true, wastePhotos: true, wastePhotoContent: true, branchTransfers: true, transferBranches: true, branchTransferLines: true,
   sendBranchTransfer: true, receiveBranchTransfer: true, cancelBranchTransfer: true,
@@ -151,6 +153,14 @@ const LICENSE_ROW: MaintenanceLicenseRow = {
   renewal_job_state: null, as_of_decision_id: STAMP,
 };
 
+const ASSET = '01936f00-0000-7000-8000-0000000fa074';
+const ASSET_ROW: MaintenanceAssetRow = {
+  maintenance_asset_id: ASSET, facility_id: BRANCH, facility_code: 'BR-001', facility_name_en: 'Branch one',
+  facility_name_ar: 'الفرع الأول', asset_kind: 'vehicle', code: 'VAN-01', name: 'Delivery van one', plate_number: 'ABC 1234',
+  make_model: 'Toyota Hiace', status: 'active', open_jobs: 0, last_job_id: null, last_job_state: null, last_reported_at: null,
+  as_of_decision_id: STAMP,
+};
+
 /** A maintenance database that records every call, signed in as `person`. */
 function fakeDb(person: string | null, fail: Error | null = null, rows: MaintenanceJobRow[] = [ROW]): Db & { calls: Call[] } {
   const calls: Call[] = [];
@@ -178,6 +188,11 @@ function fakeDb(person: string | null, fail: Error | null = null, rows: Maintena
     getMaintenanceLicense: async (actor, id) => { calls.push({ method: 'getMaintenanceLicense', actor, args: [id] }); return { ...LICENSE_ROW }; },
     setMaintenanceLicense: record('setMaintenanceLicense'),
     retireMaintenanceLicense: record('retireMaintenanceLicense'),
+    maintenanceAssets: async (actor, f) => { calls.push({ method: 'maintenanceAssets', actor, args: [f] }); return [ASSET_ROW]; },
+    getMaintenanceAsset: async (actor, id) => { calls.push({ method: 'getMaintenanceAsset', actor, args: [id] }); return { ...ASSET_ROW }; },
+    setMaintenanceAsset: record('setMaintenanceAsset'),
+    retireMaintenanceAsset: record('retireMaintenanceAsset'),
+    reportMaintenanceJobAboutAsset: record('reportMaintenanceJobAboutAsset'),
   };
   return {
     calls,
@@ -258,6 +273,16 @@ const LICENSE_WRITES: Array<[string, string, Record<string, unknown>]> = [
   ['retireMaintenanceLicense', `/licenses/${LICENSE}/retire`, { decision_id: D1, expected_decision_id: STAMP, reason: 'Branch moved.' }],
 ];
 WRITES.push(...LICENSE_WRITES);
+const ASSET_SET = {
+  decision_id: D1, facility_id: BRANCH, asset_kind: 'vehicle', code: 'VAN-01', name: 'Delivery van one',
+  plate_number: 'ABC 1234', make_model: null, serial_number: null, in_service_on: null, expected_decision_id: null, reason: null,
+};
+const ASSET_WRITES: Array<[string, string, Record<string, unknown>]> = [
+  ['setMaintenanceAsset', `/assets/${ASSET}`, ASSET_SET],
+  ['retireMaintenanceAsset', `/assets/${ASSET}/retire`, { decision_id: D1, expected_decision_id: STAMP, reason: 'Sold.' }],
+  ['reportMaintenanceJobAboutAsset', '/jobs', { ...REPORT, maintenance_asset_id: ASSET }],
+];
+WRITES.push(...ASSET_WRITES);
 
 // --- the actor ---------------------------------------------------------------
 
@@ -551,6 +576,76 @@ test('a license retry and a stale stamp are answered as such', async () => {
     [new Refusal('23001', 'this license has changed since it was read: read it again', 'maintenance_license_stale', null, null), 409, 'stale'],
   ] as const) {
     for (const [, path, body] of LICENSE_WRITES) {
+      const response = await maintenance(post(path, body), deps(fakeDb(SUPERVISOR, refusal)));
+      assert.equal(response.status, http, path);
+      assert.equal((await json(response))['status'], status, path);
+    }
+  }
+});
+
+// --- vehicles and equipment (0104, ADR-0113) -------------------------------------------------
+
+test('assets are read at the facility asked, or organisation-wide, and one by its id', async () => {
+  const db = fakeDb(SUPERVISOR);
+  assert.deepEqual(await json(await maintenance(get('/assets', `facility_id=${BRANCH}`), deps(db))),
+    { status: 'ok', assets: [ASSET_ROW] });
+  assert.equal((await json(await maintenance(get(`/assets/${ASSET}`), deps(db))))['asset']['code'], 'VAN-01');
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args[0]]), [['maintenanceAssets', BRANCH], ['getMaintenanceAsset', ASSET]]);
+  assert.equal((await maintenance(get(`/assets/${ASSET}/jobs`), deps(fakeDb(SUPERVISOR)))).status, 404);
+});
+
+test('the asset is the path, and a set carries on only what an asset is', async () => {
+  const db = fakeDb(SUPERVISOR);
+  await maintenance(post(`/assets/${ASSET}`, { ...ASSET_SET, maintenance_asset_id: JOB, status: 'retired', open_jobs: 3 }), deps(db));
+  assert.deepEqual(db.calls[0]!.args[0], {
+    decisionId: D1, maintenanceAssetId: ASSET, facilityId: BRANCH, assetKind: 'vehicle', code: 'VAN-01', name: 'Delivery van one',
+    plateNumber: 'ABC 1234', makeModel: null, serialNumber: null, inServiceOn: null, expectedDecisionId: null, reason: null,
+  });
+});
+
+test('an asset set states its plate, make, serial, day in service, stamp and reason; each in its shape', async () => {
+  const bad: Array<[string, unknown]> = [
+    ['facility_id', null], ['plate_number', undefined], ['plate_number', 1234], ['make_model', undefined],
+    ['serial_number', undefined], ['in_service_on', undefined], ['in_service_on', '2026-02-30'], ['code', null],
+    ['asset_kind', undefined], ['expected_decision_id', undefined], ['reason', undefined],
+  ];
+  for (const [field, value] of bad) {
+    const body: Record<string, unknown> = { ...ASSET_SET, [field]: value };
+    if (value === undefined) delete body[field];
+    const db = fakeDb(SUPERVISOR);
+    const response = await maintenance(post(`/assets/${ASSET}`, body), deps(db));
+    assert.equal(response.status, 400, `${field} ${String(value)}`);
+    assert.equal((await json(response))['field'], field);
+    assert.deepEqual(db.calls, []);
+  }
+});
+
+test('CONTROL: a report names its asset only where one is stated; absent or null, it is about none', async () => {
+  for (const [body, method] of [
+    [{ ...REPORT, maintenance_asset_id: ASSET }, 'reportMaintenanceJobAboutAsset'],
+    [{ ...REPORT, maintenance_asset_id: null }, 'reportMaintenanceJob'],
+    [REPORT, 'reportMaintenanceJob'],
+  ] as const) {
+    const db = fakeDb(SUPERVISOR);
+    assert.equal((await maintenance(post('/jobs', body), deps(db))).status, 200);
+    assert.equal(db.calls[0]!.method, method);
+    const sent = db.calls[0]!.args[0] as Record<string, unknown>;
+    assert.equal(sent['facilityId'], BRANCH, 'the facility is stated either way');
+    assert.equal(sent['maintenanceAssetId'], method === 'reportMaintenanceJob' ? undefined : ASSET);
+  }
+  const db = fakeDb(SUPERVISOR);
+  const response = await maintenance(post('/jobs', { ...REPORT, maintenance_asset_id: 'VAN-01' }), deps(db));
+  assert.equal(response.status, 400);
+  assert.equal((await json(response))['field'], 'maintenance_asset_id');
+  assert.deepEqual(db.calls, []);
+});
+
+test('an asset retry and a stale stamp are answered as such', async () => {
+  for (const [refusal, http, status] of [
+    [new Refusal('23505', 'decision is already recorded', 'maintenance_asset_decision_pkey', null, null), 409, 'already_recorded'],
+    [new Refusal('23001', 'this asset has changed since it was read: read it again', 'maintenance_asset_stale', null, null), 409, 'stale'],
+  ] as const) {
+    for (const [, path, body] of ASSET_WRITES.slice(0, 2)) {
       const response = await maintenance(post(path, body), deps(fakeDb(SUPERVISOR, refusal)));
       assert.equal(response.status, http, path);
       assert.equal((await json(response))['status'], status, path);

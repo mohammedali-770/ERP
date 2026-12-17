@@ -24,6 +24,11 @@
  *   POST  /maintenance/licenses/{id}              erp.set_maintenance_license(): recorded, changed or renewed (0103)
  *   POST  /maintenance/licenses/{id}/retire       erp.retire_maintenance_license()
  *
+ *   GET   /maintenance/assets                     erp.maintenance_assets(), at ?facility_id= or organisation-wide
+ *   GET   /maintenance/assets/{id}                erp.get_maintenance_asset()
+ *   POST  /maintenance/assets/{id}                erp.set_maintenance_asset(): registered, changed or moved (0104)
+ *   POST  /maintenance/assets/{id}/retire         erp.retire_maintenance_asset()
+ *
  * As ./payment-requests.ts, line for line where the routes allow:
  *
  *   THE ACTOR is the person the caller's token resolves to, through withSession, passed as its
@@ -55,6 +60,12 @@
  * A LICENSE (ADR-0112) is the same shape: named in its path, its facility on every set. Its
  * license_number, issuer and issued_on are stated, null where not known; expires_on is calendar
  * text; renew_lead_days a JSON integer. A retry is 409 on maintenance_license_decision_pkey.
+ *
+ * AN ASSET (ADR-0113) is the same shape: named in its path, its facility on every set (a move is a
+ * set at another). Its plate_number, make_model, serial_number and in_service_on are stated, null
+ * where there is none. A report about an asset is POST /maintenance/jobs with maintenance_asset_id
+ * a uuid (erp.report_maintenance_job_about_asset()); absent or null, the report is about no asset,
+ * as before 0104. A retry is 409 on maintenance_asset_decision_pkey, or the job's.
  */
 import { endpoint, type Deps, type Reply } from './http.ts';
 import type { Session } from './handlers.ts';
@@ -114,6 +125,16 @@ async function read(request: Request, path: string[], actor: string, deps: Deps)
   const db = deps.db;
   if (path.length === 1 && path[0] === 'technicians') {
     return ok({ technicians: await db.maintenanceTechnicians(actor) });
+  }
+  if (path[0] === 'assets') {
+    if (path.length === 1) {
+      return ok({ assets: await db.maintenanceAssets(actor, optionalUuid(q, 'facility_id')) });
+    }
+    if (path.length === 2) {
+      const maintenanceAssetId = uuid({ maintenance_asset_id: path[1] }, 'maintenance_asset_id');
+      return ok({ asset: await db.getMaintenanceAsset(actor, maintenanceAssetId) });
+    }
+    return noSuchRoute;
   }
   if (path[0] === 'licenses') {
     if (path.length === 1) {
@@ -195,6 +216,27 @@ async function license(request: Request, path: string[], actor: string, deps: De
   return ok({ decision_id: decisionId, maintenance_license_id: maintenanceLicenseId });
 }
 
+/** POST /maintenance/assets/{id} sets; /retire retires. The asset is the path. */
+async function asset(request: Request, path: string[], actor: string, deps: Deps): Promise<Reply> {
+  if (path.length !== 2 && !(path.length === 3 && path[2] === 'retire')) return noSuchRoute;
+  const maintenanceAssetId = uuid({ maintenance_asset_id: path[1] }, 'maintenance_asset_id');
+  const b = await form(request);
+  const decisionId = uuid(b, 'decision_id');
+  if (path.length === 3) {
+    await deps.db.retireMaintenanceAsset(actor, {
+      decisionId, maintenanceAssetId, expectedDecisionId: uuid(b, 'expected_decision_id'), reason: text(b, 'reason', 500),
+    });
+  } else {
+    await deps.db.setMaintenanceAsset(actor, {
+      decisionId, maintenanceAssetId, facilityId: uuid(b, 'facility_id'), assetKind: text(b, 'asset_kind', 16),
+      code: text(b, 'code', 32), name: text(b, 'name', 120), plateNumber: statedText(b, 'plate_number', 20),
+      makeModel: statedText(b, 'make_model', 120), serialNumber: statedText(b, 'serial_number', 64),
+      inServiceOn: statedDay(b, 'in_service_on'), expectedDecisionId: statedStamp(b), reason: statedReason(b),
+    });
+  }
+  return ok({ decision_id: decisionId, maintenance_asset_id: maintenanceAssetId });
+}
+
 async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply> {
   const path = routeOf(request, 'maintenance');
   const actor = s.personId;
@@ -204,15 +246,19 @@ async function dispatch(request: Request, s: Session, deps: Deps): Promise<Reply
   const db = deps.db;
   if (path[0] === 'schedules') return schedule(request, path, actor, deps);
   if (path[0] === 'licenses') return license(request, path, actor, deps);
+  if (path[0] === 'assets') return asset(request, path, actor, deps);
   if (path[0] !== 'jobs') return noSuchRoute;
   if (path.length === 1) {
     const b = await form(request);
     const decisionId = uuid(b, 'decision_id');
     const maintenanceJobId = uuid(b, 'maintenance_job_id');
-    await db.reportMaintenanceJob(actor, {
+    const report = {
       decisionId, maintenanceJobId, facilityId: uuid(b, 'facility_id'), title: text(b, 'title', 120),
       description: text(b, 'description', 2000), category: text(b, 'category', 16), priority: text(b, 'priority', 16),
-    });
+    };
+    const maintenanceAssetId = optionalUuid(b, 'maintenance_asset_id');
+    if (maintenanceAssetId === null) await db.reportMaintenanceJob(actor, report);
+    else await db.reportMaintenanceJobAboutAsset(actor, { ...report, maintenanceAssetId });
     return ok({ decision_id: decisionId, maintenance_job_id: maintenanceJobId });
   }
   if (path.length !== 3 || path[1] === 'mine') return noSuchRoute;
