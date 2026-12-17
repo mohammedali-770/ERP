@@ -39,7 +39,7 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     if (method === 'bankReconciliation') return null;
     if (method === 'bankLineBookings' || method === 'bankRules') return [];
     if (method === 'vatReturnEntries' || method === 'vatReturns' || method === 'booksCheck'
-      || method === 'glBudgets' || method === 'glBranchResults' || method === 'glCashFlow' || method === 'glSupplierBalances') return [];
+      || method === 'glBudgets' || method === 'glBranchResults' || method === 'glCashFlow' || method === 'glSupplierBalances' || method === 'glMonthResults') return [];
     if (method === 'vatReturnFigures') return null;
     if (method === 'glExportLines') return [];
     if (method === 'importBankStatement') return { imported: 1, left_out: 0, rows: [{ line: 1, outcome: 'imported' }] };
@@ -98,6 +98,7 @@ function fakeDb(person: string | null, override: Partial<BooksDb> = {}): Db & { 
     glBudgets: record('glBudgets'),
     setGlBudget: record('setGlBudget'),
     glBranchResults: record('glBranchResults'),
+    glMonthResults: record('glMonthResults'),
     glCashFlow: record('glCashFlow'),
     glSupplierBalances: record('glSupplierBalances'),
     fileVatReturn: record('fileVatReturn'),
@@ -658,6 +659,15 @@ test('results by branch, the cash flow and suppliers\' balances read a stated pe
     ['glCashFlow', [{ from: '2026-11-01', to: '2026-12-01' }]],
     ['glSupplierBalances', ['2026-11-30']],
   ]);
+});
+
+test('the dashboard\'s months read a stated period, never defaulted (0332)', async () => {
+  const db = fakeDb(ACCOUNTANT);
+  const status = async (path: string) => (await books(get(path), deps(db))).status;
+  assert.equal(await status('/month-results?from=2026-01-01&to=2026-12-18'), 200);
+  assert.equal(await status('/month-results?from=2026-01-01'), 400);
+  assert.equal(await status('/month-results?from=2026-01-01&to=2026-02-30'), 400);
+  assert.deepEqual(db.calls.map((c) => [c.method, c.args]), [['glMonthResults', [{ from: '2026-01-01', to: '2026-12-18' }]]]);
 });
 
 test('the profit plan reads a year from its path and sets twelve months stated whole (0331)', async () => {

@@ -134,6 +134,7 @@ export type Route =
   | { readonly screen: 'journals' }
   | { readonly screen: 'month_end' }
   | { readonly screen: 'books_check' }
+  | { readonly screen: 'books_dashboard' }
   | { readonly screen: 'financial_statements' }
   | { readonly screen: 'profit_plan' }
   | { readonly screen: 'vat_return' }
@@ -446,6 +447,7 @@ export function parseRoute(hash: string): Route {
   if (path[0] === 'journals') return path.length === 1 ? { screen: 'journals' } : unknown;
   if (path[0] === 'month_end') return path.length === 1 ? { screen: 'month_end' } : unknown;
   if (path[0] === 'books_check') return path.length === 1 ? { screen: 'books_check' } : unknown;
+  if (path[0] === 'books_dashboard') return path.length === 1 ? { screen: 'books_dashboard' } : unknown;
   if (path[0] === 'financial_statements') return path.length === 1 ? { screen: 'financial_statements' } : unknown;
   if (path[0] === 'profit_plan') return path.length === 1 ? { screen: 'profit_plan' } : unknown;
   if (path[0] === 'vat_return') return path.length === 1 ? { screen: 'vat_return' } : unknown;
@@ -668,6 +670,7 @@ export function formatRoute(route: Route): string {
     case 'journals': return '#journals';
     case 'month_end': return '#month_end';
     case 'books_check': return '#books_check';
+    case 'books_dashboard': return '#books_dashboard';
     case 'financial_statements': return '#financial_statements';
     case 'profit_plan': return '#profit_plan';
     case 'vat_return': return '#vat_return';
@@ -731,6 +734,7 @@ export function navIdOf(route: Route): string | null {
   if (route.screen === 'journals') return 'journals';
   if (route.screen === 'month_end') return 'month_end';
   if (route.screen === 'books_check') return 'books_check';
+  if (route.screen === 'books_dashboard') return 'books_dashboard';
   if (route.screen === 'financial_statements') return 'financial_statements';
   if (route.screen === 'profit_plan') return 'profit_plan';
   if (route.screen === 'vat_return') return 'vat_return';

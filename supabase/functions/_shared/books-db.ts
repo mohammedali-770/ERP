@@ -391,6 +391,8 @@ export interface BooksDb {
   glBranchResults(actor: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
   /** 0330: cash at the start, each class of what moved it, opening balances apart, and cash at the end. */
   glCashFlow(actor: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
+  /** 0332 (ADR-0333): sales, other income, cost and expenses for each month the period touches. */
+  glMonthResults(actor: string, period: BooksPeriod): Promise<readonly Readonly<Record<string, unknown>>[]>;
   /** 0330: every supplier's balance in the books on a stated day, debit positive. */
   glSupplierBalances(actor: string, on: string): Promise<readonly Readonly<Record<string, unknown>>[]>;
   /** 0331 (ADR-0332): a year's plan, each income, cost and expense account's budget beside the books' actual. */

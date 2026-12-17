@@ -325,6 +325,16 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     tips: [['A posted journal is never changed. **Reverse** it: a new journal turns every line round.',
       'القيد المرحّل لا يُعدَّل أبدًا. **اعكسه**: قيد جديد يعكس كل سطر.']],
   },
+  books_dashboard: {
+    what: ['The books at a glance, as the Spicy Meal ERP\'s finance dashboard: balances today, this month against last, twelve months of results, the biggest costs and what is waiting.',
+      'الدفاتر بنظرة واحدة، كلوحة المالية في نظام سبايسي ميل: الأرصدة اليوم، وهذا الشهر مقابل الماضي، ونتائج اثني عشر شهرًا، وأكبر التكاليف، وما ينتظر إجراءً.'],
+    steps: [
+      ['Read the balances at the top. Each card opens the page behind it.', 'اقرأ الأرصدة في الأعلى. كل بطاقة تفتح الصفحة الخاصة بها.'],
+      ['Settle anything under **Waiting** from the page it opens.', 'سوِّ ما تحت **بانتظار إجراء** من الصفحة التي يفتحها.'],
+      ['Use **Read again** to see the books as they stand now.', 'استخدم **اقرأ مرة أخرى** لرؤية الدفاتر كما هي الآن.'],
+    ],
+    tips: [['Nothing here is typed: every figure is read from the books.', 'لا شيء هنا يُكتب يدويًا: كل رقم مقروء من الدفاتر.']],
+  },
   books_check: {
     what: ['What is still open in the records before a month is closed, as the Spicy Meal ERP\'s Books Check.',
       'ما زال مفتوحًا في السجلات قبل إقفال الشهر، كفحص الدفاتر في نظام سبايسي ميل.'],
