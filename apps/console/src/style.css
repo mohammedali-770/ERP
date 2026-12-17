@@ -10,14 +10,15 @@
  * First Taste's visual identity (the company's identity guide): the main colour #81494c
  * with its lights and darks, and the brand pattern's gold #f4ac18 as a small accent only,
  * never behind text it would have to carry. Foda is the guide's English face, held to
- * Latin by unicode-range so Arabic falls through to Tajawal. The guide's Arabic face,
+ * Latin by unicode-range so Arabic falls through to Tajawal, and so are its digits: Foda
+ * draws 0-9 as Arabic-Indic numerals, so a code such as RM-001 is set in Tajawal. The guide's Arabic face,
  * FS Albert Arabic, is a commercial font: Tajawal stands in until a licence is confirmed.
  */
 @font-face {
   font-family: "Foda";
   src: url("./assets/brand/foda.woff2") format("woff2");
   font-display: swap;
-  unicode-range: U+0000-024F, U+2000-206F, U+20AC;
+  unicode-range: U+0000-002F, U+003A-024F, U+2000-206F, U+20AC;
 }
 
 :root {
@@ -934,3 +935,25 @@ input[type="checkbox"], input[type="radio"] { box-shadow: none; accent-color: va
 .bars .bar-figure { font-weight: 600; }
 @keyframes bar-grow { from { transform: scaleX(0); } }
 @media print { .bars .bar { animation: none; box-shadow: none; } }
+
+/* a record beside its list (peek.ts, screens/Peek.tsx): a panel from the end side, under the bar */
+:root { --peek-w: min(46rem, 48vw); }
+.peek {
+  position: fixed; z-index: 26; inset-block: var(--hud-h) 0; inset-inline-end: 0; display: flex; flex-direction: column;
+  inline-size: var(--peek-w); background: var(--surface); overflow: hidden;
+  box-shadow: -1px 0 0 var(--line), -24px 0 60px -30px rgb(40 20 22 / 0.45); animation: peek-in var(--dur-3) var(--ease-out);
+}
+[dir="rtl"] .peek { box-shadow: 1px 0 0 var(--line), 24px 0 60px -30px rgb(40 20 22 / 0.45); animation-name: peek-in-rtl; }
+.peek::before { content: ""; position: absolute; z-index: 3; inset-block: 0; inset-inline-start: 0; inline-size: 1px; pointer-events: none; background: linear-gradient(180deg, var(--gold), rgb(244 172 24 / 0.15) 40%, rgb(244 172 24 / 0)); }
+.peek:focus { outline: none; }
+.peek-bar { display: flex; align-items: center; justify-content: flex-end; flex: none; block-size: 2.75rem; padding-inline: 0.75rem; border-block-end: 1px solid var(--line); background: linear-gradient(180deg, var(--head-a), var(--head-b)); }
+.peek-x { display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; border-radius: var(--r-md); color: var(--muted); }
+.peek-x:hover { background: var(--accent-soft); color: var(--text); }
+.peek-x svg { inline-size: 1.125rem; block-size: 1.125rem; }
+.peek-body { flex: 1; min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 1.25rem 1.4rem 1.75rem; }
+.peek-body .favourite-toggle, .peek-body .ask-about { display: none; }
+.shell.peek-open > .main { max-inline-size: none; margin-inline: 0 var(--peek-w); }
+.shell.peek-open .rail { padding-inline-end: calc(var(--peek-w) + 0.75rem); }
+@keyframes peek-in { from { opacity: 0; transform: translateX(32px); } }
+@keyframes peek-in-rtl { from { opacity: 0; transform: translateX(-32px); } }
+@media print { .shell.peek-open > .main, .shell.peek-open .rail { display: none !important; } .peek { position: static; inline-size: auto; box-shadow: none; animation: none; } .peek-bar { display: none; } }

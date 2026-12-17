@@ -27,6 +27,7 @@ const SHAPES: Readonly<Record<string, readonly Shape[]>> = {
   out: [['path', { d: 'M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3' }]],
   chevR: [['path', { d: 'm9 18 6-6-6-6' }]],
   chevD: [['path', { d: 'm6 9 6 6 6-6' }]],
+  x: [['path', { d: 'M18 6 6 18' }], ['path', { d: 'm6 6 12 12' }]],
   user: [['circle', { cx: '12', cy: '8', r: '4' }], ['path', { d: 'M4 21c0-4 4-7 8-7s8 3 8 7' }]],
   list: [['path', { d: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01' }]],
   check: [['path', { d: 'M20 6 9 17l-5-5' }]],

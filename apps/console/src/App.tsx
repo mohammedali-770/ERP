@@ -21,6 +21,8 @@ import { SignIn } from './screens/SignIn.tsx';
 import { AppSwitcher, AppTabs } from './screens/AppBar.tsx';
 import { Icon } from './screens/Icon.tsx';
 import { Launcher } from './screens/Launcher.tsx';
+import { PEEK_MIN_WIDTH, peekList } from './peek.ts';
+import { PeekPanel } from './screens/Peek.tsx';
 import { SupplierContact } from './screens/SupplierContact.tsx';
 import { SupplierDetail } from './screens/SupplierDetail.tsx';
 import { SupplierCreate, SupplierEdit } from './screens/SupplierForm.tsx';
@@ -196,6 +198,14 @@ export function App() {
   const [favourites, setFavourites] = useState<readonly string[]>([]);
   const [prefsAsk, setPrefsAsk] = useState(0);
   const [starring, setStarring] = useState<string | null>(null);
+  /** Whether the window is wide enough to show a record beside its list (peek.ts). */
+  const [wide, setWide] = useState(() => window.matchMedia(`(min-width: ${PEEK_MIN_WIDTH}px)`).matches);
+  useEffect(() => {
+    const query = window.matchMedia(`(min-width: ${PEEK_MIN_WIDTH}px)`);
+    const changed = () => setWide(query.matches);
+    query.addEventListener('change', changed);
+    return () => query.removeEventListener('change', changed);
+  }, []);
   /** Changes still out, so a slower read cannot undo them; and whether the last one failed. */
   const prefWrites = useMemo(() => preferenceWrites(), []);
   const [prefFailed, setPrefFailed] = useState(false);
@@ -555,10 +565,18 @@ export function App() {
   const currentApp = route.screen === 'home' ? null : appOf(apps, navId);
   const here = data.facilities.find((f) => f.facility_id === facilityId);
   const placeName = here === undefined ? t(lang, 'org_wide') : localName(lang, here);
-  const screen = <Screen ctx={ctx} route={route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />;
+  // A record opened from its list, on a wide window, is shown beside that list (peek.ts): the
+  // list stays where it is in the tree, so it keeps its search, filters and place.
+  const peekOf = peekList(route, wide ? PEEK_MIN_WIDTH : 0);
+  const screen = <Screen ctx={ctx} route={peekOf ?? route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />;
+  const peek = peekOf === null ? null : (
+    <PeekPanel lang={lang} closeHash={formatRoute(peekOf)}>
+      <Screen key={formatRoute(route)} ctx={ctx} route={route} itemsVisible={itemIsVisible(ITEMS, viewer)} anyVisible={groups.length > 0} />
+    </PeekPanel>
+  );
 
   return (
-    <div className="shell">
+    <div className={peek === null ? 'shell' : 'shell peek-open'}>
       {/* The bar at the top of every screen and the application's tabs under it (Spicy Meal merge
           plan, Phase A, owner answer 1, 2026-12-17): there is no sidebar on any screen size. */}
       <header className="hud">
@@ -643,6 +661,7 @@ export function App() {
           </Launcher>
         ) : screen}
       </main>
+      {peek}
       <ScreenSearch lang={lang} open={searchOpen} entries={screens} favourites={favourites} recent={recent}
               onClose={() => setSearchOpen(false)} />
     </div>
