@@ -503,6 +503,7 @@ export const HELP: Readonly<Record<string, HelpTopic>> = {
     what: ['The connection to Lazywait, and what each night\'s pull brought in.', 'الربط مع ليزي ويت، وما جلبه السحب الليلي.'],
     steps: [
       ['Connect Lazywait once, then choose which of its branches are ours.', 'اربط ليزي ويت مرة واحدة، ثم اختر أي فروعه تخصنا.'],
+      ['New **staff** come in each night as people who cannot sign in yet. Where Lazywait gives no employee number, the ERP gives the next free one from 900001.', 'يصل **الموظفون** الجدد كل ليلة كأشخاص لا يستطيعون الدخول بعد. وحيث لا تعطي ليزي ويت رقمًا وظيفيًا، يعطي النظام الرقم التالي المتاح من 900001.'],
       ['Review each new **raw material** it lists: add it as an item, link it to one, or skip it.', 'راجع كل **مادة خام** جديدة يعرضها: أضفها كصنف، أو اربطها بصنف، أو تجاوزها.'],
       ['New **menu items** wait among the till products with their menu price: map each before it first sells.', 'تنتظر **أصناف القائمة** الجديدة بين منتجات الكاشير مع سعرها في القائمة: اربط كل منها قبل أول بيع له.'],
     ],

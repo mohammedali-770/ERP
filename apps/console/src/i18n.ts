@@ -2816,6 +2816,8 @@ const EN = {
   lw_staff_reason_number_unreadable: 'The employee number is missing or is not 1 to 10 digits. Fix it in Lazywait.',
   lw_staff_reason_number_taken: 'Another Lazywait employee already has this employee number.',
   lw_staff_reason_name_missing: 'Lazywait gives no name.',
+  lw_staff_reason_number_given: 'Lazywait gives no usable employee number, so the ERP gave the next free one (from 900001).',
+  lw_staff_reason_numbers_used_up: 'The ERP\'s employee numbers for Lazywait staff (900001 to 999999) are used up.',
   lw_staff_reason_protected_role: 'The last administrator is never switched off.',
   // Lazywait suppliers (0200, ADR-0140).
   lw_sup: 'Suppliers from Lazywait',
@@ -7754,6 +7756,8 @@ const AR: Readonly<Record<Key, string>> = {
   lw_staff_reason_number_unreadable: 'الرقم الوظيفي مفقود أو ليس من 1 إلى 10 أرقام. صحّحه في ليزي ويت.',
   lw_staff_reason_number_taken: 'هذا الرقم الوظيفي لموظف آخر في ليزي ويت.',
   lw_staff_reason_name_missing: 'لا تعطي ليزي ويت اسمًا.',
+  lw_staff_reason_number_given: 'لا تعطي ليزي ويت رقمًا وظيفيًا صالحًا، فأعطاه النظام الرقم التالي المتاح (من 900001).',
+  lw_staff_reason_numbers_used_up: 'نفدت الأرقام الوظيفية التي يحجزها النظام لموظفي ليزي ويت (من 900001 إلى 999999).',
   lw_staff_reason_protected_role: 'لا يُوقف آخر مسؤول أبدًا.',
   // موردو ليزي ويت (0200، ADR-0140).
   lw_sup: 'الموردون من ليزي ويت',

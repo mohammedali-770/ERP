@@ -107,14 +107,16 @@ select is(pg_temp.after($$select l.outcome || ' ' || p.full_name_en from erp.laz
   $$select pg_temp.connect('ec601')$$,
   $$select pg_temp.sync('ec611', jsonb_build_array(pg_temp.e('e-1001', '1001', 'Another Name')))$$),
   'linked Test Cashier One (synthetic)', 'an employee number already ours is linked, its name untouched');
-select is(pg_temp.after($$select string_agg(lazywait_employee_id || '=' || reason, ' ' order by line_no)
-                            from erp.lazywait_staff_line_log where outcome = 'skipped'$$,
+select is(pg_temp.after($$select string_agg(l.lazywait_employee_id || '=' || l.outcome || ':' || coalesce(l.reason, '-')
+                                   || ':' || coalesce(p.employee_number, '-'), ' ' order by l.line_no)
+                            from erp.lazywait_staff_line_log l left join erp.person p using (person_id)$$,
   $$select pg_temp.connect('ec601')$$,
   $$select pg_temp.sync('ec611', jsonb_build_array(pg_temp.e('e-a', 'A12'), pg_temp.e('e-b', null),
                                                     pg_temp.e('e-c', '12345678901'), pg_temp.e('e-d', '2003', null, null),
                                                     pg_temp.e('e-1001', '1001'), pg_temp.e('e-x', '1001')))$$),
-  'e-a=employee_number_unreadable e-b=employee_number_unreadable e-c=employee_number_unreadable e-d=name_missing e-x=employee_number_taken',
-  'an unreadable number, no name, or a number already linked is skipped and listed, never guessed at');
+  'e-a=added:employee_number_given:900001 e-b=added:employee_number_given:900002 e-c=added:employee_number_given:900003 '
+  || 'e-d=skipped:name_missing:- e-1001=linked:-:1001 e-x=added:employee_number_given:900004',
+  'no usable number, or one already linked, is given the next in Lazywait''s range (0360); no name is skipped and listed');
 
 -- ---------------------------------------------------------------------------
 -- Leavers, and coming back
@@ -171,7 +173,7 @@ select is(pg_temp.after($$select staff_count || ' ' || added_count || ' ' || lin
                             from erp.lazywait_staff_syncs(pg_temp.u('900'), pg_temp.u('201'), null, 10)$$,
   $$select pg_temp.connect('ec601')$$,
   $$select pg_temp.sync('ec611', jsonb_build_array(pg_temp.e('e-2001', '2001'), pg_temp.e('e-1001', '1001'),
-                                                    pg_temp.e('e-z', 'zz')))$$),
+                                                    pg_temp.e('e-z', 'zz', null, null)))$$),
   '3 1 1 1', 'the administrator reads what each night did');
 select is(pg_temp.refusal($$select * from erp.lazywait_staff_syncs(pg_temp.u('907'), pg_temp.u('201'), null, 10)$$),
   '23001 -', 'the accountant does not read staff syncs');

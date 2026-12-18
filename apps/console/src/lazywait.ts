@@ -273,9 +273,12 @@ const STAFF_REASON_KEY: Readonly<Record<string, Key>> = {
   employee_number_taken: 'lw_staff_reason_number_taken',
   name_missing: 'lw_staff_reason_name_missing',
   keeps_a_protected_role: 'lw_staff_reason_protected_role',
+  // 0360: the ERP gives the next number in its Lazywait range where Lazywait gives none usable.
+  employee_number_given: 'lw_staff_reason_number_given',
+  employee_numbers_used_up: 'lw_staff_reason_numbers_used_up',
 };
 
-/** Every reason 0160 records, for a night or a line, worded. */
+/** Every reason 0160 and 0360 record, for a night or a line, worded. */
 export const STAFF_REASONS: readonly string[] = Object.keys(STAFF_REASON_KEY);
 
 export function staffReasonText(lang: Lang, reason: string | null): string {

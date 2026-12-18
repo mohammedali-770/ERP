@@ -112,3 +112,29 @@ console's tests read both lists from the migration.
 - What Lazywait's `search_employees` answers has not yet been read from a live account: the tool
   declares no output shape. The edge step must check the real fields (the employee number's form,
   and whether both names come) before the pull is switched on.
+
+## Addendum — employee numbers the ERP gives (2026-12-18)
+
+Lazywait's real staff list, read on 2026-12-18, has an employee number for almost nobody, and the
+few it has are not digits. So §3's rule skipped everyone, and a night added nobody. The owner
+chose, on a decision card that day, **the ERP gives the next free number**.
+
+Migration `20261219610000_lazywait_staff_numbers.sql` (0360) replaces `erp.sync_lazywait_staff()`:
+
+- A new Lazywait employee whose number is missing, not 1 to 10 digits, or already linked to
+  another Lazywait employee of the brand is added under the next number free in **900001 to
+  999999**: one above the highest held in that range, by anyone, or 900001. Six digits starting
+  9 read apart from the numbers typed by hand.
+- The line is `added` with reason `employee_number_given`, so the night's list on the Lazywait page
+  says whose number came from the ERP. Once 999999 is held, a line is `skipped` with
+  `employee_numbers_used_up`, never guessed past.
+- Unchanged: a usable Lazywait number is used as it is; one already an ERP person's, not yet
+  linked, links to that person; a link keeps its person, and so its number, for good; an
+  employee with no name is still skipped; nobody added holds a role or a PIN.
+- The number is read under the sync's own locks, so two syncs never give one number. A person
+  typed by hand into the range at that same moment is refused by 0011's unique number, and the
+  night fails whole, to run again the next night. `erp.next_lazywait_employee_number()` is
+  granted to nobody.
+
+§3's "it never guesses" now reads: it never guesses a number from Lazywait's data. A number
+Lazywait does not give is the ERP's to give, from its own range. pgTAP `3700_lazywait_staff_numbers_test.sql`.
