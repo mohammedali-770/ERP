@@ -218,7 +218,9 @@ export interface LazywaitStaffSyncRow {
 
 export type StaffLineOutcome = 'added' | 'linked' | 'switched_off' | 'switched_on' | 'skipped';
 export type StaffSkipReason =
-  | 'employee_number_unreadable' | 'employee_number_taken' | 'name_missing' | 'keeps_a_protected_role';
+  | 'employee_number_unreadable' | 'employee_number_taken' | 'name_missing' | 'keeps_a_protected_role'
+  // 0360: an 'added' line whose number the ERP gave, and a skip once its range is used up.
+  | 'employee_number_given' | 'employee_numbers_used_up';
 
 export interface LazywaitStaffLineRow {
   readonly line_no: number;

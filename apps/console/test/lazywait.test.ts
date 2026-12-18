@@ -23,6 +23,8 @@ const root = new URL('../../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
 const MIGRATION = read('supabase/migrations/20261217001000_lazywait_pull.sql');
 const STAFF_MIGRATION = read('supabase/migrations/20261217005000_lazywait_staff.sql');
+// 0360 widens the line's reasons; the last definition of a constraint is the one in force.
+const STAFF_NUMBERS_MIGRATION = read('supabase/migrations/20261219610000_lazywait_staff_numbers.sql');
 const SCREEN = read('apps/console/src/screens/Lazywait.tsx');
 const APP = read('apps/console/src/App.tsx');
 
@@ -257,9 +259,10 @@ test('the staff syncs and their lines are read by their routes, the sync in the 
   assert.deepEqual(sent, [`GET /lazywait/staff-syncs?brand_id=${BRAND}&before=7&limit=30`, `GET /lazywait/staff-syncs/${D}/lines`]);
 });
 
-test('every reason and outcome 0160 records, for a night or a line, is worded in both languages', () => {
+test('every reason and outcome 0160 and 0360 record, for a night or a line, is worded in both languages', () => {
   const check = (name: string) => {
-    const m = new RegExp(`constraint ${name}\\s+check \\(\\w+ in \\(([^)]+)\\)\\)`).exec(STAFF_MIGRATION);
+    const re = new RegExp(`constraint ${name}\\s+check \\(\\w+ in \\(([^)]+)\\)\\)`);
+    const m = re.exec(STAFF_NUMBERS_MIGRATION) ?? re.exec(STAFF_MIGRATION);
     assert.ok(m, name);
     return [...m[1]!.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]!);
   };
