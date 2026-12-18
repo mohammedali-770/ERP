@@ -782,6 +782,17 @@ test('a menu price is read by its digits, and one that is not a plain price is l
     { item: { menu_item_id: 'm-1', name_en: 'Fries', name_ar: null, category_name: 'Sides', price_minor: 900 }, category_id: null });
 });
 
+test('a menu item as Lazywait states it: both names under names, and the price of its one size', () => {
+  const row = (prices: unknown) => ({ menu_item_id: '0R6N4RyIRurvqwePjNpS', name: 'Hummus', names: { ar: 'حمص', en: 'Hummus' },
+    category_id: 'b7JNTMOlV50VrdtDJwyS', category: 'Side dishes', is_active: true, prices, branch_ids: ['b1'] });
+  assert.deepEqual(menuItemOf(row([{ price_id: 'p1', size: 'Plate', price: 6.09 }])),
+    { item: { menu_item_id: '0R6N4RyIRurvqwePjNpS', name_en: 'Hummus', name_ar: 'حمص', category_name: 'Side dishes', price_minor: 609 },
+      category_id: 'b7JNTMOlV50VrdtDJwyS' });
+  assert.equal(menuItemOf(row([{ size: 'S', price: 5 }, { size: 'L', price: 8 }]))!.item.price_minor, null,
+    'CONTROL: two sizes are two prices, and neither is the item\'s');
+  assert.equal(menuItemOf(row([]))!.item.price_minor, null);
+});
+
 test('the menu syncs are read as the token\'s person', async () => {
   const db = fakeDb([]);
   const r = await lazywait(await config(db, fakeLazywait({})))(get(`/menu-syncs?brand_id=${BRAND}`), deps(ACCOUNTANT));

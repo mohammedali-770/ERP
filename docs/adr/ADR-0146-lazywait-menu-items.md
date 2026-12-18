@@ -77,3 +77,12 @@ a link to Till sales, Products, where the new products wait among the unmapped. 
 write and holds no timer. The products list shows each product's menu price, VAT included, from
 whole halalas without a float, and a dash where the menu states none
 (`apps/console/test/lazywait.test.ts`).
+
+## Addendum (2026-12-18): the fields Lazywait actually sends
+
+The first read of staging's real menu showed what `search_menu_items` answers: `menu_item_id`,
+`name`, both names under `names` (`{en, ar}`), `category_id`, `category` as text, and a price
+per size under `prices` (`[{price_id, size, price}]`, riyals as a JSON number). The edge now
+reads the Arabic name from `names.ar` and the menu price from the one size's price. An item sold
+in more than one size has no one menu price, and shows none, as §2 already said of an item
+priced only by its sizes. Nothing else changes: no size or picture is kept.

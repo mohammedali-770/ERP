@@ -493,13 +493,20 @@ export function menuItemOf(r: unknown): { item: PulledMenuItem; category_id: str
   const c = typeof category === 'object' && category !== null ? category as Record<string, unknown> : null;
   const categoryName = x['category_name'] ?? (c !== null ? c['name_en'] ?? c['name'] : category);
   const categoryId = textOrNull(x['category_id'] ?? (c !== null ? c['category_id'] ?? c['id'] : null), 64);
+  // Lazywait states both names under `names` ({en, ar}) beside `name`, and a price per size
+  // under `prices` ([{price_id, size, price}]), as seen on staging's first night (2026-12-18).
+  const names = typeof x['names'] === 'object' && x['names'] !== null ? x['names'] as Record<string, unknown> : {};
+  const sizes = Array.isArray(x['prices']) ? x['prices'] : null;
+  const onlySize = sizes !== null && sizes.length === 1 && typeof sizes[0] === 'object' && sizes[0] !== null
+    ? (sizes[0] as Record<string, unknown>)['price'] : undefined;
   return {
     item: {
       menu_item_id: id,
-      name_en: textOrNull(x['name_en'] ?? x['name'], 200),
-      name_ar: textOrNull(x['name_ar'], 200),
+      name_en: textOrNull(x['name_en'] ?? names['en'] ?? x['name'], 200),
+      name_ar: textOrNull(x['name_ar'] ?? names['ar'], 200),
       category_name: typeof categoryName === 'string' ? textOrNull(categoryName, 120) : null,
-      price_minor: menuPrice(x['price'] ?? x['base_price']),
+      // One size, one price; an item sold in several sizes has no one menu price and shows none.
+      price_minor: menuPrice(x['price'] ?? x['base_price'] ?? onlySize),
     },
     category_id: categoryId !== null && /^[A-Za-z0-9_-]{1,64}$/.test(categoryId) ? categoryId : null,
   };
